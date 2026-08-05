@@ -1,0 +1,30 @@
+# Nakhoda — Agent Entry Point
+
+You are working in the Nakhoda repo. **Before exploring the codebase, read these three files in order** — they already encode the accumulated context of this project. Re-deriving that context by scanning source files wastes tokens and risks missing decisions that aren't visible in code alone (rejected alternatives, non-obvious rationale, open questions).
+
+1. `docs/progress.md` — where we are right now: what's built and verified, what's next, open/undecided items. Always read this first; it's the only file that goes stale fast.
+2. `docs/prd.md` — full functional spec: scope, functional requirements by area, RAG/retrieval design, role-play design, the 9-phase implementation plan. Read the sections relevant to the task, not necessarily the whole document.
+3. `docs/adr.md` — architecture decision records: the *why* behind stack choices, schema fields added beyond the original PRD, and things discovered during build (e.g. ADR-020's auth cookie bug). If a task touches auth, retrieval, cost control, or schema, check whether an ADR already covers it before re-deciding it.
+
+Only fall back to exploring source files once you know *which* files are relevant to the task — these docs tell you where to look, so you don't need to grep the whole tree to orient yourself.
+
+## Repo map
+
+Multi-app repo, not a tooled monorepo (ADR-010) — two independent sibling apps, no root `package.json`/workspace tooling:
+
+| App | Stack | Docs |
+| --- | --- | --- |
+| `backend/` | Laravel, API-only, no product UI | `backend/AGENTS.md` |
+| `frontend/` | Next.js, single app for both Agent Portal + Leader/Admin Portal | `frontend/AGENTS.md` |
+
+Read the relevant app's `AGENTS.md` before working inside that folder — it has stack-specific commands and conventions this file doesn't repeat.
+
+## Non-negotiable rules
+
+- **Tenant isolation**: every org-scoped DB query must filter by `organization_id`. Use the existing `BelongsToOrganization` trait + `OrganizationScope` global scope on models — don't hand-roll the filter. This is the single most safety-critical rule in the codebase (ADR-005, PRD §4).
+- **ADRs are append-only**: if a locked decision in `docs/adr.md` needs to change, add a new ADR that supersedes it. Never edit or delete an existing accepted ADR.
+- **Knowledge stays `draft` until explicit leader publish** — every creation path (manual, document upload, AI knowledge builder, unanswered-question resolution) must default to draft. Never auto-publish AI-generated content.
+
+## Keeping docs current
+
+When you finish a meaningful chunk of work, update `docs/progress.md` (what's now built/verified, what's next) — that's what the next session reads instead of running `git log`/re-deriving state. When a new architectural decision gets made or an old one changes, add an entry to `docs/adr.md` rather than leaving it implicit in a commit message.
