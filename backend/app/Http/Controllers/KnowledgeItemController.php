@@ -1,0 +1,313 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\KnowledgeItem;
+use App\Models\KnowledgeVersion;
+use App\Services\AuditLogService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/**
+ * Leader-only Knowledge Library CRUD + lifecycle (KNOW-1, KNOW-2, KNOW-6,
+ * KNOW-7). Action set per docs/adr.md ADR-021: create, open, edit, archive,
+ * publish, unpublish, restore, delete — no "duplicate" (dropped from scope).
+ *
+ * "Content" fields (approved_content, language, tags, question_variations,
+ * customer_response_example, content_type, effective_date) live on
+ * KnowledgeVersion, never directly on KnowledgeItem — update() routes them
+ * to the right version per ADR-021 #1/#2: in place for a draft item, into a
+ * new or existing pending version for a published one. publish()/unpublish()/
+ * archive()/restore() only ever move status and, on publish, current_version_id
+ * — that pointer + status='published' stays the sole enforcement mechanism
+ * for KNOW-5, never a separately-stored version status.
+ */
+class KnowledgeItemController extends Controller
+{
+    private const VERSION_FIELDS = [
+        'approved_content', 'language', 'tags', 'question_variations',
+        'customer_response_example', 'content_type', 'effective_date',
+    ];
+
+    public function __construct(private AuditLogService $auditLog) {}
+
+    public function index(Request $request)
+    {
+        $query = KnowledgeItem::query()->with(['category', 'product', 'currentVersion']);
+
+        if ($search = $request->query('search')) {
+            // pgsql in production/dev (ADR-005); sqlite in tests (phpunit.xml)
+            // doesn't understand ILIKE, and LIKE is already case-insensitive there.
+            $operator = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where('title', $operator, "%{$search}%");
+        }
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+        if ($categoryId = $request->query('category_id')) {
+            $query->where('category_id', $categoryId);
+        }
+        if ($productId = $request->query('product_id')) {
+            $query->where('product_id', $productId);
+        }
+
+        $sort = (string) $request->query('sort', '-updated_at');
+        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
+        $column = ltrim($sort, '-');
+        $query->orderBy(in_array($column, ['title', 'status', 'updated_at'], true) ? $column : 'updated_at', $direction);
+
+        return response()->json([
+            'knowledge_items' => $query->paginate(20),
+        ]);
+    }
+
+    public function show(KnowledgeItem $knowledgeItem)
+    {
+        $knowledgeItem->load(['category', 'product', 'currentVersion', 'createdBy']);
+
+        return response()->json([
+            'knowledge_item' => $knowledgeItem,
+            'pending_version' => $knowledgeItem->pendingVersion(),
+            // Fallback for a never-published draft, where current_version is
+            // null and pendingVersion() is (correctly) also null.
+            'latest_version' => $knowledgeItem->latestVersion(),
+        ]);
+    }
+
+    /**
+     * KNOW-9: full version history. Each version's state (current/pending/
+     * superseded/draft) is computed here for display, never stored — same
+     * derived-state rule as pendingVersion() (ADR-021 #1).
+     */
+    public function versions(KnowledgeItem $knowledgeItem)
+    {
+        $versions = $knowledgeItem->versions()->orderByDesc('version_number')->get();
+        $currentVersionNumber = $knowledgeItem->currentVersion?->version_number;
+
+        $annotated = $versions->map(function (KnowledgeVersion $version) use ($knowledgeItem, $currentVersionNumber) {
+            $state = match (true) {
+                $version->id === $knowledgeItem->current_version_id => 'current',
+                is_null($currentVersionNumber) => 'draft',
+                $version->version_number > $currentVersionNumber => 'pending',
+                default => 'superseded',
+            };
+
+            return [...$version->toArray(), 'state' => $state];
+        });
+
+        return response()->json(['versions' => $annotated]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'category_id' => ['nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
+            'product_id' => ['nullable', Rule::exists('products', 'id')->where('organization_id', $request->user()->organization_id)],
+            'approved_content' => ['required', 'string'],
+            'language' => ['nullable', 'string', 'max:50'],
+            'tags' => ['nullable', 'array'],
+            'question_variations' => ['nullable', 'string'],
+            'customer_response_example' => ['nullable', 'string'],
+            'content_type' => ['nullable', Rule::in(['product_fact', 'sales_guidance', 'general'])],
+            'effective_date' => ['nullable', 'date'],
+        ]);
+
+        $item = DB::transaction(function () use ($data, $request) {
+            $item = KnowledgeItem::create([
+                'title' => $data['title'],
+                'category_id' => $data['category_id'] ?? null,
+                'product_id' => $data['product_id'] ?? null,
+                'status' => 'draft',
+                'created_by' => $request->user()->id,
+            ]);
+
+            KnowledgeVersion::create([
+                'knowledge_item_id' => $item->id,
+                'version_number' => 1,
+                'approved_content' => $data['approved_content'],
+                'language' => $data['language'] ?? 'mixed',
+                'tags' => $data['tags'] ?? [],
+                'question_variations' => $data['question_variations'] ?? null,
+                'customer_response_example' => $data['customer_response_example'] ?? null,
+                'content_type' => $data['content_type'] ?? 'general',
+                'creation_method' => 'manual',
+                'effective_date' => $data['effective_date'] ?? null,
+                'created_by' => $request->user()->id,
+            ]);
+
+            return $item;
+        });
+
+        $this->auditLog->record('created', $item);
+        $item->load(['category', 'product', 'currentVersion']);
+
+        return response()->json(['knowledge_item' => $item], 201);
+    }
+
+    public function update(Request $request, KnowledgeItem $knowledgeItem)
+    {
+        abort_if($knowledgeItem->status === 'archived', 422, 'This item is archived — restore it before editing.');
+
+        $data = $request->validate([
+            'title' => ['sometimes', 'string', 'max:255'],
+            'category_id' => ['sometimes', 'nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
+            'product_id' => ['sometimes', 'nullable', Rule::exists('products', 'id')->where('organization_id', $request->user()->organization_id)],
+            'approved_content' => ['sometimes', 'string'],
+            'language' => ['sometimes', 'string', 'max:50'],
+            'tags' => ['sometimes', 'array'],
+            'question_variations' => ['sometimes', 'nullable', 'string'],
+            'customer_response_example' => ['sometimes', 'nullable', 'string'],
+            'content_type' => ['sometimes', Rule::in(['product_fact', 'sales_guidance', 'general'])],
+            'effective_date' => ['sometimes', 'nullable', 'date'],
+        ]);
+
+        $itemFields = array_intersect_key($data, array_flip(['title', 'category_id', 'product_id']));
+        $versionFields = array_intersect_key($data, array_flip(self::VERSION_FIELDS));
+
+        DB::transaction(function () use ($itemFields, $versionFields, $knowledgeItem, $request) {
+            if ($itemFields) {
+                $knowledgeItem->update($itemFields);
+            }
+            if ($versionFields) {
+                $this->applyVersionEdit($knowledgeItem, $versionFields, $request->user()->id);
+            }
+        });
+
+        $this->auditLog->record('edited', $knowledgeItem);
+        $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion']);
+
+        return response()->json(['knowledge_item' => $knowledgeItem]);
+    }
+
+    /**
+     * Draft -> published (first publish, promotes the item's one version), or
+     * published-with-a-pending-edit -> published (promotes that pending
+     * version). Either way current_version_id moves to the version being
+     * published and it gets stamped approved_by/approved_at (AUDIT-3).
+     */
+    public function publish(KnowledgeItem $knowledgeItem)
+    {
+        abort_if($knowledgeItem->status === 'archived', 422, 'Restore this item before publishing it.');
+
+        $versionToPublish = $knowledgeItem->status === 'draft'
+            ? $knowledgeItem->latestVersion()
+            : $knowledgeItem->pendingVersion();
+
+        abort_if(! $versionToPublish, 422, 'No pending changes to publish.');
+
+        DB::transaction(function () use ($knowledgeItem, $versionToPublish) {
+            $versionToPublish->update(['approved_by' => auth()->id(), 'approved_at' => now()]);
+            $knowledgeItem->update(['status' => 'published', 'current_version_id' => $versionToPublish->id]);
+        });
+
+        $this->auditLog->record('published', $knowledgeItem, ['version_id' => $versionToPublish->id]);
+
+        return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
+    }
+
+    /**
+     * Published -> draft. current_version_id is left untouched (ADR-021 #1)
+     * — the assistant simply stops being able to serve this item at all once
+     * status isn't 'published' (KNOW-5), regardless of what the pointer says.
+     */
+    public function unpublish(KnowledgeItem $knowledgeItem)
+    {
+        abort_if($knowledgeItem->status !== 'published', 422, 'Only a published item can be unpublished.');
+
+        $knowledgeItem->update(['status' => 'draft']);
+        $this->auditLog->record('unpublished', $knowledgeItem);
+
+        return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
+    }
+
+    /**
+     * Draft or published -> archived. Retires the item without deleting it
+     * or its version history (ADR-021 #3) — the only way back is restore().
+     */
+    public function archive(KnowledgeItem $knowledgeItem)
+    {
+        abort_if($knowledgeItem->status === 'archived', 422, 'This item is already archived.');
+
+        $knowledgeItem->update(['status' => 'archived']);
+        $this->auditLog->record('archived', $knowledgeItem);
+
+        return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
+    }
+
+    /**
+     * Archived -> draft, never straight back to published (ADR-021 #4) — the
+     * leader must explicitly re-review and re-publish stale content.
+     */
+    public function restore(KnowledgeItem $knowledgeItem)
+    {
+        abort_if($knowledgeItem->status !== 'archived', 422, 'Only an archived item can be restored.');
+
+        $knowledgeItem->update(['status' => 'draft']);
+        $this->auditLog->record('restored', $knowledgeItem);
+
+        return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
+    }
+
+    /**
+     * Hard-deletes a not-yet-published pending version outright (ADR-021 #2)
+     * — it was never live, so unlike everything else in this controller it
+     * carries no audit-trail obligation to preserve.
+     */
+    public function discardPendingVersion(KnowledgeItem $knowledgeItem)
+    {
+        $pending = $knowledgeItem->pendingVersion();
+        abort_if(! $pending, 422, 'There is no pending edit to discard.');
+
+        $pendingId = $pending->id;
+        $pending->delete();
+        $this->auditLog->record('discarded_draft', $knowledgeItem, ['version_id' => $pendingId]);
+
+        return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
+    }
+
+    public function destroy(KnowledgeItem $knowledgeItem)
+    {
+        abort_if($knowledgeItem->hasBeenPublished(), 422, 'This item was published at least once — archive it instead of deleting.');
+
+        $knowledgeItem->delete();
+        $this->auditLog->record('deleted', $knowledgeItem);
+
+        return response()->json(['message' => 'Knowledge item deleted.']);
+    }
+
+    /**
+     * ADR-021 #1/#2: a draft item's single version is updated in place.
+     * A published item's first edit creates a pending version (carrying over
+     * whatever fields this edit didn't touch from the current version);
+     * a second edit before publish/discard updates that same pending version.
+     */
+    private function applyVersionEdit(KnowledgeItem $knowledgeItem, array $versionFields, int $userId): void
+    {
+        if ($knowledgeItem->status === 'draft') {
+            $knowledgeItem->versions()->orderByDesc('version_number')->first()->update($versionFields);
+
+            return;
+        }
+
+        if ($pending = $knowledgeItem->pendingVersion()) {
+            $pending->update($versionFields);
+
+            return;
+        }
+
+        $latest = $knowledgeItem->versions()->orderByDesc('version_number')->first();
+        $carriedOver = [];
+        foreach (self::VERSION_FIELDS as $field) {
+            $carriedOver[$field] = $latest->{$field};
+        }
+
+        KnowledgeVersion::create(array_merge($carriedOver, $versionFields, [
+            'knowledge_item_id' => $knowledgeItem->id,
+            'version_number' => $latest->version_number + 1,
+            'creation_method' => 'manual',
+            'created_by' => $userId,
+        ]));
+    }
+}

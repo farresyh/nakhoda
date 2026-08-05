@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\KnowledgeItem;
+use App\Models\KnowledgeVersion;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class KnowledgeItemLifecycleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function leader(Organization $organization): User
+    {
+        return User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'leader',
+            'status' => 'active',
+        ]);
+    }
+
+    private function draftItem(Organization $organization, User $leader): KnowledgeItem
+    {
+        $item = KnowledgeItem::factory()->create([
+            'organization_id' => $organization->id,
+            'status' => 'draft',
+            'created_by' => $leader->id,
+        ]);
+        KnowledgeVersion::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_item_id' => $item->id,
+            'version_number' => 1,
+            'created_by' => $leader->id,
+        ]);
+
+        return $item->refresh();
+    }
+
+    public function test_publishing_a_draft_item_promotes_its_one_version(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $version = $item->versions->first();
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")
+            ->assertOk()
+            ->assertJsonPath('knowledge_item.status', 'published')
+            ->assertJsonPath('knowledge_item.current_version_id', $version->id);
+
+        $version->refresh();
+        $this->assertSame($leader->id, $version->approved_by);
+        $this->assertNotNull($version->approved_at);
+        $this->assertDatabaseHas('knowledge_audit_logs', ['action' => 'published', 'auditable_id' => $item->id]);
+    }
+
+    public function test_publishing_with_no_pending_changes_is_rejected(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")
+            ->assertStatus(422);
+    }
+
+    public function test_publishing_a_pending_edit_moves_current_version_id_to_it(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish");
+
+        $this->actingAs($leader)->putJson("/api/leader/knowledge-items/{$item->id}", ['approved_content' => 'Edited']);
+        $pendingId = $item->fresh()->pendingVersion()->id;
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")
+            ->assertOk()
+            ->assertJsonPath('knowledge_item.current_version_id', $pendingId);
+
+        $this->assertNull($item->fresh()->pendingVersion());
+    }
+
+    public function test_cannot_publish_an_archived_item_directly(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $item->update(['status' => 'archived']);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")
+            ->assertStatus(422);
+    }
+
+    public function test_unpublishing_keeps_current_version_id_intact(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish");
+        $currentVersionId = $item->fresh()->current_version_id;
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/unpublish")
+            ->assertOk()
+            ->assertJsonPath('knowledge_item.status', 'draft')
+            ->assertJsonPath('knowledge_item.current_version_id', $currentVersionId);
+
+        $this->assertTrue($item->fresh()->hasBeenPublished());
+    }
+
+    public function test_cannot_unpublish_a_draft_item(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/unpublish")
+            ->assertStatus(422);
+    }
+
+    public function test_leader_can_archive_a_draft_or_published_item(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $draft = $this->draftItem($organization, $leader);
+        $published = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$published->id}/publish");
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$draft->id}/archive")
+            ->assertOk()->assertJsonPath('knowledge_item.status', 'archived');
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$published->id}/archive")
+            ->assertOk()->assertJsonPath('knowledge_item.status', 'archived');
+    }
+
+    public function test_cannot_archive_an_already_archived_item(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $item->update(['status' => 'archived']);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/archive")
+            ->assertStatus(422);
+    }
+
+    public function test_restoring_an_archived_item_lands_on_draft_not_published(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish");
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/archive");
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/restore")
+            ->assertOk()
+            ->assertJsonPath('knowledge_item.status', 'draft');
+
+        // current_version_id survives the archive/restore round-trip.
+        $this->assertTrue($item->fresh()->hasBeenPublished());
+    }
+
+    public function test_cannot_restore_an_item_that_is_not_archived(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/restore")
+            ->assertStatus(422);
+    }
+
+    public function test_leader_can_discard_a_pending_edit(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish");
+        $this->actingAs($leader)->putJson("/api/leader/knowledge-items/{$item->id}", ['approved_content' => 'Discard me']);
+        $pendingId = $item->fresh()->pendingVersion()->id;
+
+        $this->actingAs($leader)->deleteJson("/api/leader/knowledge-items/{$item->id}/pending-version")
+            ->assertOk();
+
+        $this->assertNull($item->fresh()->pendingVersion());
+        $this->assertDatabaseMissing('knowledge_versions', ['id' => $pendingId]);
+    }
+
+    public function test_discarding_with_no_pending_edit_is_rejected(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish");
+
+        $this->actingAs($leader)->deleteJson("/api/leader/knowledge-items/{$item->id}/pending-version")
+            ->assertStatus(422);
+    }
+
+    public function test_agent_cannot_perform_any_lifecycle_action(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = User::factory()->create(['organization_id' => $organization->id, 'role' => 'agent', 'status' => 'active']);
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+
+        $this->actingAs($agent)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertForbidden();
+    }
+
+    public function test_leader_cannot_run_lifecycle_actions_on_another_organizations_item(): void
+    {
+        $orgA = Organization::factory()->create();
+        $orgB = Organization::factory()->create();
+        $leaderA = $this->leader($orgA);
+        $leaderB = $this->leader($orgB);
+        $itemB = $this->draftItem($orgB, $leaderB);
+
+        $this->actingAs($leaderA)->postJson("/api/leader/knowledge-items/{$itemB->id}/publish")->assertNotFound();
+    }
+}

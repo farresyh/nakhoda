@@ -82,3 +82,251 @@ export async function getMe(): Promise<AuthUser | null> {
   const data = await res.json();
   return data.user;
 }
+
+async function leaderFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await apiFetch(path, options);
+  if (!res.ok) await parseErrorResponse(res);
+  return res.json();
+}
+
+// PROD-1, PROD-2.
+export type Product = {
+  id: number;
+  organization_id: number;
+  name: string;
+  provider_reference: string | null;
+  product_code: string | null;
+  description: string | null;
+  effective_date: string | null;
+  status: "active" | "inactive";
+};
+
+export type ProductInput = {
+  name: string;
+  provider_reference?: string | null;
+  product_code?: string | null;
+  description?: string | null;
+  effective_date?: string | null;
+};
+
+export async function listProducts(): Promise<Product[]> {
+  const data = await leaderFetch<{ products: Product[] }>("/api/leader/products");
+  return data.products;
+}
+
+export async function createProduct(input: ProductInput): Promise<Product> {
+  const data = await leaderFetch<{ product: Product }>("/api/leader/products", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.product;
+}
+
+export async function updateProduct(id: number, input: ProductInput): Promise<Product> {
+  const data = await leaderFetch<{ product: Product }>(`/api/leader/products/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return data.product;
+}
+
+export async function setProductStatus(id: number, status: "active" | "inactive"): Promise<Product> {
+  const data = await leaderFetch<{ product: Product }>(
+    `/api/leader/products/${id}/${status === "active" ? "activate" : "deactivate"}`,
+    { method: "POST" }
+  );
+  return data.product;
+}
+
+// PROD-3.
+export type KnowledgeCategory = {
+  id: number;
+  organization_id: number;
+  name: string;
+  description: string | null;
+  sort_order: number;
+  status: "active" | "inactive";
+};
+
+export type KnowledgeCategoryInput = {
+  name: string;
+  description?: string | null;
+};
+
+export async function listKnowledgeCategories(): Promise<KnowledgeCategory[]> {
+  const data = await leaderFetch<{ knowledge_categories: KnowledgeCategory[] }>(
+    "/api/leader/knowledge-categories"
+  );
+  return data.knowledge_categories;
+}
+
+export async function createKnowledgeCategory(input: KnowledgeCategoryInput): Promise<KnowledgeCategory> {
+  const data = await leaderFetch<{ knowledge_category: KnowledgeCategory }>(
+    "/api/leader/knowledge-categories",
+    { method: "POST", body: JSON.stringify(input) }
+  );
+  return data.knowledge_category;
+}
+
+export async function updateKnowledgeCategory(
+  id: number,
+  input: KnowledgeCategoryInput
+): Promise<KnowledgeCategory> {
+  const data = await leaderFetch<{ knowledge_category: KnowledgeCategory }>(
+    `/api/leader/knowledge-categories/${id}`,
+    { method: "PUT", body: JSON.stringify(input) }
+  );
+  return data.knowledge_category;
+}
+
+export async function setKnowledgeCategoryStatus(
+  id: number,
+  status: "active" | "inactive"
+): Promise<KnowledgeCategory> {
+  const data = await leaderFetch<{ knowledge_category: KnowledgeCategory }>(
+    `/api/leader/knowledge-categories/${id}/${status === "active" ? "activate" : "deactivate"}`,
+    { method: "POST" }
+  );
+  return data.knowledge_category;
+}
+
+export async function reorderKnowledgeCategories(orderedIds: number[]): Promise<KnowledgeCategory[]> {
+  const data = await leaderFetch<{ knowledge_categories: KnowledgeCategory[] }>(
+    "/api/leader/knowledge-categories/reorder",
+    { method: "POST", body: JSON.stringify({ ordered_ids: orderedIds }) }
+  );
+  return data.knowledge_categories;
+}
+
+// KNOW-1, KNOW-2, KNOW-7. Lifecycle transitions (publish/unpublish/archive/restore) are Task #4.
+export type KnowledgeItemStatus = "draft" | "published" | "archived";
+export type KnowledgeContentType = "product_fact" | "sales_guidance" | "general";
+
+export type KnowledgeVersion = {
+  id: number;
+  knowledge_item_id: number;
+  version_number: number;
+  approved_content: string;
+  language: string;
+  tags: string[];
+  question_variations: string | null;
+  customer_response_example: string | null;
+  content_type: KnowledgeContentType;
+  creation_method: string;
+  effective_date: string | null;
+  created_at: string;
+};
+
+export type KnowledgeItem = {
+  id: number;
+  organization_id: number;
+  title: string;
+  category_id: number | null;
+  product_id: number | null;
+  status: KnowledgeItemStatus;
+  current_version_id: number | null;
+  created_at: string;
+  updated_at: string;
+  category?: KnowledgeCategory | null;
+  product?: Product | null;
+  current_version?: KnowledgeVersion | null;
+};
+
+export type KnowledgeItemInput = {
+  title: string;
+  category_id?: number | null;
+  product_id?: number | null;
+  approved_content: string;
+  language?: string;
+  tags?: string[];
+  question_variations?: string | null;
+  customer_response_example?: string | null;
+  content_type?: KnowledgeContentType;
+  effective_date?: string | null;
+};
+
+export type Paginated<T> = {
+  data: T[];
+  current_page: number;
+  last_page: number;
+  total: number;
+};
+
+export type KnowledgeItemFilters = {
+  search?: string;
+  status?: KnowledgeItemStatus;
+  category_id?: number;
+  product_id?: number;
+};
+
+export async function listKnowledgeItems(filters: KnowledgeItemFilters = {}): Promise<Paginated<KnowledgeItem>> {
+  const query = new URLSearchParams();
+  if (filters.search) query.set("search", filters.search);
+  if (filters.status) query.set("status", filters.status);
+  if (filters.category_id) query.set("category_id", String(filters.category_id));
+  if (filters.product_id) query.set("product_id", String(filters.product_id));
+  const qs = query.toString();
+  const data = await leaderFetch<{ knowledge_items: Paginated<KnowledgeItem> }>(
+    `/api/leader/knowledge-items${qs ? `?${qs}` : ""}`
+  );
+  return data.knowledge_items;
+}
+
+export async function getKnowledgeItem(
+  id: number
+): Promise<{
+  knowledge_item: KnowledgeItem;
+  pending_version: KnowledgeVersion | null;
+  latest_version: KnowledgeVersion | null;
+}> {
+  return leaderFetch(`/api/leader/knowledge-items/${id}`);
+}
+
+export async function createKnowledgeItem(input: KnowledgeItemInput): Promise<KnowledgeItem> {
+  const data = await leaderFetch<{ knowledge_item: KnowledgeItem }>("/api/leader/knowledge-items", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.knowledge_item;
+}
+
+export async function updateKnowledgeItem(
+  id: number,
+  input: Partial<KnowledgeItemInput>
+): Promise<KnowledgeItem> {
+  const data = await leaderFetch<{ knowledge_item: KnowledgeItem }>(`/api/leader/knowledge-items/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return data.knowledge_item;
+}
+
+export async function deleteKnowledgeItem(id: number): Promise<void> {
+  await leaderFetch(`/api/leader/knowledge-items/${id}`, { method: "DELETE" });
+}
+
+// Lifecycle (ADR-021): create/open/edit/archive/publish/unpublish/restore/delete — no "duplicate".
+async function lifecycleAction(id: number, action: string, method: "POST" | "DELETE" = "POST"): Promise<KnowledgeItem> {
+  const data = await leaderFetch<{ knowledge_item: KnowledgeItem }>(
+    `/api/leader/knowledge-items/${id}/${action}`,
+    { method }
+  );
+  return data.knowledge_item;
+}
+
+export const publishKnowledgeItem = (id: number) => lifecycleAction(id, "publish");
+export const unpublishKnowledgeItem = (id: number) => lifecycleAction(id, "unpublish");
+export const archiveKnowledgeItem = (id: number) => lifecycleAction(id, "archive");
+export const restoreKnowledgeItem = (id: number) => lifecycleAction(id, "restore");
+export const discardPendingVersion = (id: number) => lifecycleAction(id, "pending-version", "DELETE");
+
+// KNOW-9: version history, state computed server-side (never stored — ADR-021 #1).
+export type KnowledgeVersionState = "current" | "pending" | "superseded" | "draft";
+export type KnowledgeVersionWithState = KnowledgeVersion & { state: KnowledgeVersionState };
+
+export async function listKnowledgeItemVersions(id: number): Promise<KnowledgeVersionWithState[]> {
+  const data = await leaderFetch<{ versions: KnowledgeVersionWithState[] }>(
+    `/api/leader/knowledge-items/${id}/versions`
+  );
+  return data.versions;
+}

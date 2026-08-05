@@ -26,4 +26,9 @@ class Organization extends Model
     {
         return $this->hasMany(KnowledgeCategory::class);
     }
+
+    public function knowledgeItems(): HasMany
+    {
+        return $this->hasMany(KnowledgeItem::class);
+    }
 }

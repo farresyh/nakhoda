@@ -6,8 +6,11 @@ import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import {
   BoxCubeIcon,
+  BoxIcon,
   CalenderIcon,
   ChevronDownIcon,
+  DocsIcon,
+  FolderIcon,
   GridIcon,
   HorizontaLDots,
   ListIcon,
@@ -31,6 +34,21 @@ const navItems: NavItem[] = [
     icon: <GridIcon />,
     name: "Dashboard",
     subItems: [{ name: "Ecommerce", path: "/", pro: false }],
+  },
+  {
+    icon: <DocsIcon />,
+    name: "Knowledge Library",
+    path: "/leader/knowledge-items",
+  },
+  {
+    icon: <BoxIcon />,
+    name: "Products",
+    path: "/leader/products",
+  },
+  {
+    icon: <FolderIcon />,
+    name: "Knowledge Categories",
+    path: "/leader/knowledge-categories",
   },
   {
     icon: <CalenderIcon />,
