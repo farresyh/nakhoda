@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AnswerFeedback;
+use App\Models\Conversation;
+use App\Models\Message;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * Backs /llm/chat (Next.js) — every message and its sources are persisted
+ * here, never in Next.js (docs/adr.md ADR-004). A conversation belongs to
+ * exactly the agent who started it (CONV-2 "own conversations") — this is
+ * an ownership check, stricter than plain org-scoping, done explicitly per
+ * method (no Policy classes in this codebase, same as everywhere else).
+ *
+ * The role=assistant row backing a streamed answer is write-ahead
+ * (docs/adr.md ADR-023 #7) — store() creates it with content=null,
+ * response_status='in_progress' BEFORE the LLM call starts; update() fills
+ * it in afterward. If that follow-up call never arrives, the row is left
+ * stuck at 'in_progress' for the Phase-4-slice-7 sweep job (not built yet)
+ * to eventually mark 'sync_failed' — this controller does nothing about
+ * that itself.
+ */
+class MessageController extends Controller
+{
+    public function store(Request $request, Conversation $conversation)
+    {
+        abort_if($conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        $data = $request->validate([
+            'role' => ['required', Rule::in(['agent', 'assistant'])],
+            'content' => ['nullable', 'string'],
+            'response_status' => ['nullable', Rule::in(['answered', 'canned', 'blocked', 'insufficient', 'in_progress', 'sync_failed'])],
+        ]);
+
+        $message = $conversation->messages()->create($data);
+
+        return response()->json(['message' => $message], 201);
+    }
+
+    public function update(Request $request, Message $message)
+    {
+        abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        $data = $request->validate([
+            'content' => ['nullable', 'string'],
+            'response_status' => ['required', Rule::in(['answered', 'canned', 'blocked', 'insufficient', 'in_progress', 'sync_failed'])],
+        ]);
+
+        $message->update($data);
+
+        return response()->json(['message' => $message->fresh()]);
+    }
+
+    public function storeSources(Request $request, Message $message)
+    {
+        abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        $data = $request->validate([
+            'sources' => ['required', 'array'],
+            'sources.*.knowledge_version_id' => ['required', 'integer', 'exists:knowledge_versions,id'],
+            'sources.*.chunk_source_field' => ['required', Rule::in(['approved_content', 'question_variations', 'customer_response_example'])],
+            'sources.*.chunk_index' => ['required', 'integer', 'min:0'],
+            'sources.*.similarity_score' => ['required', 'numeric', 'between:0,1'],
+        ]);
+
+        $rows = collect($data['sources'])->map(fn (array $source) => [
+            ...$source,
+            'organization_id' => $request->user()->organization_id,
+            'message_id' => $message->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $message->sources()->insert($rows->all());
+
+        return response()->json(['sources' => $message->sources()->get()], 201);
+    }
+
+    /**
+     * CONV-4/5/6 (docs/prd.md §8.4, docs/adr.md ADR-023 #9) — one feedback
+     * row per message (upsert, migration-enforced unique on message_id):
+     * 'helpful'/'not_helpful' is a plain satisfaction signal, 'incorrect' IS
+     * the leader review item (review_status starts 'pending' — DASH-5/CONV-7
+     * read this row directly, there's no separate table). Only ever
+     * meaningful on an assistant message — an agent can't rate their own
+     * question.
+     */
+    public function storeFeedback(Request $request, Message $message)
+    {
+        abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+        abort_if($message->role !== 'assistant', 422, 'Only an assistant message can receive feedback.');
+
+        $data = $request->validate([
+            'feedback_type' => ['required', Rule::in(['helpful', 'not_helpful', 'incorrect'])],
+            'reason' => ['nullable', 'string'],
+        ]);
+
+        $feedback = AnswerFeedback::updateOrCreate(
+            ['message_id' => $message->id],
+            [
+                'organization_id' => $request->user()->organization_id,
+                'agent_id' => $request->user()->id,
+                'feedback_type' => $data['feedback_type'],
+                'reason' => $data['reason'] ?? null,
+                'review_status' => 'pending',
+                'reviewed_by' => null,
+                'reviewed_at' => null,
+            ]
+        );
+
+        return response()->json(['feedback' => $feedback], 201);
+    }
+}

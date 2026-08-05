@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Never hard-deleted regardless of what happens to its parent KnowledgeItem
@@ -44,5 +45,14 @@ class KnowledgeVersion extends Model
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /**
+     * Only non-empty while this version is published+current (docs/adr.md
+     * ADR-023 #5) — hard-deleted the moment it stops being either.
+     */
+    public function chunks(): HasMany
+    {
+        return $this->hasMany(KnowledgeChunk::class);
     }
 }

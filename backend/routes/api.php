@@ -2,10 +2,14 @@
 
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\RetrievalController;
 use App\Http\Controllers\SourceDocumentController;
+use App\Http\Controllers\SystemSettingController;
 use Illuminate\Support\Facades\Route;
 
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
@@ -14,6 +18,20 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+
+    // Phase 4 (docs/prd.md §10) — agent + leader accessible, not
+    // leader-only, unlike everything else in this file so far.
+    Route::post('/retrieve', [RetrievalController::class, 'retrieve']);
+    Route::get('/system-settings', [SystemSettingController::class, 'show']);
+    Route::get('/conversations', [ConversationController::class, 'index']);
+    Route::post('/conversations', [ConversationController::class, 'store']);
+    Route::get('/conversations/{conversation}', [ConversationController::class, 'show']);
+    Route::put('/conversations/{conversation}', [ConversationController::class, 'update']);
+    Route::delete('/conversations/{conversation}', [ConversationController::class, 'destroy']);
+    Route::post('/conversations/{conversation}/messages', [MessageController::class, 'store']);
+    Route::put('/messages/{message}', [MessageController::class, 'update']);
+    Route::post('/messages/{message}/sources', [MessageController::class, 'storeSources']);
+    Route::post('/messages/{message}/feedback', [MessageController::class, 'storeFeedback']);
 
     // Leader/Admin Portal (AUTH-2) — USER-1..USER-5.
     Route::middleware('leader')->prefix('leader')->group(function () {

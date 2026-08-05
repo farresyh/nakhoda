@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ChunkKnowledgeVersion;
 use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Services\AuditLogService;
@@ -205,10 +206,21 @@ class KnowledgeItemController extends Controller
 
         abort_if(! $versionToPublish, 422, 'No pending changes to publish.');
 
+        // Captured before the transaction — this is the version being
+        // superseded (null on a first-ever publish from draft).
+        $previousVersion = $knowledgeItem->currentVersion;
+
         DB::transaction(function () use ($knowledgeItem, $versionToPublish) {
             $versionToPublish->update(['approved_by' => auth()->id(), 'approved_at' => now()]);
             $knowledgeItem->update(['status' => 'published', 'current_version_id' => $versionToPublish->id]);
         });
+
+        // docs/adr.md ADR-023 #5 — a chunk only exists while its version is
+        // published+current; the version current_version_id just moved away
+        // from is neither anymore, so its chunks (a regenerable artifact,
+        // not source-of-truth) are deleted rather than kept around.
+        $previousVersion?->chunks()->delete();
+        ChunkKnowledgeVersion::dispatch($versionToPublish);
 
         $this->auditLog->record('published', $knowledgeItem, ['version_id' => $versionToPublish->id]);
 
@@ -224,6 +236,10 @@ class KnowledgeItemController extends Controller
     {
         abort_if($knowledgeItem->status !== 'published', 422, 'Only a published item can be unpublished.');
 
+        // ADR-023 #5 — no longer servable once status isn't 'published'
+        // (KNOW-5), regardless of current_version_id staying put; its
+        // chunks go with it, idempotent if already gone.
+        $knowledgeItem->currentVersion?->chunks()->delete();
         $knowledgeItem->update(['status' => 'draft']);
         $this->auditLog->record('unpublished', $knowledgeItem);
 
@@ -238,6 +254,10 @@ class KnowledgeItemController extends Controller
     {
         abort_if($knowledgeItem->status === 'archived', 422, 'This item is already archived.');
 
+        // ADR-023 #5 — same reasoning as unpublish(); a no-op if this item
+        // was a never-published draft (no chunks ever existed) or was
+        // already unpublished first (chunks already gone).
+        $knowledgeItem->currentVersion?->chunks()->delete();
         $knowledgeItem->update(['status' => 'archived']);
         $this->auditLog->record('archived', $knowledgeItem);
 

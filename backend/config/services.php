@@ -18,6 +18,12 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    // Embeddings only (docs/adr.md ADR-004/ADR-006) — LLM completion is
+    // called from frontend/, never from here.
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

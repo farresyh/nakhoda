@@ -411,3 +411,66 @@ export async function triggerIngestionSuggestion(sourceDocumentId: number): Prom
   });
   return res.ok;
 }
+
+// CONV-2/3/7 (docs/prd.md §8.4, docs/adr.md ADR-023 #13 slice 5).
+export type MessageFeedbackType = "helpful" | "not_helpful" | "incorrect";
+
+export type ConversationMessage = {
+  id: number;
+  role: "agent" | "assistant";
+  content: string | null;
+  response_status: string | null;
+  created_at: string;
+  feedback: { feedback_type: MessageFeedbackType } | null;
+};
+
+export type Conversation = {
+  id: number;
+  agent_id: number;
+  title: string | null;
+  messages_count?: number;
+  review_state: "pending" | "reviewed" | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ConversationWithMessages = Conversation & { messages: ConversationMessage[] };
+
+export async function listConversations(search?: string): Promise<Paginated<Conversation>> {
+  const query = search ? `?search=${encodeURIComponent(search)}` : "";
+  const data = await leaderFetch<{ conversations: Paginated<Conversation> }>(`/api/conversations${query}`);
+  return data.conversations;
+}
+
+export async function getConversation(id: number): Promise<ConversationWithMessages> {
+  const data = await leaderFetch<{ conversation: ConversationWithMessages }>(`/api/conversations/${id}`);
+  return data.conversation;
+}
+
+export async function renameConversation(id: number, title: string): Promise<Conversation> {
+  const data = await leaderFetch<{ conversation: Conversation }>(`/api/conversations/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ title }),
+  });
+  return data.conversation;
+}
+
+export async function deleteConversation(id: number): Promise<void> {
+  await leaderFetch(`/api/conversations/${id}`, { method: "DELETE" });
+}
+
+// CONV-4/5/6 — one feedback row per message (upserted server-side).
+export async function submitMessageFeedback(messageId: number, feedbackType: MessageFeedbackType, reason?: string): Promise<void> {
+  await leaderFetch(`/api/messages/${messageId}/feedback`, {
+    method: "POST",
+    body: JSON.stringify({ feedback_type: feedbackType, reason }),
+  });
+}
+
+// CHAT-14 (docs/adr.md ADR-023 #11) — null means the org hasn't customized
+// it (no Settings UI to do so until Phase 8); callers fall back to a
+// platform-default string, never a hardcoded org-specific one.
+export async function getComplianceReminder(): Promise<string | null> {
+  const data = await leaderFetch<{ compliance_reminder_text: string | null }>("/api/system-settings");
+  return data.compliance_reminder_text;
+}

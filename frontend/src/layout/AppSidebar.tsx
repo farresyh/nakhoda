@@ -8,6 +8,7 @@ import {
   BoxCubeIcon,
   BoxIcon,
   CalenderIcon,
+  ChatIcon,
   ChevronDownIcon,
   DocsIcon,
   FileIcon,
@@ -35,6 +36,11 @@ const navItems: NavItem[] = [
     icon: <GridIcon />,
     name: "Dashboard",
     subItems: [{ name: "Ecommerce", path: "/", pro: false }],
+  },
+  {
+    icon: <ChatIcon />,
+    name: "Knowledge Assistant",
+    path: "/chat",
   },
   {
     icon: <DocsIcon />,

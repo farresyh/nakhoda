@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['name', 'code', 'vertical', 'provider_reference', 'display_name', 'status'])]
 class Organization extends Model
@@ -30,5 +31,15 @@ class Organization extends Model
     public function knowledgeItems(): HasMany
     {
         return $this->hasMany(KnowledgeItem::class);
+    }
+
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class);
+    }
+
+    public function systemSetting(): HasOne
+    {
+        return $this->hasOne(SystemSetting::class);
     }
 }

@@ -1,0 +1,35 @@
+import { NextRequest, NextResponse } from "next/server";
+import { ChatError, handleChatMessage } from "@/lib/chat/completion";
+
+/**
+ * Phase 4 Knowledge Assistant chat turn (docs/prd.md §8.3). Same /llm/*
+ * namespace as ingestion-suggest (ADR-004/ADR-022 #5) — deliberately not
+ * under /api/*, which next.config.ts's rewrite claims end-to-end (ADR-003).
+ * Returns either a normal JSON body (blocked/canned/gatekeeper-match/
+ * insufficient — all instant, no LLM call) or a streamed plain-text body
+ * with X-Chat-Response-Type: stream (the only outcome that calls an LLM) —
+ * see src/lib/chat/completion.ts for the full branching logic.
+ */
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+
+  if (typeof body?.message !== "string") {
+    return NextResponse.json({ message: "message is required." }, { status: 422 });
+  }
+
+  try {
+    return await handleChatMessage(request, {
+      conversationId: typeof body.conversationId === "number" ? body.conversationId : null,
+      message: body.message,
+      scope: body.scope,
+      productId: body.productId,
+      categoryId: body.categoryId,
+    });
+  } catch (error) {
+    if (error instanceof ChatError) {
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    }
+    console.error("[llm/chat] unexpected error", error);
+    return NextResponse.json({ message: "The Knowledge Assistant hit an unexpected error. Please try again." }, { status: 502 });
+  }
+}

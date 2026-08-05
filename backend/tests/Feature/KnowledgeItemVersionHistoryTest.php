@@ -7,11 +7,23 @@ use App\Models\KnowledgeVersion;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class KnowledgeItemVersionHistoryTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // publish() now dispatches ChunkKnowledgeVersion (docs/adr.md
+        // ADR-023 #5) — faked here so tests never make a real OpenAI call
+        // (OPENAI_API_KEY leaks through into the test env from .env, since
+        // phpunit.xml doesn't blank it).
+        Queue::fake();
+    }
 
     private function leader(Organization $organization): User
     {

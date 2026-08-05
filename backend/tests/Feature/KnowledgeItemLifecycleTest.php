@@ -2,16 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ChunkKnowledgeVersion;
+use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class KnowledgeItemLifecycleTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // publish() now dispatches ChunkKnowledgeVersion (docs/adr.md
+        // ADR-023 #5) — faked here so tests never make a real OpenAI call
+        // (OPENAI_API_KEY leaks through into the test env from .env, since
+        // phpunit.xml doesn't blank it).
+        Queue::fake();
+    }
 
     private function leader(Organization $organization): User
     {
@@ -219,5 +233,80 @@ class KnowledgeItemLifecycleTest extends TestCase
         $itemB = $this->draftItem($orgB, $leaderB);
 
         $this->actingAs($leaderA)->postJson("/api/leader/knowledge-items/{$itemB->id}/publish")->assertNotFound();
+    }
+
+    public function test_publishing_dispatches_the_chunking_job_for_the_version_being_published(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+
+        Queue::assertPushed(ChunkKnowledgeVersion::class);
+    }
+
+    public function test_republishing_deletes_the_superseded_versions_chunks(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+        $firstVersion = $item->refresh()->currentVersion;
+        KnowledgeChunk::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_version_id' => $firstVersion->id,
+        ]);
+
+        $this->actingAs($leader)->putJson("/api/leader/knowledge-items/{$item->id}", [
+            'title' => $item->title,
+            'approved_content' => 'Updated content that creates a pending version.',
+        ])->assertOk();
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+
+        $this->assertCount(0, $firstVersion->chunks()->get());
+    }
+
+    public function test_unpublishing_deletes_the_current_versions_chunks(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+        $version = $item->refresh()->currentVersion;
+        KnowledgeChunk::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_version_id' => $version->id,
+        ]);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/unpublish")->assertOk();
+
+        $this->assertCount(0, $version->chunks()->get());
+    }
+
+    public function test_archiving_a_published_item_deletes_its_current_versions_chunks(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+        $version = $item->refresh()->currentVersion;
+        KnowledgeChunk::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_version_id' => $version->id,
+        ]);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/archive")->assertOk();
+
+        $this->assertCount(0, $version->chunks()->get());
+    }
+
+    public function test_archiving_a_never_published_draft_does_not_error_with_no_chunks_to_clean_up(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/archive")->assertOk();
     }
 }
