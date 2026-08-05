@@ -1,0 +1,9 @@
+# Multi-app repo (docs/adr.md ADR-010) — backend/ and frontend/ each carry
+# their own .gitignore for framework-specific ignores. This root file only
+# covers things that could appear anywhere in the tree.
+
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/

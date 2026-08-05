@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Sanctum SPA session auth (docs/adr.md ADR-003) — session/cookie based, no
+ * token is ever returned to the client. The frontend must call
+ * GET /sanctum/csrf-cookie once before POSTing here.
+ *
+ * AUTH_INDICATOR_COOKIE exists only so frontend/src/proxy.ts can do an
+ * optimistic "is someone logged in" check without a DB call. Laravel's own
+ * session cookie is NOT a valid signal for that — it's issued to every
+ * visitor, authenticated or not (StartSession runs regardless of login state),
+ * so its mere presence doesn't mean logged in; using it that way was a real
+ * bug caught by manual testing (logout left a fresh anonymous session cookie
+ * behind, so the optimistic check still thought someone was logged in).
+ * This cookie carries no session data — httponly is fine since Proxy reads
+ * the Cookie header server-side, not via document.cookie — and every real
+ * authorization decision still happens server-side regardless of this cookie.
+ */
+class AuthController extends Controller
+{
+    public const AUTH_INDICATOR_COOKIE = 'nakhoda_authed';
+
+    public function login(Request $request)
+    {
+        $credentials = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+
+        if (! Auth::attempt($credentials, remember: false)) {
+            throw ValidationException::withMessages([
+                'email' => 'These credentials do not match our records.',
+            ]);
+        }
+
+        $user = Auth::user();
+
+        if ($user->status !== 'active') {
+            Auth::logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'This account has been deactivated.',
+            ]);
+        }
+
+        $request->session()->regenerate();
+
+        $user->forceFill(['last_login_at' => now()])->save();
+
+        Cookie::queue(Cookie::forever(self::AUTH_INDICATOR_COOKIE, '1'));
+
+        return response()->json([
+            'user' => $user->load('organization'),
+        ]);
+    }
+
+    public function logout(Request $request)
+    {
+        Auth::guard('web')->logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        Cookie::queue(Cookie::forget(self::AUTH_INDICATOR_COOKIE));
+
+        return response()->noContent();
+    }
+
+    public function me(Request $request)
+    {
+        return response()->json([
+            'user' => $request->user()->load('organization'),
+        ]);
+    }
+}

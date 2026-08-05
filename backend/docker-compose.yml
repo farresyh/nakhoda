@@ -1,0 +1,17 @@
+name: nakhoda
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nakhoda
+      POSTGRES_USER: nakhoda
+      POSTGRES_PASSWORD: nakhoda
+    ports:
+      - "5433:5432"
+    volumes:
+      - nakhoda-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  nakhoda-postgres-data:

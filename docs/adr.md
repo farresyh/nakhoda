@@ -1,0 +1,242 @@
+# Nakhoda — Architecture Decision Records
+
+Rekod keputusan seni bina dan rasional di sebaliknya. Ditulis sebelum baris kod pertama (pre-scaffold), hasil sesi perbincangan/grilling penuh dengan founder — bukan retrofit selepas kod wujud. Baca ni dulu sebelum ubah apa-apa yang bersentuhan dengan keputusan di bawah; kalau nak reverse satu keputusan, tambah ADR baru yang supersede, jangan edit ADR lama.
+
+---
+
+## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
+
+**Status:** Accepted
+
+**Decision:** `backend/` ialah Laravel yang berfungsi sebagai API sahaja (tiada Blade view untuk UI produk). `frontend/` ialah satu Next.js (React) app yang menjadi satu-satunya UI untuk kedua-dua Agent Portal dan Leader/Admin Portal.
+
+**Rationale:** Founder eksplisit nak stack dipisahkan (bukan Laravel+Livewire/Inertia sebagai satu unit) sebab sistem ni "bermain dengan integration LLM, RAG, knowledge library" — React/Next.js ekosistem (Vercel AI SDK) jauh lebih matang untuk UX streaming chat berbanding cuba streaming SSE dari PHP. Laravel kekal sebagai system of record (auth, knowledge lifecycle, audit) sebab itu kekuatan dia (Eloquent, migration, queue).
+
+**Consequence:** Dua deployment berasingan, dua `package.json`/`composer.json`, kena jaga API contract antara keduanya secara manual (tiada shared type-gen automatik di MVP — lihat ADR-010).
+
+---
+
+## ADR-002: Next.js cover KEDUA-DUA portal, bukan Filament+Next.js split
+
+**Status:** Accepted (menggantikan alternatif yang dipertimbang: Next.js untuk Agent Portal sahaja + Laravel/Filament untuk Leader/Admin)
+
+**Decision:** Satu Next.js app deploy semua UI — Agent chat/roleplay DAN Leader dashboard/knowledge library/agent management.
+
+**Rationale:** Founder pilih pendekatan ni walaupun alternatif (Filament untuk Leader/Admin) lebih laju untuk CRUD out-of-the-box. Keputusan founder: satu design system konsisten, satu stack untuk maintain, lebih penting daripada kelajuan awal CRUD scaffolding.
+
+**Consequence:** Semua table/form/filter untuk Leader Portal (Knowledge Library, Product management, Unanswered Questions queue, dsb) kena dibina dalam React dari asas TailAdmin free (lihat ADR-011) — tiada CRUD generator percuma macam Filament bagi.
+
+---
+
+## ADR-003: Auth — Sanctum SPA cookie-based, via Next.js proxy/rewrite (bukan bearer token, bukan subdomain custom)
+
+**Status:** Accepted
+
+**Decision:** Auth guna Laravel Sanctum SPA mode (httponly cookie + CSRF token). Next.js `next.config.js` rewrite semua panggilan `/api/*` supaya browser nampak ia same-origin dengan Next.js app — Laravel dipanggil secara dalaman melalui proxy ni, bukan cross-origin terus dari browser.
+
+**Rationale:** Dipertimbangkan bearer-token (ikut pattern project sedia ada founder, kedairuncitsoloz) tapi ditolak sebab: (1) kedairuncitsoloz punya bearer-token dipilih atas sebab konteks berbeza (guest-checkout storefront tanpa akaun customer sebenar — ADR-011 project tu), bukan analisis keselamatan mendalam; (2) sistem Nakhoda setiap user ada akaun sebenar dengan data sensitif (customer info yang agent masukkan), jadi bar keselamatan lebih tinggi — cookie httponly elak token disentuh JS (elak XSS-token-theft). Proxy/rewrite dipilih berbanding subdomain custom (`app.domain.com`+`api.domain.com`) sebab domain/branding produk belum settle (masih codename "Nakhoda") — proxy berfungsi terus atas default preview URL Vercel/Railway semasa dev/demo tanpa perlu domain dikunci awal.
+
+**Consequence:** Semua panggilan Laravel dari Next.js client-side WAJIB laluan proxy (`/api/*` relative path), bukan URL Laravel terus. Migrate ke subdomain custom kemudian (bila domain settle) adalah trivial — tukar config rewrite sahaja, tak sentuh kod business logic.
+
+---
+
+## ADR-004: LLM completion call asal dari Next.js; Laravel hanya sedia retrieval + embedding
+
+**Status:** Accepted
+
+**Decision:** Bila agent hantar mesej — Next.js API route panggil Laravel `/api/retrieve` (pgvector search) dapatkan context, assemble prompt, **panggil LLM provider terus dari Next.js** guna Vercel AI SDK (`streamText`), stream terus ke UI. Selepas siap, Next.js POST balik transkrip + `knowledge_version_id` yang digunakan ke Laravel untuk disimpan (`messages`, `message_sources`).
+
+**Rationale:** Vercel AI SDK direka khusus untuk pattern streaming chat ni (`useChat`, `streamText`, `generateObject`) — PHP/Laravel boleh buat SSE tapi kurang ergonomic dan CORS/cookie untuk streaming cross-origin tambah kerja. Embedding (untuk indexing knowledge & query-time retrieval) kekal di Laravel sebab Laravel yang memiliki DB/pgvector — dua panggilan AI berbeza (embedding di Laravel, completion di Next.js), masing-masing di belakang service layer sendiri untuk AI Provider Portability (NFR).
+
+**Consequence:** Reliability risk — POST balik ke Laravel (`onFinish`) berlaku SELEPAS agent dah nampak jawapan penuh. Kalau POST gagal, jawapan sampai tapi `message_sources` traceability boleh hilang senyap. **Wajib** ada retry-with-backoff pada POST ni; kalau gagal juga, log sebagai `sync_failed` untuk reconcile — jangan silently drop (lihat NFR Reliability dalam prd.md).
+
+---
+
+## ADR-005: PostgreSQL + pgvector (bukan MySQL + vector DB berasingan)
+
+**Status:** Accepted
+
+**Decision:** Database ialah PostgreSQL dengan extension `pgvector` untuk vector search. Satu database untuk data relational DAN embedding — bukan MySQL+Pinecone/Qdrant.
+
+**Rationale:** Tenant-isolation (org-scoping) adalah NFR paling kritikal dalam sistem ni — dengan Postgres+pgvector, setiap retrieval query (org filter + status filter + similarity search) adalah **satu SQL query atomic**. Dengan MySQL+vector DB berasingan, retrieval jadi dua round-trip (vector DB → MySQL metadata), dan setiap perubahan knowledge (archive/edit) kena disync manual ke dua sistem — risiko sync-consistency tepat di kawasan paling safety-critical (contoh: knowledge archived di MySQL tapi masih ada di vector DB = KNOW-5 dilanggar senyap). Skala sistem ni (ratusan/ribuan chunk per organization) jauh di bawah had pgvector, jadi tiada keperluan sebenar untuk vector DB dedicated.
+
+**Consequence:** Perlu managed Postgres yang sokong pgvector extension (Supabase/Neon/Railway/RDS — semua sokong). Tiada kerja tambahan untuk sync dua sistem.
+
+---
+
+## ADR-006: DeepSeek untuk completion, OpenAI `text-embedding-3-small` untuk embedding
+
+**Status:** Accepted
+
+**Decision:** LLM completion (chat, roleplay, coaching report, knowledge builder) guna **DeepSeek**. Embedding (indexing + query retrieval) guna **OpenAI `text-embedding-3-small`**.
+
+**Rationale:** Founder pilih DeepSeek berbanding Claude Haiku 4.5 (kedua-dua dipertimbang) atas sebab kos — belum ada committed paying customer (lihat prd.md §7 Assumptions), jadi kos operasi paling rendah jadi keutamaan berbanding margin kualiti BM/EN yang Claude mungkin ada. Anthropic sendiri tiada model embedding, jadi provider embedding sentiasa berasingan dari completion provider — OpenAI dipilih sebab piawai industri, murah, dan sokongan multilingual solid.
+
+**Consequence:** Kedua-dua provider WAJIB di belakang service layer berasingan (AI Provider Portability NFR) — tukar DeepSeek ke provider lain kemudian (contoh bila revenue masuk, upgrade untuk kualiti) tak patut sentuh business logic, hanya config.
+
+---
+
+## ADR-007: Platform tanggung kos LLM by default, BYOK optional per organization
+
+**Status:** Accepted
+
+**Decision:** `organizations`/`system_settings` ada field `llm_mode` (`platform` | `byok`) dan `byok_api_key_encrypted` (nullable, encrypted at rest). Default `platform` — kos token ditanggung platform, dibundle dalam subscription. Leader boleh toggle ke `byok` dalam Settings kalau nak guna API key sendiri.
+
+**Rationale:** Buyer sasaran (leader insurance/property/MLM, kebanyakan tak teknikal) akan terhalang kalau dipaksa setup akaun LLM provider sendiri sebagai default — friction besar yang boleh bunuh sign-up. Platform tanggung cost by default memudahkan onboarding; BYOK kekal sebagai opsyen untuk org yang cost-conscious/teknikal.
+
+**Consequence:** Perlu metering usage per organization (NFR Cost Control) untuk elak platform mode jadi kos tak terkawal — cap/tier pricing perlu dirancang sebelum production launch sebenar (masih open question, lihat prd.md §16).
+
+---
+
+## ADR-008: Generic/white-label vertical scope dari hari satu (bukan takaful-only MVP)
+
+**Status:** Accepted
+
+**Decision:** Skema (`organization_id` + `vertical` field) dan build target dirancang generic (insurance, property, MLM, financial advisory) sejak permulaan — bukan fokus takaful sahaja dulu, walaupun hanya SATU contact (kawan takaful, status "interested belum committed") yang wujud semasa keputusan ni dibuat.
+
+**Rationale:** Founder pilih ni walaupun disyorkan sebaliknya (fokus takaful dulu, generalize lepas ada validation). Justifikasi founder: nak produk yang boleh terus jual/scale lepas demo pertama, tak nak bina dua kali.
+
+**Consequence — risiko yang direkodkan secara eksplisit**: kombinasi "generic scope + full MVP + belum ada committed customer" bermakna 1-2 bulan build effort berdasarkan spec yang **belum divalidate** oleh sesiapa di luar satu perbualan tak formal. Mitigation yang disyorkan (belum tentu dilaksana): discovery call ringkas dengan 2-3 prospect semasa fasa build untuk validate feature priority sebelum scope dikunci sepenuhnya.
+
+---
+
+## ADR-009: Full functional MVP dibina sequentially (Phase 1→9) sebelum sebarang outreach — bukan prototype-first
+
+**Status:** Accepted
+
+**Decision:** Semua 9 phase (Foundation → Knowledge Library → Document Ingestion → RAG Assistant → Unanswered Questions → Roleplay → Feedback/Dashboard → Notifications/Settings/Knowledge Builder/White-label → QA) dibina penuh dan berurutan sebelum demo/outreach pertama kepada mana-mana prospect, termasuk kawan takaful yang jadi sumber idea asal.
+
+**Rationale:** Founder pilih ni tiga kali berturutan walaupun disyorkan sebaliknya (prototype ringkas dulu untuk validate, atau reorder phase supaya dua feature yang dah confirmed — RAG Assistant + Roleplay — siap dulu untuk demo awal ~3-4 minggu). Justifikasi founder: nak produk "terus boleh jual/scale", tak nak bina dua kali.
+
+**Consequence**: Jarak masa antara idea asal dan demo pertama berpotensi panjang (1-2 bulan minimum, lebih kalau ada delay solo-build biasa). Disyorkan check-in berkala dengan kawan takaful (bukan demo, sekadar update status) supaya interest dia tak sejuk sebelum siap.
+
+---
+
+## ADR-010: Multi-app repo (bukan monorepo tooling sebenar)
+
+**Status:** Accepted
+
+**Decision:** `nakhoda/backend` (Laravel) dan `nakhoda/frontend` (Next.js) sebagai folder sibling dalam SATU git repo, masing-masing dengan `composer.json`/`package.json`, `node_modules`, install dan deploy sendiri. **Tiada** root `package.json`, `pnpm-workspace.yaml`, `turbo.json`, atau `nx.json`.
+
+**Rationale:** Ikut pattern yang founder dah guna dalam project sedia ada (kedairuncitsoloz — `backend/`, `admin/`, `storefront/` sebagai sibling folder tanpa workspace tooling). Ini **bukan** monorepo dalam erti teknikal (tiada shared dependency graph/build orchestration) — istilah tepat: "multi-app repo" atau polyrepo-layout-dalam-satu-git-repo. Sesuai untuk solo builder: senang urus (satu tempat), tanpa overhead workspace tooling yang tak diperlukan pada skala projek ni.
+
+**Consequence:** Tiada shared type-generation automatik antara Laravel API dan Next.js client — kontrak API perlu dijaga manual (atau tambah OpenAPI/type-gen kemudian kalau perlu, bukan keperluan MVP).
+
+---
+
+## ADR-011: TailAdmin free components sebagai asas; layout Pro-tier (chat, ai-settings) dibina semula custom, BUKAN dibeli atau di-scrape
+
+**Status:** Accepted
+
+**Decision:** Frontend guna `free-nextjs-admin-dashboard-main` (TailAdmin FREE v2.3.0) sebagai component library asas (layout shell, table, form, button, modal, calendar, auth pages). Layout `/text-generator` (chat UI) dan `/ai-settings` yang dipaparkan di `demo.tailadmin.com` **disahkan tiada** dalam free package (di-verify terus dengan scan `src/app` — tiada route berkaitan). Layout ni dibina semula dari asas guna komponen free package + Tailwind, dengan demo site sekadar rujukan visual struktur (bukan sumber kod/aset).
+
+**Rationale:** Dua alternatif lain ditolak: (1) beli TailAdmin Pro — kos tambahan tak perlu sebab struktur yang kita perlukan (sidebar history, panel chat, tab settings) tak kompleks untuk dibina sendiri guna component asas yang free package dah ada; (2) scrape/salin HTML terus dari demo site — ditolak sebab risiko lesen (kandungan Pro-tier dipaparkan untuk tujuan jualan, bukan untuk disalin oleh bukan-pembeli).
+
+**Consequence — penyesuaian yang WAJIB, bukan pilihan**: layout rujukan tak boleh disalin verbatim walaupun ada akses — dua elemen dalam demo TailAdmin **bercanggah** dengan reka bentuk sistem Nakhoda dan mesti diubah semasa bina semula:
+1. Dropdown "model selector" (GPT/Claude/Grok) dalam demo → di Nakhoda, slot yang sama jadi **knowledge scope selector** (CHAT-4). Agent tak memilih LLM.
+2. Tab "Personalization — AI Behavior sliders" (tone/creativity/output length) dalam demo → **tidak dibina** di Nakhoda, sebab bercanggah dengan NFR AI Grounding (jawapan mesti grounded pada approved knowledge, bukan "creative").
+
+---
+
+## ADR-012: Gatekeeper 3 lapisan sebelum panggilan LLM/embedding (kawalan kos)
+
+**Status:** Accepted
+
+**Decision:** Sebelum retrieval+LLM completion dipanggil untuk setiap mesej agent, tiga semakan berurutan dijalankan:
+1. **Off-topic/prompt-injection keyword block** (Next.js, paling awal) — tolak terus mesej yang jelas cubaan keluar skop atau prompt injection, zero cost.
+2. **Greeting/small-talk regex match** (Next.js) — balas canned reply untuk mesej macam "hi"/"terima kasih", zero cost, tetap disimpan ke `messages` dengan `response_status=canned`.
+3. **Exact/near-match kat `question_variations`** (dalam endpoint `/api/retrieve` Laravel, sebelum embedding+vector search) — guna index `pg_trgm` pada column `question_variations`; kalau match, pulangkan `customer_response_example` terus, skip embedding DAN LLM completion sepenuhnya.
+
+**Rationale:** Kos LLM completion (bukan embedding — embedding sangat murah berbanding completion) adalah pembelanjaan token terbesar per mesej. Tiga lapisan ni menjimatkan kos untuk kes well-defined tanpa cuba menggantikan semantic retrieval untuk soalan genuine terbuka — cubaan buat keyword filter umum untuk tentukan "boleh dijawab atau tidak" akan pecah pada bahasa campuran BM/EN dan reintroduce masalah asal (leader kena manually define setiap kemungkinan cara tanya).
+
+**Consequence:** `question_variations` (field sedia ada dalam `knowledge_versions` sejak PRD asal) kini ada fungsi operasi konkrit (fast-path cache), bukan sekadar metadata. Tiada migration tambahan — cuma tambah index `pg_trgm`.
+
+---
+
+## ADR-013: `content_type` field ditambah pada `knowledge_versions`
+
+**Status:** Accepted
+
+**Decision:** Tambah enum `content_type` (`product_fact` | `sales_guidance` | `general`) pada `knowledge_versions`, tiada dalam skema PRD v1.0 asal.
+
+**Rationale:** KNOW-12 ("bila product fact bercanggah dengan sales guidance, prioritize official product source") tak boleh dikuatkuasakan semasa Phase 4 (RAG retrieval/prompt assembly) tanpa cara untuk bezakan jenis kandungan. Murah tambah semasa Phase 2 (sebelum ada data sebenar), mahal retrofit lepas knowledge library dah penuh.
+
+---
+
+## ADR-014: `resolution_answer_text` field ditambah pada `unanswered_questions`
+
+**Status:** Accepted
+
+**Decision:** Tambah field `resolution_answer_text` (nullable) pada `unanswered_questions`, tiada dalam skema PRD v1.0 asal.
+
+**Rationale:** UQ-8 ("leader boleh resolve tanpa publish sebagai knowledge") dan UQ-12 ("jawapan resolved boleh diakses dari conversation asal agent") tak boleh functional tanpa tempat simpan jawapan sebenar bila leader pilih untuk TIDAK convert jadi knowledge_item. PRD asal senyap tentang ni — gap yang perlu ditutup sebelum Phase 5 boleh dianggap lengkap.
+
+---
+
+## ADR-015: `creation_method` field ditambah pada `knowledge_versions`
+
+**Status:** Accepted
+
+**Decision:** Tambah enum `creation_method` (`manual` | `document_upload` | `ai_knowledge_builder` | `unanswered_question_resolution`) pada `knowledge_versions`, tiada dalam skema PRD v1.0 asal.
+
+**Rationale:** BUILD-9 ("retain the creation method and approval record") secara literal hanya rujuk AI Knowledge Builder (Phase 8), tapi keperluan traceability yang sama sebenarnya merentasi EMPAT phase (Phase 2 manual, Phase 3 document, Phase 5 UQ resolution, Phase 8 knowledge builder). Satu field ni menutup keperluan traceability across kesemua laluan penciptaan knowledge, bukan hanya satu.
+
+---
+
+## ADR-016: Infra Notifications minimum dibina awal (Phase 5), polish penuh kekal Phase 8
+
+**Status:** Accepted
+
+**Decision:** Table `notifications` + logik cipta notification untuk event unanswered-question (baru/resolved) dibina semasa Phase 5, bukan tunggu Phase 8 (susunan asal PRD).
+
+**Rationale:** UQ-11 (agent notified bila resolved) dan bahagian NOTI-2 yang berkaitan unanswered-question adalah **Mandatory** dan tak boleh functional tanpa sistem notification wujud — tapi sistem Notification PENUH (announcement, preferences, bulk actions — NOTI-1 hingga NOTI-6 sepenuhnya) kekal Phase 8 ikut urutan asal. Ini bukan reorder phase, sekadar extract keperluan minimum yang blocking Phase 5.
+
+---
+
+## ADR-017: Leader CRUD untuk `roleplay_scenarios` ditambah (bukan FR eksplisit dalam PRD)
+
+**Status:** Accepted
+
+**Decision:** Tambah CRUD ringkas (`GET/POST/PUT/DELETE /api/roleplay-scenarios` + UI `/admin/roleplay-scenarios`) untuk leader urus scenario roleplay, walaupun PRD tak listkan ni sebagai functional requirement eksplisit di Section 7.5 (ROLE-1 hingga ROLE-11 semua dari perspektif agent MEMILIH scenario, bukan leader MENCIPTA).
+
+**Rationale:** PRD sengaja letak "Scenario Authoring" (custom scenario, customer behaviour rules, difficulty rules) sebagai Future Phase — tapi tanpa SEBARANG cara leader tambah scenario asas (title, training_type, product, personality, difficulty, language), setiap scenario baru perlukan campur tangan developer secara terus, yang tak praktikal secara operasi selepas MVP live. CRUD ringkas ni BUKAN "Scenario Authoring" penuh (tiada custom behaviour rules) — cuma keperluan operasi minimum.
+
+---
+
+## ADR-018: Build order — thin vertical slice (backend + UI serentak, wire ke API sebenar dari awal), bukan UI-first-then-wire
+
+**Status:** Accepted
+
+**Decision:** Untuk setiap phase (1–9), backend endpoint dan skrin UI untuk feature yang sama dibina serentak dan diwire terus ke API sebenar dari permulaan — bukan bina keseluruhan UI/UX dengan mock data dulu, pastu wire ke backend kemudian sebagai langkah berasingan.
+
+**Rationale:** Dipertimbangkan pendekatan UI/UX → functionality → wire-to-backend, tapi ditolak atas dua sebab: (1) risiko/ketidakpastian sebenar sistem ni terletak di backend (sufficiency gate, tenant isolation, versioning, gatekeeper 3 lapisan — lihat ADR-012), bukan di UI — UI/UX sistem ni relatif standard (admin dashboard + chat) dan TailAdmin free dah bagi struktur asas (lihat ADR-011), jadi tiada banyak "UX belum pasti" yang perlu divalidate secara visual dulu; (2) UI dibina against mock data hampir pasti perlukan rework bila diwire ke API sebenar (shape response jarang sepadan 100% dengan andaian mock) — ini bercanggah dengan sebab founder pilih full-MVP dari awal (ADR-009: "tak nak bina dua kali"). Auth (Phase 1) khususnya hampir mustahil dibina bermakna secara UI-first — flow cookie+CSRF Sanctum (ADR-003) perlukan backend sebenar untuk diuji.
+
+**Consequence:** Setiap phase breakdown dalam `prd.md` §15 disusun sebagai backend+frontend bersama, bukan fasa backend berasingan diikuti fasa frontend berasingan. Spike visual throwaway (explore komposisi komponen/branding TailAdmin) dibenarkan sebelum Phase 1 kalau perlu, tapi tidak dianggap sebahagian urutan build sebenar.
+
+---
+
+## ADR-019: TailAdmin kekal satu-satunya asas UI untuk keseluruhan MVP; sebarang penggabungan template lain (contoh NeedMCP) atau rebuild UI/UX ditangguh selepas MVP disahkan oleh pilot sebenar
+
+**Status:** Accepted
+
+**Decision:** Sepanjang Phase 1–9, TailAdmin free (ADR-011) kekal sebagai SATU-SATUNYA asas visual/component untuk seluruh aplikasi. Tiada penggabungan dengan sistem template/style lain (contoh: needmcp.com — MCP server pihak ketiga yang menyediakan 90+ UI style dan wireframe siap) semasa fasa MVP ni.
+
+**Rationale:** Founder bertanya sama ada nak gabungkan TailAdmin dengan salah satu style dari needmcp.com (khususnya untuk isi jurang chat/ai-settings UI yang dikenal pasti dalam ADR-011). Ditolak untuk fasa MVP atas tiga sebab: (1) menambah sistem design kedua serentak dengan usaha vertical-slice (ADR-018) menambah risiko ketidakkonsistenan visual (dua "bahasa design" berbeza dalam satu app) pada masa yang patut fokus kat wiring logic; (2) belum ada pilot sebenar — melabur masa polish/gabung UI sebelum tahu macam mana pengguna sebenar guna sistem adalah pelaburan awal yang berisiko sia-sia, berbanding refine selepas dapat feedback sebenar; (3) needmcp adalah MCP server pihak ketiga yang generate/fetch kod — memerlukan penilaian trust/supply-chain berasingan (apa sebenarnya `npx needmcp setup` install/akses) sebelum diguna pakai, bukan keputusan yang patut dibuat tergesa-gesa semasa scaffold.
+
+**Consequence:** Sebarang penilaian NeedMCP (atau template/style lain) untuk mengisi jurang chat/ai-settings UI, atau rebuild UI/UX yang lebih menyeluruh, ditangguh sebagai aktiviti berasingan **selepas** MVP disahkan dengan pilot sebenar — bukan sebahagian skop Phase 1–9 dalam `prd.md`.
+
+---
+
+## ADR-020: Dedicated `nakhoda_authed` indicator cookie for proxy.ts; hard navigation (not `router.push`) on login/logout
+
+**Status:** Accepted — ditemui semasa Phase 1 scaffold melalui manual browser testing (bukan direka awal, jadi direkodkan sebagai nota amaran untuk phase akan datang)
+
+**Decision:**
+1. `AuthController::login()` menetapkan cookie `nakhoda_authed=1` (httponly, tiada tarikh luput/forever) selepas login berjaya. `AuthController::logout()` dan `EnsureAccountIsActive` middleware memadam cookie ni (`Cookie::forget`). `frontend/src/proxy.ts` check kewujudan cookie NI sahaja untuk optimistic auth check — **bukan** cookie session Laravel (`nakhoda-session`).
+2. Selepas login berjaya (`SignInForm.tsx`) dan selepas logout (`UserDropdown.tsx`), guna **hard navigation** (`window.location.href`) — bukan `router.push()` Next.js.
+
+**Rationale:**
+1. **Kenapa bukan cookie session Laravel**: `StartSession` middleware Laravel mengeluarkan cookie session untuk **setiap** pelawat, log in atau tidak — kewujudan cookie tu sendiri tak bermakna authenticated. Bug sebenar dijumpai semasa testing: lepas logout, `session()->invalidate()` cipta session ID baru (anonymous) yang disertakan sebagai cookie pada response yang sama — jadi `nakhoda-session` cookie **masih wujud** lepas logout, cuma tak authenticated. Proxy yang check kewujudan cookie ni akan silap anggap user masih login, redirect balik ke `/` bila cuba ke `/signin`.
+2. **Kenapa hard navigation, bukan `router.push`**: Walaupun cookie indicator dah betul, `router.push()` selepas login/logout still tak konsisten redirect — Next.js App Router punya **Router Cache** boleh simpan keputusan proxy yang lama (contoh: keputusan "redirect ke /signin" untuk `/` yang di-cache dari sebelum login) dan sajikan semula tanpa re-evaluate proxy.ts dengan cookie terkini. Hard navigation (`window.location.href`) paksa document request penuh, proxy.ts wajib re-run dengan cookie yang betul-betul terkini — tiada risiko cache basi untuk transition sensitif keselamatan macam ni.
+
+**Consequence:** Sebarang endpoint/logic akan datang yang mengubah status authentication (contoh: force-logout bila account dihapus, session expire handling) **wajib** turut kemaskini/padam `nakhoda_authed` cookie yang sama, dan sebarang redirect selepas perubahan authentication state (bukan navigasi biasa dalam app) patut guna hard navigation, bukan `router.push`/`Link`. Ini pattern yang mudah terlupa — tiada compiler/linter akan tangkap kesilapan ni, hanya testing manual end-to-end yang dedahkan bug ni pada Phase 1.

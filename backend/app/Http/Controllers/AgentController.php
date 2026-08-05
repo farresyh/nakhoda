@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+/**
+ * Leader-only agent management (USER-1..USER-5). Not scoped via
+ * BelongsToOrganization (see that trait's docblock) — every query here is
+ * scoped to auth()->user()->organization_id explicitly instead.
+ *
+ * USER-1's "invite" is a stub for Phase 1: creates the account directly with
+ * a generated password returned once in the response for the leader to relay
+ * manually. Real email delivery is NOTI-6 / Future Phase — no email service
+ * exists yet.
+ */
+class AgentController extends Controller
+{
+    public function index(Request $request)
+    {
+        $agents = User::where('organization_id', $request->user()->organization_id)
+            ->where('role', 'agent')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['agents' => $agents]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'unique:users,email'],
+            'language_preference' => ['nullable', 'string'],
+        ]);
+
+        $temporaryPassword = Str::password(12);
+
+        $agent = User::create([
+            'organization_id' => $request->user()->organization_id,
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'password' => $temporaryPassword,
+            'role' => 'agent',
+            'status' => 'active',
+            'language_preference' => $data['language_preference'] ?? null,
+        ]);
+
+        return response()->json([
+            'agent' => $agent,
+            'temporary_password' => $temporaryPassword,
+        ], 201);
+    }
+
+    public function update(Request $request, User $agent)
+    {
+        $this->authorizeSameOrganizationAgent($request, $agent);
+
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:255'],
+            'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($agent->id)],
+            'language_preference' => ['nullable', 'string'],
+        ]);
+
+        $agent->update($data);
+
+        return response()->json(['agent' => $agent]);
+    }
+
+    public function deactivate(Request $request, User $agent)
+    {
+        $this->authorizeSameOrganizationAgent($request, $agent);
+
+        $agent->update(['status' => 'inactive']);
+
+        return response()->json(['agent' => $agent]);
+    }
+
+    public function reactivate(Request $request, User $agent)
+    {
+        $this->authorizeSameOrganizationAgent($request, $agent);
+
+        $agent->update(['status' => 'active']);
+
+        return response()->json(['agent' => $agent]);
+    }
+
+    private function authorizeSameOrganizationAgent(Request $request, User $agent): void
+    {
+        abort_if(
+            $agent->organization_id !== $request->user()->organization_id || ! $agent->isAgent(),
+            404
+        );
+    }
+}
