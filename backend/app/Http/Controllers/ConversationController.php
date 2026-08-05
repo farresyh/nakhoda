@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Conversation;
+use App\Models\UnansweredQuestion;
 use Illuminate\Http\Request;
 
 /**
@@ -31,7 +32,11 @@ class ConversationController extends Controller
         $query = Conversation::query()
             ->where('agent_id', $request->user()->id)
             ->withCount('messages')
-            ->with(['messages.feedback']);
+            ->with(['messages.feedback'])
+            // UQ-12 — badge for the agent's history list; only resolved ones
+            // are worth surfacing here (a still-pending question has
+            // nothing new to show yet).
+            ->with(['unansweredQuestions' => fn ($q) => $q->whereIn('status', UnansweredQuestion::RESOLVED_STATUSES)->latest('resolved_at')]);
 
         if ($search = $request->query('search')) {
             $operator = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
@@ -39,7 +44,12 @@ class ConversationController extends Controller
         }
 
         $conversations = $query->orderByDesc('updated_at')->paginate(20);
-        $conversations->getCollection()->transform(fn (Conversation $conversation) => $this->withReviewState($conversation));
+        $conversations->getCollection()->transform(function (Conversation $conversation) {
+            $this->withReviewState($conversation);
+            $this->withResolvedQuestion($conversation);
+
+            return $conversation;
+        });
 
         return response()->json(['conversations' => $conversations]);
     }
@@ -86,6 +96,24 @@ class ConversationController extends Controller
             $feedbacks->contains(fn ($f) => $f->review_status === 'pending')
                 ? 'pending'
                 : ($feedbacks->isNotEmpty() ? 'reviewed' : null)
+        );
+
+        return $conversation;
+    }
+
+    /**
+     * UQ-12 (docs/adr.md ADR-024 #5/#8) — the most recently resolved
+     * unanswered question tied to this conversation, if any, so
+     * `/chat/history` can show a badge linking to `/chat/questions/{id}`.
+     * Most conversations will have at most one; the most recent wins if a
+     * long-running thread somehow has several.
+     */
+    private function withResolvedQuestion(Conversation $conversation): Conversation
+    {
+        $resolved = $conversation->unansweredQuestions->first();
+        $conversation->setAttribute(
+            'resolved_question',
+            $resolved ? ['id' => $resolved->id, 'status' => $resolved->status] : null
         );
 
         return $conversation;

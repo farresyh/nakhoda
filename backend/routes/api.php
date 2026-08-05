@@ -6,10 +6,12 @@ use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\MessageController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RetrievalController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SystemSettingController;
+use App\Http\Controllers\UnansweredQuestionController;
 use Illuminate\Support\Facades\Route;
 
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
@@ -33,9 +35,25 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/messages/{message}/sources', [MessageController::class, 'storeSources']);
     Route::post('/messages/{message}/feedback', [MessageController::class, 'storeFeedback']);
 
+    // Phase 5 (docs/prd.md §8.10 UQ-1, docs/adr.md ADR-024 #2) — called from
+    // completion.ts after /api/retrieve returns sufficient=false. Leader-
+    // facing review/resolve endpoints are added under /leader below in a
+    // later slice.
+    Route::post('/unanswered-questions', [UnansweredQuestionController::class, 'store']);
+    // UQ-12 — agent-facing, strict per-agent ownership (not leader's
+    // org-wide /leader/unanswered-questions/{id}).
+    Route::get('/unanswered-questions/{unansweredQuestion}', [UnansweredQuestionController::class, 'showOwn']);
+
+    // Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9) —
+    // agent+leader accessible, both directions (leaders notified of new
+    // questions, agents notified of resolutions).
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::put('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+
     // Leader/Admin Portal (AUTH-2) — USER-1..USER-5.
     Route::middleware('leader')->prefix('leader')->group(function () {
         Route::get('/agents', [AgentController::class, 'index']);
+        Route::get('/leaders', [AgentController::class, 'leaders']);
         Route::post('/agents', [AgentController::class, 'store']);
         Route::put('/agents/{agent}', [AgentController::class, 'update']);
         Route::post('/agents/{agent}/deactivate', [AgentController::class, 'deactivate']);
@@ -79,5 +97,13 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/source-documents/upload', [SourceDocumentController::class, 'storeUpload']);
         Route::post('/source-documents/paste', [SourceDocumentController::class, 'storePaste']);
         Route::post('/source-documents/{sourceDocument}/retry', [SourceDocumentController::class, 'retry']);
+
+        // UQ-5..10/13 (docs/prd.md §8.10, docs/adr.md ADR-024).
+        Route::get('/unanswered-questions', [UnansweredQuestionController::class, 'index']);
+        Route::get('/unanswered-questions/{unansweredQuestion}', [UnansweredQuestionController::class, 'show']);
+        Route::put('/unanswered-questions/{unansweredQuestion}/assign', [UnansweredQuestionController::class, 'assign']);
+        Route::post('/unanswered-questions/{unansweredQuestion}/merge-into/{target}', [UnansweredQuestionController::class, 'mergeInto']);
+        Route::post('/unanswered-questions/{unansweredQuestion}/reject', [UnansweredQuestionController::class, 'reject']);
+        Route::post('/unanswered-questions/{unansweredQuestion}/resolve', [UnansweredQuestionController::class, 'resolve']);
     });
 });

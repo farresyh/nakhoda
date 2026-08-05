@@ -16,7 +16,9 @@ import { backendFetch } from "@/lib/server/backendFetch";
  * 3. Gatekeeper layer 3 / /api/retrieve's gatekeeper_match — exact/near
  *    question_variations hit, zero embedding+LLM cost.
  * 4. /api/retrieve's sufficient=false — no LLM call for a factual answer
- *    (CHAT-6/CHAT-8's actual enforcement, not a prompt instruction).
+ *    (CHAT-6/CHAT-8's actual enforcement, not a prompt instruction). Also
+ *    records an unanswered_questions row in the background (docs/prd.md
+ *    §8.10 UQ-1, docs/adr.md ADR-024 #2).
  * 5. sufficient=true — the only outcome that calls an LLM at all, streamed
  *    to the agent immediately; persistence happens in the background via
  *    `after()` (ADR-023 #7), never blocking what the agent sees.
@@ -212,8 +214,32 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   }
 
   if (!retrieval.sufficient) {
-    // Phase 5 (not built yet) will also create an unanswered_questions
-    // record here — this endpoint only returns the flag for now.
+    // ADR-024 #2 — fired in the background via after(), same as CONV-3's
+    // title generation: the embedding call this makes on the Laravel side
+    // has real network latency, and this instant-JSON outcome must not
+    // wait on it. No retry-with-jitter here (unlike ADR-023 #7's message
+    // persistence) — losing one unanswered_questions record to a transient
+    // failure isn't the same failure class as losing a message the agent
+    // already saw; not worth the extra infra for Phase 5.
+    after(async () => {
+      try {
+        const res = await backendFetch(request, "/api/unanswered-questions", {
+          method: "POST",
+          body: JSON.stringify({
+            conversation_id: conversationId,
+            message_id: assistantMessage.id,
+            question_text: body.message,
+            scope: body.scope,
+            product_id: body.productId,
+            category_id: body.categoryId,
+          }),
+        });
+        if (!res.ok) throw new Error(`unanswered-questions create failed: ${res.status}`);
+      } catch (error) {
+        console.error("[llm/chat] failed to record the unanswered question", error);
+      }
+    });
+
     return respondInstantly(INSUFFICIENT_KNOWLEDGE_REPLY, "insufficient");
   }
 

@@ -6,6 +6,7 @@ use App\Models\AnswerFeedback;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Organization;
+use App\Models\UnansweredQuestion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -35,6 +36,78 @@ class ConversationHistoryTest extends TestCase
         $response = $this->actingAs($agent)->getJson('/api/conversations')->assertOk();
 
         $this->assertCount(1, $response->json('conversations.data'));
+    }
+
+    public function test_resolved_question_is_null_when_none_exists(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+
+        $response = $this->actingAs($agent)->getJson('/api/conversations')->assertOk();
+
+        $this->assertNull($response->json('conversations.data.0.resolved_question'));
+    }
+
+    public function test_resolved_question_is_null_while_still_pending(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        UnansweredQuestion::factory()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $agent->id,
+            'conversation_id' => $conversation->id,
+            'status' => 'pending_review',
+        ]);
+
+        $response = $this->actingAs($agent)->getJson('/api/conversations')->assertOk();
+
+        $this->assertNull($response->json('conversations.data.0.resolved_question'));
+    }
+
+    public function test_resolved_question_badge_shows_once_resolved(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        $question = UnansweredQuestion::factory()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $agent->id,
+            'conversation_id' => $conversation->id,
+            'status' => 'resolved_without_knowledge',
+            'resolved_at' => now(),
+        ]);
+
+        $response = $this->actingAs($agent)->getJson('/api/conversations')->assertOk();
+
+        $response->assertJsonPath('conversations.data.0.resolved_question.id', $question->id);
+        $response->assertJsonPath('conversations.data.0.resolved_question.status', 'resolved_without_knowledge');
+    }
+
+    public function test_most_recently_resolved_question_wins_when_several_exist(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        UnansweredQuestion::factory()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $agent->id,
+            'conversation_id' => $conversation->id,
+            'status' => 'resolved_without_knowledge',
+            'resolved_at' => now()->subHour(),
+        ]);
+        $newer = UnansweredQuestion::factory()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $agent->id,
+            'conversation_id' => $conversation->id,
+            'status' => 'published_as_knowledge',
+            'resolved_at' => now(),
+        ]);
+
+        $response = $this->actingAs($agent)->getJson('/api/conversations')->assertOk();
+
+        $response->assertJsonPath('conversations.data.0.resolved_question.id', $newer->id);
     }
 
     public function test_search_filters_conversations_by_title(): void

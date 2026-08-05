@@ -86,6 +86,9 @@ export default function ConversationHistoryManager() {
                 Review
               </TableCell>
               <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                Question
+              </TableCell>
+              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                 Updated
               </TableCell>
               <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
@@ -128,6 +131,19 @@ export default function ConversationHistoryManager() {
                     {conversation.review_state === "pending" && <Badge color="warning">Pending review</Badge>}
                     {conversation.review_state === "reviewed" && <Badge color="success">Reviewed</Badge>}
                     {!conversation.review_state && <span className="text-gray-400 text-theme-sm">—</span>}
+                  </TableCell>
+                  <TableCell className="px-5 py-4 text-start">
+                    {conversation.resolved_question ? (
+                      <Link href={`/chat/questions/${conversation.resolved_question.id}`}>
+                        <Badge size="sm" color="success">
+                          {conversation.resolved_question.status === "published_as_knowledge"
+                            ? "Added to Knowledge"
+                            : "Answered by leader"}
+                        </Badge>
+                      </Link>
+                    ) : (
+                      <span className="text-gray-400 text-theme-sm">—</span>
+                    )}
                   </TableCell>
                   <TableCell className="px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
                     {new Date(conversation.updated_at).toLocaleString()}

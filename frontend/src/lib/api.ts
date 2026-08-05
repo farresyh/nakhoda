@@ -430,6 +430,10 @@ export type Conversation = {
   title: string | null;
   messages_count?: number;
   review_state: "pending" | "reviewed" | null;
+  // UQ-12 (docs/adr.md ADR-024 #5/#8) — the most recently *resolved*
+  // unanswered question tied to this conversation, if any; null while
+  // still pending or if none was ever asked here.
+  resolved_question: { id: number; status: UnansweredQuestionStatus } | null;
   created_at: string;
   updated_at: string;
 };
@@ -465,6 +469,198 @@ export async function submitMessageFeedback(messageId: number, feedbackType: Mes
     method: "POST",
     body: JSON.stringify({ feedback_type: feedbackType, reason }),
   });
+}
+
+// Phase 5 (docs/prd.md §8.10, docs/adr.md ADR-024). USER-1..USER-5's
+// AgentController gained `leaders()` alongside this phase — the assign
+// dropdown's data source (UQ-5).
+export type TeamLeader = { id: number; name: string; email: string };
+
+export async function listLeaders(): Promise<TeamLeader[]> {
+  const data = await leaderFetch<{ leaders: TeamLeader[] }>("/api/leader/leaders");
+  return data.leaders;
+}
+
+export type UnansweredQuestionStatus =
+  | "pending_review"
+  | "in_review"
+  | "draft_prepared"
+  | "published_as_knowledge"
+  | "resolved_without_knowledge"
+  | "rejected";
+
+// The eager-loaded assignedTo()/resolvedBy() relations serialize under the
+// same key as their raw FK column (assigned_to/resolved_by) — same
+// collision KnowledgeItemController::show()'s createdBy()/created_by
+// already has — so these endpoints return the User object under that key,
+// never the bare int.
+export type UnansweredQuestionSummary = {
+  id: number;
+  agent_id: number;
+  question_text: string;
+  scope: "all" | "general" | "product" | null;
+  product_id: number | null;
+  category_id: number | null;
+  status: UnansweredQuestionStatus;
+  similar_question_count: number;
+  best_match_id: number | null;
+  best_match_similarity: number | null;
+  merged_into_id: number | null;
+  created_at: string;
+  updated_at: string;
+  agent: { id: number; name: string } | null;
+  product: Product | null;
+  category: KnowledgeCategory | null;
+  assigned_to: TeamLeader | null;
+};
+
+export type UnansweredQuestionDetail = UnansweredQuestionSummary & {
+  conversation_id: number | null;
+  message_id: number | null;
+  knowledge_item_id: number | null;
+  resolution_answer_text: string | null;
+  resolved_at: string | null;
+  resolved_by: TeamLeader | null;
+  best_match: { id: number; question_text: string; status: UnansweredQuestionStatus } | null;
+  merged_into: { id: number; question_text: string } | null;
+  merged_questions: { id: number; question_text: string; agent_id: number; created_at: string }[];
+  knowledge_item: { id: number; title: string; status: string } | null;
+  conversation: { id: number; messages: ConversationMessage[] } | null;
+};
+
+// UQ-12 — the agent-facing counterpart, strict per-agent ownership
+// (backend: UnansweredQuestionController::showOwn()), not the leader's
+// org-wide detail shape.
+export type OwnUnansweredQuestion = {
+  id: number;
+  question_text: string;
+  status: UnansweredQuestionStatus;
+  resolution_answer_text: string | null;
+  resolved_at: string | null;
+  knowledge_item: { id: number; title: string; current_version: { approved_content: string } | null } | null;
+};
+
+export async function getOwnUnansweredQuestion(id: number): Promise<OwnUnansweredQuestion> {
+  const data = await leaderFetch<{ unanswered_question: OwnUnansweredQuestion }>(`/api/unanswered-questions/${id}`);
+  return data.unanswered_question;
+}
+
+export type UnansweredQuestionFilters = {
+  search?: string;
+  status?: UnansweredQuestionStatus;
+  // The review screen's All/Pending/Resolved tabs — a coarser grouping
+  // than the 6-value status enum (server-side in UnansweredQuestionController::index()).
+  group?: "pending" | "resolved";
+  product_id?: number;
+  category_id?: number;
+  sort?: string;
+};
+
+export type UnansweredQuestionCounts = { total: number; pending: number; resolved: number };
+
+export async function listUnansweredQuestions(
+  filters: UnansweredQuestionFilters = {}
+): Promise<{ questions: Paginated<UnansweredQuestionSummary>; counts: UnansweredQuestionCounts }> {
+  const query = new URLSearchParams();
+  if (filters.search) query.set("search", filters.search);
+  if (filters.status) query.set("status", filters.status);
+  if (filters.group) query.set("group", filters.group);
+  if (filters.product_id) query.set("product_id", String(filters.product_id));
+  if (filters.category_id) query.set("category_id", String(filters.category_id));
+  if (filters.sort) query.set("sort", filters.sort);
+  const qs = query.toString();
+  const data = await leaderFetch<{
+    unanswered_questions: Paginated<UnansweredQuestionSummary>;
+    counts: UnansweredQuestionCounts;
+  }>(`/api/leader/unanswered-questions${qs ? `?${qs}` : ""}`);
+  return { questions: data.unanswered_questions, counts: data.counts };
+}
+
+export async function getUnansweredQuestion(id: number): Promise<UnansweredQuestionDetail> {
+  const data = await leaderFetch<{ unanswered_question: UnansweredQuestionDetail }>(
+    `/api/leader/unanswered-questions/${id}`
+  );
+  return data.unanswered_question;
+}
+
+export async function assignUnansweredQuestion(
+  id: number,
+  assignedTo: number | null
+): Promise<UnansweredQuestionSummary> {
+  const data = await leaderFetch<{ unanswered_question: UnansweredQuestionSummary }>(
+    `/api/leader/unanswered-questions/${id}/assign`,
+    { method: "PUT", body: JSON.stringify({ assigned_to: assignedTo }) }
+  );
+  return data.unanswered_question;
+}
+
+export async function mergeUnansweredQuestionInto(id: number, targetId: number): Promise<UnansweredQuestionSummary> {
+  const data = await leaderFetch<{ unanswered_question: UnansweredQuestionSummary }>(
+    `/api/leader/unanswered-questions/${id}/merge-into/${targetId}`,
+    { method: "POST" }
+  );
+  return data.unanswered_question;
+}
+
+export async function rejectUnansweredQuestion(id: number): Promise<UnansweredQuestionSummary> {
+  const data = await leaderFetch<{ unanswered_question: UnansweredQuestionSummary }>(
+    `/api/leader/unanswered-questions/${id}/reject`,
+    { method: "POST" }
+  );
+  return data.unanswered_question;
+}
+
+// UQ-7..10 — mutually exclusive resolution paths. "direct" (UQ-8, ADR-014)
+// never touches the Knowledge Library; "publish" (UQ-9/10) creates +
+// immediately publishes a knowledge item, confirm_pii_removed enforced
+// server-side too (not just a disabled button).
+export type ResolveQuestionInput =
+  | { mode: "direct"; resolution_answer_text: string }
+  | {
+      mode: "publish";
+      title: string;
+      category_id?: number | null;
+      product_id?: number | null;
+      approved_content: string;
+      language?: string;
+      tags?: string[];
+      question_variations?: string | null;
+      customer_response_example?: string | null;
+      content_type?: KnowledgeContentType;
+      effective_date?: string | null;
+      confirm_pii_removed: boolean;
+    };
+
+export async function resolveUnansweredQuestion(
+  id: number,
+  input: ResolveQuestionInput
+): Promise<UnansweredQuestionDetail> {
+  const data = await leaderFetch<{ unanswered_question: UnansweredQuestionDetail }>(
+    `/api/leader/unanswered-questions/${id}/resolve`,
+    { method: "POST", body: JSON.stringify(input) }
+  );
+  return data.unanswered_question;
+}
+
+// Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9). `type`
+// is a plain string server-side (not a closed enum) — Phase 8 is expected
+// to add more event types onto this same table.
+export type NotificationItem = {
+  id: number;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+export async function listNotifications(): Promise<{ notifications: NotificationItem[]; unread_count: number }> {
+  return leaderFetch("/api/notifications");
+}
+
+export async function markNotificationRead(id: number): Promise<void> {
+  await leaderFetch(`/api/notifications/${id}/read`, { method: "PUT" });
 }
 
 // CHAT-14 (docs/adr.md ADR-023 #11) — null means the org hasn't customized

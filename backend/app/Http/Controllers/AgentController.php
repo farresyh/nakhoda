@@ -29,6 +29,21 @@ class AgentController extends Controller
         return response()->json(['agents' => $agents]);
     }
 
+    /**
+     * Phase 5 (docs/prd.md §8.10 UQ-5) — the assign dropdown on the
+     * unanswered-questions review screen needs the org's leader roster;
+     * nothing before this phase needed to list leaders rather than agents.
+     */
+    public function leaders(Request $request)
+    {
+        $leaders = User::where('organization_id', $request->user()->organization_id)
+            ->where('role', 'leader')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+
+        return response()->json(['leaders' => $leaders]);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([

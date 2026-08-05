@@ -42,4 +42,16 @@ class Organization extends Model
     {
         return $this->hasOne(SystemSetting::class);
     }
+
+    public function unansweredQuestions(): HasMany
+    {
+        return $this->hasMany(UnansweredQuestion::class);
+    }
+
+    // ADR-024 #7 — every new unanswered question notifies all of these,
+    // there being no assignee yet to target more specifically.
+    public function leaders(): HasMany
+    {
+        return $this->users()->where('role', 'leader');
+    }
 }

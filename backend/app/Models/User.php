@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -41,5 +42,14 @@ class User extends Authenticatable
     public function isAgent(): bool
     {
         return $this->role === 'agent';
+    }
+
+    // Deliberately not named notifications() — this class already has
+    // Laravel's Notifiable trait (unused so far), whose own notifications()
+    // relation points at the framework's polymorphic DatabaseNotification
+    // table, not App\Models\Notification (docs/adr.md ADR-024 #7).
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(Notification::class);
     }
 }

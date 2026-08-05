@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import {
+  AlertIcon,
   BoxCubeIcon,
   BoxIcon,
   CalenderIcon,
@@ -41,6 +42,11 @@ const navItems: NavItem[] = [
     icon: <ChatIcon />,
     name: "Knowledge Assistant",
     path: "/chat",
+  },
+  {
+    icon: <AlertIcon />,
+    name: "Unanswered Questions",
+    path: "/leader/unanswered-questions",
   },
   {
     icon: <DocsIcon />,

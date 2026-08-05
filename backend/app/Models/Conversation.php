@@ -28,4 +28,12 @@ class Conversation extends Model
     {
         return $this->hasMany(Message::class);
     }
+
+    // UQ-12 (docs/adr.md ADR-024 #5/#8) — /chat/history's resolved-question
+    // badge reads this; conversation_id is nullOnDelete on the other side,
+    // so a deleted conversation simply stops having any to find.
+    public function unansweredQuestions(): HasMany
+    {
+        return $this->hasMany(UnansweredQuestion::class);
+    }
 }
