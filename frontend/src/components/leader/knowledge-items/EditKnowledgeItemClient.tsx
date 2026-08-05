@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import KnowledgeItemForm from "./KnowledgeItemForm";
 import VersionHistoryModal from "./VersionHistoryModal";
 import Badge from "@/components/ui/badge/Badge";
@@ -11,9 +12,12 @@ import {
   KnowledgeItem,
   KnowledgeItemStatus,
   KnowledgeVersion,
+  SimilarKnowledgeItem,
   archiveKnowledgeItem,
   discardPendingVersion,
   getKnowledgeItem,
+  getSimilarKnowledgeItems,
+  mergeKnowledgeItemInto,
   publishKnowledgeItem,
   restoreKnowledgeItem,
   unpublishKnowledgeItem,
@@ -26,12 +30,15 @@ const STATUS_BADGE: Record<KnowledgeItemStatus, "light" | "success" | "warning">
 };
 
 export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) {
+  const router = useRouter();
   const [item, setItem] = useState<KnowledgeItem | null>(null);
   const [pendingVersion, setPendingVersion] = useState<KnowledgeVersion | null>(null);
   const [displayVersion, setDisplayVersion] = useState<KnowledgeVersion | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isActing, setIsActing] = useState(false);
+  const [similarItems, setSimilarItems] = useState<SimilarKnowledgeItem[]>([]);
+  const [mergingIntoId, setMergingIntoId] = useState<number | null>(null);
   const { isOpen: isHistoryOpen, openModal: openHistory, closeModal: closeHistory } = useModal();
 
   const load = useCallback(() => {
@@ -50,6 +57,35 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
   useEffect(() => {
     load();
   }, [load]);
+
+  // DOC-9/Merge (docs/adr.md ADR-022 #4) — only relevant for an ingestion
+  // draft still under review: never published (current_version_id null) and
+  // came from a source document. Once it's been edited/published normally,
+  // treating it as still "under ingestion review" no longer makes sense.
+  const isIngestionDraftUnderReview = !!item && item.current_version_id === null && !!item.source_document_id;
+
+  useEffect(() => {
+    if (!isIngestionDraftUnderReview || !item) {
+      setSimilarItems([]);
+      return;
+    }
+    getSimilarKnowledgeItems(item.id)
+      .then(setSimilarItems)
+      .catch(() => setSimilarItems([]));
+  }, [isIngestionDraftUnderReview, item]);
+
+  async function handleMerge(targetId: number) {
+    if (!item) return;
+    setMergingIntoId(targetId);
+    setActionError(null);
+    try {
+      await mergeKnowledgeItemInto(item.id, targetId);
+      router.push(`/leader/knowledge-items/${targetId}/edit`);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Unable to merge into this item.");
+      setMergingIntoId(null);
+    }
+  }
 
   async function runAction(action: () => Promise<KnowledgeItem>) {
     setActionError(null);
@@ -144,6 +180,33 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
       {actionError && (
         <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
           {actionError}
+        </div>
+      )}
+
+      {isIngestionDraftUnderReview && similarItems.length > 0 && (
+        <div className="space-y-3 rounded-lg border border-warning-500/30 bg-warning-50 px-4 py-3 dark:border-warning-500/30 dark:bg-warning-500/15">
+          <p className="text-sm font-medium text-warning-700 dark:text-warning-400">
+            This looks similar to knowledge you already have. Merge into an existing item instead of keeping this as
+            a separate one?
+          </p>
+          <div className="space-y-2">
+            {similarItems.map((match) => (
+              <div
+                key={match.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white px-3 py-2 dark:bg-white/[0.03]"
+              >
+                <span className="text-theme-sm text-gray-700 dark:text-gray-300">{match.title}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleMerge(match.id)}
+                  disabled={mergingIntoId !== null}
+                >
+                  {mergingIntoId === match.id ? "Merging…" : "Merge into this"}
+                </Button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

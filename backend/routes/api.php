@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\SourceDocumentController;
 use Illuminate\Support\Facades\Route;
 
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
@@ -49,5 +50,16 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/knowledge-items/{knowledgeItem}/archive', [KnowledgeItemController::class, 'archive']);
         Route::post('/knowledge-items/{knowledgeItem}/restore', [KnowledgeItemController::class, 'restore']);
         Route::delete('/knowledge-items/{knowledgeItem}/pending-version', [KnowledgeItemController::class, 'discardPendingVersion']);
+        // DOC-9 + the one new DOC-5 action (docs/adr.md ADR-022 #4).
+        Route::get('/knowledge-items/{knowledgeItem}/similar', [KnowledgeItemController::class, 'similar']);
+        Route::post('/knowledge-items/{knowledgeItem}/merge-into/{target}', [KnowledgeItemController::class, 'mergeInto']);
+
+        // DOC-1..DOC-3, DOC-8 (docs/adr.md ADR-022). AI-suggestion (Tier 2) has
+        // no route here — it's a Next.js concern per ADR-004/ADR-022 #5.
+        Route::get('/source-documents', [SourceDocumentController::class, 'index']);
+        Route::get('/source-documents/{sourceDocument}', [SourceDocumentController::class, 'show']);
+        Route::post('/source-documents/upload', [SourceDocumentController::class, 'storeUpload']);
+        Route::post('/source-documents/paste', [SourceDocumentController::class, 'storePaste']);
+        Route::post('/source-documents/{sourceDocument}/retry', [SourceDocumentController::class, 'retry']);
     });
 });

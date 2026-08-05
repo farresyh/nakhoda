@@ -29,7 +29,9 @@ export class ApiError extends Error {
 async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
-  if (options.body) headers.set("Content-Type", "application/json");
+  // FormData (file uploads) must NOT get an explicit Content-Type — the
+  // browser sets its own multipart boundary. Only JSON string bodies do.
+  if (options.body && typeof options.body === "string") headers.set("Content-Type", "application/json");
 
   const xsrfToken = getCookie("XSRF-TOKEN");
   if (xsrfToken) headers.set("X-XSRF-TOKEN", decodeURIComponent(xsrfToken));
@@ -223,6 +225,7 @@ export type KnowledgeItem = {
   title: string;
   category_id: number | null;
   product_id: number | null;
+  source_document_id: number | null;
   status: KnowledgeItemStatus;
   current_version_id: number | null;
   created_at: string;
@@ -329,4 +332,82 @@ export async function listKnowledgeItemVersions(id: number): Promise<KnowledgeVe
     `/api/leader/knowledge-items/${id}/versions`
   );
   return data.versions;
+}
+
+// DOC-9 + the one new DOC-5 action (docs/adr.md ADR-022 #4).
+export type SimilarKnowledgeItem = KnowledgeItem & { score: number };
+
+export async function getSimilarKnowledgeItems(id: number): Promise<SimilarKnowledgeItem[]> {
+  const data = await leaderFetch<{ similar_items: SimilarKnowledgeItem[] }>(`/api/leader/knowledge-items/${id}/similar`);
+  return data.similar_items;
+}
+
+export async function mergeKnowledgeItemInto(id: number, targetId: number): Promise<KnowledgeItem> {
+  const data = await leaderFetch<{ knowledge_item: KnowledgeItem }>(
+    `/api/leader/knowledge-items/${id}/merge-into/${targetId}`,
+    { method: "POST" }
+  );
+  return data.knowledge_item;
+}
+
+// DOC-1..DOC-3, DOC-8 (docs/prd.md §8.8, docs/adr.md ADR-022).
+export type SourceDocumentStatus = "pending" | "processing" | "extracted" | "completed" | "failed";
+
+export type SourceDocument = {
+  id: number;
+  organization_id: number;
+  source_type: "upload" | "paste";
+  original_filename: string | null;
+  mime_type: string | null;
+  size: number | null;
+  status: SourceDocumentStatus;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  knowledge_item?: KnowledgeItem | null;
+};
+
+export async function listSourceDocuments(): Promise<Paginated<SourceDocument>> {
+  const data = await leaderFetch<{ source_documents: Paginated<SourceDocument> }>("/api/leader/source-documents");
+  return data.source_documents;
+}
+
+export async function uploadSourceDocument(file: File): Promise<SourceDocument> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const data = await leaderFetch<{ source_document: SourceDocument }>("/api/leader/source-documents/upload", {
+    method: "POST",
+    body: formData,
+  });
+  return data.source_document;
+}
+
+export async function pasteSourceDocument(text: string, label?: string): Promise<SourceDocument> {
+  const data = await leaderFetch<{ source_document: SourceDocument }>("/api/leader/source-documents/paste", {
+    method: "POST",
+    body: JSON.stringify({ text, label: label || undefined }),
+  });
+  return data.source_document;
+}
+
+export async function retrySourceDocument(id: number): Promise<SourceDocument> {
+  const data = await leaderFetch<{ source_document: SourceDocument }>(`/api/leader/source-documents/${id}/retry`, {
+    method: "POST",
+  });
+  return data.source_document;
+}
+
+// The one Next.js-side call in this file (docs/adr.md ADR-004/ADR-022 #5) —
+// everything else here talks to Laravel via the /api/* proxy. Deliberately
+// tolerant of failure: the raw-text draft from Tier 1 already stands on its
+// own (ADR-022 #3), so a failed suggestion is not surfaced as a hard error to
+// the caller, just a false return.
+export async function triggerIngestionSuggestion(sourceDocumentId: number): Promise<boolean> {
+  const res = await fetch("/llm/ingestion-suggest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ sourceDocumentId }),
+  });
+  return res.ok;
 }

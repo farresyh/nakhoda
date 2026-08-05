@@ -10,6 +10,7 @@ import {
   CalenderIcon,
   ChevronDownIcon,
   DocsIcon,
+  FileIcon,
   FolderIcon,
   GridIcon,
   HorizontaLDots,
@@ -39,6 +40,11 @@ const navItems: NavItem[] = [
     icon: <DocsIcon />,
     name: "Knowledge Library",
     path: "/leader/knowledge-items",
+  },
+  {
+    icon: <FileIcon />,
+    name: "Document Ingestion",
+    path: "/leader/source-documents",
   },
   {
     icon: <BoxIcon />,

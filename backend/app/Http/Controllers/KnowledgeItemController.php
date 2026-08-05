@@ -173,6 +173,14 @@ class KnowledgeItemController extends Controller
             if ($versionFields) {
                 $this->applyVersionEdit($knowledgeItem, $versionFields, $request->user()->id);
             }
+
+            // ADR-022 #3/#5 — this is also where an ingestion draft flips
+            // from "extracted" (raw text only) to "completed" (AI-enriched),
+            // whether this edit came from the Next.js auto-suggestion
+            // round-trip or a leader editing the raw draft by hand first.
+            if ($knowledgeItem->source_document_id && $knowledgeItem->sourceDocument?->status === 'extracted') {
+                $knowledgeItem->sourceDocument->update(['status' => 'completed']);
+            }
         });
 
         $this->auditLog->record('edited', $knowledgeItem);
@@ -265,6 +273,86 @@ class KnowledgeItemController extends Controller
         $this->auditLog->record('discarded_draft', $knowledgeItem, ['version_id' => $pendingId]);
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
+    }
+
+    /**
+     * DOC-9 (docs/adr.md ADR-022 #4) — cheap pg_trgm heuristic over
+     * title+content, called by the Next.js ingestion review screen after a
+     * draft has been AI-enriched (a filename-based title is too weak to
+     * compare against). sqlite (tests) has no pg_trgm, so this falls back to
+     * a crude substring check there — same guard pattern as the ILIKE/LIKE
+     * split in index() — real matching only ever runs on pgsql (ADR-005).
+     */
+    public function similar(KnowledgeItem $knowledgeItem)
+    {
+        $latest = $knowledgeItem->latestVersion();
+        $needle = trim($knowledgeItem->title.' '.($latest?->approved_content ?? ''));
+
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            $matches = KnowledgeItem::query()
+                ->where('id', '!=', $knowledgeItem->id)
+                ->get()
+                ->filter(fn (KnowledgeItem $candidate) => $candidate->title !== '' && str_contains(strtolower($needle), strtolower($candidate->title)))
+                ->values();
+
+            return response()->json(['similar_items' => $matches]);
+        }
+
+        // HAVING on a SELECT alias with no GROUP BY doesn't filter per-row in
+        // Postgres — it collapses to a single aggregate row. Filtering has to
+        // happen in WHERE against the raw expression instead; ORDER BY can
+        // reference the "score" alias though (Postgres allows that, unlike HAVING).
+        $similarityExpr = "similarity(knowledge_items.title || ' ' || coalesce(knowledge_versions.approved_content, ''), ?)";
+        $matches = KnowledgeItem::query()
+            ->where('knowledge_items.id', '!=', $knowledgeItem->id)
+            ->leftJoin('knowledge_versions', 'knowledge_versions.id', '=', 'knowledge_items.current_version_id')
+            ->selectRaw("knowledge_items.*, {$similarityExpr} as score", [$needle])
+            ->whereRaw("{$similarityExpr} > 0.2", [$needle])
+            ->orderByDesc('score')
+            ->limit(5)
+            ->get();
+
+        return response()->json(['similar_items' => $matches]);
+    }
+
+    /**
+     * The one new action DOC-5's "merge" adds (docs/adr.md ADR-022 #4) — only
+     * for a draft that's never been published (an ingestion draft, by
+     * construction): its latest version's content becomes the basis for a
+     * pending-version edit on $target via the same applyVersionEdit() every
+     * other edit path uses, then the source draft is hard-deleted (safe, per
+     * ADR-021 #3 — it was never live). $target keeps its own
+     * source_document_id if it already has one (first document's provenance
+     * wins); otherwise it inherits the source draft's.
+     */
+    public function mergeInto(KnowledgeItem $knowledgeItem, KnowledgeItem $target)
+    {
+        abort_if($knowledgeItem->hasBeenPublished(), 422, 'Only an unpublished draft can be merged into another item.');
+        abort_if($knowledgeItem->id === $target->id, 422, 'Cannot merge an item into itself.');
+        abort_if($target->status === 'archived', 422, 'Restore the target item before merging into it.');
+
+        $latest = $knowledgeItem->latestVersion();
+        abort_if(! $latest, 422, 'This draft has no content to merge.');
+
+        $versionFields = [];
+        foreach (self::VERSION_FIELDS as $field) {
+            $versionFields[$field] = $latest->{$field};
+        }
+
+        DB::transaction(function () use ($knowledgeItem, $target, $versionFields) {
+            $this->applyVersionEdit($target, $versionFields, auth()->id());
+
+            if (! $target->source_document_id && $knowledgeItem->source_document_id) {
+                $target->update(['source_document_id' => $knowledgeItem->source_document_id]);
+            }
+
+            $this->auditLog->record('merged', $target, ['from_knowledge_item_id' => $knowledgeItem->id]);
+
+            $knowledgeItem->delete();
+            $this->auditLog->record('deleted', $knowledgeItem, ['merged_into_id' => $target->id]);
+        });
+
+        return response()->json(['knowledge_item' => $target->refresh()->load(['category', 'product', 'currentVersion'])]);
     }
 
     public function destroy(KnowledgeItem $knowledgeItem)
