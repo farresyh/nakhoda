@@ -124,22 +124,22 @@ export default function UnansweredQuestionsListManager() {
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Asked by
                 </TableCell>
                 <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Question
                 </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Similar
                 </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Assigned to
                 </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Asked
                 </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Status
                 </TableCell>
               </TableRow>
@@ -154,7 +154,7 @@ export default function UnansweredQuestionsListManager() {
               )}
               {questions.map((question) => (
                 <TableRow key={question.id}>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <div className="flex items-center gap-3">
                       <AvatarText name={question.agent?.name ?? "?"} className="h-8 w-8" />
                       <span className="text-theme-sm text-gray-700 dark:text-gray-300">{question.agent?.name ?? "—"}</span>
@@ -168,16 +168,16 @@ export default function UnansweredQuestionsListManager() {
                       {question.question_text}
                     </Link>
                   </TableCell>
-                  <TableCell className="px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
                     {question.similar_question_count > 0 ? `+${question.similar_question_count}` : "—"}
                   </TableCell>
-                  <TableCell className="px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
                     {question.assigned_to?.name ?? "Unassigned"}
                   </TableCell>
-                  <TableCell className="px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
                     {new Date(question.created_at).toLocaleDateString()}
                   </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <Badge size="sm" color={STATUS_BADGE[question.status]}>
                       {STATUS_LABEL[question.status]}
                     </Badge>

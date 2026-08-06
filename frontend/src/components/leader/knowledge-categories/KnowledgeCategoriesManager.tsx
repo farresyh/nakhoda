@@ -139,16 +139,16 @@ export default function KnowledgeCategoriesManager() {
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Order
                 </TableCell>
                 <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Name
                 </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Status
                 </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Actions
                 </TableCell>
               </TableRow>
@@ -163,7 +163,7 @@ export default function KnowledgeCategoriesManager() {
               )}
               {categories.map((category, index) => (
                 <TableRow key={category.id}>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => move(index, -1)}
@@ -193,12 +193,12 @@ export default function KnowledgeCategoriesManager() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <Badge size="sm" color={category.status === "active" ? "success" : "light"}>
                       {category.status === "active" ? "Active" : "Inactive"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => openEditModal(category)}

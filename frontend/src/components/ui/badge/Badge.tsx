@@ -49,7 +49,8 @@ const Badge: React.FC<BadgeProps> = ({
       warning:
         "bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-orange-400",
       info: "bg-blue-light-50 text-blue-light-500 dark:bg-blue-light-500/15 dark:text-blue-light-500",
-      light: "bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-white/80",
+      light:
+        "bg-gray-200 text-gray-700 ring-1 ring-inset ring-gray-300 dark:bg-white/10 dark:text-white/80 dark:ring-white/10",
       dark: "bg-gray-500 text-white dark:bg-white/5 dark:text-white",
     },
     solid: {

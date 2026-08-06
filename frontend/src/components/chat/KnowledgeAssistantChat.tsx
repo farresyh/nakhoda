@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Button from "@/components/ui/button/Button";
 import Select from "@/components/form/Select";
-import { AlertIcon, ChatIcon, CheckLineIcon, CloseLineIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
+import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
+import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
 import { getComplianceReminder, listProducts, Product } from "@/lib/api";
 import { ChatScope } from "@/lib/chat/client";
@@ -67,7 +68,7 @@ function MessageFeedbackControls({ message, onFeedback }: { message: ChatMessage
 
   if (showReasonInput) {
     return (
-      <div className="mt-1.5 flex items-center gap-2">
+      <div className="mt-1.5 flex basis-full items-center gap-2">
         <input
           autoFocus
           value={reason}
@@ -92,30 +93,33 @@ function MessageFeedbackControls({ message, onFeedback }: { message: ChatMessage
   }
 
   return (
-    <div className="mt-1.5 flex items-center gap-3 text-xs text-gray-400 opacity-0 transition group-hover:opacity-100">
+    <>
       <button
         onClick={() => onFeedback("helpful")}
         className={`flex items-center gap-1 hover:text-success-500 ${message.feedback === "helpful" ? "text-success-500" : ""}`}
         title="Helpful"
+        aria-label="Mark answer as helpful"
       >
-        <CheckLineIcon className="h-3.5 w-3.5" />
+        <ThumbsUp className="h-3.5 w-3.5" />
       </button>
       <button
         onClick={() => onFeedback("not_helpful")}
         className={`flex items-center gap-1 hover:text-error-500 ${message.feedback === "not_helpful" ? "text-error-500" : ""}`}
         title="Not helpful"
+        aria-label="Mark answer as not helpful"
       >
-        <CloseLineIcon className="h-3.5 w-3.5" />
+        <ThumbsDown className="h-3.5 w-3.5" />
       </button>
       <button
         onClick={() => setShowReasonInput(true)}
         className={`flex items-center gap-1 hover:text-warning-500 ${message.feedback === "incorrect" ? "text-warning-500" : ""}`}
         title="Report incorrect"
+        aria-label="Report answer as incorrect"
       >
         <AlertIcon className="h-3.5 w-3.5" />
         Report incorrect
       </button>
-    </div>
+    </>
   );
 }
 
@@ -222,16 +226,19 @@ export default function KnowledgeAssistantChat() {
                 <p className="whitespace-pre-wrap">{message.content}</p>
               )}
               {message.role === "assistant" && message.status === "done" && message.content && (
-                <button
-                  onClick={() => handleCopy(message.id, message.content)}
-                  className="mt-1.5 flex items-center gap-1 text-xs text-gray-400 opacity-0 transition group-hover:opacity-100 hover:text-gray-600 dark:hover:text-gray-300"
-                >
-                  <CopyIcon className="h-3.5 w-3.5" />
-                  {copiedId === message.id ? "Copied" : "Copy"}
-                </button>
-              )}
-              {message.role === "assistant" && message.status === "done" && message.dbId && (
-                <MessageFeedbackControls message={message} onFeedback={(type, reason) => giveFeedback(message.id, type, reason)} />
+                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-gray-400">
+                  <button
+                    onClick={() => handleCopy(message.id, message.content)}
+                    aria-label="Copy answer to clipboard"
+                    className="flex items-center gap-1 transition hover:text-gray-600 dark:hover:text-gray-300"
+                  >
+                    <CopyIcon className="h-3.5 w-3.5" />
+                    {copiedId === message.id ? "Copied" : "Copy"}
+                  </button>
+                  {message.dbId && (
+                    <MessageFeedbackControls message={message} onFeedback={(type, reason) => giveFeedback(message.id, type, reason)} />
+                  )}
+                </div>
               )}
             </div>
           </div>

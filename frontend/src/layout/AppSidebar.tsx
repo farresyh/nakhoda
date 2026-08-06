@@ -4,11 +4,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
+import { useAuth } from "../context/AuthContext";
 import {
   AlertIcon,
-  BoxCubeIcon,
   BoxIcon,
-  CalenderIcon,
   ChatIcon,
   ChevronDownIcon,
   DocsIcon,
@@ -16,20 +15,18 @@ import {
   FolderIcon,
   GridIcon,
   HorizontaLDots,
-  ListIcon,
-  PageIcon,
   PieChartIcon,
   PlugInIcon,
-  TableIcon,
   UserCircleIcon,
 } from "../icons/index";
-import SidebarWidget from "./SidebarWidget";
 
 type NavItem = {
   name: string;
   icon: React.ReactNode;
   path?: string;
   subItems?: { name: string; path: string; pro?: boolean; new?: boolean }[];
+  // Only rendered for this role; omitted entirely means visible to everyone.
+  leaderOnly?: boolean;
 };
 
 const navItems: NavItem[] = [
@@ -47,55 +44,36 @@ const navItems: NavItem[] = [
     icon: <AlertIcon />,
     name: "Unanswered Questions",
     path: "/leader/unanswered-questions",
+    leaderOnly: true,
   },
   {
     icon: <DocsIcon />,
     name: "Knowledge Library",
     path: "/leader/knowledge-items",
+    leaderOnly: true,
   },
   {
     icon: <FileIcon />,
     name: "Document Ingestion",
     path: "/leader/source-documents",
+    leaderOnly: true,
   },
   {
     icon: <BoxIcon />,
     name: "Products",
     path: "/leader/products",
+    leaderOnly: true,
   },
   {
     icon: <FolderIcon />,
     name: "Knowledge Categories",
     path: "/leader/knowledge-categories",
-  },
-  {
-    icon: <CalenderIcon />,
-    name: "Calendar",
-    path: "/calendar",
+    leaderOnly: true,
   },
   {
     icon: <UserCircleIcon />,
     name: "User Profile",
     path: "/profile",
-  },
-
-  {
-    name: "Forms",
-    icon: <ListIcon />,
-    subItems: [{ name: "Form Elements", path: "/form-elements", pro: false }],
-  },
-  {
-    name: "Tables",
-    icon: <TableIcon />,
-    subItems: [{ name: "Basic Tables", path: "/basic-tables", pro: false }],
-  },
-  {
-    name: "Pages",
-    icon: <PageIcon />,
-    subItems: [
-      { name: "Blank Page", path: "/blank", pro: false },
-      { name: "404 Error", path: "/error-404", pro: false },
-    ],
   },
 ];
 
@@ -109,30 +87,17 @@ const othersItems: NavItem[] = [
     ],
   },
   {
-    icon: <BoxCubeIcon />,
-    name: "UI Elements",
-    subItems: [
-      { name: "Alerts", path: "/alerts", pro: false },
-      { name: "Avatar", path: "/avatars", pro: false },
-      { name: "Badge", path: "/badge", pro: false },
-      { name: "Buttons", path: "/buttons", pro: false },
-      { name: "Images", path: "/images", pro: false },
-      { name: "Videos", path: "/videos", pro: false },
-    ],
-  },
-  {
     icon: <PlugInIcon />,
     name: "Authentication",
-    subItems: [
-      { name: "Sign In", path: "/signin", pro: false },
-      { name: "Sign Up", path: "/signup", pro: false },
-    ],
+    subItems: [{ name: "Sign In", path: "/signin", pro: false }],
   },
 ];
 
 const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
+  const { user } = useAuth();
   const pathname = usePathname();
+  const isLeader = user?.role === "leader";
 
   const renderMenuItems = (
     navItems: NavItem[],
@@ -389,7 +354,10 @@ const AppSidebar: React.FC = () => {
                   <HorizontaLDots />
                 )}
               </h2>
-              {renderMenuItems(navItems, "main")}
+              {renderMenuItems(
+                navItems.filter((nav) => !nav.leaderOnly || isLeader),
+                "main"
+              )}
             </div>
 
             <div className="">
@@ -410,7 +378,6 @@ const AppSidebar: React.FC = () => {
             </div>
           </div>
         </nav>
-        {isExpanded || isHovered || isMobileOpen ? <SidebarWidget /> : null}
       </div>
     </aside>
   );
