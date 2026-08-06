@@ -6,26 +6,29 @@ import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import { useAuth } from "../context/AuthContext";
 import {
-  AlertIcon,
-  BoxIcon,
   ChatIcon,
   ChevronDownIcon,
   DocsIcon,
-  FileIcon,
-  FolderIcon,
   GridIcon,
   HorizontaLDots,
-  PieChartIcon,
-  PlugInIcon,
   UserCircleIcon,
 } from "../icons/index";
-import { Drama, Tags } from "lucide-react";
+import { Drama } from "lucide-react";
+
+type SubNavItem = {
+  name: string;
+  path: string;
+  pro?: boolean;
+  new?: boolean;
+  // Only rendered for this role; omitted entirely means visible to everyone.
+  leaderOnly?: boolean;
+};
 
 type NavItem = {
   name: string;
   icon: React.ReactNode;
   path?: string;
-  subItems?: { name: string; path: string; pro?: boolean; new?: boolean }[];
+  subItems?: SubNavItem[];
   // Only rendered for this role; omitted entirely means visible to everyone.
   leaderOnly?: boolean;
 };
@@ -42,66 +45,34 @@ const navItems: NavItem[] = [
     path: "/chat",
   },
   {
-    icon: <AlertIcon />,
-    name: "Unanswered Questions",
-    path: "/leader/unanswered-questions",
-    leaderOnly: true,
-  },
-  {
     icon: <DocsIcon />,
-    name: "Knowledge Library",
-    path: "/leader/knowledge-items",
+    name: "Knowledge Management",
     leaderOnly: true,
-  },
-  {
-    icon: <FileIcon />,
-    name: "Document Ingestion",
-    path: "/leader/source-documents",
-    leaderOnly: true,
-  },
-  {
-    icon: <BoxIcon />,
-    name: "Products",
-    path: "/leader/products",
-    leaderOnly: true,
-  },
-  {
-    icon: <FolderIcon />,
-    name: "Knowledge Categories",
-    path: "/leader/knowledge-categories",
-    leaderOnly: true,
+    subItems: [
+      { name: "Unanswered Questions", path: "/leader/unanswered-questions" },
+      { name: "Knowledge Library", path: "/leader/knowledge-items" },
+      { name: "Document Ingestion", path: "/leader/source-documents" },
+      { name: "Products", path: "/leader/products" },
+      { name: "Knowledge Categories", path: "/leader/knowledge-categories" },
+    ],
   },
   {
     icon: <Drama size={20} />,
     name: "Sales Role-play",
-    path: "/roleplay-scenarios",
-  },
-  {
-    icon: <Tags size={20} />,
-    name: "Role-play Training Types",
-    path: "/leader/roleplay-training-types",
-    leaderOnly: true,
+    subItems: [
+      { name: "Scenarios", path: "/roleplay-scenarios" },
+      { name: "History", path: "/roleplay/history" },
+      {
+        name: "Training Types",
+        path: "/leader/roleplay-training-types",
+        leaderOnly: true,
+      },
+    ],
   },
   {
     icon: <UserCircleIcon />,
     name: "User Profile",
     path: "/profile",
-  },
-];
-
-const othersItems: NavItem[] = [
-  {
-    icon: <PieChartIcon />,
-    name: "Charts",
-    subItems: [
-      { name: "Line Chart", path: "/line-chart", pro: false },
-      { name: "Bar Chart", path: "/bar-chart", pro: false },
-    ],
-  },
-  {
-    icon: <PlugInIcon />,
-    name: "Authentication",
-    subItems: [{ name: "Sign In", path: "/signin", pro: false }],
   },
 ];
 
@@ -111,18 +82,15 @@ const AppSidebar: React.FC = () => {
   const pathname = usePathname();
   const isLeader = user?.role === "leader";
 
-  const renderMenuItems = (
-    navItems: NavItem[],
-    menuType: "main" | "others"
-  ) => (
+  const renderMenuItems = (navItems: NavItem[]) => (
     <ul className="flex flex-col gap-4">
-      {navItems.map((nav, index) => (
+      {navItems.map((nav) => (
         <li key={nav.name}>
           {nav.subItems ? (
             <button
-              onClick={() => handleSubmenuToggle(index, menuType)}
+              onClick={() => handleSubmenuToggle(nav.name)}
               className={`menu-item group  ${
-                openSubmenu?.type === menuType && openSubmenu?.index === index
+                openSubmenu === nav.name
                   ? "menu-item-active"
                   : "menu-item-inactive"
               } cursor-pointer ${
@@ -133,7 +101,7 @@ const AppSidebar: React.FC = () => {
             >
               <span
                 className={` ${
-                  openSubmenu?.type === menuType && openSubmenu?.index === index
+                  openSubmenu === nav.name
                     ? "menu-item-icon-active"
                     : "menu-item-icon-inactive"
                 }`}
@@ -146,10 +114,7 @@ const AppSidebar: React.FC = () => {
               {(isExpanded || isHovered || isMobileOpen) && (
                 <ChevronDownIcon
                   className={`ml-auto w-5 h-5 transition-transform duration-200  ${
-                    openSubmenu?.type === menuType &&
-                    openSubmenu?.index === index
-                      ? "rotate-180 text-brand-500"
-                      : ""
+                    openSubmenu === nav.name ? "rotate-180 text-brand-500" : ""
                   }`}
                 />
               )}
@@ -180,18 +145,20 @@ const AppSidebar: React.FC = () => {
           {nav.subItems && (isExpanded || isHovered || isMobileOpen) && (
             <div
               ref={(el) => {
-                subMenuRefs.current[`${menuType}-${index}`] = el;
+                subMenuRefs.current[nav.name] = el;
               }}
               className="overflow-hidden transition-all duration-300"
               style={{
                 height:
-                  openSubmenu?.type === menuType && openSubmenu?.index === index
-                    ? `${subMenuHeight[`${menuType}-${index}`]}px`
+                  openSubmenu === nav.name
+                    ? `${subMenuHeight[nav.name] ?? 0}px`
                     : "0px",
               }}
             >
               <ul className="mt-2 space-y-1 ml-9">
-                {nav.subItems.map((subItem) => (
+                {nav.subItems
+                  .filter((subItem) => !subItem.leaderOnly || isLeader)
+                  .map((subItem) => (
                   <li key={subItem.name}>
                     <Link
                       href={subItem.path}
@@ -237,68 +204,50 @@ const AppSidebar: React.FC = () => {
     </ul>
   );
 
-  const [openSubmenu, setOpenSubmenu] = useState<{
-    type: "main" | "others";
-    index: number;
-  } | null>(null);
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
   const [subMenuHeight, setSubMenuHeight] = useState<Record<string, number>>(
     {}
   );
   const subMenuRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  // const isActive = (path: string) => path === pathname;
-   const isActive = useCallback((path: string) => path === pathname, [pathname]);
+  const isActive = useCallback((path: string) => path === pathname, [pathname]);
 
   useEffect(() => {
     // Check if the current path matches any submenu item
     let submenuMatched = false;
-    ["main", "others"].forEach((menuType) => {
-      const items = menuType === "main" ? navItems : othersItems;
-      items.forEach((nav, index) => {
-        if (nav.subItems) {
-          nav.subItems.forEach((subItem) => {
-            if (isActive(subItem.path)) {
-              setOpenSubmenu({
-                type: menuType as "main" | "others",
-                index,
-              });
-              submenuMatched = true;
-            }
-          });
-        }
-      });
+    navItems.forEach((nav) => {
+      if (nav.subItems) {
+        nav.subItems.forEach((subItem) => {
+          if (isActive(subItem.path)) {
+            setOpenSubmenu(nav.name);
+            submenuMatched = true;
+          }
+        });
+      }
     });
 
     // If no submenu item matches, close the open submenu
     if (!submenuMatched) {
       setOpenSubmenu(null);
     }
-  }, [pathname,isActive]);
+  }, [pathname, isActive]);
 
   useEffect(() => {
     // Set the height of the submenu items when the submenu is opened
     if (openSubmenu !== null) {
-      const key = `${openSubmenu.type}-${openSubmenu.index}`;
-      if (subMenuRefs.current[key]) {
+      if (subMenuRefs.current[openSubmenu]) {
         setSubMenuHeight((prevHeights) => ({
           ...prevHeights,
-          [key]: subMenuRefs.current[key]?.scrollHeight || 0,
+          [openSubmenu]: subMenuRefs.current[openSubmenu]?.scrollHeight || 0,
         }));
       }
     }
   }, [openSubmenu]);
 
-  const handleSubmenuToggle = (index: number, menuType: "main" | "others") => {
-    setOpenSubmenu((prevOpenSubmenu) => {
-      if (
-        prevOpenSubmenu &&
-        prevOpenSubmenu.type === menuType &&
-        prevOpenSubmenu.index === index
-      ) {
-        return null;
-      }
-      return { type: menuType, index };
-    });
+  const handleSubmenuToggle = (name: string) => {
+    setOpenSubmenu((prevOpenSubmenu) =>
+      prevOpenSubmenu === name ? null : name
+    );
   };
 
   return (
@@ -367,26 +316,8 @@ const AppSidebar: React.FC = () => {
                 )}
               </h2>
               {renderMenuItems(
-                navItems.filter((nav) => !nav.leaderOnly || isLeader),
-                "main"
+                navItems.filter((nav) => !nav.leaderOnly || isLeader)
               )}
-            </div>
-
-            <div className="">
-              <h2
-                className={`mb-4 text-xs uppercase flex leading-[20px] text-gray-400 ${
-                  !isExpanded && !isHovered
-                    ? "lg:justify-center"
-                    : "justify-start"
-                }`}
-              >
-                {isExpanded || isHovered || isMobileOpen ? (
-                  "Others"
-                ) : (
-                  <HorizontaLDots />
-                )}
-              </h2>
-              {renderMenuItems(othersItems, "others")}
             </div>
           </div>
         </nav>
