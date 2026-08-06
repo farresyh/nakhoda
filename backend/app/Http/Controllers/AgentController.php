@@ -21,8 +21,13 @@ class AgentController extends Controller
 {
     public function index(Request $request)
     {
+        // USER-4 (docs/adr.md ADR-028 #12) — basic per-agent summary counts,
+        // computed here rather than a dedicated endpoint since the whole
+        // list is already small (one org's agent roster).
         $agents = User::where('organization_id', $request->user()->organization_id)
             ->where('role', 'agent')
+            ->withCount(['conversations', 'endedRoleplaySessions', 'unansweredQuestionsSubmitted'])
+            ->withAvg('endedRoleplaySessions as roleplay_avg_score', 'coaching_score')
             ->orderBy('name')
             ->get();
 

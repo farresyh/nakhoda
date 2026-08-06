@@ -701,6 +701,114 @@ export async function listLeaders(): Promise<TeamLeader[]> {
   return data.leaders;
 }
 
+// USER-1..5 (docs/prd.md §8.12, docs/adr.md ADR-028 #10/#12) — Agent
+// Management. Backend (AgentController) has existed since Phase 1; this is
+// Phase 7's frontend-only build. Summary counts are enriched onto the
+// existing index() response, not a separate endpoint.
+export type Agent = {
+  id: number;
+  organization_id: number;
+  name: string;
+  email: string;
+  role: "agent";
+  status: "active" | "inactive";
+  language_preference: string | null;
+  conversations_count: number;
+  ended_roleplay_sessions_count: number;
+  unanswered_questions_submitted_count: number;
+  roleplay_avg_score: string | null;
+};
+
+export type AgentInput = {
+  name: string;
+  email: string;
+  language_preference?: string | null;
+};
+
+export async function listAgents(): Promise<Agent[]> {
+  const data = await leaderFetch<{ agents: Agent[] }>("/api/leader/agents");
+  return data.agents;
+}
+
+export async function createAgent(input: AgentInput): Promise<{ agent: Agent; temporary_password: string }> {
+  return leaderFetch<{ agent: Agent; temporary_password: string }>("/api/leader/agents", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAgent(id: number, input: AgentInput): Promise<Agent> {
+  const data = await leaderFetch<{ agent: Agent }>(`/api/leader/agents/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return data.agent;
+}
+
+export async function setAgentStatus(id: number, status: "active" | "inactive"): Promise<Agent> {
+  const data = await leaderFetch<{ agent: Agent }>(
+    `/api/leader/agents/${id}/${status === "active" ? "reactivate" : "deactivate"}`,
+    { method: "POST" }
+  );
+  return data.agent;
+}
+
+// DASH-1..4 (docs/prd.md §8.1, docs/adr.md ADR-028 #14..16, #21). Fetch-on-
+// load only, no polling — the page's refresh button just calls this again.
+export type LeaderDashboardCounts = {
+  active_agents: number;
+  published_knowledge: number;
+  draft_knowledge: number;
+  pending_unanswered_questions: number;
+  total_conversations: number;
+  completed_roleplay_sessions: number;
+};
+
+export type DashboardUnansweredQuestion = UnansweredQuestionSummary;
+
+export type LeaderDashboard = {
+  counts: LeaderDashboardCounts;
+  recent_unanswered_questions: DashboardUnansweredQuestion[];
+  recent_knowledge_items: KnowledgeItem[];
+  conversations_per_day: { date: string; count: number }[];
+  category_breakdown: { category_id: number; category_name: string; count: number }[];
+};
+
+export async function getLeaderDashboard(): Promise<LeaderDashboard> {
+  return leaderFetch<LeaderDashboard>("/api/leader/dashboard");
+}
+
+// HOME-3..6 (docs/prd.md §8.13, docs/adr.md ADR-028 #17..20). Narrower,
+// dashboard-specific shapes — the backend returns plain
+// Conversation/RoleplaySession rows here (no review_state/resolved_question
+// derivation, unlike ConversationController::index()), so this
+// deliberately doesn't reuse those richer types.
+export type DashboardRecentConversation = {
+  id: number;
+  title: string | null;
+  created_at: string;
+};
+
+export type DashboardRecentRoleplaySession = {
+  id: number;
+  scenario_title: string;
+  status: "active" | "ended" | "abandoned";
+  coaching_score: number | null;
+  created_at: string;
+};
+
+export type AgentDashboard = {
+  recent_conversations: DashboardRecentConversation[];
+  recent_roleplay_sessions: DashboardRecentRoleplaySession[];
+  pending_questions_count: number;
+  unread_notifications_count: number;
+  quick_start_prompts: string[] | null;
+};
+
+export async function getAgentDashboard(): Promise<AgentDashboard> {
+  return leaderFetch<AgentDashboard>("/api/dashboard");
+}
+
 export type UnansweredQuestionStatus =
   | "pending_review"
   | "in_review"
@@ -889,4 +997,74 @@ export async function markNotificationRead(id: number): Promise<void> {
 export async function getComplianceReminder(): Promise<string | null> {
   const data = await leaderFetch<{ compliance_reminder_text: string | null }>("/api/system-settings");
   return data.compliance_reminder_text;
+}
+
+// DASH-5/CONV-6 "Reported Answers" (docs/prd.md §8.1/§8.4, docs/adr.md
+// ADR-028 #4..9). Only feedback_type='incorrect' rows are ever reachable
+// through these endpoints.
+export type AnswerFeedbackReviewStatus = "pending" | "reviewed";
+
+export type AnswerFeedbackSummary = {
+  id: number;
+  message_id: number;
+  agent_id: number;
+  feedback_type: "incorrect";
+  reason: string | null;
+  review_status: AnswerFeedbackReviewStatus;
+  reviewed_at: string | null;
+  created_at: string;
+  agent: { id: number; name: string } | null;
+  // Collides with the raw reviewed_by FK column once the reviewedBy
+  // relation is eager-loaded (same pattern as UnansweredQuestion's
+  // resolvedBy) — null until reviewed, then the reviewer's user object.
+  reviewed_by: { id: number; name: string } | null;
+  message: { id: number; content: string | null; role: "agent" | "assistant" } | null;
+};
+
+export type AnswerFeedbackThreadMessage = {
+  id: number;
+  role: "agent" | "assistant";
+  content: string | null;
+  created_at: string;
+};
+
+export type AnswerFeedbackSource = {
+  id: number;
+  chunk_source_field: string;
+  similarity_score: number;
+  knowledge_version: {
+    id: number;
+    knowledge_item: { id: number; title: string; status: string } | null;
+  } | null;
+};
+
+export type AnswerFeedbackDetail = Omit<AnswerFeedbackSummary, "message"> & {
+  message: {
+    id: number;
+    content: string | null;
+    role: "agent" | "assistant";
+    conversation: { id: number; messages: AnswerFeedbackThreadMessage[] };
+    sources: AnswerFeedbackSource[];
+  };
+};
+
+export type AnswerFeedbackCounts = { total: number; pending: number; reviewed: number };
+
+export async function listAnswerFeedback(
+  status?: AnswerFeedbackReviewStatus
+): Promise<{ answer_feedback: Paginated<AnswerFeedbackSummary>; counts: AnswerFeedbackCounts }> {
+  const query = status ? `?status=${status}` : "";
+  return leaderFetch(`/api/leader/answer-feedback${query}`);
+}
+
+export async function getAnswerFeedback(id: number): Promise<AnswerFeedbackDetail> {
+  const data = await leaderFetch<{ answer_feedback: AnswerFeedbackDetail }>(`/api/leader/answer-feedback/${id}`);
+  return data.answer_feedback;
+}
+
+export async function markAnswerFeedbackReviewed(id: number): Promise<AnswerFeedbackSummary> {
+  const data = await leaderFetch<{ answer_feedback: AnswerFeedbackSummary }>(`/api/leader/answer-feedback/${id}`, {
+    method: "PUT",
+  });
+  return data.answer_feedback;
 }

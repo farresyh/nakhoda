@@ -13,7 +13,7 @@ import {
   HorizontaLDots,
   UserCircleIcon,
 } from "../icons/index";
-import { Drama } from "lucide-react";
+import { Drama, Users } from "lucide-react";
 
 type SubNavItem = {
   name: string;
@@ -37,7 +37,7 @@ const navItems: NavItem[] = [
   {
     icon: <GridIcon />,
     name: "Dashboard",
-    subItems: [{ name: "Ecommerce", path: "/", pro: false }],
+    subItems: [{ name: "Overview", path: "/", pro: false }],
   },
   {
     icon: <ChatIcon />,
@@ -54,6 +54,7 @@ const navItems: NavItem[] = [
       { name: "Document Ingestion", path: "/leader/source-documents" },
       { name: "Products", path: "/leader/products" },
       { name: "Knowledge Categories", path: "/leader/knowledge-categories" },
+      { name: "Reported Answers", path: "/leader/answer-feedback" },
     ],
   },
   {
@@ -68,6 +69,12 @@ const navItems: NavItem[] = [
         leaderOnly: true,
       },
     ],
+  },
+  {
+    icon: <Users size={20} />,
+    name: "Team",
+    path: "/leader/agents",
+    leaderOnly: true,
   },
   {
     icon: <UserCircleIcon />,

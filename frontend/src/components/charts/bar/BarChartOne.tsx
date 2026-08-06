@@ -9,7 +9,34 @@ const ReactApexChart = dynamic(() => import("react-apexcharts"), {
   ssr: false,
 });
 
-export default function BarChartOne() {
+type BarChartOneProps = {
+  categories?: string[];
+  series?: { name: string; data: number[] }[];
+};
+
+const defaultCategories = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+const defaultSeries = [
+  {
+    name: "Sales",
+    data: [168, 385, 201, 298, 187, 195, 291, 110, 215, 390, 280, 112],
+  },
+];
+
+export default function BarChartOne({ categories, series }: BarChartOneProps = {}) {
   const options: ApexOptions = {
     colors: ["#465fff"],
     chart: {
@@ -37,20 +64,7 @@ export default function BarChartOne() {
       colors: ["transparent"],
     },
     xaxis: {
-      categories: [
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-      ],
+      categories: categories ?? defaultCategories,
       axisBorder: {
         show: false,
       },
@@ -89,18 +103,13 @@ export default function BarChartOne() {
       },
     },
   };
-  const series = [
-    {
-      name: "Sales",
-      data: [168, 385, 201, 298, 187, 195, 291, 110, 215, 390, 280, 112],
-    },
-  ];
+  const resolvedSeries = series ?? defaultSeries;
   return (
     <div className="max-w-full overflow-x-auto custom-scrollbar">
       <div id="chartOne" className="min-w-[1000px]">
         <ReactApexChart
           options={options}
-          series={series}
+          series={resolvedSeries}
           type="bar"
           height={180}
         />

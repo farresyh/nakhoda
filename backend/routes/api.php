@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\AgentController;
+use App\Http\Controllers\AnswerFeedbackController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ConversationController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\MessageController;
@@ -23,6 +25,12 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+
+    // Phase 7 (docs/prd.md HOME-3..6, docs/adr.md ADR-028 #3) — Agent Home
+    // Dashboard. Bare path, not /agent/* — no such prefix exists anywhere
+    // else in this file, every agent-facing/shared route stays bare
+    // (ADR-028 #3's explicit symmetry check).
+    Route::get('/dashboard', [DashboardController::class, 'agentIndex']);
 
     // Phase 4 (docs/prd.md §10) — agent + leader accessible, not
     // leader-only, unlike everything else in this file so far.
@@ -87,6 +95,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
 
     // Leader/Admin Portal (AUTH-2) — USER-1..USER-5.
     Route::middleware('leader')->prefix('leader')->group(function () {
+        // Phase 7 (docs/prd.md DASH-1..4, docs/adr.md ADR-028 #14..16).
+        Route::get('/dashboard', [DashboardController::class, 'leaderIndex']);
+
         Route::get('/agents', [AgentController::class, 'index']);
         Route::get('/leaders', [AgentController::class, 'leaders']);
         Route::post('/agents', [AgentController::class, 'store']);
@@ -148,5 +159,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/unanswered-questions/{unansweredQuestion}/merge-into/{target}', [UnansweredQuestionController::class, 'mergeInto']);
         Route::post('/unanswered-questions/{unansweredQuestion}/reject', [UnansweredQuestionController::class, 'reject']);
         Route::post('/unanswered-questions/{unansweredQuestion}/resolve', [UnansweredQuestionController::class, 'resolve']);
+
+        // DASH-5/CONV-6 (docs/adr.md ADR-028 #4..9) — "Reported Answers".
+        Route::get('/answer-feedback', [AnswerFeedbackController::class, 'index']);
+        Route::get('/answer-feedback/{answerFeedback}', [AnswerFeedbackController::class, 'show']);
+        Route::put('/answer-feedback/{answerFeedback}', [AnswerFeedbackController::class, 'markReviewed']);
     });
 });

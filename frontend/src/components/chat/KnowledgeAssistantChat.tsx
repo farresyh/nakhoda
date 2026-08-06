@@ -164,6 +164,14 @@ export default function KnowledgeAssistantChat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
+  // HOME-3 — /chat?prompt=... (linked from the agent home dashboard's
+  // quick-start prompts) prefills the input rather than auto-sending, so
+  // the agent can review/edit before it goes out.
+  useEffect(() => {
+    const prompt = searchParams.get("prompt");
+    if (prompt) setInput(prompt);
+  }, [searchParams]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);

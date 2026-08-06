@@ -52,4 +52,27 @@ class User extends Authenticatable
     {
         return $this->hasMany(Notification::class);
     }
+
+    // Phase 7 (docs/adr.md ADR-028 #12) — USER-4's per-agent summary on the
+    // Team list. These four exist only for AgentController::index()'s
+    // withCount/withAvg enrichment, not as general-purpose relations.
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class, 'agent_id');
+    }
+
+    public function roleplaySessions(): HasMany
+    {
+        return $this->hasMany(RoleplaySession::class, 'agent_id');
+    }
+
+    public function endedRoleplaySessions(): HasMany
+    {
+        return $this->hasMany(RoleplaySession::class, 'agent_id')->where('status', 'ended');
+    }
+
+    public function unansweredQuestionsSubmitted(): HasMany
+    {
+        return $this->hasMany(UnansweredQuestion::class, 'agent_id');
+    }
 }

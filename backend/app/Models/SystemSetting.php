@@ -12,8 +12,12 @@ use Illuminate\Database\Eloquent\Model;
  * docs/adr.md ADR-023 #11/ADR-024 #3. Phase 8's Settings UI will extend
  * this table further, not replace it.
  */
-#[Fillable(['organization_id', 'compliance_reminder_text', 'retrieval_similarity_threshold', 'unanswered_similarity_threshold'])]
+#[Fillable(['organization_id', 'compliance_reminder_text', 'retrieval_similarity_threshold', 'unanswered_similarity_threshold', 'quick_start_prompts'])]
 class SystemSetting extends Model
 {
     use BelongsToOrganization, HasFactory;
+
+    protected $casts = [
+        'quick_start_prompts' => 'array',
+    ];
 }
