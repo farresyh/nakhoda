@@ -19,6 +19,7 @@ import {
   PlugInIcon,
   UserCircleIcon,
 } from "../icons/index";
+import { Drama, Tags } from "lucide-react";
 
 type NavItem = {
   name: string;
@@ -68,6 +69,17 @@ const navItems: NavItem[] = [
     icon: <FolderIcon />,
     name: "Knowledge Categories",
     path: "/leader/knowledge-categories",
+    leaderOnly: true,
+  },
+  {
+    icon: <Drama size={20} />,
+    name: "Sales Role-play",
+    path: "/roleplay-scenarios",
+  },
+  {
+    icon: <Tags size={20} />,
+    name: "Role-play Training Types",
+    path: "/leader/roleplay-training-types",
     leaderOnly: true,
   },
   {

@@ -111,8 +111,11 @@ export type ProductInput = {
   effective_date?: string | null;
 };
 
+// Agent+leader accessible read (bug fix, docs/adr.md ADR-026 — this used to
+// call /api/leader/products, which 403s for an agent; the chat scope
+// selector and Phase 6's scenario form both need this to actually work).
 export async function listProducts(): Promise<Product[]> {
-  const data = await leaderFetch<{ products: Product[] }>("/api/leader/products");
+  const data = await leaderFetch<{ products: Product[] }>("/api/products");
   return data.products;
 }
 
@@ -198,6 +201,223 @@ export async function reorderKnowledgeCategories(orderedIds: number[]): Promise<
     { method: "POST", body: JSON.stringify({ ordered_ids: orderedIds }) }
   );
   return data.knowledge_categories;
+}
+
+// ROLE-2 (docs/prd.md §8.5, docs/adr.md ADR-026 #6). Agent+leader read
+// access; create/edit/toggle are leader-only (/api/leader/...).
+export type RoleplayTrainingType = {
+  id: number;
+  organization_id: number;
+  name: string;
+  status: "active" | "inactive";
+};
+
+export type RoleplayTrainingTypeInput = {
+  name: string;
+};
+
+export async function listRoleplayTrainingTypes(): Promise<RoleplayTrainingType[]> {
+  const data = await leaderFetch<{ roleplay_training_types: RoleplayTrainingType[] }>(
+    "/api/roleplay-training-types"
+  );
+  return data.roleplay_training_types;
+}
+
+export async function createRoleplayTrainingType(
+  input: RoleplayTrainingTypeInput
+): Promise<RoleplayTrainingType> {
+  const data = await leaderFetch<{ roleplay_training_type: RoleplayTrainingType }>(
+    "/api/leader/roleplay-training-types",
+    { method: "POST", body: JSON.stringify(input) }
+  );
+  return data.roleplay_training_type;
+}
+
+export async function updateRoleplayTrainingType(
+  id: number,
+  input: RoleplayTrainingTypeInput
+): Promise<RoleplayTrainingType> {
+  const data = await leaderFetch<{ roleplay_training_type: RoleplayTrainingType }>(
+    `/api/leader/roleplay-training-types/${id}`,
+    { method: "PUT", body: JSON.stringify(input) }
+  );
+  return data.roleplay_training_type;
+}
+
+export async function setRoleplayTrainingTypeStatus(
+  id: number,
+  status: "active" | "inactive"
+): Promise<RoleplayTrainingType> {
+  const data = await leaderFetch<{ roleplay_training_type: RoleplayTrainingType }>(
+    `/api/leader/roleplay-training-types/${id}/${status === "active" ? "activate" : "deactivate"}`,
+    { method: "POST" }
+  );
+  return data.roleplay_training_type;
+}
+
+// ROLE-4/12 (docs/prd.md §8.5), docs/adr.md ADR-017, ADR-026 #7. A single
+// agent+leader-accessible resource — created_by=null is a shared,
+// leader-authored scenario; created_by=<id> is private to that one agent.
+// The backend, not this client, enforces who may edit which (ADR-026 #7) —
+// a 403 from update/setRoleplayScenarioStatus means "not your scenario".
+export type RoleplayScenario = {
+  id: number;
+  organization_id: number;
+  created_by: number | null;
+  training_type_id: number;
+  product_id: number | null;
+  title: string;
+  customer_personality: string;
+  difficulty: "easy" | "medium" | "hard";
+  language: string;
+  situation_brief: string;
+  status: "active" | "inactive";
+  training_type?: RoleplayTrainingType;
+  product?: Product | null;
+  creator?: { id: number; name: string } | null;
+};
+
+export type RoleplayScenarioInput = {
+  training_type_id: number;
+  product_id?: number | null;
+  title: string;
+  customer_personality: string;
+  difficulty: "easy" | "medium" | "hard";
+  language: string;
+  situation_brief: string;
+};
+
+export async function listRoleplayScenarios(): Promise<RoleplayScenario[]> {
+  const data = await leaderFetch<{ roleplay_scenarios: RoleplayScenario[] }>("/api/roleplay-scenarios");
+  return data.roleplay_scenarios;
+}
+
+export async function createRoleplayScenario(input: RoleplayScenarioInput): Promise<RoleplayScenario> {
+  const data = await leaderFetch<{ roleplay_scenario: RoleplayScenario }>("/api/roleplay-scenarios", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.roleplay_scenario;
+}
+
+export async function updateRoleplayScenario(
+  id: number,
+  input: Partial<RoleplayScenarioInput>
+): Promise<RoleplayScenario> {
+  const data = await leaderFetch<{ roleplay_scenario: RoleplayScenario }>(`/api/roleplay-scenarios/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return data.roleplay_scenario;
+}
+
+export async function setRoleplayScenarioStatus(
+  id: number,
+  status: "active" | "inactive"
+): Promise<RoleplayScenario> {
+  const data = await leaderFetch<{ roleplay_scenario: RoleplayScenario }>(
+    `/api/roleplay-scenarios/${id}/${status === "active" ? "activate" : "deactivate"}`,
+    { method: "POST" }
+  );
+  return data.roleplay_scenario;
+}
+
+// ROLE-1..10 (docs/prd.md §8.5, docs/adr.md ADR-026). A session snapshots
+// its scenario at creation (ADR-026 #9) — read these fields, not a live
+// join, when displaying an in-progress or past session.
+export type RoleplayMessage = {
+  id: number;
+  roleplay_session_id: number;
+  role: "agent" | "simulated_customer";
+  content: string;
+  created_at: string;
+};
+
+export type RoleplaySession = {
+  id: number;
+  organization_id: number;
+  agent_id: number;
+  roleplay_scenario_id: number | null;
+  scenario_title: string;
+  training_type_name: string;
+  product_id: number | null;
+  customer_personality: string;
+  difficulty: "easy" | "medium" | "hard";
+  language: string;
+  situation_brief: string;
+  status: "active" | "ended" | "abandoned";
+  coaching_strengths: string[] | null;
+  coaching_improvement_areas: string[] | null;
+  coaching_missed_concerns: string[] | null;
+  coaching_better_response_example: string | null;
+  coaching_recommended_next_step: string | null;
+  coaching_score: number | null;
+  ended_at: string | null;
+  messages?: RoleplayMessage[];
+};
+
+export async function listRoleplaySessions(): Promise<Paginated<RoleplaySession>> {
+  const data = await leaderFetch<{ roleplay_sessions: Paginated<RoleplaySession> }>("/api/roleplay-sessions");
+  return data.roleplay_sessions;
+}
+
+export async function createRoleplaySession(
+  scenarioId: number,
+  difficulty?: "easy" | "medium" | "hard"
+): Promise<RoleplaySession> {
+  const data = await leaderFetch<{ roleplay_session: RoleplaySession }>("/api/roleplay-sessions", {
+    method: "POST",
+    body: JSON.stringify({ roleplay_scenario_id: scenarioId, difficulty }),
+  });
+  return data.roleplay_session;
+}
+
+export async function getRoleplaySession(id: number): Promise<RoleplaySession> {
+  const data = await leaderFetch<{ roleplay_session: RoleplaySession }>(`/api/roleplay-sessions/${id}`);
+  return data.roleplay_session;
+}
+
+// Calls /llm/roleplay-turn (Next.js), not Laravel directly — this is the
+// one call that runs grounding + the LLM completion for the simulated
+// customer's reply (ADR-026 #3), unlike every other roleplay-* function
+// here which talks straight to Laravel.
+export async function sendRoleplayTurn(
+  sessionId: number,
+  message: string
+): Promise<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }> {
+  return leaderFetch<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }>("/llm/roleplay-turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId, message }),
+  });
+}
+
+// ROLE-7 "end" — only valid on an active session (Laravel 422s otherwise).
+export async function endRoleplaySession(sessionId: number): Promise<RoleplaySession> {
+  const data = await leaderFetch<{ roleplay_session: RoleplaySession }>(`/api/roleplay-sessions/${sessionId}/end`, {
+    method: "POST",
+  });
+  return data.roleplay_session;
+}
+
+// ROLE-7 "restart" — abandons the current session, returns a brand-new one
+// (different id) with the same snapshotted config. Only valid on an active
+// session.
+export async function restartRoleplaySession(sessionId: number): Promise<RoleplaySession> {
+  const data = await leaderFetch<{ roleplay_session: RoleplaySession }>(`/api/roleplay-sessions/${sessionId}/restart`, {
+    method: "POST",
+  });
+  return data.roleplay_session;
+}
+
+// ROLE-8/9 — calls /llm/roleplay-coaching (Next.js), which generates the
+// report AND saves it (PUT .../coaching-report) before returning, so the
+// session object returned here already has every coaching_* field filled in.
+export async function generateRoleplayCoaching(sessionId: number): Promise<RoleplaySession> {
+  const data = await leaderFetch<{ roleplay_session: RoleplaySession }>("/llm/roleplay-coaching", {
+    method: "POST",
+    body: JSON.stringify({ sessionId }),
+  });
+  return data.roleplay_session;
 }
 
 // KNOW-1, KNOW-2, KNOW-7. Lifecycle transitions (publish/unpublish/archive/restore) are Task #4.

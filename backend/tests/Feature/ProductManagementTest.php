@@ -75,6 +75,25 @@ class ProductManagementTest extends TestCase
         $this->actingAs($agent)->getJson('/api/leader/products')->assertForbidden();
     }
 
+    public function test_agent_can_read_products_via_the_agent_facing_route(): void
+    {
+        // Bug fix (docs/adr.md ADR-026) — found while building Phase 6's
+        // scenario form: the frontend's only product-listing call hit this
+        // leader-only route and 403'd for every agent, including Phase 4's
+        // chat knowledge-scope selector all along. /api/products is the fix.
+        $organization = Organization::factory()->create();
+        $agent = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'agent',
+            'status' => 'active',
+        ]);
+        Product::factory()->create(['organization_id' => $organization->id, 'name' => 'Takaful Plan A']);
+
+        $this->actingAs($agent)->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonPath('products.0.name', 'Takaful Plan A');
+    }
+
     public function test_leader_cannot_see_or_modify_another_organizations_product(): void
     {
         $orgA = Organization::factory()->create();

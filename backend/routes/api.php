@@ -9,6 +9,9 @@ use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RetrievalController;
+use App\Http\Controllers\RoleplayScenarioController;
+use App\Http\Controllers\RoleplaySessionController;
+use App\Http\Controllers\RoleplayTrainingTypeController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UnansweredQuestionController;
@@ -44,6 +47,38 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // org-wide /leader/unanswered-questions/{id}).
     Route::get('/unanswered-questions/{unansweredQuestion}', [UnansweredQuestionController::class, 'showOwn']);
 
+    // Read-only, agent+leader accessible — CHAT-4's knowledge-scope selector
+    // and Phase 6's scenario form both need the product list, and neither is
+    // a leader-only screen. Bug found while building Phase 6 (docs/adr.md
+    // ADR-026): the frontend's listProducts() had been calling
+    // /api/leader/products all along, which 403s for an agent — the chat
+    // scope selector was silently degrading to an empty product list for
+    // every agent since Phase 4. This route + the frontend fix in the same
+    // commit resolve both call sites at once.
+    Route::get('/products', [ProductController::class, 'index']);
+
+    // Phase 6 (docs/prd.md §8.5 ROLE-2/4/12, docs/adr.md ADR-017, ADR-026)
+    // — agent+leader accessible, ownership (created_by) scopes behavior
+    // inside the controller, not the route (ADR-026 #7). Leader-only
+    // training-type management is under /leader below.
+    Route::get('/roleplay-training-types', [RoleplayTrainingTypeController::class, 'index']);
+    Route::get('/roleplay-scenarios', [RoleplayScenarioController::class, 'index']);
+    Route::post('/roleplay-scenarios', [RoleplayScenarioController::class, 'store']);
+    Route::put('/roleplay-scenarios/{roleplayScenario}', [RoleplayScenarioController::class, 'update']);
+    Route::post('/roleplay-scenarios/{roleplayScenario}/activate', [RoleplayScenarioController::class, 'activate']);
+    Route::post('/roleplay-scenarios/{roleplayScenario}/deactivate', [RoleplayScenarioController::class, 'deactivate']);
+
+    // ROLE-1..7 (docs/adr.md ADR-026) — a session belongs to exactly the
+    // agent who started it (same ownership bar as /api/conversations).
+    // Turn completion itself is a Next.js concern (/llm/roleplay-turn).
+    Route::get('/roleplay-sessions', [RoleplaySessionController::class, 'index']);
+    Route::post('/roleplay-sessions', [RoleplaySessionController::class, 'store']);
+    Route::get('/roleplay-sessions/{roleplaySession}', [RoleplaySessionController::class, 'show']);
+    Route::post('/roleplay-sessions/{roleplaySession}/messages', [RoleplaySessionController::class, 'storeMessage']);
+    Route::post('/roleplay-sessions/{roleplaySession}/end', [RoleplaySessionController::class, 'end']);
+    Route::put('/roleplay-sessions/{roleplaySession}/coaching-report', [RoleplaySessionController::class, 'storeCoachingReport']);
+    Route::post('/roleplay-sessions/{roleplaySession}/restart', [RoleplaySessionController::class, 'restart']);
+
     // Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9) —
     // agent+leader accessible, both directions (leaders notified of new
     // questions, agents notified of resolutions).
@@ -65,6 +100,14 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::put('/products/{product}', [ProductController::class, 'update']);
         Route::post('/products/{product}/activate', [ProductController::class, 'activate']);
         Route::post('/products/{product}/deactivate', [ProductController::class, 'deactivate']);
+
+        // ROLE-2 admin (docs/adr.md ADR-026 #6) — leader-only management;
+        // read access for the scenario-create dropdown is the top-level
+        // GET /roleplay-training-types above.
+        Route::post('/roleplay-training-types', [RoleplayTrainingTypeController::class, 'store']);
+        Route::put('/roleplay-training-types/{roleplayTrainingType}', [RoleplayTrainingTypeController::class, 'update']);
+        Route::post('/roleplay-training-types/{roleplayTrainingType}/activate', [RoleplayTrainingTypeController::class, 'activate']);
+        Route::post('/roleplay-training-types/{roleplayTrainingType}/deactivate', [RoleplayTrainingTypeController::class, 'deactivate']);
 
         // PROD-3.
         Route::get('/knowledge-categories', [KnowledgeCategoryController::class, 'index']);

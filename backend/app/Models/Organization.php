@@ -54,4 +54,31 @@ class Organization extends Model
     {
         return $this->users()->where('role', 'leader');
     }
+
+    public function roleplayTrainingTypes(): HasMany
+    {
+        return $this->hasMany(RoleplayTrainingType::class);
+    }
+
+    public function roleplayScenarios(): HasMany
+    {
+        return $this->hasMany(RoleplayScenario::class);
+    }
+
+    public function roleplaySessions(): HasMany
+    {
+        return $this->hasMany(RoleplaySession::class);
+    }
+
+    protected static function booted(): void
+    {
+        // ADR-026 #6 — every organization gets the 6 default training types
+        // the moment it's created. The only creation path today is
+        // DatabaseSeeder; a real onboarding flow (Future Phase) gets this
+        // for free by going through Organization::create() rather than
+        // needing to remember to call it separately.
+        static::created(function (Organization $organization) {
+            RoleplayTrainingType::seedDefaultsFor($organization);
+        });
+    }
 }
