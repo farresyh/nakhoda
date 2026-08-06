@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
@@ -140,6 +141,7 @@ export default function KnowledgeItemsListManager() {
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+              {isLoading && <TableSkeletonRows columns={6} />}
               {!isLoading && items.length === 0 && (
                 <TableRow>
                   <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">

@@ -185,21 +185,21 @@ export default function KnowledgeAssistantChat() {
 
   return (
     <div className="flex h-[calc(100vh-180px)] flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+      <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <ChatIcon className="h-5 w-5 text-brand-500" />
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Knowledge Assistant</h2>
+          <ChatIcon className="h-5 w-5 shrink-0 text-brand-500" />
+          <h2 className="text-lg font-semibold whitespace-nowrap text-gray-800 dark:text-white/90">Knowledge Assistant</h2>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <ScopeSelector products={products} scope={scope} productId={productId} onChange={(s, p) => { setScope(s); setProductId(p); }} />
           <Link
             href="/chat/history"
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
           >
             <ListIcon className="h-4 w-4" />
             History
           </Link>
-          <Button size="sm" variant="outline" onClick={newChat} disabled={messages.length === 0}>
+          <Button size="sm" variant="outline" className="whitespace-nowrap" onClick={newChat} disabled={messages.length === 0}>
             New Chat
           </Button>
         </div>

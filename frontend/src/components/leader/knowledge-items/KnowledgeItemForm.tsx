@@ -202,7 +202,8 @@ export default function KnowledgeItemForm({
         <TextArea
           value={form.approved_content}
           onChange={(value) => setForm({ ...form, approved_content: value })}
-          rows={8}
+          rows={14}
+          placeholder="Write the grounding content the assistant should base its answer on — full sentences, as if explaining the policy or process directly to an agent."
           hint="This is what the assistant grounds its answer in — write it the way you'd want an agent to receive it."
         />
       </div>
@@ -213,6 +214,7 @@ export default function KnowledgeItemForm({
           value={form.question_variations}
           onChange={(value) => setForm({ ...form, question_variations: value })}
           rows={3}
+          placeholder={"How do I file a claim?\nWhat's the process for submitting a claim?"}
           hint="Different ways an agent might phrase this question, one per line. Also used as the exact-match fast-path cache."
         />
       </div>
@@ -223,6 +225,7 @@ export default function KnowledgeItemForm({
           value={form.customer_response_example}
           onChange={(value) => setForm({ ...form, customer_response_example: value })}
           rows={3}
+          placeholder='Write the exact reply an agent could read to a customer, e.g. "To file a claim, log into the portal and..."'
         />
       </div>
 
