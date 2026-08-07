@@ -6,14 +6,9 @@
  * to read a streaming body, not just check res.ok.
  */
 
-export type ChatScope = "all" | "general" | "product";
-
 export type SendChatMessageInput = {
   conversationId: number | null;
   message: string;
-  scope?: ChatScope;
-  productId?: number;
-  categoryId?: number;
 };
 
 // docs/adr.md ADR-032 #3 — never carries used/limit, only the computed
@@ -47,9 +42,6 @@ export async function sendChatMessage(
     body: JSON.stringify({
       conversationId: input.conversationId,
       message: input.message,
-      scope: input.scope,
-      productId: input.productId,
-      categoryId: input.categoryId,
     }),
   });
 

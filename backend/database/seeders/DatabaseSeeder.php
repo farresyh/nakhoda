@@ -31,7 +31,6 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
             'role' => 'leader',
             'status' => 'active',
-            'language_preference' => 'mixed',
         ]);
 
         foreach (['Agent Ali', 'Agent Beni', 'Agent Chan'] as $name) {
@@ -42,7 +41,6 @@ class DatabaseSeeder extends Seeder
                 'password' => 'password',
                 'role' => 'agent',
                 'status' => 'active',
-                'language_preference' => 'mixed',
             ]);
         }
 

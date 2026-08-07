@@ -49,11 +49,6 @@ const emptyForm: RoleplayScenarioInput = {
   title: "",
   customer_personality: "",
   difficulty: "medium",
-  // Client feedback, 2026-08-08: this org's roleplay is conducted almost
-  // entirely in Bahasa Melayu — "ms" (not "mixed"/"en") is the reliable
-  // value for coaching.ts's `Write this report in ${session.language}`
-  // instruction; "mixed" was found to make the LLM lean English.
-  language: "ms",
   situation_brief: "",
   evaluation_method: "",
 };
@@ -141,7 +136,6 @@ export default function RoleplayScenariosManager() {
       title: scenario.title,
       customer_personality: scenario.customer_personality,
       difficulty: scenario.difficulty,
-      language: scenario.language,
       situation_brief: scenario.situation_brief,
       evaluation_method: scenario.evaluation_method ?? "",
     });
@@ -417,15 +411,6 @@ export default function RoleplayScenariosManager() {
                 options={DIFFICULTY_OPTIONS}
                 defaultValue={form.difficulty}
                 onChange={(value) => setForm({ ...form, difficulty: value as RoleplayScenarioInput["difficulty"] })}
-              />
-            </div>
-            <div>
-              <Label htmlFor="scenario-language">Language</Label>
-              <Input
-                id="scenario-language"
-                placeholder="e.g. en, ms, mixed"
-                value={form.language}
-                onChange={(e) => setForm({ ...form, language: e.target.value })}
               />
             </div>
           </div>

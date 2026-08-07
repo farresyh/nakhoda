@@ -21,9 +21,6 @@ export async function POST(request: NextRequest) {
     return await handleChatMessage(request, {
       conversationId: typeof body.conversationId === "number" ? body.conversationId : null,
       message: body.message,
-      scope: body.scope,
-      productId: body.productId,
-      categoryId: body.categoryId,
     });
   } catch (error) {
     if (error instanceof ChatError) {

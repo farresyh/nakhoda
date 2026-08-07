@@ -71,7 +71,6 @@ class RoleplaySessionController extends Controller
             // ROLE-11 — repeat the same scenario or start a higher-difficulty
             // version; an explicit override wins, otherwise the scenario's own.
             'difficulty' => $data['difficulty'] ?? $scenario->difficulty,
-            'language' => $scenario->language,
             'situation_brief' => $scenario->situation_brief,
             // ADR-034 #3 — resolved once here and snapshotted (never a live
             // join on later reads), same discipline as every other column
@@ -117,7 +116,6 @@ class RoleplaySessionController extends Controller
             'product_id' => $roleplaySession->product_id,
             'customer_personality' => $roleplaySession->customer_personality,
             'difficulty' => $roleplaySession->difficulty,
-            'language' => $roleplaySession->language,
             'situation_brief' => $roleplaySession->situation_brief,
             'evaluation_method' => $roleplaySession->evaluation_method,
             'status' => 'active',

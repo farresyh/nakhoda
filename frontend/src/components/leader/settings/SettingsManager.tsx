@@ -60,10 +60,6 @@ export default function SettingsManager() {
     })();
   }, []);
 
-  function toggleLanguage(code: string) {
-    setEnabledLanguages((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
-  }
-
   async function handleSave() {
     setIsSaving(true);
     setSaveError(null);
@@ -255,23 +251,31 @@ export default function SettingsManager() {
             />
           </div>
           <div>
-            <Label>Enabled languages</Label>
+            <Label>Language</Label>
             <p className="mb-2 text-theme-xs text-gray-500 dark:text-gray-400">
-              Informational only for now — the assistant already replies in whatever language an agent writes in,
-              regardless of this setting.
+              The assistant and all role-play sessions will always respond in this language
+              regardless of what an agent writes. Defaults to Bahasa Melayu if unset.
             </p>
             <div className="flex gap-4">
               {LANGUAGE_OPTIONS.map((lang) => (
                 <label key={lang.code} className="flex items-center gap-2 text-theme-sm text-gray-700 dark:text-gray-300">
                   <input
-                    type="checkbox"
+                    type="radio"
+                    name="enabled_languages"
                     checked={enabledLanguages.includes(lang.code)}
-                    onChange={() => toggleLanguage(lang.code)}
+                    onChange={() => setEnabledLanguages([lang.code])}
                   />
                   {lang.label}
                 </label>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => setEnabledLanguages([])}
+              className="mt-1 text-theme-xs text-gray-400 hover:underline"
+            >
+              Clear (defaults to Bahasa Melayu)
+            </button>
           </div>
         </div>
       </section>

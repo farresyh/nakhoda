@@ -54,7 +54,6 @@ export type AuthUser = {
   email: string;
   role: "leader" | "agent";
   status: "active" | "inactive";
-  language_preference: string | null;
   organization: {
     id: number;
     name: string;
@@ -300,7 +299,6 @@ export type RoleplayScenarioInput = {
   title: string;
   customer_personality: string;
   difficulty: "easy" | "medium" | "hard";
-  language: string;
   situation_brief: string;
   evaluation_method?: string | null;
 };
@@ -466,7 +464,6 @@ export async function generateRoleplayCoaching(sessionId: number): Promise<Rolep
 
 // KNOW-1, KNOW-2, KNOW-7. Lifecycle transitions (publish/unpublish/archive/restore) are Task #4.
 export type KnowledgeItemStatus = "draft" | "published" | "archived";
-export type KnowledgeContentType = "product_fact" | "sales_guidance" | "general";
 
 export type KnowledgeVersion = {
   id: number;
@@ -477,7 +474,7 @@ export type KnowledgeVersion = {
   tags: string[];
   question_variations: string | null;
   customer_response_example: string | null;
-  content_type: KnowledgeContentType;
+  is_official_fact: boolean;
   creation_method: string;
   // BUILD-4's "leader notes" (docs/adr.md ADR-035 #5) — the AI Knowledge
   // Builder conversation this version was generated from, if any.
@@ -512,7 +509,7 @@ export type KnowledgeItemInput = {
   tags?: string[];
   question_variations?: string | null;
   customer_response_example?: string | null;
-  content_type?: KnowledgeContentType;
+  is_official_fact?: boolean;
   effective_date?: string | null;
 };
 
@@ -760,7 +757,6 @@ export type Agent = {
   email: string;
   role: "agent";
   status: "active" | "inactive";
-  language_preference: string | null;
   conversations_count: number;
   ended_roleplay_sessions_count: number;
   unanswered_questions_submitted_count: number;
@@ -770,7 +766,6 @@ export type Agent = {
 export type AgentInput = {
   name: string;
   email: string;
-  language_preference?: string | null;
 };
 
 export async function listAgents(): Promise<Agent[]> {
@@ -1002,7 +997,7 @@ export type ResolveQuestionInput =
       tags?: string[];
       question_variations?: string | null;
       customer_response_example?: string | null;
-      content_type?: KnowledgeContentType;
+      is_official_fact?: boolean;
       effective_date?: string | null;
       confirm_pii_removed: boolean;
     };
@@ -1131,6 +1126,7 @@ export type AgentFacingSettings = {
   compliance_reminder_text: string | null;
   welcome_message: string | null;
   fallback_message: string | null;
+  enabled_languages: string[] | null;
 };
 
 export async function getAgentFacingSettings(): Promise<AgentFacingSettings> {
@@ -1280,4 +1276,25 @@ export type LeaderUsage = {
 
 export async function getLeaderUsage(): Promise<LeaderUsage> {
   return leaderFetch<LeaderUsage>("/api/leader/usage");
+}
+
+export type CategorySuggestion = { category_id: number | null; category_name: string | null };
+
+/**
+ * POST /llm/category-suggest (docs/adr.md ADR-036 #4) — suggests a
+ * knowledge category for a leader-authored knowledge item based on its
+ * title and content.
+ */
+export async function suggestCategory(title: string, approved_content: string): Promise<CategorySuggestion> {
+  const res = await fetch("/llm/category-suggest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ title, approved_content }),
+  });
+  if (!res.ok) {
+    // Fail gracefully — the leader can always pick a category manually.
+    return { category_id: null, category_name: null };
+  }
+  return res.json();
 }

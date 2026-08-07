@@ -38,7 +38,7 @@ class KnowledgeChunkingService
             KnowledgeChunk::create([
                 'organization_id' => $version->organization_id,
                 'knowledge_version_id' => $version->id,
-                'content_type' => $version->content_type,
+                'is_official_fact' => $version->is_official_fact,
                 'chunk_source_field' => $spec['field'],
                 'chunk_index' => $spec['index'],
                 'content' => $spec['content'],

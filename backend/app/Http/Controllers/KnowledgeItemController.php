@@ -16,7 +16,7 @@ use Illuminate\Validation\Rule;
  * publish, unpublish, restore, delete — no "duplicate" (dropped from scope).
  *
  * "Content" fields (approved_content, language, tags, question_variations,
- * customer_response_example, content_type, effective_date) live on
+ * customer_response_example, is_official_fact, effective_date) live on
  * KnowledgeVersion, never directly on KnowledgeItem — update() routes them
  * to the right version per ADR-021 #1/#2: in place for a draft item, into a
  * new or existing pending version for a published one. publish()/unpublish()/
@@ -28,7 +28,7 @@ class KnowledgeItemController extends Controller
 {
     private const VERSION_FIELDS = [
         'approved_content', 'language', 'tags', 'question_variations',
-        'customer_response_example', 'content_type', 'effective_date',
+        'customer_response_example', 'is_official_fact', 'effective_date',
     ];
 
     public function __construct(private AuditLogService $auditLog) {}
@@ -119,11 +119,11 @@ class KnowledgeItemController extends Controller
             'category_id' => ['nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
             'product_id' => ['nullable', Rule::exists('products', 'id')->where('organization_id', $request->user()->organization_id)],
             'approved_content' => ['required', 'string'],
-            'language' => ['nullable', 'string', 'max:50'],
+            'language' => ['nullable', Rule::in(['en', 'ms'])],
             'tags' => ['nullable', 'array'],
             'question_variations' => ['nullable', 'string'],
             'customer_response_example' => ['nullable', 'string'],
-            'content_type' => ['nullable', Rule::in(['product_fact', 'sales_guidance', 'general'])],
+            'is_official_fact' => ['nullable', 'boolean'],
             'effective_date' => ['nullable', 'date'],
             // docs/adr.md ADR-035 #5 — AI Knowledge Builder is the second
             // real caller of this endpoint (besides the manual-create UI);
@@ -147,11 +147,11 @@ class KnowledgeItemController extends Controller
                 'knowledge_item_id' => $item->id,
                 'version_number' => 1,
                 'approved_content' => $data['approved_content'],
-                'language' => $data['language'] ?? 'mixed',
+                'language' => $data['language'] ?? ($request->user()->organization->systemSetting?->enabled_languages[0] ?? 'ms'),
                 'tags' => $data['tags'] ?? [],
                 'question_variations' => $data['question_variations'] ?? null,
                 'customer_response_example' => $data['customer_response_example'] ?? null,
-                'content_type' => $data['content_type'] ?? 'general',
+                'is_official_fact' => $data['is_official_fact'] ?? false,
                 'creation_method' => $data['creation_method'] ?? 'manual',
                 'source_conversation_id' => $data['source_conversation_id'] ?? null,
                 'effective_date' => $data['effective_date'] ?? null,
@@ -176,11 +176,11 @@ class KnowledgeItemController extends Controller
             'category_id' => ['sometimes', 'nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
             'product_id' => ['sometimes', 'nullable', Rule::exists('products', 'id')->where('organization_id', $request->user()->organization_id)],
             'approved_content' => ['sometimes', 'string'],
-            'language' => ['sometimes', 'string', 'max:50'],
+            'language' => ['sometimes', Rule::in(['en', 'ms'])],
             'tags' => ['sometimes', 'array'],
             'question_variations' => ['sometimes', 'nullable', 'string'],
             'customer_response_example' => ['sometimes', 'nullable', 'string'],
-            'content_type' => ['sometimes', Rule::in(['product_fact', 'sales_guidance', 'general'])],
+            'is_official_fact' => ['sometimes', 'boolean'],
             'effective_date' => ['sometimes', 'nullable', 'date'],
         ]);
 

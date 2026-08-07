@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'organization_id', 'knowledge_item_id', 'version_number', 'approved_content',
-    'language', 'tags', 'question_variations', 'customer_response_example',
-    'content_type', 'creation_method', 'source_conversation_id', 'effective_date', 'created_by', 'approved_by', 'approved_at',
+    'language', 'tags', 'question_variations', 'customer_response_example', 'is_official_fact',
+    'creation_method', 'source_conversation_id', 'effective_date', 'created_by', 'approved_by', 'approved_at',
 ])]
 class KnowledgeVersion extends Model
 {
@@ -26,6 +26,7 @@ class KnowledgeVersion extends Model
     protected function casts(): array
     {
         return [
+            'is_official_fact' => 'boolean',
             'tags' => 'array',
             'effective_date' => 'date',
             'approved_at' => 'datetime',

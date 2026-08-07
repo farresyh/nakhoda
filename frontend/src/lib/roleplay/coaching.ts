@@ -6,6 +6,18 @@ import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
 
+async function getOrgLanguage(request: NextRequest): Promise<string> {
+  try {
+    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    if (res.ok) {
+      const data = await res.json();
+      const enabled = data?.enabled_languages ?? null;
+      return enabled?.[0] ?? "ms";
+    }
+  } catch {}
+  return "ms";
+}
+
 /**
  * ROLE-8/9 (docs/prd.md §11), docs/adr.md ADR-026 #4/#5. Structured output
  * (generateObject, not streamText) against the full transcript plus relevant
@@ -139,10 +151,11 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
       ].join("\n");
 
   const credentials = await getLlmCredentials(request);
+  const orgLanguage = await getOrgLanguage(request);
   const { object: report } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: coachingSchema,
-    system: coachingLanguageInstruction(session.language),
+    system: coachingLanguageInstruction(orgLanguage),
     prompt,
   });
 

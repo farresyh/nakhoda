@@ -30,7 +30,6 @@ class RoleplayScenarioFactory extends Factory
             'title' => fake()->unique()->sentence(3),
             'customer_personality' => 'skeptical',
             'difficulty' => 'medium',
-            'language' => 'en',
             'situation_brief' => fake()->paragraph(),
             'status' => 'active',
         ];

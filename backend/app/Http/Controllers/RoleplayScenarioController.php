@@ -50,7 +50,6 @@ class RoleplayScenarioController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'customer_personality' => ['required', 'string', 'max:255'],
             'difficulty' => ['required', Rule::in(['easy', 'medium', 'hard'])],
-            'language' => ['required', 'string', 'max:255'],
             'situation_brief' => ['required', 'string'],
             // ADR-034 #2 — optional override of the training type's own
             // evaluation_method; null (the default) means "inherit".
@@ -77,7 +76,6 @@ class RoleplayScenarioController extends Controller
             'title' => ['sometimes', 'string', 'max:255'],
             'customer_personality' => ['sometimes', 'string', 'max:255'],
             'difficulty' => ['sometimes', Rule::in(['easy', 'medium', 'hard'])],
-            'language' => ['sometimes', 'string', 'max:255'],
             'situation_brief' => ['sometimes', 'string'],
             'evaluation_method' => ['sometimes', 'nullable', 'string'],
         ]);

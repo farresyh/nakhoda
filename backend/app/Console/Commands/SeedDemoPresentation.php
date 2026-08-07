@@ -270,7 +270,6 @@ class SeedDemoPresentation extends Command
             'password' => 'password',
             'role' => $role,
             'status' => 'active',
-            'language_preference' => 'mixed',
         ]);
     }
 
@@ -284,9 +283,9 @@ class SeedDemoPresentation extends Command
         ]);
         $version = KnowledgeVersion::create([
             'organization_id' => $org->id, 'knowledge_item_id' => $item->id, 'version_number' => 1,
-            'approved_content' => $approvedContent, 'language' => 'mixed', 'tags' => [],
+            'approved_content' => \$approvedContent, 'language' => 'ms', 'tags' => [],
             'question_variations' => $questionVariations, 'customer_response_example' => $customerResponseExample,
-            'content_type' => $contentType, 'creation_method' => 'manual',
+            'is_official_fact' => $contentType === 'product_fact', 'creation_method' => 'manual',
             'created_by' => $creator->id, 'approved_by' => $creator->id, 'approved_at' => now(),
         ]);
         $item->update(['current_version_id' => $version->id]);
@@ -303,8 +302,8 @@ class SeedDemoPresentation extends Command
         ]);
         KnowledgeVersion::create([
             'organization_id' => $org->id, 'knowledge_item_id' => $item->id, 'version_number' => 1,
-            'approved_content' => $approvedContent, 'language' => 'mixed', 'tags' => [],
-            'content_type' => $contentType, 'creation_method' => 'manual', 'created_by' => $creator->id,
+            'approved_content' => \$approvedContent, 'language' => 'ms', 'tags' => [],
+            'is_official_fact' => $contentType === 'product_fact', 'creation_method' => 'manual', 'created_by' => $creator->id,
         ]);
 
         return $item->fresh();
@@ -569,7 +568,7 @@ class SeedDemoPresentation extends Command
             'organization_id' => $org->id, 'agent_id' => $agent->id, 'roleplay_scenario_id' => $scenario->id,
             'scenario_title' => $scenario->title, 'training_type_name' => $scenario->trainingType->name,
             'product_id' => $scenario->product_id, 'customer_personality' => $scenario->customer_personality,
-            'difficulty' => $scenario->difficulty, 'language' => $scenario->language, 'situation_brief' => $scenario->situation_brief,
+            'difficulty' => $scenario->difficulty, 'situation_brief' => $scenario->situation_brief,
             'status' => 'ended',
             'coaching_strengths' => $strengths, 'coaching_improvement_areas' => $improvements, 'coaching_missed_concerns' => $missed,
             'coaching_better_response_example' => $betterResponse, 'coaching_recommended_next_step' => $nextStep, 'coaching_score' => $score,
@@ -591,7 +590,7 @@ class SeedDemoPresentation extends Command
             'organization_id' => $org->id, 'agent_id' => $agent->id, 'roleplay_scenario_id' => $scenario->id,
             'scenario_title' => $scenario->title, 'training_type_name' => $scenario->trainingType->name,
             'product_id' => $scenario->product_id, 'customer_personality' => $scenario->customer_personality,
-            'difficulty' => $scenario->difficulty, 'language' => $scenario->language, 'situation_brief' => $scenario->situation_brief,
+            'difficulty' => $scenario->difficulty, 'situation_brief' => $scenario->situation_brief,
             'status' => 'abandoned',
         ]);
     }

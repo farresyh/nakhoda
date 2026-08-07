@@ -4,12 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Button from "@/components/ui/button/Button";
-import Select from "@/components/form/Select";
 import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
-import { getComplianceReminder, listProducts, Product } from "@/lib/api";
-import { ChatScope } from "@/lib/chat/client";
+import { getComplianceReminder } from "@/lib/api";
 
 const FOLLOW_UP_SUGGESTIONS = ["Can you give an example?", "What if the customer pushes back on this?", "Explain that more simply."];
 
@@ -19,43 +17,6 @@ const FOLLOW_UP_SUGGESTIONS = ["Can you give an example?", "What if the customer
 // codebase stays vertical-agnostic (ADR-008).
 const DEFAULT_COMPLIANCE_REMINDER =
   "Reminder: only share customer information as permitted by your organization's policy, and verify sensitive details independently before acting on them.";
-
-function ScopeSelector({
-  products,
-  scope,
-  productId,
-  onChange,
-}: {
-  products: Product[];
-  scope: ChatScope;
-  productId: number | null;
-  onChange: (scope: ChatScope, productId: number | null) => void;
-}) {
-  // CHAT-4 — occupies the same slot the TailAdmin /text-generator demo uses
-  // for its "model selector" (ADR-011 #1); an agent picks a knowledge scope
-  // here, never an LLM model.
-  const options = [
-    { value: "all", label: "All Knowledge" },
-    { value: "general", label: "General (not product-specific)" },
-    ...products.map((p) => ({ value: `product:${p.id}`, label: p.name })),
-  ];
-
-  return (
-    <Select
-      options={options}
-      placeholder="Knowledge scope"
-      defaultValue={scope === "product" && productId ? `product:${productId}` : scope}
-      onChange={(value) => {
-        if (value.startsWith("product:")) {
-          onChange("product", Number(value.slice("product:".length)));
-        } else {
-          onChange(value as ChatScope, null);
-        }
-      }}
-      className="!h-10 !w-64"
-    />
-  );
-}
 
 /**
  * CONV-4/5 — thumbs Helpful/Not-Helpful plus a "report incorrect" flag with
@@ -136,19 +97,10 @@ function TypingIndicator() {
 export default function KnowledgeAssistantChat() {
   const { messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback } = useKnowledgeAssistantChat();
   const [input, setInput] = useState("");
-  const [scope, setScope] = useState<ChatScope>("all");
-  const [productId, setProductId] = useState<number | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [complianceReminder, setComplianceReminder] = useState(DEFAULT_COMPLIANCE_REMINDER);
   const scrollRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
-
-  useEffect(() => {
-    listProducts()
-      .then(setProducts)
-      .catch(() => setProducts([]));
-  }, []);
 
   useEffect(() => {
     getComplianceReminder()
@@ -178,7 +130,7 @@ export default function KnowledgeAssistantChat() {
 
   function handleSend(text: string) {
     setInput("");
-    void sendMessage(text, { scope, productId: productId ?? undefined });
+    void sendMessage(text);
   }
 
   function handleCopy(id: string, content: string) {
@@ -199,7 +151,6 @@ export default function KnowledgeAssistantChat() {
           <h2 className="text-lg font-semibold whitespace-nowrap text-gray-800 dark:text-white/90">Knowledge Assistant</h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <ScopeSelector products={products} scope={scope} productId={productId} onChange={(s, p) => { setScope(s); setProductId(p); }} />
           <Link
             href="/chat/history"
             className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"

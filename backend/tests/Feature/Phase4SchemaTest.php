@@ -178,7 +178,7 @@ class Phase4SchemaTest extends TestCase
         $chunk = KnowledgeChunk::create([
             'organization_id' => $organization->id,
             'knowledge_version_id' => $version->id,
-            'content_type' => 'general',
+            'is_official_fact' => false,
             'chunk_source_field' => 'approved_content',
             'chunk_index' => 0,
             'content' => 'test chunk',

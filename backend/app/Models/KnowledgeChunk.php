@@ -19,7 +19,7 @@ use Pgvector\Laravel\Vector;
  * SourceDocumentDraftService does (ADR-022).
  */
 #[Fillable([
-    'organization_id', 'knowledge_version_id', 'content_type',
+    'organization_id', 'knowledge_version_id', 'is_official_fact',
     'chunk_source_field', 'chunk_index', 'content', 'embedding',
 ])]
 class KnowledgeChunk extends Model
@@ -33,7 +33,7 @@ class KnowledgeChunk extends Model
         // pgsql's `vector` type and sqlite's fallback `text` column both
         // store — the cast is driver-agnostic, only the column type differs
         // (docs/adr.md ADR-023 #1, migration guard).
-        return ['embedding' => Vector::class];
+        return ['is_official_fact' => 'boolean', 'embedding' => Vector::class];
     }
 
     public function knowledgeVersion(): BelongsTo

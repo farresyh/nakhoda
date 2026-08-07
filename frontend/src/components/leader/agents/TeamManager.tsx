@@ -26,7 +26,7 @@ import {
   updateAgent,
 } from "@/lib/api";
 
-const emptyForm: AgentInput = { name: "", email: "", language_preference: "" };
+const emptyForm: AgentInput = { name: "", email: "" };
 
 export default function TeamManager() {
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -74,7 +74,6 @@ export default function TeamManager() {
     setForm({
       name: agent.name,
       email: agent.email,
-      language_preference: agent.language_preference ?? "",
     });
     setFormError(null);
     openModal();
@@ -256,14 +255,6 @@ export default function TeamManager() {
               type="email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label htmlFor="agent-language">Language Preference</Label>
-            <Input
-              id="agent-language"
-              value={form.language_preference ?? ""}
-              onChange={(e) => setForm({ ...form, language_preference: e.target.value })}
             />
           </div>
           <div className="flex items-center justify-end gap-3">

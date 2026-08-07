@@ -5,6 +5,22 @@ import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 
+async function getOrgLanguage(request: NextRequest): Promise<string> {
+  try {
+    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    if (res.ok) {
+      const data = await res.json();
+      const enabled = data?.enabled_languages ?? null;
+      // docs/adr.md ADR-037 Slice 1 — when the leader hasn't set a language
+      // yet (null), default to Bahasa Malaysia per the founder's decision.
+      return enabled?.[0] ?? "ms";
+    }
+  } catch {
+    // Fail open — on a network/backend error, don't break the turn.
+  }
+  return "ms";
+}
+
 /**
  * Orchestrates one Sales Role-play turn for /llm/roleplay-turn (docs/prd.md
  * §8.5, docs/adr.md ADR-026). Deliberately simpler than Phase 4's chat turn
@@ -38,7 +54,7 @@ type RoleplayTurnBody = {
 
 type RetrievedChunk = {
   content: string;
-  content_type: string;
+  is_official_fact: boolean;
 };
 
 export class RoleplayTurnError extends Error {
@@ -110,12 +126,11 @@ function buildSystemPrompt(session: {
   training_type_name: string;
   customer_personality: string;
   difficulty: string;
-  language: string;
   situation_brief: string;
   evaluation_method?: string | null;
-}, chunks: RetrievedChunk[]): string {
+}, chunks: RetrievedChunk[], orgLanguage: string): string {
   const knowledge = chunks.length > 0
-    ? chunks.map((chunk) => `[${chunk.content_type}] ${chunk.content}`).join("\n\n")
+    ? chunks.map((chunk) => chunk.is_official_fact ? `[FAKTA RASMI] ${chunk.content}` : chunk.content).join("\n\n")
     : "(No specific approved facts matched this turn — stay in character and respond naturally without inventing specific figures, coverage details, or prices.)";
 
   const acceptSoftenRule = ACCEPT_SOFTEN_RULES[session.difficulty] ?? ACCEPT_SOFTEN_RULES.medium;
@@ -124,7 +139,7 @@ function buildSystemPrompt(session: {
     `You are role-playing as a CUSTOMER in a sales training exercise for an insurance/takaful agent. Scenario: "${session.scenario_title}" (training focus: ${session.training_type_name}).`,
     `Your personality as the customer: ${session.customer_personality}. Difficulty level: ${session.difficulty}.`,
     `Situation: ${session.situation_brief}`,
-    `Respond in this language/style: ${session.language}.`,
+    `Respond in this language/style: ${orgLanguage}.`,
     "",
     "Strict rules:",
     "- You are ALWAYS the customer, never the agent, never a coach, never an AI assistant. Never break character for any reason.",
@@ -169,8 +184,9 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
     throw new RoleplayTurnError("This session already has messages.", 422);
   }
 
+  const orgLanguage = await getOrgLanguage(request);
   const chunks = await fetchGroundingChunks(request, session.situation_brief, session.product_id);
-  const system = buildSystemPrompt(session, chunks);
+  const system = buildSystemPrompt(session, chunks, orgLanguage);
 
   const credentials = await getLlmCredentials(request);
   const { text } = await generateText({
@@ -198,9 +214,10 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
  * 100% isolated from coaching (ADR-027's model separation).
  */
 async function generateRoundFeedback(
-  session: { training_type_name: string; difficulty: string; language: string; evaluation_method?: string | null },
+  session: { training_type_name: string; difficulty: string; evaluation_method?: string | null },
   priorMessages: Array<{ role: "agent" | "simulated_customer"; content: string }>,
   agentResponse: string,
+  orgLanguage: string,
   deepseekApiKey?: string
 ): Promise<string> {
   const lastObjection = [...priorMessages].reverse().find((m) => m.role === "simulated_customer")?.content
@@ -220,7 +237,7 @@ async function generateRoundFeedback(
       // (with no explicit instruction) picked up Bahasa Melayu correctly
       // most of the time but not reliably — 2 of 5 rounds came back in
       // English in one real test despite a correct "ms" session snapshot.
-      languageInstruction(session.language),
+      languageInstruction(orgLanguage),
       "Plain text only, no markdown formatting (no **bold**, no bullet markers) — this renders as a single line in the chat UI.",
     ].join("\n"),
     prompt: `Customer's objection: "${lastObjection}"\nAgent's response: "${agentResponse}"`,
@@ -241,8 +258,9 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
 
   const priorMessages: Array<{ role: "agent" | "simulated_customer"; content: string }> = session.messages ?? [];
 
+  const orgLanguage = await getOrgLanguage(request);
   const chunks = await fetchGroundingChunks(request, body.message, session.product_id);
-  const system = buildSystemPrompt(session, chunks);
+  const system = buildSystemPrompt(session, chunks, orgLanguage);
 
   const history: ModelMessage[] = priorMessages.map((m) => ({
     role: m.role === "agent" ? "user" : "assistant",
@@ -261,7 +279,7 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
   const [{ text: customerText }, roundFeedback] = await Promise.all([
     generateText({ model: roleplayCompletionModel(credentials.openai_api_key ?? undefined), system, messages: history }),
     session.mode === "quick_drill"
-      ? generateRoundFeedback(session, priorMessages, body.message, credentials.deepseek_api_key ?? undefined)
+      ? generateRoundFeedback(session, priorMessages, body.message, orgLanguage, credentials.deepseek_api_key ?? undefined)
       : Promise.resolve(undefined),
   ]);
 

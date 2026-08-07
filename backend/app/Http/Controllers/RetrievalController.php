@@ -109,10 +109,14 @@ class RetrievalController extends Controller
         // gatekeeper-fallback logic stays testable without a real vector
         // search — same "real matching only ever runs on pgsql" carve-out
         // KnowledgeItemController::similar() already documents.
+        //
+        // docs/adr.md ADR-036 #1 — ordering is now by distance alone; the
+        // old content_type pre-sort (which forced ANY product_fact chunk to
+        // outrank a far more relevant general/sales_guidance chunk) is gone.
+        // topSimilarity below now reads from the true nearest match.
         if (DB::connection()->getDriverName() === 'pgsql') {
             $chunks = $chunksQuery
                 ->selectRaw('knowledge_chunks.embedding <=> ? as distance', [$vector])
-                ->orderByRaw("case when knowledge_chunks.content_type = 'product_fact' then 0 else 1 end")
                 ->orderBy('distance')
                 ->limit(self::TOP_N)
                 ->get();
@@ -130,18 +134,25 @@ class RetrievalController extends Controller
 
         $threshold = auth()->user()->organization->systemSetting?->retrieval_similarity_threshold
             ?? self::DEFAULT_SUFFICIENCY_THRESHOLD;
+
+        // docs/adr.md ADR-036 #1 — topSimilarity is now the true nearest
+        // match (ranked by distance alone, without content_type bias).
         $topSimilarity = 1 - $chunks->first()->distance;
         $sufficient = $topSimilarity >= $threshold;
 
         return response()->json([
             'gatekeeper_match' => false,
             'sufficient' => $sufficient,
-            'chunks' => $sufficient ? $chunks->map(fn (KnowledgeChunk $chunk) => [
+            // KNOW-12 — for display/prompt ordering, product_fact chunks
+            // still appear first so the LLM can prioritize official product
+            // facts when they conflict with sales guidance. This re-sort
+            // happens AFTER the sufficiency decision, not before it.
+            'chunks' => $sufficient ? $chunks->sortBy(fn (KnowledgeChunk $chunk) => $chunk->is_official_fact ? 0 : 1)->values()->map(fn (KnowledgeChunk $chunk) => [
                 'knowledge_version_id' => $chunk->knowledge_version_id,
                 'chunk_source_field' => $chunk->chunk_source_field,
                 'chunk_index' => $chunk->chunk_index,
                 'content' => $chunk->content,
-                'content_type' => $chunk->content_type,
+                'is_official_fact' => $chunk->is_official_fact,
                 'similarity_score' => 1 - $chunk->distance,
             ])->values() : [],
         ]);

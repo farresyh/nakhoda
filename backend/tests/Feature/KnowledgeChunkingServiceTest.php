@@ -104,19 +104,19 @@ class KnowledgeChunkingServiceTest extends TestCase
         $this->assertCount(1, $version->chunks()->get());
     }
 
-    public function test_chunks_inherit_content_type_from_the_version(): void
+    public function test_chunks_inherit_is_official_fact_from_the_version(): void
     {
         $version = KnowledgeVersion::factory()->create([
             'organization_id' => Organization::factory()->create()->id,
             'approved_content' => 'A product fact.',
-            'content_type' => 'product_fact',
+            'is_official_fact' => true,
             'question_variations' => null,
             'customer_response_example' => null,
         ]);
 
         app(KnowledgeChunkingService::class)->chunkAndEmbed($version);
 
-        $this->assertSame('product_fact', $version->chunks()->first()->content_type);
+        $this->assertTrue($version->chunks()->first()->is_official_fact);
     }
 
     public function test_re_chunking_the_same_version_does_not_duplicate_rows(): void

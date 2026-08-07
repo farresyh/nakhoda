@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 
 /**
- * CHAT-14 (docs/prd.md §8.3) + ADR-035 #3 — everything an agent needs to
- * read out of `system_settings` (compliance reminder, welcome message,
- * fallback message), read by every authenticated user (not leader-only,
- * since agents are the ones consuming this). Write access lives on the
- * leader-only SettingsController (`/leader/settings`, ADR-035) — this
- * controller stays read-only.
+ * CHAT-14 (docs/prd.md §8.3) + ADR-035 #3 + ADR-037 Slice 1 — everything an
+ * agent needs to read out of `system_settings` (compliance reminder, welcome
+ * message, fallback message, enabled_languages), read by every authenticated
+ * user (not leader-only, since agents are the ones consuming this). Write
+ * access lives on the leader-only SettingsController (`/leader/settings`,
+ * ADR-035) — this controller stays read-only.
  */
 class SystemSettingController extends Controller
 {
@@ -22,6 +22,10 @@ class SystemSettingController extends Controller
             'compliance_reminder_text' => $settings?->compliance_reminder_text,
             'welcome_message' => $settings?->welcome_message,
             'fallback_message' => $settings?->fallback_message,
+            // docs/adr.md ADR-037 Slice 1 — language centralization; every
+            // authenticated user (agent or leader) needs to read the org's
+            // configured language for both completion routing and UI pre-fill.
+            'enabled_languages' => $settings?->enabled_languages,
         ]);
     }
 }

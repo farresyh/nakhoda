@@ -7,6 +7,19 @@ import { runGatekeeper } from "@/lib/chat/gatekeeper";
 import { retryWithJitter } from "@/lib/chat/reliability";
 import { generateConversationTitle } from "@/lib/chat/titleGeneration";
 import { backendFetch } from "@/lib/server/backendFetch";
+import { languageInstruction } from "@/lib/roleplay/language";
+
+async function getOrgLanguage(request: NextRequest): Promise<string> {
+  try {
+    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    if (res.ok) {
+      const data = await res.json();
+      const enabled = data?.enabled_languages ?? null;
+      return enabled?.[0] ?? "ms";
+    }
+  } catch {}
+  return "ms";
+}
 
 /**
  * Orchestrates one chat turn for /llm/chat (docs/prd.md §8.3/§10/§13,
@@ -39,9 +52,6 @@ import { backendFetch } from "@/lib/server/backendFetch";
 type ChatRequestBody = {
   conversationId: number | null;
   message: string;
-  scope?: "all" | "general" | "product";
-  productId?: number;
-  categoryId?: number;
 };
 
 type RetrievedChunk = {
@@ -49,7 +59,7 @@ type RetrievedChunk = {
   chunk_source_field: string;
   chunk_index: number;
   content: string;
-  content_type: string;
+  is_official_fact: boolean;
   similarity_score: number;
 };
 
@@ -142,14 +152,16 @@ async function attachSources(request: NextRequest, messageId: number, sources: A
   if (!res.ok) throw new ChatError("Could not save the message sources.", res.status);
 }
 
-function buildSystemPrompt(chunks: RetrievedChunk[]): string {
-  const knowledge = chunks.map((chunk) => `[${chunk.content_type}] ${chunk.content}`).join("\n\n");
+function buildSystemPrompt(chunks: RetrievedChunk[], orgLanguage: string): string {
+  const knowledge = chunks.map((chunk) => chunk.is_official_fact ? `[FAKTA RASMI] ${chunk.content}` : chunk.content).join("\n\n");
 
   return [
     "You are Nakhoda's Knowledge Assistant, helping an insurance agent answer customer questions and handle situations professionally.",
     "Rules you must follow strictly:",
     "- Only use the Approved Knowledge below to answer factual/product questions. Never invent, guess, or use outside knowledge for product facts, prices, coverage, or procedures.",
-    "- Respond in the same language style as the agent's message (Bahasa Malaysia, English, or a natural mix — match them, don't force one language).",
+    // docs/adr.md ADR-037 Slice 1 — language is now the leader-set
+    // enabled_languages, not a soft auto-detect; one authoritative source.
+    languageInstruction(orgLanguage),
     "- Never state or imply an official approval, suitability decision, underwriting decision, claim outcome, or guarantee. This is guidance only — the agent and their leader/compliance remain the decision-makers.",
     "- If the agent describes a customer scenario, identify what's missing, ask relevant clarifying questions, and suggest a next action grounded in the Approved Knowledge.",
     "- Speak naturally and conversationally, like a knowledgeable senior colleague — never mention \"chunks\", \"documents\", \"sources\", or any internal citation mechanism.",
@@ -238,9 +250,6 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     method: "POST",
     body: JSON.stringify({
       query: body.message,
-      scope: body.scope,
-      product_id: body.productId,
-      category_id: body.categoryId,
     }),
   });
   if (!retrieveRes.ok) throw new ChatError("Retrieval failed.", retrieveRes.status);
@@ -284,9 +293,6 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
             conversation_id: conversationId,
             message_id: assistantMessage.id,
             question_text: body.message,
-            scope: body.scope,
-            product_id: body.productId,
-            category_id: body.categoryId,
           }),
         });
         if (!res.ok) throw new Error(`unanswered-questions create failed: ${res.status}`);
@@ -303,9 +309,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // gatekeeper_match/insufficient/quota_exceeded) stays exactly as cheap as
   // before this existed.
   const credentials = await getLlmCredentials(request);
+  const orgLanguage = await getOrgLanguage(request);
   const result = streamText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
-    system: buildSystemPrompt(retrieval.chunks),
+    system: buildSystemPrompt(retrieval.chunks, orgLanguage),
     prompt: body.message,
   });
 

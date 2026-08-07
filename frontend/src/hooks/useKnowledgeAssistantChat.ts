@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ChatScope, sendChatMessage, UsageStatus } from "@/lib/chat/client";
+import { sendChatMessage, UsageStatus } from "@/lib/chat/client";
 import { getConversation, submitMessageFeedback } from "@/lib/api";
 
 export type ChatMessage = {
@@ -12,8 +12,6 @@ export type ChatMessage = {
   status: "streaming" | "done";
   feedback: "helpful" | "not_helpful" | "incorrect" | null;
 };
-
-type ScopeInput = { scope?: ChatScope; productId?: number; categoryId?: number };
 
 /**
  * CONV-1 (docs/prd.md §8.4) — ChatGPT-style, user-triggered "New Chat" only
@@ -60,7 +58,7 @@ export function useKnowledgeAssistantChat() {
   }, []);
 
   const sendMessage = useCallback(
-    async (text: string, scopeInput: ScopeInput = {}) => {
+    async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || isSending) return;
 
@@ -75,7 +73,7 @@ export function useKnowledgeAssistantChat() {
       setIsSending(true);
 
       try {
-        const result = await sendChatMessage({ conversationId, message: trimmed, ...scopeInput }, (textSoFar) => {
+        const result = await sendChatMessage({ conversationId, message: trimmed }, (textSoFar) => {
           setMessages((prev) => prev.map((m) => (m.id === assistantMessageId ? { ...m, content: textSoFar } : m)));
         });
         setConversationId(result.conversationId);

@@ -13,15 +13,16 @@ import { Sparkles } from "lucide-react";
 import {
   ApiError,
   KnowledgeCategory,
-  KnowledgeContentType,
   KnowledgeItem,
   KnowledgeItemInput,
   KnowledgeVersion,
   Product,
   createKnowledgeItem,
+  getAgentFacingSettings,
   listKnowledgeCategories,
   listProducts,
   regenerateKnowledgeField,
+  suggestCategory,
   updateKnowledgeItem,
 } from "@/lib/api";
 
@@ -30,10 +31,9 @@ import {
 // knowledgeBuilder.ts's REGENERATABLE_FIELDS is on the backend.
 type RegeneratableField = "title" | "approved_content" | "question_variations" | "customer_response_example";
 
-const CONTENT_TYPE_OPTIONS: { value: KnowledgeContentType; label: string }[] = [
-  { value: "general", label: "General" },
-  { value: "product_fact", label: "Product Fact" },
-  { value: "sales_guidance", label: "Sales Guidance" },
+const LANGUAGE_OPTIONS = [
+  { value: "ms", label: "Bahasa Melayu" },
+  { value: "en", label: "English" },
 ];
 
 type FormState = {
@@ -45,7 +45,7 @@ type FormState = {
   tags: string;
   question_variations: string;
   customer_response_example: string;
-  content_type: KnowledgeContentType;
+  is_official_fact: boolean;
   effective_date: string;
 };
 
@@ -55,11 +55,11 @@ function toFormState(item?: KnowledgeItem, version?: KnowledgeVersion | null): F
     category_id: item?.category_id ? String(item.category_id) : "none",
     product_id: item?.product_id ? String(item.product_id) : "none",
     approved_content: version?.approved_content ?? "",
-    language: version?.language ?? "mixed",
+    language: version?.language ?? "ms",
     tags: version?.tags?.join(", ") ?? "",
     question_variations: version?.question_variations ?? "",
     customer_response_example: version?.customer_response_example ?? "",
-    content_type: version?.content_type ?? "general",
+    is_official_fact: version?.is_official_fact ?? false,
     effective_date: version?.effective_date ?? "",
   };
 }
@@ -70,14 +70,14 @@ function toInput(form: FormState): KnowledgeItemInput {
     category_id: form.category_id === "none" ? null : Number(form.category_id),
     product_id: form.product_id === "none" ? null : Number(form.product_id),
     approved_content: form.approved_content,
-    language: form.language || "mixed",
+    language: form.language,
     tags: form.tags
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean),
     question_variations: form.question_variations || null,
     customer_response_example: form.customer_response_example || null,
-    content_type: form.content_type,
+    is_official_fact: form.is_official_fact,
     effective_date: form.effective_date || null,
   };
 }
@@ -98,6 +98,7 @@ export default function KnowledgeItemForm({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [regeneratingField, setRegeneratingField] = useState<RegeneratableField | null>(null);
+  const [isSuggestingCategory, setIsSuggestingCategory] = useState(false);
   const { isOpen: isPreviewOpen, openModal: openPreview, closeModal: closePreview } = useModal();
 
   async function handleRegenerate(field: RegeneratableField) {
@@ -118,6 +119,23 @@ export default function KnowledgeItemForm({
     }
   }
 
+  async function handleSuggestCategory() {
+    setError(null);
+    setIsSuggestingCategory(true);
+    try {
+      const result = await suggestCategory(form.title, form.approved_content);
+      if (result.category_id) {
+        setForm((prev) => ({ ...prev, category_id: String(result.category_id) }));
+      } else {
+        setError("Could not find a matching category — try picking one manually.");
+      }
+    } catch {
+      setError("Could not suggest a category right now.");
+    } finally {
+      setIsSuggestingCategory(false);
+    }
+  }
+
   function RegenerateButton({ field }: { field: RegeneratableField }) {
     return (
       <button
@@ -135,6 +153,13 @@ export default function KnowledgeItemForm({
   useEffect(() => {
     listKnowledgeCategories().then(setCategories).catch(() => {});
     listProducts().then(setProducts).catch(() => {});
+    getAgentFacingSettings()
+      .then((settings) => {
+        const lang = settings.enabled_languages?.[0] ?? "ms";
+        if (!version) setForm((prev) => ({ ...prev, language: lang }));
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const categoryOptions = [
@@ -189,7 +214,18 @@ export default function KnowledgeItemForm({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <Label>Category</Label>
+          <div className="mb-1.5 flex items-center justify-between">
+            <Label className="mb-0">Category</Label>
+            <button
+              type="button"
+              onClick={handleSuggestCategory}
+              disabled={isSuggestingCategory || !form.title.trim() || !form.approved_content.trim()}
+              className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+            >
+              <Sparkles className="h-3 w-3" />
+              {isSuggestingCategory ? "Suggesting…" : "Suggest category"}
+            </button>
+          </div>
           <Select
             key={`category-${item?.id ?? "new"}-${categories.length}`}
             options={categoryOptions}
@@ -211,20 +247,26 @@ export default function KnowledgeItemForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
           <Label>Content Type</Label>
-          <Select
-            key={`content-type-${item?.id ?? "new"}`}
-            options={CONTENT_TYPE_OPTIONS}
-            defaultValue={form.content_type}
-            onChange={(value) => setForm({ ...form, content_type: value as KnowledgeContentType })}
-          />
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="is_official_fact"
+              checked={form.is_official_fact}
+              onChange={(e) => setForm({ ...form, is_official_fact: e.target.checked })}
+              className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500/20"
+            />
+            <label htmlFor="is_official_fact" className="text-sm text-gray-700 dark:text-gray-300">
+              Official product fact (prioritised over sales guidance)
+            </label>
+          </div>
         </div>
         <div>
-          <Label htmlFor="language">Language</Label>
-          <Input
-            id="language"
-            value={form.language}
-            onChange={(e) => setForm({ ...form, language: e.target.value })}
-            placeholder="mixed / en / bm"
+          <Label>Language</Label>
+          <Select
+            key={`language-${item?.id ?? "new"}`}
+            options={LANGUAGE_OPTIONS}
+            defaultValue={form.language}
+            onChange={(value) => setForm({ ...form, language: value })}
           />
         </div>
         <div>

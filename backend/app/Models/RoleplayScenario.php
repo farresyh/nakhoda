@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'organization_id', 'created_by', 'training_type_id', 'product_id',
-    'title', 'customer_personality', 'difficulty', 'language', 'situation_brief', 'status',
+    'title', 'customer_personality', 'difficulty', 'situation_brief', 'status',
     'evaluation_method',
 ])]
 class RoleplayScenario extends Model

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * docs/prd.md §8.5, docs/adr.md ADR-026. scenario_title/training_type_name/
- * product_id/customer_personality/difficulty/language/situation_brief are a
+ * product_id/customer_personality/difficulty/situation_brief are a
  * snapshot taken at creation (ADR-026 #9) — read these, not a live join
  * through scenario(), when displaying a past session or its coaching report.
  * status: active (no timeout, leaving-and-returning is how pause/resume
@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'organization_id', 'agent_id', 'roleplay_scenario_id', 'mode',
     'scenario_title', 'training_type_name', 'product_id', 'customer_personality',
-    'difficulty', 'language', 'situation_brief', 'evaluation_method', 'status',
+    'difficulty', 'situation_brief', 'evaluation_method', 'status',
     'coaching_strengths', 'coaching_improvement_areas', 'coaching_missed_concerns',
     'coaching_better_response_example', 'coaching_recommended_next_step', 'coaching_score',
     'ended_at',

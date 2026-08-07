@@ -31,7 +31,6 @@ class RoleplaySessionFactory extends Factory
             'product_id' => null,
             'customer_personality' => 'skeptical',
             'difficulty' => 'medium',
-            'language' => 'en',
             'situation_brief' => fake()->paragraph(),
             'status' => 'active',
             'coaching_strengths' => null,

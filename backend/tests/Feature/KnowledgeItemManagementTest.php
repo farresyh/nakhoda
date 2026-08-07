@@ -32,7 +32,7 @@ class KnowledgeItemManagementTest extends TestCase
         $response = $this->actingAs($leader)->postJson('/api/leader/knowledge-items', [
             'title' => 'How claims are processed',
             'approved_content' => 'Submit the claim form within 30 days...',
-            'content_type' => 'product_fact',
+            'is_official_fact' => true,
         ]);
 
         $response->assertCreated();
@@ -42,13 +42,44 @@ class KnowledgeItemManagementTest extends TestCase
 
         $item = KnowledgeItem::first();
         $this->assertCount(1, $item->versions);
-        $this->assertSame('product_fact', $item->versions->first()->content_type);
+        $this->assertTrue($item->versions->first()->is_official_fact);
         $this->assertSame('manual', $item->versions->first()->creation_method);
 
         $this->assertDatabaseHas('knowledge_audit_logs', [
             'action' => 'created',
             'auditable_id' => $item->id,
         ]);
+    }
+
+    public function test_creating_a_knowledge_item_rejects_invalid_language_values(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+
+        $this->actingAs($leader)->postJson('/api/leader/knowledge-items', [
+            'title' => 'Test',
+            'approved_content' => 'Content.',
+            'language' => 'mixed',
+        ])->assertUnprocessable()
+          ->assertJsonValidationErrors(['language']);
+    }
+
+    public function test_creating_a_knowledge_item_without_language_defaults_to_the_orgs_enabled_language(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        \App\Models\SystemSetting::factory()->create([
+            'organization_id' => $organization->id,
+            'enabled_languages' => ['en'],
+        ]);
+
+        $response = $this->actingAs($leader)->postJson('/api/leader/knowledge-items', [
+            'title' => 'Test',
+            'approved_content' => 'Content.',
+        ])->assertCreated();
+
+        $item = \App\Models\KnowledgeItem::find($response->json('knowledge_item.id'));
+        $this->assertSame('en', $item->versions->first()->language);
     }
 
     public function test_creating_a_knowledge_item_requires_title_and_content(): void
@@ -154,7 +185,7 @@ class KnowledgeItemManagementTest extends TestCase
             'approved_content' => 'Only content changed',
         ])->assertOk();
 
-        $this->assertSame('product_fact', $item->refresh()->pendingVersion()->content_type);
+        $this->assertTrue($item->refresh()->pendingVersion()->is_official_fact);
     }
 
     public function test_leader_cannot_edit_an_archived_item(): void
@@ -237,7 +268,7 @@ class KnowledgeItemManagementTest extends TestCase
             'organization_id' => $organization->id,
             'knowledge_item_id' => $item->id,
             'version_number' => 1,
-            'content_type' => $contentType,
+            'is_official_fact' => $contentType === 'product_fact',
             'created_by' => $leader->id,
         ]);
 

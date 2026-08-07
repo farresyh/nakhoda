@@ -26,8 +26,8 @@ const suggestionSchema = z.object({
     .string()
     .nullable()
     .describe("Best-guess product name from the organization's existing products, or null if none fit."),
-  language: z.enum(["en", "bm", "mixed"]),
-  content_type: z.enum(["product_fact", "sales_guidance", "general"]),
+  language: z.enum(["en", "ms"]),
+  is_official_fact: z.boolean(),
   tags: z.array(z.string()),
   question_variations: z
     .string()
@@ -103,7 +103,7 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
       product_id: resolveByName(suggestion.product_name, products),
       approved_content: suggestion.content,
       language: suggestion.language,
-      content_type: suggestion.content_type,
+      is_official_fact: suggestion.is_official_fact,
       tags: suggestion.tags,
       question_variations: suggestion.question_variations,
       customer_response_example: suggestion.customer_response_example,

@@ -180,7 +180,7 @@ class KnowledgeSharingGroupTest extends TestCase
         KnowledgeChunk::factory()->create([
             'organization_id' => $organization->id,
             'knowledge_version_id' => $version->id,
-            'content_type' => $version->content_type,
+            'is_official_fact' => $version->is_official_fact,
         ]);
 
         return $item->fresh();

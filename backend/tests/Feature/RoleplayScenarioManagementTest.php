@@ -37,7 +37,6 @@ class RoleplayScenarioManagementTest extends TestCase
             'title' => 'Skeptical renewal customer',
             'customer_personality' => 'skeptical',
             'difficulty' => 'medium',
-            'language' => 'en',
             'situation_brief' => 'Customer is comparing renewal price against a competitor.',
         ];
     }

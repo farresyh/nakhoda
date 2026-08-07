@@ -63,12 +63,12 @@ class RetrievalTest extends TestCase
             'created_by' => $leader->id,
         ], $versionOverrides));
         $item->update(['current_version_id' => $version->id]);
-        // content_type defaults to the version's own — mirrors what
+        // is_official_fact defaults to the version's own — mirrors what
         // KnowledgeChunkingService actually does at chunk-creation time.
         KnowledgeChunk::factory()->create(array_merge([
             'organization_id' => $organization->id,
             'knowledge_version_id' => $version->id,
-            'content_type' => $version->content_type,
+            'is_official_fact' => $version->is_official_fact,
         ], $chunkOverrides));
 
         return $item->fresh();
@@ -156,7 +156,7 @@ class RetrievalTest extends TestCase
         $organization = Organization::factory()->create();
         $item = $this->publishedItemWithChunk(
             $organization,
-            versionOverrides: ['question_variations' => null, 'customer_response_example' => null, 'content_type' => 'product_fact'],
+            versionOverrides: ['question_variations' => null, 'customer_response_example' => null, 'is_official_fact' => true],
             chunkOverrides: ['content' => 'The premium is calculated based on age and coverage amount.'],
         );
 
@@ -166,7 +166,7 @@ class RetrievalTest extends TestCase
 
         $response->assertJsonPath('sufficient', true);
         $response->assertJsonPath('chunks.0.content', 'The premium is calculated based on age and coverage amount.');
-        $response->assertJsonPath('chunks.0.content_type', 'product_fact');
+        $response->assertJsonPath('chunks.0.is_official_fact', true);
         $response->assertJsonPath('chunks.0.knowledge_version_id', $item->current_version_id);
         $response->assertJsonStructure(['chunks' => [['chunk_source_field', 'chunk_index', 'similarity_score']]]);
     }

@@ -54,7 +54,6 @@ class AgentController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email'],
-            'language_preference' => ['nullable', 'string'],
         ]);
 
         // docs/adr.md ADR-029 #11/ADR-032 #5 — hard block (422), unlike
@@ -81,7 +80,6 @@ class AgentController extends Controller
             'password' => $temporaryPassword,
             'role' => 'agent',
             'status' => 'active',
-            'language_preference' => $data['language_preference'] ?? null,
         ]);
 
         return response()->json([
@@ -97,7 +95,6 @@ class AgentController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($agent->id)],
-            'language_preference' => ['nullable', 'string'],
         ]);
 
         $agent->update($data);

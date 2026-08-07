@@ -17,7 +17,7 @@ class KnowledgeChunkFactory extends Factory
         return [
             'organization_id' => Organization::factory(),
             'knowledge_version_id' => KnowledgeVersion::factory(),
-            'content_type' => 'general',
+            'is_official_fact' => false,
             'chunk_source_field' => 'approved_content',
             'chunk_index' => 0,
             'content' => fake()->paragraph(),

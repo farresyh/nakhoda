@@ -79,7 +79,6 @@ class Phase6SchemaTest extends TestCase
             'training_type_name' => 'Objection Handling',
             'customer_personality' => 'skeptical',
             'difficulty' => 'medium',
-            'language' => 'en',
             'situation_brief' => 'Customer already has a competitor policy.',
         ]);
 
@@ -98,7 +97,6 @@ class Phase6SchemaTest extends TestCase
             'training_type_name' => 'Objection Handling',
             'customer_personality' => 'skeptical',
             'difficulty' => 'medium',
-            'language' => 'en',
             'situation_brief' => 'Brief.',
         ]);
 
