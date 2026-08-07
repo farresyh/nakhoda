@@ -23,9 +23,20 @@ class DocumentTextExtractor
             default => null,
         };
 
-        $text = $text !== null ? trim($text) : null;
+        $text = $text !== null ? $this->sanitizeUtf8(trim($text)) : null;
 
         return $text === '' ? null : $text;
+    }
+
+    /**
+     * smalot/pdfparser can emit lone UTF-16 surrogate halves (from icon/emoji
+     * glyphs in certain PDF fonts) re-encoded as invalid UTF-8 byte sequences
+     * — Postgres' UTF8 column encoding rejects those on write. Strip them
+     * rather than reject the whole extraction.
+     */
+    private function sanitizeUtf8(string $text): string
+    {
+        return @iconv('UTF-8', 'UTF-8//IGNORE', $text) ?: $text;
     }
 
     private function extractPdf(string $absolutePath): ?string

@@ -86,6 +86,7 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
       transcript,
       "",
       "Give specific, actionable coaching feedback grounded in what actually happened in this transcript — not generic sales advice.",
+      `Write this entire coaching report in ${session.language}.`,
     ].join("\n"),
   });
 

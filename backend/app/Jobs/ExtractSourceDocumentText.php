@@ -45,4 +45,18 @@ class ExtractSourceDocumentText implements ShouldQueue
         $document->update(['status' => 'extracted', 'extracted_text' => $text]);
         $draftService->createDraft($document);
     }
+
+    /**
+     * Without this, an exhausted-retry or unhandled exception (e.g. a DB
+     * write rejecting malformed text) leaves the document stuck at
+     * 'processing' forever — no error surfaced, no Retry button shown,
+     * since the frontend only offers Retry for status=failed.
+     */
+    public function failed(\Throwable $exception): void
+    {
+        $this->sourceDocument->update([
+            'status' => 'failed',
+            'error_message' => 'Extraction failed unexpectedly. Try Retry — if it keeps failing, contact support.',
+        ]);
+    }
 }

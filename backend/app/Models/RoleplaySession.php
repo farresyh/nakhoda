@@ -57,6 +57,6 @@ class RoleplaySession extends Model
 
     public function messages(): HasMany
     {
-        return $this->hasMany(RoleplayMessage::class);
+        return $this->hasMany(RoleplayMessage::class)->orderBy('id');
     }
 }
