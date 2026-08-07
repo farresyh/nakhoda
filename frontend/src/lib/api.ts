@@ -219,10 +219,15 @@ export type RoleplayTrainingType = {
   organization_id: number;
   name: string;
   status: "active" | "inactive";
+  // ADR-034 — reusable default sales methodology, verbatim-injected into
+  // the roleplay/coaching prompts for every scenario under this type
+  // (Scenario's own field can override it). null = no methodology.
+  evaluation_method: string | null;
 };
 
 export type RoleplayTrainingTypeInput = {
   name: string;
+  evaluation_method?: string | null;
 };
 
 export async function listRoleplayTrainingTypes(): Promise<RoleplayTrainingType[]> {
@@ -281,6 +286,9 @@ export type RoleplayScenario = {
   language: string;
   situation_brief: string;
   status: "active" | "inactive";
+  // ADR-034 — optional override of the training type's own
+  // evaluation_method. null (the default) means "inherit from training type".
+  evaluation_method: string | null;
   training_type?: RoleplayTrainingType;
   product?: Product | null;
   creator?: { id: number; name: string } | null;
@@ -294,6 +302,7 @@ export type RoleplayScenarioInput = {
   difficulty: "easy" | "medium" | "hard";
   language: string;
   situation_brief: string;
+  evaluation_method?: string | null;
 };
 
 export async function listRoleplayScenarios(): Promise<RoleplayScenario[]> {
@@ -339,6 +348,9 @@ export type RoleplayMessage = {
   roleplay_session_id: number;
   role: "agent" | "simulated_customer";
   content: string;
+  // ADR-033 #4 — a per-round DeepSeek coaching tip, quick_drill mode only;
+  // always null for full_scenario sessions and for the customer's own turns.
+  round_feedback?: string | null;
   created_at: string;
 };
 
@@ -347,6 +359,8 @@ export type RoleplaySession = {
   organization_id: number;
   agent_id: number;
   roleplay_scenario_id: number | null;
+  // ADR-033 #2 — full_scenario (default) or quick_drill.
+  mode: "full_scenario" | "quick_drill";
   scenario_title: string;
   training_type_name: string;
   product_id: number | null;
@@ -354,6 +368,10 @@ export type RoleplaySession = {
   difficulty: "easy" | "medium" | "hard";
   language: string;
   situation_brief: string;
+  // ADR-034 — resolved (scenario override ?? training type default ?? null)
+  // and snapshotted at session-creation time, same discipline as every
+  // other field above.
+  evaluation_method: string | null;
   status: "active" | "ended" | "abandoned";
   coaching_strengths: string[] | null;
   coaching_improvement_areas: string[] | null;
@@ -370,13 +388,17 @@ export async function listRoleplaySessions(): Promise<Paginated<RoleplaySession>
   return data.roleplay_sessions;
 }
 
+// ADR-033 #1 — scenarioId is optional for mode="quick_drill" (backend
+// random-picks an active scenario when omitted); still required for the
+// default full_scenario mode.
 export async function createRoleplaySession(
-  scenarioId: number,
-  difficulty?: "easy" | "medium" | "hard"
+  scenarioId?: number,
+  difficulty?: "easy" | "medium" | "hard",
+  mode?: "full_scenario" | "quick_drill"
 ): Promise<RoleplaySession> {
   const data = await leaderFetch<{ roleplay_session: RoleplaySession }>("/api/roleplay-sessions", {
     method: "POST",
-    body: JSON.stringify({ roleplay_scenario_id: scenarioId, difficulty }),
+    body: JSON.stringify({ roleplay_scenario_id: scenarioId, difficulty, mode }),
   });
   return data.roleplay_session;
 }
@@ -393,11 +415,14 @@ export async function getRoleplaySession(id: number): Promise<RoleplaySession> {
 export async function sendRoleplayTurn(
   sessionId: number,
   message: string
-): Promise<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }> {
-  return leaderFetch<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }>("/llm/roleplay-turn", {
-    method: "POST",
-    body: JSON.stringify({ sessionId, message }),
-  });
+): Promise<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage; session_ended: boolean }> {
+  return leaderFetch<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage; session_ended: boolean }>(
+    "/llm/roleplay-turn",
+    {
+      method: "POST",
+      body: JSON.stringify({ sessionId, message }),
+    }
+  );
 }
 
 // Customer speaks first (2026-08-07 UX change) — called once automatically

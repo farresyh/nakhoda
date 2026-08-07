@@ -52,6 +52,9 @@ class RoleplayScenarioController extends Controller
             'difficulty' => ['required', Rule::in(['easy', 'medium', 'hard'])],
             'language' => ['required', 'string', 'max:255'],
             'situation_brief' => ['required', 'string'],
+            // ADR-034 #2 — optional override of the training type's own
+            // evaluation_method; null (the default) means "inherit".
+            'evaluation_method' => ['nullable', 'string'],
         ]);
 
         $scenario = RoleplayScenario::create($data + [
@@ -76,6 +79,7 @@ class RoleplayScenarioController extends Controller
             'difficulty' => ['sometimes', Rule::in(['easy', 'medium', 'hard'])],
             'language' => ['sometimes', 'string', 'max:255'],
             'situation_brief' => ['sometimes', 'string'],
+            'evaluation_method' => ['sometimes', 'nullable', 'string'],
         ]);
 
         $roleplayScenario->update($data);

@@ -19,9 +19,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * ADR-026 #2 — no coaching report).
  */
 #[Fillable([
-    'organization_id', 'agent_id', 'roleplay_scenario_id',
+    'organization_id', 'agent_id', 'roleplay_scenario_id', 'mode',
     'scenario_title', 'training_type_name', 'product_id', 'customer_personality',
-    'difficulty', 'language', 'situation_brief', 'status',
+    'difficulty', 'language', 'situation_brief', 'evaluation_method', 'status',
     'coaching_strengths', 'coaching_improvement_areas', 'coaching_missed_concerns',
     'coaching_better_response_example', 'coaching_recommended_next_step', 'coaching_score',
     'ended_at',

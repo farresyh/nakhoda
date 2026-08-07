@@ -15,7 +15,8 @@ import { Modal } from "@/components/ui/modal";
 import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
-import { PencilIcon, PlusIcon } from "@/icons";
+import TextArea from "@/components/form/input/TextArea";
+import { CopyIcon, PencilIcon, PlusIcon } from "@/icons";
 import {
   ApiError,
   RoleplayTrainingType,
@@ -26,7 +27,20 @@ import {
   updateRoleplayTrainingType,
 } from "@/lib/api";
 
-const emptyForm: RoleplayTrainingTypeInput = { name: "" };
+const emptyForm: RoleplayTrainingTypeInput = { name: "", evaluation_method: "" };
+
+// ADR-034 #6 — authoring aid, not a coded feature. Founder feedback
+// 2026-08-08: describing the two-step process in prose still put the work
+// of writing a good prompt on the leader — this is a ready-to-paste prompt
+// instead, so the leader only has to fill in the bracketed situation and
+// paste ChatGPT's reply straight back into the field below. Deliberately
+// excludes role-play/scoring/round-count/language instructions (ADR-034
+// #1) — Nakhoda's own system already governs all of those.
+const EVALUATION_METHOD_PROMPT_TEMPLATE = `Describe a real situation a sales agent commonly faces — e.g. how they usually try to close a specific plan with a customer, or a specific concern/objection a customer often raises about a product:
+
+[Describe your situation here]
+
+Based on the situation above, write out the sales methodology/framework the agent should follow step by step — the sequence of questions to ask, what to explore before recommending anything, how to handle objections or silence. Do NOT include instructions about role-playing, scoring format, number of rounds, or what language to respond in — I only need the methodology itself, nothing about how it will be tested.`;
 
 export default function RoleplayTrainingTypesManager() {
   const [trainingTypes, setTrainingTypes] = useState<RoleplayTrainingType[]>([]);
@@ -39,6 +53,14 @@ export default function RoleplayTrainingTypesManager() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [pendingStatusId, setPendingStatusId] = useState<number | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
+
+  function copyPromptTemplate() {
+    navigator.clipboard.writeText(EVALUATION_METHOD_PROMPT_TEMPLATE).then(() => {
+      setPromptCopied(true);
+      setTimeout(() => setPromptCopied(false), 2000);
+    });
+  }
 
   async function refresh() {
     setIsLoading(true);
@@ -65,7 +87,7 @@ export default function RoleplayTrainingTypesManager() {
 
   function openEditModal(trainingType: RoleplayTrainingType) {
     setEditing(trainingType);
-    setForm({ name: trainingType.name });
+    setForm({ name: trainingType.name, evaluation_method: trainingType.evaluation_method ?? "" });
     setFormError(null);
     openModal();
   }
@@ -74,10 +96,11 @@ export default function RoleplayTrainingTypesManager() {
     setFormError(null);
     setIsSaving(true);
     try {
+      const payload = { ...form, evaluation_method: form.evaluation_method?.trim() || null };
       if (editing) {
-        await updateRoleplayTrainingType(editing.id, form);
+        await updateRoleplayTrainingType(editing.id, payload);
       } else {
-        await createRoleplayTrainingType(form);
+        await createRoleplayTrainingType(payload);
       }
       closeModal();
       await refresh();
@@ -195,8 +218,38 @@ export default function RoleplayTrainingTypesManager() {
             <Input
               id="training-type-name"
               value={form.name}
-              onChange={(e) => setForm({ name: e.target.value })}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
+          </div>
+          <div>
+            <Label htmlFor="training-type-evaluation-method">Evaluation Method</Label>
+            <TextArea
+              rows={5}
+              placeholder="e.g. I first ask permission to understand the customer's household, income pattern and responsibilities..."
+              value={form.evaluation_method ?? ""}
+              onChange={(value) => setForm({ ...form, evaluation_method: value })}
+            />
+            <p className="mt-1.5 text-theme-xs text-gray-500 dark:text-gray-400">
+              Optional. The exact sales methodology/framework agents should be graded against for this training type. Leave blank for generic coaching.
+            </p>
+            <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-white/[0.05] dark:bg-white/[0.03]">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-theme-xs font-medium text-gray-600 dark:text-gray-300">
+                  No methodology written down yet? Copy this prompt into ChatGPT (or any AI), fill in the situation, paste the reply above.
+                </span>
+                <button
+                  type="button"
+                  onClick={copyPromptTemplate}
+                  className="inline-flex shrink-0 items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline"
+                >
+                  <CopyIcon className="h-3.5 w-3.5" />
+                  {promptCopied ? "Copied!" : "Copy prompt"}
+                </button>
+              </div>
+              <pre className="max-h-32 overflow-y-auto rounded-md bg-white p-2.5 text-theme-xs whitespace-pre-wrap text-gray-500 dark:bg-gray-900 dark:text-gray-400">
+                {EVALUATION_METHOD_PROMPT_TEMPLATE}
+              </pre>
+            </div>
           </div>
           <div className="flex items-center justify-end gap-3">
             <Button size="sm" variant="outline" onClick={closeModal}>

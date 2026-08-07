@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * (ROLE-5). No response_status/gatekeeper fields; Phase 4's gatekeeper does
  * not apply to role-play turns.
  */
-#[Fillable(['organization_id', 'roleplay_session_id', 'role', 'content'])]
+#[Fillable(['organization_id', 'roleplay_session_id', 'role', 'content', 'round_feedback'])]
 class RoleplayMessage extends Model
 {
     use BelongsToOrganization, HasFactory;

@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * not a free string on RoleplayScenario. Seeded with DEFAULTS on every
  * organization's creation, see seedDefaultsFor() and Organization::booted().
  */
-#[Fillable(['organization_id', 'name', 'status'])]
+#[Fillable(['organization_id', 'name', 'status', 'evaluation_method'])]
 class RoleplayTrainingType extends Model
 {
     use BelongsToOrganization, HasFactory;

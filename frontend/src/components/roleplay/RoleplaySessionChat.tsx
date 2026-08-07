@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
-import { Drama, List, PhoneOff, RotateCcw } from "lucide-react";
+import { Drama, Lightbulb, List, PhoneOff, RotateCcw, Zap } from "lucide-react";
 import { PaperPlaneIcon } from "@/icons/index";
 import {
   ApiError,
@@ -120,8 +120,17 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
     setMessages((prev) => [...prev, optimisticAgentMessage]);
 
     try {
-      const { agent_message, customer_message } = await sendRoleplayTurn(sessionId, text);
+      const { agent_message, customer_message, session_ended } = await sendRoleplayTurn(sessionId, text);
       setMessages((prev) => [...prev.filter((m) => m.id !== optimisticAgentMessage.id), agent_message, customer_message]);
+      // ADR-033 #5 — Quick Drill auto-ends after round 5's customer reply;
+      // the backend already flipped status, so just pull the fresh session
+      // (picks up status/ended_at) and reuse the same coaching-report flow
+      // the explicit End button triggers, no separate wrap-up path.
+      if (session_ended) {
+        const refreshed = await getRoleplaySession(sessionId);
+        setSession(refreshed);
+        await generateReport();
+      }
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== optimisticAgentMessage.id));
       setError(err instanceof ApiError ? err.message : "The customer couldn't respond right now. Please try again.");
@@ -190,6 +199,11 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   const isEnded = session.status !== "active";
   const hasReport = session.coaching_score !== null;
+  // ADR-033 #3/#6 — 5-round cap is backend-enforced (derived COUNT()); this
+  // is purely a display re-derivation of the same count for the "Round X of
+  // 5" indicator, quick_drill only.
+  const isQuickDrill = session.mode === "quick_drill";
+  const agentRoundsSoFar = messages.filter((m) => m.role === "agent").length;
 
   return (
     <div className="space-y-6">
@@ -201,6 +215,12 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
             <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">{session.scenario_title}</h2>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            {isQuickDrill && (
+              <Badge size="sm" color="warning">
+                <Zap className="mr-1 inline h-3 w-3" />
+                Quick Drill{!isEnded ? ` — Round ${Math.min(agentRoundsSoFar + 1, 5)} of 5` : ""}
+              </Badge>
+            )}
             <Badge size="sm" color="primary">{session.training_type_name}</Badge>
             <Badge size="sm" color="light">{session.customer_personality}</Badge>
             <Badge size="sm" color="light">{session.difficulty.charAt(0).toUpperCase() + session.difficulty.slice(1)}</Badge>
@@ -245,7 +265,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
           </div>
         )}
         {messages.map((message) => (
-          <div key={message.id} className={`flex ${message.role === "agent" ? "justify-end" : "justify-start"}`}>
+          <div key={message.id} className={`flex flex-col ${message.role === "agent" ? "items-end" : "items-start"}`}>
             <div
               className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
                 message.role === "agent"
@@ -255,6 +275,13 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
             >
               <p className="whitespace-pre-wrap">{message.content}</p>
             </div>
+            {/* ADR-033 #4 — real-time per-round coaching tip, quick_drill only, shown right under the agent's own turn. */}
+            {message.role === "agent" && message.round_feedback && (
+              <div className="mt-1.5 flex max-w-[75%] items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{message.round_feedback}</span>
+              </div>
+            )}
           </div>
         ))}
         {isSending && (

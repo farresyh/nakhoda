@@ -24,6 +24,11 @@ class RoleplayTrainingTypeController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            // ADR-034 — leader-authored sales methodology, verbatim-injected
+            // into the roleplay/coaching prompts. Reusable default for every
+            // scenario under this training type (Scenario's own field can
+            // override it, ADR-034 #2/#3).
+            'evaluation_method' => ['nullable', 'string'],
         ]);
 
         $trainingType = RoleplayTrainingType::create($data + ['status' => 'active']);
@@ -35,6 +40,7 @@ class RoleplayTrainingTypeController extends Controller
     {
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
+            'evaluation_method' => ['sometimes', 'nullable', 'string'],
         ]);
 
         $roleplayTrainingType->update($data);

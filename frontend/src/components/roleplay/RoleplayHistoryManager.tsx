@@ -12,8 +12,14 @@ import {
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import Badge from "@/components/ui/badge/Badge";
-import { TrendingUp } from "lucide-react";
+import { TrendingUp, Zap } from "lucide-react";
 import { ApiError, RoleplaySession, createRoleplaySession, listRoleplaySessions } from "@/lib/api";
+
+const MODE_FILTERS: Array<{ value: "all" | RoleplaySession["mode"]; label: string }> = [
+  { value: "all", label: "All modes" },
+  { value: "full_scenario", label: "Full Scenario" },
+  { value: "quick_drill", label: "Quick Drill" },
+];
 
 const NEXT_DIFFICULTY: Record<RoleplaySession["difficulty"], RoleplaySession["difficulty"]> = {
   easy: "medium",
@@ -36,6 +42,7 @@ export default function RoleplayHistoryManager() {
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [repeatingId, setRepeatingId] = useState<number | null>(null);
+  const [modeFilter, setModeFilter] = useState<"all" | RoleplaySession["mode"]>("all");
 
   async function refresh() {
     setIsLoading(true);
@@ -67,6 +74,8 @@ export default function RoleplayHistoryManager() {
     }
   }
 
+  const filteredSessions = modeFilter === "all" ? sessions : sessions.filter((s) => s.mode === modeFilter);
+
   return (
     <div className="space-y-4">
       {listError && (
@@ -75,6 +84,23 @@ export default function RoleplayHistoryManager() {
         </div>
       )}
 
+      {/* ADR-033 #6 — mode filter only, no separate high-volume screen (no real usage data yet to justify one). */}
+      <div className="flex items-center gap-2">
+        {MODE_FILTERS.map((option) => (
+          <button
+            key={option.value}
+            onClick={() => setModeFilter(option.value)}
+            className={`rounded-lg px-3 py-1.5 text-theme-xs font-medium ${
+              modeFilter === option.value
+                ? "bg-brand-500 text-white"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/[0.05] dark:text-gray-400 dark:hover:bg-white/[0.08]"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
         <div className="max-w-full overflow-x-auto">
           <Table>
@@ -82,6 +108,9 @@ export default function RoleplayHistoryManager() {
               <TableRow>
                 <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Scenario
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                  Mode
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                   Difficulty
@@ -98,15 +127,17 @@ export default function RoleplayHistoryManager() {
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-              {isLoading && <TableSkeletonRows columns={5} />}
-              {!isLoading && sessions.length === 0 && (
+              {isLoading && <TableSkeletonRows columns={6} />}
+              {!isLoading && filteredSessions.length === 0 && (
                 <TableRow>
                   <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
-                    No role-play sessions yet — start one from Sales Role-play.
+                    {sessions.length === 0
+                      ? "No role-play sessions yet — start one from Sales Role-play."
+                      : "No sessions match this mode filter."}
                   </TableCell>
                 </TableRow>
               )}
-              {sessions.map((session) => (
+              {filteredSessions.map((session) => (
                 <TableRow key={session.id}>
                   <TableCell className="px-5 py-4 text-start">
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
@@ -115,6 +146,16 @@ export default function RoleplayHistoryManager() {
                     <span className="block text-gray-500 text-theme-xs dark:text-gray-400">
                       {session.training_type_name}
                     </span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    {session.mode === "quick_drill" ? (
+                      <Badge size="sm" color="warning">
+                        <Zap className="mr-1 inline h-3 w-3" />
+                        Quick Drill
+                      </Badge>
+                    ) : (
+                      <Badge size="sm" color="light">Full Scenario</Badge>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-gray-400">
                     {session.difficulty}

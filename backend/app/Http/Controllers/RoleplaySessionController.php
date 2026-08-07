@@ -40,21 +40,30 @@ class RoleplaySessionController extends Controller
         $user = $request->user();
 
         $data = $request->validate([
-            'roleplay_scenario_id' => ['required', 'integer'],
+            'mode' => ['nullable', Rule::in(['full_scenario', 'quick_drill'])],
+            // ADR-033 #1 — Quick Drill defaults to a random active scenario,
+            // so roleplay_scenario_id is only required for full_scenario;
+            // a leader/agent can still hand-pick one for quick_drill too.
+            'roleplay_scenario_id' => ['required_unless:mode,quick_drill', 'nullable', 'integer'],
             'difficulty' => ['nullable', Rule::in(['easy', 'medium', 'hard'])],
         ]);
 
         $this->enforceRoleplayQuota($user, $usage);
 
-        $scenario = RoleplayScenario::visibleTo($user)
-            ->where('status', 'active')
-            ->find($data['roleplay_scenario_id']);
+        $mode = $data['mode'] ?? 'full_scenario';
+
+        $visibleScenarios = RoleplayScenario::visibleTo($user)->where('status', 'active');
+
+        $scenario = isset($data['roleplay_scenario_id'])
+            ? (clone $visibleScenarios)->find($data['roleplay_scenario_id'])
+            : (clone $visibleScenarios)->inRandomOrder()->first();
 
         abort_if(! $scenario, 404, 'Scenario not found.');
 
         $session = RoleplaySession::create([
             'agent_id' => $user->id,
             'roleplay_scenario_id' => $scenario->id,
+            'mode' => $mode,
             'scenario_title' => $scenario->title,
             'training_type_name' => $scenario->trainingType->name,
             'product_id' => $scenario->product_id,
@@ -64,6 +73,11 @@ class RoleplaySessionController extends Controller
             'difficulty' => $data['difficulty'] ?? $scenario->difficulty,
             'language' => $scenario->language,
             'situation_brief' => $scenario->situation_brief,
+            // ADR-034 #3 — resolved once here and snapshotted (never a live
+            // join on later reads), same discipline as every other column
+            // above: scenario's own override wins, else the training type's
+            // default, else null (no methodology instruction at all).
+            'evaluation_method' => $scenario->evaluation_method ?? $scenario->trainingType->evaluation_method,
             'status' => 'active',
         ]);
 
@@ -97,6 +111,7 @@ class RoleplaySessionController extends Controller
         $newSession = RoleplaySession::create([
             'agent_id' => $roleplaySession->agent_id,
             'roleplay_scenario_id' => $roleplaySession->roleplay_scenario_id,
+            'mode' => $roleplaySession->mode,
             'scenario_title' => $roleplaySession->scenario_title,
             'training_type_name' => $roleplaySession->training_type_name,
             'product_id' => $roleplaySession->product_id,
@@ -104,6 +119,7 @@ class RoleplaySessionController extends Controller
             'difficulty' => $roleplaySession->difficulty,
             'language' => $roleplaySession->language,
             'situation_brief' => $roleplaySession->situation_brief,
+            'evaluation_method' => $roleplaySession->evaluation_method,
             'status' => 'active',
         ]);
 
@@ -126,11 +142,33 @@ class RoleplaySessionController extends Controller
         $data = $request->validate([
             'role' => ['required', Rule::in(['agent', 'simulated_customer'])],
             'content' => ['required', 'string'],
+            'round_feedback' => ['nullable', 'string'],
         ]);
+
+        // ADR-033 #3 — 5-round cap, derived COUNT(), backend-enforced. One
+        // round = one agent turn, so the 6th agent message is where the cap
+        // bites; the customer's 5th reply is still allowed through.
+        if ($roleplaySession->mode === 'quick_drill' && $data['role'] === 'agent') {
+            $agentTurnsSoFar = $roleplaySession->messages()->where('role', 'agent')->count();
+            abort_if($agentTurnsSoFar >= 5, 422, 'Quick Drill is limited to 5 rounds.');
+        }
 
         $message = $roleplaySession->messages()->create($data);
 
-        return response()->json(['roleplay_message' => $message], 201);
+        // ADR-033 #5 — round 5's customer reply completing (not an explicit
+        // End click) is what auto-ends a Quick Drill session. The abort_if
+        // above guarantees a 6th agent turn never reaches here, so a plain
+        // agent-turn count is a safe way to detect "that was round 5".
+        $sessionEnded = false;
+        if ($roleplaySession->mode === 'quick_drill' && $data['role'] === 'simulated_customer' && $roleplaySession->status === 'active') {
+            $agentTurnsSoFar = $roleplaySession->messages()->where('role', 'agent')->count();
+            if ($agentTurnsSoFar >= 5) {
+                $roleplaySession->update(['status' => 'ended', 'ended_at' => now()]);
+                $sessionEnded = true;
+            }
+        }
+
+        return response()->json(['roleplay_message' => $message, 'session_ended' => $sessionEnded], 201);
     }
 
     /**
