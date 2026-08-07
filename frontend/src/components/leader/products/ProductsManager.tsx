@@ -16,7 +16,7 @@ import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
-import { PencilIcon, PlusIcon } from "@/icons";
+import { EyeIcon, PencilIcon, PlusIcon } from "@/icons";
 import {
   ApiError,
   Product,
@@ -26,6 +26,7 @@ import {
   setProductStatus,
   updateProduct,
 } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const emptyForm: ProductInput = {
   name: "",
@@ -36,12 +37,14 @@ const emptyForm: ProductInput = {
 };
 
 export default function ProductsManager() {
+  const { user } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
   const { isOpen, openModal, closeModal } = useModal();
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isViewOnly, setIsViewOnly] = useState(false);
   const [form, setForm] = useState<ProductInput>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -65,13 +68,15 @@ export default function ProductsManager() {
 
   function openCreateModal() {
     setEditingProduct(null);
+    setIsViewOnly(false);
     setForm(emptyForm);
     setFormError(null);
     openModal();
   }
 
-  function openEditModal(product: Product) {
+  function openEditModal(product: Product, viewOnly = false) {
     setEditingProduct(product);
+    setIsViewOnly(viewOnly);
     setForm({
       name: product.name,
       provider_reference: product.provider_reference ?? "",
@@ -159,22 +164,29 @@ export default function ProductsManager() {
                   </TableCell>
                 </TableRow>
               )}
-              {products.map((product) => (
+              {products.map((product) => {
+                const isShared = product.organization_id !== user?.organization_id;
+                return (
                 <TableRow key={product.id}>
                   <TableCell className="px-5 py-4 text-start">
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
                       {product.name}
                     </span>
                     {product.description && (
-                      <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-gray-400">
+                      <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-gray-400">
                         {product.description}
                       </span>
                     )}
+                    {isShared && (
+                      <Badge size="sm" color="info">
+                        {`Shared — ${product.organization?.display_name ?? "another org"}'s library`}
+                      </Badge>
+                    )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
                     {product.product_code ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
                     {product.provider_reference ?? "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -183,25 +195,36 @@ export default function ProductsManager() {
                     </Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <div className="flex items-center gap-3">
+                    {isShared ? (
                       <button
-                        onClick={() => openEditModal(product)}
-                        className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
-                        title="Edit"
+                        onClick={() => openEditModal(product, true)}
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-gray-400"
+                        title="View (read-only — owned by another organization in your sharing group)"
                       >
-                        <PencilIcon />
+                        <EyeIcon className="size-4" /> View
                       </button>
-                      <button
-                        onClick={() => toggleStatus(product)}
-                        disabled={pendingStatusId === product.id}
-                        className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
-                      >
-                        {product.status === "active" ? "Deactivate" : "Activate"}
-                      </button>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => openEditModal(product)}
+                          className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          title="Edit"
+                        >
+                          <PencilIcon />
+                        </button>
+                        <button
+                          onClick={() => toggleStatus(product)}
+                          disabled={pendingStatusId === product.id}
+                          className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                        >
+                          {product.status === "active" ? "Deactivate" : "Activate"}
+                        </button>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -209,8 +232,15 @@ export default function ProductsManager() {
 
       <Modal isOpen={isOpen} onClose={closeModal} className="max-w-[520px] p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">
-          {editingProduct ? "Edit Product" : "Add Product"}
+          {isViewOnly ? "View Product" : editingProduct ? "Edit Product" : "Add Product"}
         </h4>
+        {isViewOnly && editingProduct && (
+          <div className="mb-4">
+            <Badge size="sm" color="info">
+              {`Shared — ${editingProduct.organization?.display_name ?? "another org"}'s library`}
+            </Badge>
+          </div>
+        )}
         <div className="space-y-5">
           {formError && (
             <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
@@ -224,6 +254,7 @@ export default function ProductsManager() {
             <Input
               id="product-name"
               value={form.name}
+              disabled={isViewOnly}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </div>
@@ -233,6 +264,7 @@ export default function ProductsManager() {
               <Input
                 id="product-code"
                 value={form.product_code ?? ""}
+                disabled={isViewOnly}
                 onChange={(e) => setForm({ ...form, product_code: e.target.value })}
               />
             </div>
@@ -242,6 +274,7 @@ export default function ProductsManager() {
                 id="product-effective-date"
                 type="date"
                 value={form.effective_date ?? ""}
+                disabled={isViewOnly}
                 onChange={(e) => setForm({ ...form, effective_date: e.target.value })}
               />
             </div>
@@ -251,6 +284,7 @@ export default function ProductsManager() {
             <Input
               id="product-provider"
               value={form.provider_reference ?? ""}
+              disabled={isViewOnly}
               onChange={(e) => setForm({ ...form, provider_reference: e.target.value })}
             />
           </div>
@@ -258,16 +292,19 @@ export default function ProductsManager() {
             <Label htmlFor="product-description">Description</Label>
             <TextArea
               value={form.description ?? ""}
+              disabled={isViewOnly}
               onChange={(value) => setForm({ ...form, description: value })}
             />
           </div>
           <div className="flex items-center justify-end gap-3">
             <Button size="sm" variant="outline" onClick={closeModal}>
-              Cancel
+              {isViewOnly ? "Close" : "Cancel"}
             </Button>
-            <Button size="sm" onClick={handleSubmit} disabled={isSaving || !form.name.trim()}>
-              {isSaving ? "Saving..." : "Save"}
-            </Button>
+            {!isViewOnly && (
+              <Button size="sm" onClick={handleSubmit} disabled={isSaving || !form.name.trim()}>
+                {isSaving ? "Saving..." : "Save"}
+              </Button>
+            )}
           </div>
         </div>
       </Modal>

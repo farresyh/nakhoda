@@ -91,6 +91,13 @@ async function leaderFetch<T>(path: string, options: RequestInit = {}): Promise<
   return res.json();
 }
 
+// docs/adr.md ADR-030 — present only on a row shared in from another
+// organization's knowledge_sharing_group; absent/undefined for own-org rows.
+export type SharingGroupOrigin = {
+  id: number;
+  display_name: string;
+};
+
 // PROD-1, PROD-2.
 export type Product = {
   id: number;
@@ -101,6 +108,7 @@ export type Product = {
   description: string | null;
   effective_date: string | null;
   status: "active" | "inactive";
+  organization?: SharingGroupOrigin;
 };
 
 export type ProductInput = {
@@ -151,6 +159,7 @@ export type KnowledgeCategory = {
   description: string | null;
   sort_order: number;
   status: "active" | "inactive";
+  organization?: SharingGroupOrigin;
 };
 
 export type KnowledgeCategoryInput = {
@@ -391,6 +400,16 @@ export async function sendRoleplayTurn(
   });
 }
 
+// Customer speaks first (2026-08-07 UX change) — called once automatically
+// right after a session loads with zero messages, not from a Send click.
+export async function generateRoleplayOpening(sessionId: number): Promise<RoleplayMessage> {
+  const data = await leaderFetch<{ customer_message: RoleplayMessage }>("/llm/roleplay-opening", {
+    method: "POST",
+    body: JSON.stringify({ sessionId }),
+  });
+  return data.customer_message;
+}
+
 // ROLE-7 "end" — only valid on an active session (Laravel 422s otherwise).
 export async function endRoleplaySession(sessionId: number): Promise<RoleplaySession> {
   const data = await leaderFetch<{ roleplay_session: RoleplaySession }>(`/api/roleplay-sessions/${sessionId}/end`, {
@@ -453,6 +472,7 @@ export type KnowledgeItem = {
   category?: KnowledgeCategory | null;
   product?: Product | null;
   current_version?: KnowledgeVersion | null;
+  organization?: SharingGroupOrigin;
 };
 
 export type KnowledgeItemInput = {

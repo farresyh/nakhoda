@@ -15,8 +15,13 @@ class KnowledgeCategoryController extends Controller
 {
     public function index(Request $request)
     {
+        // docs/adr.md ADR-030 #9 — whitelisted call-site; no-op query when
+        // the org isn't in a knowledge_sharing_group.
         return response()->json([
-            'knowledge_categories' => KnowledgeCategory::orderBy('sort_order')->get(),
+            'knowledge_categories' => KnowledgeCategory::visibleToOrganization(auth()->user()->organization_id)
+                ->with('organization')
+                ->orderBy('sort_order')
+                ->get(),
         ]);
     }
 

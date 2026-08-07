@@ -120,6 +120,42 @@ function buildSystemPrompt(session: {
   ].join("\n");
 }
 
+/**
+ * Founder-requested flow change (2026-08-07, no ADR — small UX tweak, not an
+ * architecture decision): the simulated customer opens the conversation by
+ * stating their problem/objection first, instead of waiting for the agent
+ * to type something to react to. Reuses the exact same system prompt turns
+ * already build from (personality/difficulty/situation_brief/grounding) —
+ * only difference is there's no prior agent message to respond to, so the
+ * model is given a stage-direction-only user turn instead of real dialogue.
+ */
+export async function generateRoleplayOpening(request: NextRequest, sessionId: number) {
+  const session = await getSession(request, sessionId);
+  if (session.status !== "active") {
+    throw new RoleplayTurnError("This role-play session is no longer active.", 422);
+  }
+  if ((session.messages ?? []).length > 0) {
+    throw new RoleplayTurnError("This session already has messages.", 422);
+  }
+
+  const chunks = await fetchGroundingChunks(request, session.situation_brief, session.product_id);
+  const system = buildSystemPrompt(session, chunks);
+
+  const { text } = await generateText({
+    model: roleplayCompletionModel(),
+    system,
+    messages: [
+      {
+        role: "user",
+        content:
+          "[Stage direction, not agent dialogue: open the conversation yourself as the customer. State your problem, question, or objection first, per the situation above — a real customer wouldn't wait silently for the agent to speak first. Reply with only the customer's opening line(s).]",
+      },
+    ],
+  });
+
+  return await createMessage(request, sessionId, "simulated_customer", text);
+}
+
 export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTurnBody) {
   if (!body.sessionId || !body.message?.trim()) {
     throw new RoleplayTurnError("sessionId and message are required.", 422);

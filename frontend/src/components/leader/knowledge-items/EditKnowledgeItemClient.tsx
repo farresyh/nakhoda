@@ -4,9 +4,11 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import KnowledgeItemForm from "./KnowledgeItemForm";
 import VersionHistoryModal from "./VersionHistoryModal";
+import AgentPreview from "./AgentPreview";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { useModal } from "@/hooks/useModal";
+import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
   KnowledgeItem,
@@ -31,6 +33,7 @@ const STATUS_BADGE: Record<KnowledgeItemStatus, "light" | "success" | "warning">
 
 export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [item, setItem] = useState<KnowledgeItem | null>(null);
   const [pendingVersion, setPendingVersion] = useState<KnowledgeVersion | null>(null);
   const [displayVersion, setDisplayVersion] = useState<KnowledgeVersion | null>(null);
@@ -110,6 +113,36 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
 
   if (!item) {
     return <div className="text-gray-500 text-theme-sm dark:text-gray-400">Loading...</div>;
+  }
+
+  // docs/adr.md ADR-030 #5 — read-only for a shared item owned by another
+  // organization in the sharing group: no edit form, no lifecycle actions,
+  // no version history (all of those stay restricted to the owning org).
+  const isShared = item.organization_id !== user?.organization_id;
+
+  if (isShared) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-white/[0.02]">
+          <div className="flex items-center gap-3">
+            <Badge size="sm" color={STATUS_BADGE[item.status]}>
+              {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+            </Badge>
+            <Badge size="sm" color="info">
+              {`Shared — ${item.organization?.display_name ?? "another org"}'s library`}
+            </Badge>
+          </div>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-5 py-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
+          <h4 className="mb-4 text-lg font-medium text-gray-800 dark:text-white/90">{item.title}</h4>
+          <AgentPreview
+            approvedContent={displayVersion?.approved_content ?? ""}
+            questionVariations={displayVersion?.question_variations}
+            customerResponseExample={displayVersion?.customer_response_example}
+          />
+        </div>
+      </div>
+    );
   }
 
   return (

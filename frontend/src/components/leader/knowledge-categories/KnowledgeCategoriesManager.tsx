@@ -16,7 +16,7 @@ import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon } from "@/icons";
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, PencilIcon, PlusIcon } from "@/icons";
 import {
   ApiError,
   KnowledgeCategory,
@@ -27,16 +27,19 @@ import {
   setKnowledgeCategoryStatus,
   updateKnowledgeCategory,
 } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const emptyForm: KnowledgeCategoryInput = { name: "", description: "" };
 
 export default function KnowledgeCategoriesManager() {
+  const { user } = useAuth();
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
   const { isOpen, openModal, closeModal } = useModal();
   const [editingCategory, setEditingCategory] = useState<KnowledgeCategory | null>(null);
+  const [isViewOnly, setIsViewOnly] = useState(false);
   const [form, setForm] = useState<KnowledgeCategoryInput>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -60,13 +63,15 @@ export default function KnowledgeCategoriesManager() {
 
   function openCreateModal() {
     setEditingCategory(null);
+    setIsViewOnly(false);
     setForm(emptyForm);
     setFormError(null);
     openModal();
   }
 
-  function openEditModal(category: KnowledgeCategory) {
+  function openEditModal(category: KnowledgeCategory, viewOnly = false) {
     setEditingCategory(category);
+    setIsViewOnly(viewOnly);
     setForm({ name: category.name, description: category.description ?? "" });
     setFormError(null);
     openModal();
@@ -163,36 +168,45 @@ export default function KnowledgeCategoriesManager() {
                   </TableCell>
                 </TableRow>
               )}
-              {categories.map((category, index) => (
+              {categories.map((category, index) => {
+                const isShared = category.organization_id !== user?.organization_id;
+                return (
                 <TableRow key={category.id}>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => move(index, -1)}
-                        disabled={index === 0 || pendingId === category.id}
-                        className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
-                        title="Move up"
-                      >
-                        <ArrowUpIcon />
-                      </button>
-                      <button
-                        onClick={() => move(index, 1)}
-                        disabled={index === categories.length - 1 || pendingId === category.id}
-                        className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
-                        title="Move down"
-                      >
-                        <ArrowDownIcon />
-                      </button>
-                    </div>
+                    {!isShared && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => move(index, -1)}
+                          disabled={index === 0 || pendingId === category.id}
+                          className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
+                          title="Move up"
+                        >
+                          <ArrowUpIcon />
+                        </button>
+                        <button
+                          onClick={() => move(index, 1)}
+                          disabled={index === categories.length - 1 || pendingId === category.id}
+                          className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
+                          title="Move down"
+                        >
+                          <ArrowDownIcon />
+                        </button>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="px-5 py-4 text-start">
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
                       {category.name}
                     </span>
                     {category.description && (
-                      <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-gray-400">
+                      <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-gray-400">
                         {category.description}
                       </span>
+                    )}
+                    {isShared && (
+                      <Badge size="sm" color="info">
+                        {`Shared — ${category.organization?.display_name ?? "another org"}'s library`}
+                      </Badge>
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -201,25 +215,36 @@ export default function KnowledgeCategoriesManager() {
                     </Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <div className="flex items-center gap-3">
+                    {isShared ? (
                       <button
-                        onClick={() => openEditModal(category)}
-                        className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
-                        title="Edit"
+                        onClick={() => openEditModal(category, true)}
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-gray-400"
+                        title="View (read-only — owned by another organization in your sharing group)"
                       >
-                        <PencilIcon />
+                        <EyeIcon className="size-4" /> View
                       </button>
-                      <button
-                        onClick={() => toggleStatus(category)}
-                        disabled={pendingId === category.id}
-                        className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
-                      >
-                        {category.status === "active" ? "Deactivate" : "Activate"}
-                      </button>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => openEditModal(category)}
+                          className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          title="Edit"
+                        >
+                          <PencilIcon />
+                        </button>
+                        <button
+                          onClick={() => toggleStatus(category)}
+                          disabled={pendingId === category.id}
+                          className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                        >
+                          {category.status === "active" ? "Deactivate" : "Activate"}
+                        </button>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -227,8 +252,15 @@ export default function KnowledgeCategoriesManager() {
 
       <Modal isOpen={isOpen} onClose={closeModal} className="max-w-[520px] p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">
-          {editingCategory ? "Edit Category" : "Add Category"}
+          {isViewOnly ? "View Category" : editingCategory ? "Edit Category" : "Add Category"}
         </h4>
+        {isViewOnly && editingCategory && (
+          <div className="mb-4">
+            <Badge size="sm" color="info">
+              {`Shared — ${editingCategory.organization?.display_name ?? "another org"}'s library`}
+            </Badge>
+          </div>
+        )}
         <div className="space-y-5">
           {formError && (
             <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
@@ -242,6 +274,7 @@ export default function KnowledgeCategoriesManager() {
             <Input
               id="category-name"
               value={form.name}
+              disabled={isViewOnly}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </div>
@@ -249,16 +282,19 @@ export default function KnowledgeCategoriesManager() {
             <Label htmlFor="category-description">Description</Label>
             <TextArea
               value={form.description ?? ""}
+              disabled={isViewOnly}
               onChange={(value) => setForm({ ...form, description: value })}
             />
           </div>
           <div className="flex items-center justify-end gap-3">
             <Button size="sm" variant="outline" onClick={closeModal}>
-              Cancel
+              {isViewOnly ? "Close" : "Cancel"}
             </Button>
-            <Button size="sm" onClick={handleSubmit} disabled={isSaving || !form.name.trim()}>
-              {isSaving ? "Saving..." : "Save"}
-            </Button>
+            {!isViewOnly && (
+              <Button size="sm" onClick={handleSubmit} disabled={isSaving || !form.name.trim()}>
+                {isSaving ? "Saving..." : "Save"}
+              </Button>
+            )}
           </div>
         </div>
       </Modal>

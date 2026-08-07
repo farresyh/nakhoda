@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\VisibleAcrossSharingGroup;
+use App\Models\Scopes\OrganizationScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable(['organization_id', 'title', 'category_id', 'product_id', 'source_document_id', 'status', 'current_version_id', 'created_by'])]
 class KnowledgeItem extends Model
 {
-    use BelongsToOrganization, HasFactory, SoftDeletes;
+    use BelongsToOrganization, HasFactory, SoftDeletes, VisibleAcrossSharingGroup;
 
     public function category(): BelongsTo
     {
@@ -37,14 +39,23 @@ class KnowledgeItem extends Model
         return $this->belongsTo(SourceDocument::class);
     }
 
+    /**
+     * Bypasses OrganizationScope on KnowledgeVersion — a version's
+     * organization_id always matches its parent item's (set at creation,
+     * never independently reassignable), so the filter is redundant for an
+     * item fetched under the caller's own org and actively wrong for one
+     * fetched under ADR-030's visibleToOrganization (a sibling-org item's
+     * versions would otherwise silently resolve to nothing, since they
+     * belong to that other org, not the viewer's).
+     */
     public function versions(): HasMany
     {
-        return $this->hasMany(KnowledgeVersion::class);
+        return $this->hasMany(KnowledgeVersion::class)->withoutGlobalScope(OrganizationScope::class);
     }
 
     public function currentVersion(): BelongsTo
     {
-        return $this->belongsTo(KnowledgeVersion::class, 'current_version_id');
+        return $this->belongsTo(KnowledgeVersion::class, 'current_version_id')->withoutGlobalScope(OrganizationScope::class);
     }
 
     public function createdBy(): BelongsTo

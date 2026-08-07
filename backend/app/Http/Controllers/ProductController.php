@@ -17,8 +17,13 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
+        // docs/adr.md ADR-030 #9 — whitelisted call-site; no-op query when
+        // the org isn't in a knowledge_sharing_group.
         return response()->json([
-            'products' => Product::orderBy('name')->get(),
+            'products' => Product::visibleToOrganization(auth()->user()->organization_id)
+                ->with('organization')
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 

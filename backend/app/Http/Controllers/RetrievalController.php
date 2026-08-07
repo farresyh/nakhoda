@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeVersion;
+use App\Models\Organization;
+use App\Models\Scopes\OrganizationScope;
 use App\Services\OpenAiEmbeddingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -72,11 +74,22 @@ class RetrievalController extends Controller
 
         $vector = new Vector($this->embeddings->embed($query));
 
+        // docs/adr.md ADR-030 #7 — chat retrieval spans the whole
+        // knowledge_sharing_group automatically, no scope-selector change.
+        // Chunks only ever exist for a published+current version (ADR-023
+        // #5, hard-deleted otherwise), so no extra status filter is needed
+        // here beyond widening which organization_ids are visible.
+        $visibleOrganizationIds = [
+            auth()->user()->organization_id,
+            ...Organization::sharingGroupSiblingIds(auth()->user()->organization_id),
+        ];
+
         $chunksQuery = KnowledgeChunk::query()
+            ->withoutGlobalScope(OrganizationScope::class)
             ->select('knowledge_chunks.*')
             ->join('knowledge_versions', 'knowledge_versions.id', '=', 'knowledge_chunks.knowledge_version_id')
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-            ->where('knowledge_chunks.organization_id', auth()->user()->organization_id);
+            ->whereIn('knowledge_chunks.organization_id', $visibleOrganizationIds);
 
         if ($scope === 'product') {
             $chunksQuery->where('knowledge_items.product_id', $data['product_id']);
@@ -145,13 +158,19 @@ class RetrievalController extends Controller
      */
     private function matchQuestionVariation(string $query): ?KnowledgeVersion
     {
-        $organizationId = auth()->user()->organization_id;
+        // docs/adr.md ADR-030 #7 — same group-wide widening as the main
+        // chunk search below; gatekeeper layer 3 is still part of retrieval.
+        $visibleOrganizationIds = [
+            auth()->user()->organization_id,
+            ...Organization::sharingGroupSiblingIds(auth()->user()->organization_id),
+        ];
 
         if (DB::connection()->getDriverName() !== 'pgsql') {
             return KnowledgeVersion::query()
+                ->withoutGlobalScope(OrganizationScope::class)
                 ->select('knowledge_versions.*')
                 ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-                ->where('knowledge_versions.organization_id', $organizationId)
+                ->whereIn('knowledge_versions.organization_id', $visibleOrganizationIds)
                 ->whereColumn('knowledge_items.current_version_id', 'knowledge_versions.id')
                 ->where('knowledge_items.status', 'published')
                 ->whereNotNull('knowledge_versions.question_variations')
@@ -171,9 +190,10 @@ class RetrievalController extends Controller
         $perLineSimilarity = "(select max(similarity(line, ?)) from regexp_split_to_table(knowledge_versions.question_variations, E'\\n') as line)";
 
         return KnowledgeVersion::query()
+            ->withoutGlobalScope(OrganizationScope::class)
             ->select('knowledge_versions.*')
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-            ->where('knowledge_versions.organization_id', $organizationId)
+            ->whereIn('knowledge_versions.organization_id', $visibleOrganizationIds)
             ->whereColumn('knowledge_items.current_version_id', 'knowledge_versions.id')
             ->where('knowledge_items.status', 'published')
             ->whereNotNull('knowledge_versions.question_variations')

@@ -14,7 +14,7 @@ import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
 import Select from "@/components/form/Select";
-import { PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
+import { EyeIcon, PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import {
   ApiError,
   KnowledgeItem,
@@ -22,6 +22,7 @@ import {
   deleteKnowledgeItem,
   listKnowledgeItems,
 } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const STATUS_OPTIONS = [
   { value: "draft", label: "Draft" },
@@ -36,6 +37,7 @@ const STATUS_BADGE: Record<KnowledgeItemStatus, "light" | "success" | "warning">
 };
 
 export default function KnowledgeItemsListManager() {
+  const { user } = useAuth();
   const [items, setItems] = useState<KnowledgeItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -149,17 +151,24 @@ export default function KnowledgeItemsListManager() {
                   </TableCell>
                 </TableRow>
               )}
-              {items.map((item) => (
+              {items.map((item) => {
+                const isShared = item.organization_id !== user?.organization_id;
+                return (
                 <TableRow key={item.id}>
                   <TableCell className="px-5 py-4 text-start">
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
                       {item.title}
                     </span>
+                    {isShared && (
+                      <Badge size="sm" color="info">
+                        {`Shared — ${item.organization?.display_name ?? "another org"}'s library`}
+                      </Badge>
+                    )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
                     {item.category?.name ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
                     {item.product?.name ?? "General"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -167,32 +176,43 @@ export default function KnowledgeItemsListManager() {
                       {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
                     {new Date(item.updated_at).toLocaleDateString()}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <div className="flex items-center gap-3">
+                    {isShared ? (
                       <Link
                         href={`/leader/knowledge-items/${item.id}/edit`}
-                        className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
-                        title="Edit"
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-gray-400"
+                        title="View (read-only — owned by another organization in your sharing group)"
                       >
-                        <PencilIcon />
+                        <EyeIcon className="size-4" /> View
                       </Link>
-                      {item.current_version_id === null && (
-                        <button
-                          onClick={() => handleDelete(item)}
-                          disabled={pendingDeleteId === item.id}
-                          className="text-gray-500 hover:text-error-500 disabled:opacity-50 dark:text-gray-400"
-                          title="Delete (only available for items never published)"
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <Link
+                          href={`/leader/knowledge-items/${item.id}/edit`}
+                          className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          title="Edit"
                         >
-                          <TrashBinIcon />
-                        </button>
-                      )}
-                    </div>
+                          <PencilIcon />
+                        </Link>
+                        {item.current_version_id === null && (
+                          <button
+                            onClick={() => handleDelete(item)}
+                            disabled={pendingDeleteId === item.id}
+                            className="text-gray-500 hover:text-error-500 disabled:opacity-50 dark:text-gray-400"
+                            title="Delete (only available for items never published)"
+                          >
+                            <TrashBinIcon />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </div>

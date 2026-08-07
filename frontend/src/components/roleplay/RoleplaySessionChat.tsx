@@ -13,6 +13,7 @@ import {
   RoleplaySession,
   endRoleplaySession,
   generateRoleplayCoaching,
+  generateRoleplayOpening,
   getRoleplaySession,
   restartRoleplaySession,
   sendRoleplayTurn,
@@ -36,6 +37,10 @@ function TypingIndicator() {
  * Non-streaming (sendRoleplayTurn resolves with the full customer reply at
  * once, ADR-026 #5's synchronous-flow reasoning applied to turns too) — a
  * typing indicator covers the wait instead of a token-by-token stream.
+ *
+ * The customer speaks first (2026-08-07): a freshly-started session with no
+ * messages yet auto-triggers generateRoleplayOpening() once, so the agent
+ * always has something concrete to react to rather than an empty box.
  */
 export default function RoleplaySessionChat({ sessionId }: { sessionId: number }) {
   const router = useRouter();
@@ -48,12 +53,16 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
   const [isRestarting, setIsRestarting] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
+  const [isOpeningTurn, setIsOpeningTurn] = useState(false);
+  const [openingError, setOpeningError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const openingRequestedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
+    openingRequestedRef.current = false;
     getRoleplaySession(sessionId)
       .then((s) => {
         if (cancelled) return;
@@ -67,9 +76,30 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
     };
   }, [sessionId]);
 
+  async function requestOpening() {
+    setOpeningError(null);
+    setIsOpeningTurn(true);
+    try {
+      const customerMessage = await generateRoleplayOpening(sessionId);
+      setMessages((prev) => (prev.length === 0 ? [customerMessage] : prev));
+    } catch (err) {
+      setOpeningError(err instanceof ApiError ? err.message : "The customer couldn't start the conversation right now.");
+    } finally {
+      setIsOpeningTurn(false);
+    }
+  }
+
+  useEffect(() => {
+    if (isLoading || !session || session.status !== "active" || messages.length > 0) return;
+    if (openingRequestedRef.current) return;
+    openingRequestedRef.current = true;
+    requestOpening();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, session, messages.length]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, isSending]);
+  }, [messages, isSending, isOpeningTurn]);
 
   async function handleSend() {
     const text = input.trim();
@@ -203,9 +233,15 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
       </div>
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        {messages.length === 0 && (
+        {messages.length === 0 && isOpeningTurn && !openingError && (
           <div className="flex h-full items-center justify-center text-center text-sm text-gray-400 dark:text-gray-500">
-            Say hello to start the conversation — you&apos;re the agent, the AI plays the customer.
+            <TypingIndicator />
+          </div>
+        )}
+        {messages.length === 0 && openingError && (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm">
+            <p className="text-error-500">{openingError}</p>
+            <Button size="sm" variant="outline" onClick={requestOpening}>Try again</Button>
           </div>
         )}
         {messages.map((message) => (
@@ -248,12 +284,12 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
                   handleSend();
                 }
               }}
-              placeholder="Type what you'd say to the customer…"
+              placeholder={isOpeningTurn ? "Waiting for the customer to speak first…" : "Type what you'd say to the customer…"}
               rows={2}
-              disabled={isSending}
+              disabled={isSending || isOpeningTurn}
               className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-gray-700 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
             />
-            <Button size="md" onClick={handleSend} disabled={isSending || !input.trim()} startIcon={<PaperPlaneIcon className="h-4 w-4" />}>
+            <Button size="md" onClick={handleSend} disabled={isSending || isOpeningTurn || !input.trim()} startIcon={<PaperPlaneIcon className="h-4 w-4" />}>
               Send
             </Button>
           </div>

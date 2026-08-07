@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['name', 'code', 'vertical', 'provider_reference', 'display_name', 'status'])]
+#[Fillable(['name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id'])]
 class Organization extends Model
 {
     use HasFactory;
@@ -16,6 +17,32 @@ class Organization extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    // docs/adr.md ADR-030 — PM-manual membership only (ADR-030 #8).
+    public function knowledgeSharingGroup(): BelongsTo
+    {
+        return $this->belongsTo(KnowledgeSharingGroup::class);
+    }
+
+    /**
+     * Other organizations sharing this one's knowledge_sharing_group, empty
+     * when ungrouped. The single lookup every VisibleAcrossSharingGroup
+     * caller goes through — never re-derive this membership query elsewhere.
+     */
+    public static function sharingGroupSiblingIds(int $organizationId): array
+    {
+        $groupId = static::query()->whereKey($organizationId)->value('knowledge_sharing_group_id');
+
+        if (! $groupId) {
+            return [];
+        }
+
+        return static::query()
+            ->where('knowledge_sharing_group_id', $groupId)
+            ->whereKeyNot($organizationId)
+            ->pluck('id')
+            ->all();
     }
 
     public function products(): HasMany

@@ -35,7 +35,12 @@ class KnowledgeItemController extends Controller
 
     public function index(Request $request)
     {
-        $query = KnowledgeItem::query()->with(['category', 'product', 'currentVersion']);
+        // docs/adr.md ADR-030 #9 — the only place besides /api/retrieve and
+        // product/category listing whitelisted to see across a
+        // knowledge_sharing_group; a no-op query when the org isn't grouped.
+        $query = KnowledgeItem::query()
+            ->visibleToOrganization(auth()->user()->organization_id)
+            ->with(['category', 'product', 'currentVersion', 'organization']);
 
         if ($search = $request->query('search')) {
             // pgsql in production/dev (ADR-005); sqlite in tests (phpunit.xml)
@@ -63,9 +68,16 @@ class KnowledgeItemController extends Controller
         ]);
     }
 
-    public function show(KnowledgeItem $knowledgeItem)
+    public function show(Request $request, int $knowledgeItem)
     {
-        $knowledgeItem->load(['category', 'product', 'currentVersion', 'createdBy']);
+        // docs/adr.md ADR-030 #5 — a leader can read (never edit) a shared
+        // item from a sibling org in their knowledge_sharing_group; the
+        // write endpoints (update/publish/etc.) stay on the untouched
+        // default route-model-bound scope, so this widened read can't be
+        // used to bypass the read-only governance rule.
+        $knowledgeItem = KnowledgeItem::visibleToOrganization($request->user()->organization_id)
+            ->with(['category', 'product', 'currentVersion', 'createdBy', 'organization'])
+            ->findOrFail($knowledgeItem);
 
         return response()->json([
             'knowledge_item' => $knowledgeItem,
