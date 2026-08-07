@@ -55,22 +55,28 @@ class UsageService
     }
 
     /**
-     * ADR-032 #2/#7 — one row per active agent with their own count this
-     * month, for the leader Usage page's per-agent breakdown table and
-     * (once slice 4 lands) the fair-use 40% check. Deliberately per-pool,
-     * not merged into one combined number (ADR-029 #6/ADR-032 #7).
+     * ADR-032 #2/#7 — one row per active user with their own count this
+     * month, for the leader Usage page's breakdown table. Deliberately
+     * per-pool, not merged into one combined number (ADR-029 #6/ADR-032
+     * #7). Covers every active user in the org, not just role=agent —
+     * chat/roleplay have no role restriction (any authenticated user can
+     * use them), so a leader's own usage genuinely counts against the same
+     * org pool and must show up here too, not just in the org total.
+     * Unlike `AgentController::index()` (Team management, which is
+     * deliberately agent-only — that screen manages subordinate accounts,
+     * a different concern), this one has no reason to exclude leaders.
      */
-    public function agentBreakdown(Organization $organization, string $pool): Collection
+    public function userBreakdown(Organization $organization, string $pool): Collection
     {
         return User::where('organization_id', $organization->id)
-            ->where('role', 'agent')
             ->where('status', 'active')
             ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (User $agent) => [
-                'agent_id' => $agent->id,
-                'name' => $agent->name,
-                'used' => $this->agentUsageThisMonth($organization, $pool, $agent->id),
+            ->get(['id', 'name', 'role'])
+            ->map(fn (User $user) => [
+                'agent_id' => $user->id,
+                'name' => $user->name,
+                'role' => $user->role,
+                'used' => $this->agentUsageThisMonth($organization, $pool, $user->id),
             ]);
     }
 

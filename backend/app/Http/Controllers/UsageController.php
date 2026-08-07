@@ -41,10 +41,12 @@ class UsageController extends Controller
     /**
      * ADR-032 #2 — leader-only, the full picture behind the plain
      * ok/warning/blocked status agents see: both pools' status plus a
-     * per-agent breakdown table (the same numbers the fair-use alert acts
+     * per-user breakdown table (the same numbers the fair-use alert acts
      * on, made visible directly rather than only found out about via a
-     * notification). ADR-029 #9's "no exact numbers to agents" rule is
-     * about the agent-facing surface only — this route is leader-only.
+     * notification — includes the leader's own usage, not just agents',
+     * since chat/roleplay have no role restriction). ADR-029 #9's "no
+     * exact numbers to agents" rule is about the agent-facing surface
+     * only — this route is leader-only.
      */
     public function leaderIndex(Request $request, UsageService $usage)
     {
@@ -54,7 +56,7 @@ class UsageController extends Controller
         $pools = collect(UsageService::POOLS)->mapWithKeys(fn (string $pool) => [
             $pool => [
                 ...$usage->poolStatus($organization, $pool),
-                'agents' => $usage->agentBreakdown($organization, $pool),
+                'users' => $usage->userBreakdown($organization, $pool),
             ],
         ]);
 

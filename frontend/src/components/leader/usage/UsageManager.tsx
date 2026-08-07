@@ -103,11 +103,12 @@ export default function UsageManager() {
     ? new Date(usage.reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })
     : null;
 
-  // One row per agent who appears in either pool's breakdown — both pools
-  // list the same active-agent roster (UsageService::agentBreakdown), so
-  // chat's list is used as the canonical row order.
-  const agentIds = usage?.pools.chat.agents.map((a) => a.agent_id) ?? [];
-  const roleplayByAgent = new Map(usage?.pools.roleplay.agents.map((a) => [a.agent_id, a.used]) ?? []);
+  // One row per user (agent or leader) who appears in either pool's
+  // breakdown — both pools list the same active-user roster
+  // (UsageService::userBreakdown), so chat's list is used as the
+  // canonical row order.
+  const userIds = usage?.pools.chat.users.map((u) => u.agent_id) ?? [];
+  const roleplayByUser = new Map(usage?.pools.roleplay.users.map((u) => [u.agent_id, u.used]) ?? []);
 
   return (
     <div className="space-y-4">
@@ -140,9 +141,10 @@ export default function UsageManager() {
 
           <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
             <div className="border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
-              <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Per-agent usage this month</h3>
+              <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Usage by team member this month</h3>
               <p className="text-theme-sm text-gray-500 dark:text-gray-400">
-                An agent highlighted in amber has used over {FAIR_USE_ALERT_RATIO * 100}% of the team&apos;s pool by themselves.
+                Includes your own usage as leader, not just agents&apos;. Highlighted in amber: used over{" "}
+                {FAIR_USE_ALERT_RATIO * 100}% of the team&apos;s pool by themselves.
               </p>
             </div>
             <div className="max-w-full overflow-x-auto">
@@ -150,7 +152,7 @@ export default function UsageManager() {
                 <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
                   <TableRow>
                     <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                      Agent
+                      Team member
                     </TableCell>
                     <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
                       Chat
@@ -161,31 +163,36 @@ export default function UsageManager() {
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-                  {agentIds.length === 0 && (
+                  {userIds.length === 0 && (
                     <TableRow>
                       <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
-                        No active agents yet.
+                        No active team members yet.
                       </TableCell>
                     </TableRow>
                   )}
-                  {usage.pools.chat.agents.map((agent) => {
-                    const roleplayUsed = roleplayByAgent.get(agent.agent_id) ?? 0;
-                    const chatFairUse = usage.pools.chat.limit > 0 && agent.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+                  {usage.pools.chat.users.map((user) => {
+                    const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
+                    const chatFairUse = usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
                     const roleplayFairUse =
                       usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
 
                     return (
-                      <TableRow key={agent.agent_id}>
+                      <TableRow key={user.agent_id}>
                         <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                           <div className="flex items-center gap-3">
-                            <AvatarText name={agent.name} className="h-8 w-8" />
-                            <span className="text-theme-sm text-gray-700 dark:text-gray-300">{agent.name}</span>
+                            <AvatarText name={user.name} className="h-8 w-8" />
+                            <span className="text-theme-sm text-gray-700 dark:text-gray-300">{user.name}</span>
+                            {user.role === "leader" && (
+                              <Badge size="sm" color="primary">
+                                Leader
+                              </Badge>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell
                           className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-gray-300"}`}
                         >
-                          {agent.used.toLocaleString()}
+                          {user.used.toLocaleString()}
                         </TableCell>
                         <TableCell
                           className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-gray-300"}`}

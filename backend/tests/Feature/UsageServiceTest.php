@@ -183,7 +183,7 @@ class UsageServiceTest extends TestCase
         $this->actingAs($agent)->getJson('/api/usage/check?pool=video')->assertStatus(422);
     }
 
-    public function test_leader_usage_page_returns_both_pools_with_per_agent_breakdown(): void
+    public function test_leader_usage_page_returns_both_pools_with_per_user_breakdown(): void
     {
         $organization = $this->orgWithLimits(['monthly_message_quota' => 10, 'monthly_roleplay_quota' => 4]);
         $leader = User::factory()->create(['organization_id' => $organization->id, 'role' => 'leader', 'status' => 'active']);
@@ -196,9 +196,27 @@ class UsageServiceTest extends TestCase
         $response->assertJsonPath('pools.chat.used', 2);
         $response->assertJsonPath('pools.chat.limit', 10);
         $response->assertJsonPath('pools.roleplay.used', 0);
-        $response->assertJsonPath('pools.chat.agents.0.used', 2);
-        $response->assertJsonPath('pools.chat.agents.0.agent_id', $agent->id);
         $response->assertJsonStructure(['reset_at', 'tier', 'bypassed']);
+
+        $chatUsers = collect($response->json('pools.chat.users'));
+        $this->assertCount(2, $chatUsers, 'breakdown must include the leader as well as the agent');
+        $this->assertSame(2, $chatUsers->firstWhere('agent_id', $agent->id)['used']);
+        $this->assertSame('agent', $chatUsers->firstWhere('agent_id', $agent->id)['role']);
+        $this->assertSame('leader', $chatUsers->firstWhere('agent_id', $leader->id)['role']);
+    }
+
+    public function test_leader_own_usage_is_included_in_the_breakdown_and_the_org_pool(): void
+    {
+        $organization = $this->orgWithLimits(['monthly_message_quota' => 10]);
+        $leader = User::factory()->create(['organization_id' => $organization->id, 'role' => 'leader', 'status' => 'active']);
+        $this->answeredMessage($organization, $leader);
+
+        $usage = app(UsageService::class);
+        $this->assertSame(1, $usage->orgUsageThisMonth($organization, 'chat'));
+        $this->assertSame(1, $usage->agentUsageThisMonth($organization, 'chat', $leader->id));
+
+        $breakdown = $usage->userBreakdown($organization, 'chat');
+        $this->assertSame(1, $breakdown->firstWhere('agent_id', $leader->id)['used']);
     }
 
     public function test_leader_usage_page_is_not_reachable_by_an_agent(): void

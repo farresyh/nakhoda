@@ -1093,14 +1093,17 @@ export async function markAnswerFeedbackReviewed(id: number): Promise<AnswerFeed
 // numbers) behind the plain ok/warning/blocked status agents see.
 export type UsagePoolStatus = "ok" | "warning" | "blocked";
 
-export type UsagePoolAgentUsage = { agent_id: number; name: string; used: number };
+// Every active user in the org, not just agents — chat/roleplay have no
+// role restriction, so a leader's own usage counts against the same pool
+// and must show up here too (docs/adr.md ADR-032, post-close fix).
+export type UsagePoolUserUsage = { agent_id: number; name: string; role: "agent" | "leader"; used: number };
 
 export type UsagePool = {
   pool: "chat" | "roleplay";
   used: number;
   limit: number;
   status: UsagePoolStatus;
-  agents: UsagePoolAgentUsage[];
+  users: UsagePoolUserUsage[];
 };
 
 export type LeaderUsage = {
