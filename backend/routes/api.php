@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AnswerFeedbackController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
+use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
@@ -14,6 +16,7 @@ use App\Http\Controllers\RetrievalController;
 use App\Http\Controllers\RoleplayScenarioController;
 use App\Http\Controllers\RoleplaySessionController;
 use App\Http\Controllers\RoleplayTrainingTypeController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UnansweredQuestionController;
@@ -37,6 +40,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // leader-only, unlike everything else in this file so far.
     Route::post('/retrieve', [RetrievalController::class, 'retrieve']);
     Route::get('/system-settings', [SystemSettingController::class, 'show']);
+
+    // docs/adr.md ADR-035 #1/#2 — server-to-server only, called from
+    // Next.js's backendFetch(), never the browser directly.
+    Route::get('/llm-credentials', [LlmCredentialsController::class, 'show']);
 
     // docs/adr.md ADR-029/ADR-032 — completion.ts calls this before the
     // gatekeeper runs (chat pool); RoleplaySessionController checks
@@ -99,6 +106,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // questions, agents notified of resolutions).
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::put('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+    Route::put('/notifications/read-all', [NotificationController::class, 'markAllRead']);
 
     // Leader/Admin Portal (AUTH-2) — USER-1..USER-5.
     Route::middleware('leader')->prefix('leader')->group(function () {
@@ -107,6 +115,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
 
         // docs/adr.md ADR-032 #2 — the leader Usage page.
         Route::get('/usage', [UsageController::class, 'leaderIndex']);
+
+        // AUDIT-4 (docs/prd.md §8.14, docs/adr.md ADR-035 #1/#3).
+        Route::get('/settings', [SettingsController::class, 'show']);
+        Route::put('/settings', [SettingsController::class, 'update']);
 
         Route::get('/agents', [AgentController::class, 'index']);
         Route::get('/leaders', [AgentController::class, 'leaders']);
@@ -174,5 +186,8 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/answer-feedback', [AnswerFeedbackController::class, 'index']);
         Route::get('/answer-feedback/{answerFeedback}', [AnswerFeedbackController::class, 'show']);
         Route::put('/answer-feedback/{answerFeedback}', [AnswerFeedbackController::class, 'markReviewed']);
+
+        // AUDIT-8 (docs/prd.md §8.14, docs/adr.md ADR-035 #6).
+        Route::get('/audit-log', [AuditLogController::class, 'index']);
     });
 });

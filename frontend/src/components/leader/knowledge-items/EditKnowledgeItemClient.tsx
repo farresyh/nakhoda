@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import KnowledgeItemForm from "./KnowledgeItemForm";
 import VersionHistoryModal from "./VersionHistoryModal";
 import AgentPreview from "./AgentPreview";
@@ -156,6 +158,15 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
             <span className="text-theme-xs text-gray-500 dark:text-gray-400">
               Unpublished changes are pending — the live version is unaffected until you publish or discard them.
             </span>
+          )}
+          {displayVersion?.source_conversation_id && (
+            <Link
+              href={`/leader/knowledge-builder?conversation=${displayVersion.source_conversation_id}`}
+              className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline"
+            >
+              <Sparkles className="h-3 w-3" />
+              View originating AI Knowledge Builder chat
+            </Link>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">

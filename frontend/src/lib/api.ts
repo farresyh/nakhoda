@@ -479,6 +479,9 @@ export type KnowledgeVersion = {
   customer_response_example: string | null;
   content_type: KnowledgeContentType;
   creation_method: string;
+  // BUILD-4's "leader notes" (docs/adr.md ADR-035 #5) — the AI Knowledge
+  // Builder conversation this version was generated from, if any.
+  source_conversation_id: number | null;
   effective_date: string | null;
   created_at: string;
 };
@@ -1036,12 +1039,149 @@ export async function markNotificationRead(id: number): Promise<void> {
   await leaderFetch(`/api/notifications/${id}/read`, { method: "PUT" });
 }
 
-// CHAT-14 (docs/adr.md ADR-023 #11) — null means the org hasn't customized
-// it (no Settings UI to do so until Phase 8); callers fall back to a
-// platform-default string, never a hardcoded org-specific one.
+// NOTI-5 (docs/adr.md ADR-035 #4).
+export async function markAllNotificationsRead(): Promise<void> {
+  await leaderFetch("/api/notifications/read-all", { method: "PUT" });
+}
+
+// BUILD-1..9 (docs/prd.md §8.9, docs/adr.md ADR-035 #5) — AI Knowledge
+// Builder. Reuses `messages`' shape (role/content/response_status), the
+// conversation itself is `mode='knowledge_builder'`.
+export type KnowledgeBuilderMessage = {
+  id: number;
+  role: "agent" | "assistant";
+  content: string | null;
+  response_status: string | null;
+  created_at: string;
+};
+
+export async function sendKnowledgeBuilderTurn(
+  conversationId: number | null,
+  message: string
+): Promise<{ conversationId: number; message: KnowledgeBuilderMessage }> {
+  return leaderFetch("/llm/knowledge-builder-turn", {
+    method: "POST",
+    body: JSON.stringify({ conversationId, message }),
+  });
+}
+
+export async function generateKnowledgeBuilderDraft(conversationId: number): Promise<KnowledgeItem> {
+  const data = await leaderFetch<{ knowledge_item: KnowledgeItem }>("/llm/knowledge-builder-draft", {
+    method: "POST",
+    body: JSON.stringify({ conversationId }),
+  });
+  return data.knowledge_item;
+}
+
+// BUILD-6 — regenerate one field on the existing Knowledge Library edit
+// page. `currentDraft` is whatever partial context is useful for staying
+// consistent (title/approved_content/etc, leader's own current edits).
+// AUDIT-8 (docs/prd.md §8.14, docs/adr.md ADR-035 #6). auditable is
+// whatever the polymorphic target's own JSON shape is (KnowledgeItem/
+// AnswerFeedback/UnansweredQuestion today) — read loosely, a specific
+// display label is derived client-side from whichever fields exist.
+export type AuditLogEntry = {
+  id: number;
+  action: string;
+  auditable_type: string;
+  auditable_id: number;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+  user: { id: number; name: string } | null;
+  auditable: Record<string, unknown> | null;
+};
+
+export type AuditLogFilters = {
+  actions: string[];
+  entity_types: { value: string; label: string }[];
+};
+
+export async function getAuditLog(params: {
+  page?: number;
+  action?: string;
+  entity_type?: string;
+  user_id?: number;
+  from?: string;
+  to?: string;
+}): Promise<{ audit_logs: Paginated<AuditLogEntry>; filters: AuditLogFilters }> {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  });
+  const qs = query.toString();
+  return leaderFetch(`/api/leader/audit-log${qs ? `?${qs}` : ""}`);
+}
+
+export async function regenerateKnowledgeField(
+  field: string,
+  currentDraft: Record<string, unknown>
+): Promise<string> {
+  const data = await leaderFetch<{ value: string }>("/llm/knowledge-builder-regenerate", {
+    method: "POST",
+    body: JSON.stringify({ field, currentDraft }),
+  });
+  return data.value;
+}
+
+// CHAT-14 (docs/adr.md ADR-023 #11) + ADR-035 #3 — everything an agent
+// needs to read out of system_settings. null fields mean the org hasn't
+// customized them, callers fall back to a platform-default string, never a
+// hardcoded org-specific one.
+export type AgentFacingSettings = {
+  compliance_reminder_text: string | null;
+  welcome_message: string | null;
+  fallback_message: string | null;
+};
+
+export async function getAgentFacingSettings(): Promise<AgentFacingSettings> {
+  return leaderFetch<AgentFacingSettings>("/api/system-settings");
+}
+
 export async function getComplianceReminder(): Promise<string | null> {
-  const data = await leaderFetch<{ compliance_reminder_text: string | null }>("/api/system-settings");
+  const data = await getAgentFacingSettings();
   return data.compliance_reminder_text;
+}
+
+// AUDIT-4 (docs/prd.md §8.14, docs/adr.md ADR-035 #1/#3) — leader-only.
+// BYOK keys are write-only (never echoed back once saved) — GET only ever
+// reports whether a key is configured.
+export type LlmMode = "platform" | "byok";
+
+export type LeaderSettings = {
+  organization: {
+    display_name: string;
+    llm_mode: LlmMode;
+    byok_deepseek_key_configured: boolean;
+    byok_openai_key_configured: boolean;
+  };
+  system_settings: {
+    compliance_reminder_text: string | null;
+    welcome_message: string | null;
+    fallback_message: string | null;
+    enabled_languages: string[] | null;
+  };
+};
+
+export type LeaderSettingsInput = Partial<{
+  display_name: string;
+  llm_mode: LlmMode;
+  byok_deepseek_api_key: string | null;
+  byok_openai_api_key: string | null;
+  compliance_reminder_text: string | null;
+  welcome_message: string | null;
+  fallback_message: string | null;
+  enabled_languages: string[] | null;
+}>;
+
+export async function getLeaderSettings(): Promise<LeaderSettings> {
+  return leaderFetch<LeaderSettings>("/api/leader/settings");
+}
+
+export async function updateLeaderSettings(input: LeaderSettingsInput): Promise<LeaderSettings> {
+  return leaderFetch<LeaderSettings>("/api/leader/settings", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
 }
 
 // DASH-5/CONV-6 "Reported Answers" (docs/prd.md §8.1/§8.4, docs/adr.md

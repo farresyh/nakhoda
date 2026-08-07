@@ -35,4 +35,14 @@ class NotificationController extends Controller
 
         return response()->json(['notification' => $notification]);
     }
+
+    // NOTI-5 (docs/adr.md ADR-035) — bulk mark-read, the one piece of full
+    // notification polish this ADR adds; individual mark-read (above) has
+    // existed since Phase 5.
+    public function markAllRead()
+    {
+        Notification::where('user_id', auth()->id())->whereNull('read_at')->update(['read_at' => now()]);
+
+        return response()->json(['status' => 'ok']);
+    }
 }

@@ -71,7 +71,7 @@ class UnansweredQuestionController extends Controller
         // Important, not Mandatory.
         $embedding = null;
         try {
-            $embedding = $this->embeddings->embed($questionText);
+            $embedding = $this->embeddings->embed($questionText, $organization);
         } catch (Throwable) {
             $embedding = null;
         }

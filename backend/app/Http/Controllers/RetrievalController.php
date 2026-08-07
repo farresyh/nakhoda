@@ -72,7 +72,7 @@ class RetrievalController extends Controller
             ]);
         }
 
-        $vector = new Vector($this->embeddings->embed($query));
+        $vector = new Vector($this->embeddings->embed($query, auth()->user()->organization));
 
         // docs/adr.md ADR-030 #7 — chat retrieval spans the whole
         // knowledge_sharing_group automatically, no scope-selector change.

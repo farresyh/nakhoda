@@ -9,6 +9,7 @@ import Select from "@/components/form/Select";
 import Button from "@/components/ui/button/Button";
 import PreviewModal from "./PreviewModal";
 import { useModal } from "@/hooks/useModal";
+import { Sparkles } from "lucide-react";
 import {
   ApiError,
   KnowledgeCategory,
@@ -20,8 +21,14 @@ import {
   createKnowledgeItem,
   listKnowledgeCategories,
   listProducts,
+  regenerateKnowledgeField,
   updateKnowledgeItem,
 } from "@/lib/api";
+
+// BUILD-6 (docs/prd.md §8.9, docs/adr.md ADR-035 #5) — regenerate one field
+// at a time from wherever it's used on this form, keyed the same way
+// knowledgeBuilder.ts's REGENERATABLE_FIELDS is on the backend.
+type RegeneratableField = "title" | "approved_content" | "question_variations" | "customer_response_example";
 
 const CONTENT_TYPE_OPTIONS: { value: KnowledgeContentType; label: string }[] = [
   { value: "general", label: "General" },
@@ -90,7 +97,40 @@ export default function KnowledgeItemForm({
   const [form, setForm] = useState<FormState>(() => toFormState(item, version));
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [regeneratingField, setRegeneratingField] = useState<RegeneratableField | null>(null);
   const { isOpen: isPreviewOpen, openModal: openPreview, closeModal: closePreview } = useModal();
+
+  async function handleRegenerate(field: RegeneratableField) {
+    setError(null);
+    setRegeneratingField(field);
+    try {
+      const value = await regenerateKnowledgeField(field, {
+        title: form.title,
+        approved_content: form.approved_content,
+        question_variations: form.question_variations,
+        customer_response_example: form.customer_response_example,
+      });
+      setForm((prev) => ({ ...prev, [field]: value }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not regenerate that field right now.");
+    } finally {
+      setRegeneratingField(null);
+    }
+  }
+
+  function RegenerateButton({ field }: { field: RegeneratableField }) {
+    return (
+      <button
+        type="button"
+        onClick={() => handleRegenerate(field)}
+        disabled={regeneratingField !== null}
+        className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+      >
+        <Sparkles className="h-3 w-3" />
+        {regeneratingField === field ? "Regenerating…" : "Regenerate with AI"}
+      </button>
+    );
+  }
 
   useEffect(() => {
     listKnowledgeCategories().then(setCategories).catch(() => {});
@@ -138,9 +178,12 @@ export default function KnowledgeItemForm({
       )}
 
       <div>
-        <Label htmlFor="title">
-          Title <span className="text-error-500">*</span>
-        </Label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <Label htmlFor="title" className="mb-0">
+            Title <span className="text-error-500">*</span>
+          </Label>
+          <RegenerateButton field="title" />
+        </div>
         <Input id="title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       </div>
 
@@ -196,9 +239,12 @@ export default function KnowledgeItemForm({
       </div>
 
       <div>
-        <Label htmlFor="approved-content">
-          Approved Content <span className="text-error-500">*</span>
-        </Label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <Label htmlFor="approved-content" className="mb-0">
+            Approved Content <span className="text-error-500">*</span>
+          </Label>
+          <RegenerateButton field="approved_content" />
+        </div>
         <TextArea
           value={form.approved_content}
           onChange={(value) => setForm({ ...form, approved_content: value })}
@@ -209,7 +255,10 @@ export default function KnowledgeItemForm({
       </div>
 
       <div>
-        <Label htmlFor="question-variations">Question Variations</Label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <Label htmlFor="question-variations" className="mb-0">Question Variations</Label>
+          <RegenerateButton field="question_variations" />
+        </div>
         <TextArea
           value={form.question_variations}
           onChange={(value) => setForm({ ...form, question_variations: value })}
@@ -220,7 +269,10 @@ export default function KnowledgeItemForm({
       </div>
 
       <div>
-        <Label htmlFor="customer-response">Customer-Facing Response Example</Label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <Label htmlFor="customer-response" className="mb-0">Customer-Facing Response Example</Label>
+          <RegenerateButton field="customer_response_example" />
+        </div>
         <TextArea
           value={form.customer_response_example}
           onChange={(value) => setForm({ ...form, customer_response_example: value })}

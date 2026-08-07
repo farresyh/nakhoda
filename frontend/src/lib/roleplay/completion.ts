@@ -1,6 +1,7 @@
 import { generateText, type ModelMessage } from "ai";
 import { NextRequest } from "next/server";
 import { completionModel, roleplayCompletionModel } from "@/lib/ai/provider";
+import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 
@@ -171,8 +172,9 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
   const chunks = await fetchGroundingChunks(request, session.situation_brief, session.product_id);
   const system = buildSystemPrompt(session, chunks);
 
+  const credentials = await getLlmCredentials(request);
   const { text } = await generateText({
-    model: roleplayCompletionModel(),
+    model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
     system,
     messages: [
       {
@@ -198,13 +200,14 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
 async function generateRoundFeedback(
   session: { training_type_name: string; difficulty: string; language: string; evaluation_method?: string | null },
   priorMessages: Array<{ role: "agent" | "simulated_customer"; content: string }>,
-  agentResponse: string
+  agentResponse: string,
+  deepseekApiKey?: string
 ): Promise<string> {
   const lastObjection = [...priorMessages].reverse().find((m) => m.role === "simulated_customer")?.content
     ?? "(opening turn — no prior customer objection yet)";
 
   const { text } = await generateText({
-    model: completionModel(),
+    model: completionModel(deepseekApiKey),
     system: [
       `You are a sales coach giving a quick, real-time tip during a "Quick Drill" training round (training focus: ${session.training_type_name}, difficulty: ${session.difficulty}).`,
       "The trainee just replied to the simulated customer's objection below. Give ONE short, specific, actionable coaching tip (1-2 sentences) on how well they handled it this round — praise what worked, or suggest a concrete improvement. Do not restate the conversation, do not describe the whole session, keep it brief enough to read between rounds.",
@@ -247,13 +250,19 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
   }));
   history.push({ role: "user", content: body.message });
 
+  // docs/adr.md ADR-035 #2 — one credentials fetch covers both concurrent
+  // calls below (GPT-4o customer dialogue + DeepSeek round feedback).
+  const credentials = await getLlmCredentials(request);
+
   // ADR-033 #4 — no new endpoint/round-trip: round_feedback rides along on
   // the same agent-message create call below, so it must be known before
   // that call fires. Both LLM calls run concurrently via Promise.all, not
   // one after the other.
   const [{ text: customerText }, roundFeedback] = await Promise.all([
-    generateText({ model: roleplayCompletionModel(), system, messages: history }),
-    session.mode === "quick_drill" ? generateRoundFeedback(session, priorMessages, body.message) : Promise.resolve(undefined),
+    generateText({ model: roleplayCompletionModel(credentials.openai_api_key ?? undefined), system, messages: history }),
+    session.mode === "quick_drill"
+      ? generateRoundFeedback(session, priorMessages, body.message, credentials.deepseek_api_key ?? undefined)
+      : Promise.resolve(undefined),
   ]);
 
   const { message: agentMessage } = await createMessage(request, body.sessionId, "agent", body.message, roundFeedback);

@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\SystemSetting;
+use Illuminate\Http\Request;
+
+/**
+ * AUDIT-4 (docs/prd.md §8.14, docs/adr.md ADR-035 #3). Leader-only — kept
+ * separate from the agent+leader-readable GET /api/system-settings
+ * (compliance reminder + welcome/fallback text, unchanged shape there).
+ * BYOK keys are write-only from this API's point of view (ADR-035 #1) —
+ * show() only ever reports whether a key is configured, never the key
+ * itself; once saved, it can be replaced but never read back.
+ */
+class SettingsController extends Controller
+{
+    public function show(Request $request)
+    {
+        $organization = $request->user()->organization;
+        $settings = $organization->systemSetting;
+
+        return response()->json([
+            'organization' => [
+                'display_name' => $organization->display_name,
+                'llm_mode' => $organization->llm_mode,
+                'byok_deepseek_key_configured' => filled($organization->byok_deepseek_api_key_encrypted),
+                'byok_openai_key_configured' => filled($organization->byok_openai_api_key_encrypted),
+            ],
+            'system_settings' => [
+                'compliance_reminder_text' => $settings?->compliance_reminder_text,
+                'welcome_message' => $settings?->welcome_message,
+                'fallback_message' => $settings?->fallback_message,
+                'enabled_languages' => $settings?->enabled_languages,
+            ],
+        ]);
+    }
+
+    public function update(Request $request)
+    {
+        $data = $request->validate([
+            'display_name' => ['sometimes', 'string', 'max:255'],
+            'llm_mode' => ['sometimes', 'in:platform,byok'],
+            'byok_deepseek_api_key' => ['sometimes', 'nullable', 'string'],
+            'byok_openai_api_key' => ['sometimes', 'nullable', 'string'],
+            'compliance_reminder_text' => ['sometimes', 'nullable', 'string'],
+            'welcome_message' => ['sometimes', 'nullable', 'string'],
+            'fallback_message' => ['sometimes', 'nullable', 'string'],
+            'enabled_languages' => ['sometimes', 'nullable', 'array'],
+            'enabled_languages.*' => ['string'],
+        ]);
+
+        $organization = $request->user()->organization;
+
+        $organizationUpdates = array_intersect_key($data, array_flip(['display_name', 'llm_mode']));
+        // Only touch a key column when the request actually included that
+        // field — omitting it means "leave the stored key untouched",
+        // never a silent wipe just because the leader edited another field.
+        if ($request->has('byok_deepseek_api_key')) {
+            $organizationUpdates['byok_deepseek_api_key_encrypted'] = $data['byok_deepseek_api_key'];
+        }
+        if ($request->has('byok_openai_api_key')) {
+            $organizationUpdates['byok_openai_api_key_encrypted'] = $data['byok_openai_api_key'];
+        }
+
+        // docs/adr.md ADR-035 #1 — fail closed: byok can't be turned on
+        // unless both keys are non-blank once this request's own changes
+        // are applied, so a call site can never silently fall back to the
+        // platform key at completion-time because the org "forgot" one.
+        $resolvedMode = $organizationUpdates['llm_mode'] ?? $organization->llm_mode;
+        if ($resolvedMode === 'byok') {
+            $resolvedDeepseekKey = array_key_exists('byok_deepseek_api_key_encrypted', $organizationUpdates)
+                ? $organizationUpdates['byok_deepseek_api_key_encrypted']
+                : $organization->byok_deepseek_api_key_encrypted;
+            $resolvedOpenaiKey = array_key_exists('byok_openai_api_key_encrypted', $organizationUpdates)
+                ? $organizationUpdates['byok_openai_api_key_encrypted']
+                : $organization->byok_openai_api_key_encrypted;
+
+            abort_if(
+                blank($resolvedDeepseekKey) || blank($resolvedOpenaiKey),
+                422,
+                'Enabling BYOK requires both a DeepSeek and an OpenAI API key to be set.'
+            );
+        }
+
+        if ($organizationUpdates !== []) {
+            $organization->update($organizationUpdates);
+        }
+
+        $settingsUpdates = array_intersect_key($data, array_flip([
+            'compliance_reminder_text', 'welcome_message', 'fallback_message', 'enabled_languages',
+        ]));
+        if ($settingsUpdates !== []) {
+            SystemSetting::query()->updateOrCreate(
+                ['organization_id' => $organization->id],
+                $settingsUpdates
+            );
+        }
+
+        return $this->show($request);
+    }
+}

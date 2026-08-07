@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'organization_id', 'knowledge_item_id', 'version_number', 'approved_content',
     'language', 'tags', 'question_variations', 'customer_response_example',
-    'content_type', 'creation_method', 'effective_date', 'created_by', 'approved_by', 'approved_at',
+    'content_type', 'creation_method', 'source_conversation_id', 'effective_date', 'created_by', 'approved_by', 'approved_at',
 ])]
 class KnowledgeVersion extends Model
 {
@@ -35,6 +35,19 @@ class KnowledgeVersion extends Model
     public function knowledgeItem(): BelongsTo
     {
         return $this->belongsTo(KnowledgeItem::class);
+    }
+
+    /**
+     * BUILD-4's "leader notes" (docs/adr.md ADR-035 #5) — the AI Knowledge
+     * Builder conversation this version was generated from, if any. Not
+     * org-scoped via BelongsToOrganization's global scope on Conversation
+     * (same withoutGlobalScope reasoning as KnowledgeItem::versions() —
+     * ADR-030 follow-up fix — but never needed cross-org here since a
+     * version's organization_id always matches its source conversation's).
+     */
+    public function sourceConversation(): BelongsTo
+    {
+        return $this->belongsTo(Conversation::class, 'source_conversation_id');
     }
 
     public function createdBy(): BelongsTo

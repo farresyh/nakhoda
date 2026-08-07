@@ -2,6 +2,7 @@ import { streamText } from "ai";
 import { NextRequest } from "next/server";
 import { after } from "next/server";
 import { completionModel } from "@/lib/ai/provider";
+import { getLlmCredentials } from "@/lib/ai/credentials";
 import { runGatekeeper } from "@/lib/chat/gatekeeper";
 import { retryWithJitter } from "@/lib/chat/reliability";
 import { generateConversationTitle } from "@/lib/chat/titleGeneration";
@@ -57,12 +58,14 @@ const INSUFFICIENT_KNOWLEDGE_REPLY =
 
 // docs/adr.md ADR-029 #9 — never states an exact number to the agent, only
 // that the team-wide limit is reached.
-const QUOTA_EXCEEDED_REPLY =
+export const QUOTA_EXCEEDED_REPLY =
   "Your team's monthly usage limit has been reached for this month. Please contact your leader.";
 
-type UsageStatus = "ok" | "warning" | "blocked";
+export type UsageStatus = "ok" | "warning" | "blocked";
 
-async function checkChatQuota(request: NextRequest): Promise<UsageStatus> {
+// Exported for src/lib/ai/knowledgeBuilder.ts (docs/adr.md ADR-035 #5) — the
+// builder's completion calls draw from the same chat pool, no third pool.
+export async function checkChatQuota(request: NextRequest): Promise<UsageStatus> {
   // docs/adr.md ADR-032 #1 — Laravel computes the status once; this just
   // reads it. Fails open (treated as "ok") on a network/backend error —
   // usage-metering must never be the reason a real chat turn breaks.
@@ -170,7 +173,8 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // conversation is simply left untitled, same as if this had never run.
     after(async () => {
       try {
-        const title = await generateConversationTitle(body.message);
+        const titleCredentials = await getLlmCredentials(request);
+        const title = await generateConversationTitle(body.message, titleCredentials.deepseek_api_key ?? undefined);
         await setConversationTitle(request, conversationId, title);
       } catch (error) {
         console.error("[llm/chat] conversation title generation failed", error);
@@ -294,8 +298,13 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     return respondInstantly(INSUFFICIENT_KNOWLEDGE_REPLY, "insufficient", [], chatUsageStatus);
   }
 
+  // docs/adr.md ADR-035 #2 — only fetched on the one path that actually
+  // calls an LLM, so every zero-cost outcome above (blocked/canned/
+  // gatekeeper_match/insufficient/quota_exceeded) stays exactly as cheap as
+  // before this existed.
+  const credentials = await getLlmCredentials(request);
   const result = streamText({
-    model: completionModel(),
+    model: completionModel(credentials.deepseek_api_key ?? undefined),
     system: buildSystemPrompt(retrieval.chunks),
     prompt: body.message,
   });

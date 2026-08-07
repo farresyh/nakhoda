@@ -2,6 +2,7 @@ import { generateObject } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { completionModel } from "@/lib/ai/provider";
+import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
 
@@ -137,8 +138,9 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
         "Give specific, actionable coaching feedback grounded in what actually happened in this transcript — not generic sales advice.",
       ].join("\n");
 
+  const credentials = await getLlmCredentials(request);
   const { object: report } = await generateObject({
-    model: completionModel(),
+    model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: coachingSchema,
     system: coachingLanguageInstruction(session.language),
     prompt,

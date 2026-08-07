@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Conversation;
 use App\Models\UnansweredQuestion;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * CONV-1/2/3/7 (docs/prd.md §8.4, docs/adr.md ADR-023 #2/#13 slice 5). A
@@ -22,15 +23,27 @@ class ConversationController extends Controller
 {
     public function store(Request $request)
     {
-        $conversation = Conversation::create(['agent_id' => $request->user()->id]);
+        // docs/adr.md ADR-035 #5 — AI Knowledge Builder reuses this same
+        // endpoint with mode='knowledge_builder'; default keeps every
+        // existing caller (Knowledge Assistant's "New Chat") unaffected.
+        $data = $request->validate(['mode' => ['sometimes', Rule::in(['knowledge_assistant', 'knowledge_builder'])]]);
+
+        $conversation = Conversation::create([
+            'agent_id' => $request->user()->id,
+            'mode' => $data['mode'] ?? 'knowledge_assistant',
+        ]);
 
         return response()->json(['conversation' => $conversation], 201);
     }
 
     public function index(Request $request)
     {
+        // This endpoint backs /chat/history (Knowledge Assistant only) —
+        // a knowledge_builder-mode conversation is a leader-authoring
+        // thread, not a chat-history item, and stays invisible here.
         $query = Conversation::query()
             ->where('agent_id', $request->user()->id)
+            ->where('mode', 'knowledge_assistant')
             ->withCount('messages')
             ->with(['messages.feedback'])
             // UQ-12 — badge for the agent's history list; only resolved ones

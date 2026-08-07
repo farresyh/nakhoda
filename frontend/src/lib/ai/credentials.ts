@@ -1,0 +1,35 @@
+import { NextRequest } from "next/server";
+import { backendFetch } from "@/lib/server/backendFetch";
+
+/**
+ * docs/adr.md ADR-035 #1/#2 — real per-request BYOK key routing. Every
+ * Next.js-side completion call site (chat, roleplay turn/opening/round-
+ * feedback, coaching report, ingestion suggestion) fetches this once at the
+ * top of its request and threads the relevant key into completionModel()/
+ * roleplayCompletionModel() (src/lib/ai/provider.ts) — never reads env keys
+ * directly when byok is active.
+ */
+export type LlmCredentials = {
+  llm_mode: "platform" | "byok";
+  deepseek_api_key: string | null;
+  openai_api_key: string | null;
+};
+
+const PLATFORM_CREDENTIALS: LlmCredentials = { llm_mode: "platform", deepseek_api_key: null, openai_api_key: null };
+
+export async function getLlmCredentials(request: NextRequest): Promise<LlmCredentials> {
+  // Fails open to platform credentials on any network/backend error — same
+  // philosophy as checkChatQuota() (docs/adr.md ADR-032 #1) and the
+  // gatekeeper (ADR-023 #10): a transient failure to fetch BYOK keys must
+  // never be the reason a chat/role-play turn breaks. Worst case for a byok
+  // org during an outage is one turn silently billed to the platform
+  // instead of them, not a broken feature.
+  try {
+    const res = await backendFetch(request, "/api/llm-credentials", { method: "GET" });
+    if (!res.ok) return PLATFORM_CREDENTIALS;
+    return await res.json();
+  } catch (error) {
+    console.error("[ai/credentials] failed to fetch BYOK credentials, failing open to platform", error);
+    return PLATFORM_CREDENTIALS;
+  }
+}

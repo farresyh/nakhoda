@@ -125,6 +125,13 @@ class KnowledgeItemController extends Controller
             'customer_response_example' => ['nullable', 'string'],
             'content_type' => ['nullable', Rule::in(['product_fact', 'sales_guidance', 'general'])],
             'effective_date' => ['nullable', 'date'],
+            // docs/adr.md ADR-035 #5 — AI Knowledge Builder is the second
+            // real caller of this endpoint (besides the manual-create UI);
+            // 'manual' stays the default so every existing caller/test is
+            // unaffected. source_conversation_id is BUILD-4's "leader
+            // notes" — the builder conversation this draft came from.
+            'creation_method' => ['nullable', Rule::in(['manual', 'document_upload', 'ai_knowledge_builder', 'unanswered_question_resolution'])],
+            'source_conversation_id' => ['nullable', Rule::exists('conversations', 'id')->where('organization_id', $request->user()->organization_id)],
         ]);
 
         $item = DB::transaction(function () use ($data, $request) {
@@ -145,7 +152,8 @@ class KnowledgeItemController extends Controller
                 'question_variations' => $data['question_variations'] ?? null,
                 'customer_response_example' => $data['customer_response_example'] ?? null,
                 'content_type' => $data['content_type'] ?? 'general',
-                'creation_method' => 'manual',
+                'creation_method' => $data['creation_method'] ?? 'manual',
+                'source_conversation_id' => $data['source_conversation_id'] ?? null,
                 'effective_date' => $data['effective_date'] ?? null,
                 'created_by' => $request->user()->id,
             ]);

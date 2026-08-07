@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 
 /**
- * CHAT-14 (docs/prd.md §8.3) — the only thing exposed from `system_settings`
- * so far is the compliance reminder, read by every authenticated user (not
- * leader-only, since agents are the ones who need to see it near the chat
- * input). No write endpoint yet — setting it is Phase 8's Settings UI
- * (AUDIT-4); this table stays read-only from the API's point of view until
- * then (docs/adr.md ADR-023 #11).
+ * CHAT-14 (docs/prd.md §8.3) + ADR-035 #3 — everything an agent needs to
+ * read out of `system_settings` (compliance reminder, welcome message,
+ * fallback message), read by every authenticated user (not leader-only,
+ * since agents are the ones consuming this). Write access lives on the
+ * leader-only SettingsController (`/leader/settings`, ADR-035) — this
+ * controller stays read-only.
  */
 class SystemSettingController extends Controller
 {
@@ -20,6 +20,8 @@ class SystemSettingController extends Controller
 
         return response()->json([
             'compliance_reminder_text' => $settings?->compliance_reminder_text,
+            'welcome_message' => $settings?->welcome_message,
+            'fallback_message' => $settings?->fallback_message,
         ]);
     }
 }

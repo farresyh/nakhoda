@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * (docs/adr.md ADR-023 #2). Deleting a conversation (CONV-2) cascades to its
  * messages and, transitively, their message_sources/answer_feedback.
  */
-#[Fillable(['organization_id', 'agent_id', 'title'])]
+#[Fillable(['organization_id', 'agent_id', 'title', 'mode'])]
 class Conversation extends Model
 {
     use BelongsToOrganization, HasFactory;

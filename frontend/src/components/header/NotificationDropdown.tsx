@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Dropdown } from "../ui/dropdown/Dropdown";
 import { DropdownItem } from "../ui/dropdown/DropdownItem";
 import AvatarText from "../ui/avatar/AvatarText";
-import { NotificationItem, listNotifications, markNotificationRead } from "@/lib/api";
+import { NotificationItem, listNotifications, markAllNotificationsRead, markNotificationRead } from "@/lib/api";
 
 // Light polling, not websockets/SSE — reasonable for MVP scope (docs/adr.md
 // ADR-016/ADR-024 #7): keeps the unread badge roughly current without new
@@ -65,6 +65,14 @@ export default function NotificationDropdown() {
     if (notification.link) router.push(notification.link);
   }
 
+  // NOTI-5 (docs/adr.md ADR-035 #4) — optimistic, same pattern the
+  // per-notification click handler above already uses.
+  function handleMarkAllRead() {
+    setNotifications((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: new Date().toISOString() })));
+    setUnreadCount(0);
+    markAllNotificationsRead().catch(() => {});
+  }
+
   return (
     <div className="relative">
       <button
@@ -104,6 +112,15 @@ export default function NotificationDropdown() {
           <h5 className="text-lg font-semibold text-gray-800 dark:text-gray-200">
             Notification{unreadCount > 0 ? ` (${unreadCount})` : ""}
           </h5>
+          <div className="flex items-center gap-3">
+            {unreadCount > 0 && (
+              <button
+                onClick={handleMarkAllRead}
+                className="text-theme-xs font-medium text-brand-500 hover:underline"
+              >
+                Mark all read
+              </button>
+            )}
           <button
             onClick={toggleDropdown}
             aria-label="Close notifications"
@@ -124,6 +141,7 @@ export default function NotificationDropdown() {
               />
             </svg>
           </button>
+          </div>
         </div>
         <ul className="flex flex-col h-auto overflow-y-auto custom-scrollbar">
           {notifications.length === 0 && (

@@ -1,0 +1,180 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
+import Badge from "@/components/ui/badge/Badge";
+import Button from "@/components/ui/button/Button";
+import Select from "@/components/form/Select";
+import {
+  Agent,
+  ApiError,
+  AuditLogEntry,
+  AuditLogFilters,
+  TeamLeader,
+  getAuditLog,
+  listAgents,
+  listLeaders,
+} from "@/lib/api";
+
+// Best-effort, readable label per auditable model — falls back to a plain
+// "#{id}" when the target was deleted or has none of these fields.
+function auditableLabel(entry: AuditLogEntry): string {
+  const target = entry.auditable;
+  if (!target) return `#${entry.auditable_id} (deleted)`;
+  return (target.title as string) ?? (target.question_text as string) ?? (target.reason as string) ?? `#${entry.auditable_id}`;
+}
+
+function actionColor(action: string): "success" | "warning" | "error" | "light" | "info" {
+  if (["created", "published", "resolved_via_publish", "resolved_without_knowledge", "restored"].includes(action)) return "success";
+  if (["archived", "unpublished", "rejected", "deleted", "discarded_draft"].includes(action)) return "error";
+  if (["edited", "assigned", "merged", "reviewed"].includes(action)) return "warning";
+  return "light";
+}
+
+export default function AuditLogManager() {
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [filters, setFilters] = useState<AuditLogFilters>({ actions: [], entity_types: [] });
+  const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
+  const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [actionFilter, setActionFilter] = useState("");
+  const [entityTypeFilter, setEntityTypeFilter] = useState("");
+  const [userFilter, setUserFilter] = useState("");
+
+  useEffect(() => {
+    Promise.all([listLeaders(), listAgents()])
+      .then(([leaders, agents]: [TeamLeader[], Agent[]]) => {
+        setUsers([...leaders, ...agents].map((u) => ({ id: u.id, name: u.name })));
+      })
+      .catch(() => setUsers([]));
+  }, []);
+
+  useEffect(() => {
+    async function load() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const { audit_logs, filters } = await getAuditLog({
+          page,
+          action: actionFilter || undefined,
+          entity_type: entityTypeFilter || undefined,
+          user_id: userFilter ? Number(userFilter) : undefined,
+        });
+        setLogs(audit_logs.data);
+        setLastPage(audit_logs.last_page);
+        setFilters(filters);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Unable to load the audit log.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    load();
+  }, [page, actionFilter, entityTypeFilter, userFilter]);
+
+  function resetToFirstPage(setter: (value: string) => void) {
+    return (value: string) => {
+      setter(value);
+      setPage(1);
+    };
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+        <div className="min-w-[160px]">
+          <Select
+            options={[{ value: "", label: "All actions" }, ...filters.actions.map((a) => ({ value: a, label: a }))]}
+            defaultValue=""
+            onChange={resetToFirstPage(setActionFilter)}
+          />
+        </div>
+        <div className="min-w-[160px]">
+          <Select
+            options={[{ value: "", label: "All entity types" }, ...filters.entity_types]}
+            defaultValue=""
+            onChange={resetToFirstPage(setEntityTypeFilter)}
+          />
+        </div>
+        <div className="min-w-[160px]">
+          <Select
+            options={[{ value: "", label: "All team members" }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
+            defaultValue=""
+            onChange={resetToFirstPage(setUserFilter)}
+          />
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+          {error}
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+        <div className="max-w-full overflow-x-auto">
+          <Table>
+            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+              <TableRow>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">When</TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">Team member</TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">Action</TableCell>
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">Entity</TableCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+              {isLoading && <TableSkeletonRows columns={4} />}
+              {!isLoading && logs.length === 0 && (
+                <TableRow>
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                    No audit log entries match these filters.
+                  </TableCell>
+                </TableRow>
+              )}
+              {logs.map((entry) => (
+                <TableRow key={entry.id}>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-gray-400">
+                    {new Date(entry.created_at).toLocaleString()}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-gray-300">
+                    {entry.user?.name ?? "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    <Badge size="sm" color={actionColor(entry.action)}>{entry.action.replace(/_/g, " ")}</Badge>
+                  </TableCell>
+                  <TableCell className="px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-gray-300">
+                    <span className="text-theme-xs text-gray-400 dark:text-gray-500">
+                      {entry.auditable_type.split("\\").pop()}
+                    </span>{" "}
+                    {auditableLabel(entry)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {lastPage > 1 && (
+          <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3 dark:border-white/[0.05]">
+            <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+              Previous
+            </Button>
+            <span className="text-theme-xs text-gray-500 dark:text-gray-400">Page {page} of {lastPage}</span>
+            <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.min(lastPage, p + 1))} disabled={page >= lastPage}>
+              Next
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

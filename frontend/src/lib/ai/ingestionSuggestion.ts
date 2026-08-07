@@ -2,6 +2,7 @@ import { generateObject } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { completionModel } from "@/lib/ai/provider";
+import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 
 /**
@@ -79,8 +80,9 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
     : { knowledge_categories: [] };
   const { products }: { products: NamedOption[] } = productsRes.ok ? await productsRes.json() : { products: [] };
 
+  const credentials = await getLlmCredentials(request);
   const { object: suggestion } = await generateObject({
-    model: completionModel(),
+    model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: suggestionSchema,
     prompt: [
       "You are helping a leader turn an uploaded document into a knowledge base entry for their team of sales/service agents.",

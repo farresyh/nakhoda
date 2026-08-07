@@ -12,10 +12,35 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id',
     'tier', 'agent_limit', 'monthly_message_quota', 'monthly_roleplay_quota', 'per_agent_fair_use_pct',
+    'llm_mode', 'byok_deepseek_api_key_encrypted', 'byok_openai_api_key_encrypted',
 ])]
 class Organization extends Model
 {
     use HasFactory;
+
+    /**
+     * Real bug caught during ADR-035 slice 3's browser verification, not by
+     * inspection: Eloquent's `encrypted` cast decrypts on serialization too,
+     * not just on direct attribute access — without this, GET /api/me
+     * (`$request->user()->load('organization')`, called on every session)
+     * was sending the DECRYPTED plaintext BYOK keys to every authenticated
+     * user's browser, agent or leader. `LlmCredentialsController` (the one
+     * legitimate place a decrypted key should leave the server) reads these
+     * columns directly off the model instance, which still works fine —
+     * `$hidden` only affects `toArray()`/`toJson()` serialization, never
+     * direct property access.
+     */
+    protected $hidden = ['byok_deepseek_api_key_encrypted', 'byok_openai_api_key_encrypted'];
+
+    protected function casts(): array
+    {
+        return [
+            // docs/adr.md ADR-035 #1 — AES via APP_KEY, decrypted only ever
+            // server-side (GET /api/llm-credentials, never sent to the browser).
+            'byok_deepseek_api_key_encrypted' => 'encrypted',
+            'byok_openai_api_key_encrypted' => 'encrypted',
+        ];
+    }
 
     public function users(): HasMany
     {

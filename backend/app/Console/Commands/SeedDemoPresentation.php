@@ -363,8 +363,8 @@ class SeedDemoPresentation extends Command
 
         $q6Text = 'Bolehkah pelan MediShield digunakan di klinik swasta luar bandar?';
         $q7Text = 'Adakah rawatan di klinik swasta luar bandar layak untuk tuntutan MediShield?';
-        $q6Embedding = $this->embeddings->embed($q6Text);
-        $q7Embedding = $this->embeddings->embed($q7Text);
+        $q6Embedding = $this->embeddings->embed($q6Text, $orgC);
+        $q7Embedding = $this->embeddings->embed($q7Text, $orgC);
 
         $uq6 = UnansweredQuestion::create([
             'organization_id' => $orgC->id, 'agent_id' => $elyana->id, 'question_text' => $q6Text,

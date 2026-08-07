@@ -9,9 +9,9 @@ import { completionModel } from "@/lib/ai/provider";
  * the background (Next.js 16 `after()`) the same way the reliability
  * persistence step does (docs/adr.md ADR-023 #7).
  */
-export async function generateConversationTitle(firstMessage: string): Promise<string> {
+export async function generateConversationTitle(firstMessage: string, deepseekApiKey?: string): Promise<string> {
   const { text } = await generateText({
-    model: completionModel(),
+    model: completionModel(deepseekApiKey),
     prompt: [
       "Summarize the following chat message as a concise 3-6 word title for a chat history list.",
       "No quotes, no trailing punctuation, no explanation — just the title itself.",

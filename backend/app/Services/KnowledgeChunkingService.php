@@ -42,7 +42,7 @@ class KnowledgeChunkingService
                 'chunk_source_field' => $spec['field'],
                 'chunk_index' => $spec['index'],
                 'content' => $spec['content'],
-                'embedding' => $this->embeddings->embed($spec['content']),
+                'embedding' => $this->embeddings->embed($spec['content'], $version->organization),
             ]);
         }
     }
