@@ -85,13 +85,26 @@ class SeedDemoPresentation extends Command
         }
         $orgA->update(['knowledge_sharing_group_id' => $group->id]);
 
+        // docs/adr.md ADR-032 #6 — demo/pitch orgs this command creates must
+        // never inherit the real Tier 1 migration-column defaults (5 agents,
+        // 300 chat/10 roleplay a month); explicit tier=custom + high limits
+        // here, same treatment slice 0's migration already gave the
+        // existing demo-insurance org, so a live pitch can never accidentally
+        // trip real enforcement caps mid-demo.
+        $demoOrgLimits = [
+            'tier' => 'custom', 'agent_limit' => 99999,
+            'monthly_message_quota' => 99999, 'monthly_roleplay_quota' => 99999,
+        ];
+
         $orgB = Organization::create([
             'name' => 'Agensi Warisan Utara', 'code' => 'warisan-utara', 'vertical' => 'insurance',
             'display_name' => 'Agensi Warisan Utara', 'status' => 'active', 'knowledge_sharing_group_id' => $group->id,
+            ...$demoOrgLimits,
         ]);
         $orgC = Organization::create([
             'name' => 'Agensi Warisan Selatan', 'code' => 'warisan-selatan', 'vertical' => 'insurance',
             'display_name' => 'Agensi Warisan Selatan', 'status' => 'active', 'knowledge_sharing_group_id' => $group->id,
+            ...$demoOrgLimits,
         ]);
 
         $leaderA = User::where('email', 'leader@nakhoda.test')->firstOrFail();

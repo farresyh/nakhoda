@@ -1088,3 +1088,28 @@ export async function markAnswerFeedbackReviewed(id: number): Promise<AnswerFeed
   });
   return data.answer_feedback;
 }
+
+// docs/adr.md ADR-029/ADR-032 — leader-only, the full picture (exact
+// numbers) behind the plain ok/warning/blocked status agents see.
+export type UsagePoolStatus = "ok" | "warning" | "blocked";
+
+export type UsagePoolAgentUsage = { agent_id: number; name: string; used: number };
+
+export type UsagePool = {
+  pool: "chat" | "roleplay";
+  used: number;
+  limit: number;
+  status: UsagePoolStatus;
+  agents: UsagePoolAgentUsage[];
+};
+
+export type LeaderUsage = {
+  tier: "1" | "2" | "3" | "custom";
+  bypassed: boolean;
+  reset_at: string;
+  pools: { chat: UsagePool; roleplay: UsagePool };
+};
+
+export async function getLeaderUsage(): Promise<LeaderUsage> {
+  return leaderFetch<LeaderUsage>("/api/leader/usage");
+}

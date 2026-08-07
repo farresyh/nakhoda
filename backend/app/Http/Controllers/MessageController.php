@@ -32,7 +32,7 @@ class MessageController extends Controller
         $data = $request->validate([
             'role' => ['required', Rule::in(['agent', 'assistant'])],
             'content' => ['nullable', 'string'],
-            'response_status' => ['nullable', Rule::in(['answered', 'canned', 'blocked', 'insufficient', 'in_progress', 'sync_failed'])],
+            'response_status' => ['nullable', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'quota_exceeded', 'in_progress', 'sync_failed'])],
         ]);
 
         $message = $conversation->messages()->create($data);
@@ -46,7 +46,7 @@ class MessageController extends Controller
 
         $data = $request->validate([
             'content' => ['nullable', 'string'],
-            'response_status' => ['required', Rule::in(['answered', 'canned', 'blocked', 'insufficient', 'in_progress', 'sync_failed'])],
+            'response_status' => ['required', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'quota_exceeded', 'in_progress', 'sync_failed'])],
         ]);
 
         $message->update($data);

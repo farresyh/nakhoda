@@ -32,7 +32,10 @@ return new class extends Migration
             // sufficiency gate said no, no LLM call made, an
             // unanswered_question record was created instead (Phase 5);
             // in_progress/sync_failed: reliability write-ahead lifecycle
-            // (ADR-023 #7).
+            // (ADR-023 #7). gatekeeper_match (added by a later migration,
+            // docs/adr.md ADR-032) is the gatekeeper layer 3 exact-match
+            // short-circuit — zero LLM cost, was wrongly conflated with
+            // 'answered' until that fix.
             $table->enum('response_status', [
                 'answered', 'canned', 'blocked', 'insufficient', 'in_progress', 'sync_failed',
             ])->nullable();

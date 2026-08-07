@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ChatScope, sendChatMessage } from "@/lib/chat/client";
+import { ChatScope, sendChatMessage, UsageStatus } from "@/lib/chat/client";
 import { getConversation, submitMessageFeedback } from "@/lib/api";
 
 export type ChatMessage = {
@@ -28,6 +28,9 @@ export function useKnowledgeAssistantChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // docs/adr.md ADR-032 #3 — set from the most recent turn's response;
+  // starts "ok" so no banner flashes before the first message is sent.
+  const [usageStatus, setUsageStatus] = useState<UsageStatus>("ok");
 
   const newChat = useCallback(() => {
     setConversationId(null);
@@ -76,6 +79,7 @@ export function useKnowledgeAssistantChat() {
           setMessages((prev) => prev.map((m) => (m.id === assistantMessageId ? { ...m, content: textSoFar } : m)));
         });
         setConversationId(result.conversationId);
+        setUsageStatus(result.usageStatus);
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantMessageId ? { ...m, status: "done", dbId: result.assistantMessageId } : m))
         );
@@ -110,5 +114,5 @@ export function useKnowledgeAssistantChat() {
     [messages]
   );
 
-  return { conversationId, messages, isSending, error, sendMessage, newChat, loadConversation, giveFeedback };
+  return { conversationId, messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback };
 }

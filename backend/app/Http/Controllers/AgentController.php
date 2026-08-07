@@ -57,6 +57,21 @@ class AgentController extends Controller
             'language_preference' => ['nullable', 'string'],
         ]);
 
+        // docs/adr.md ADR-029 #11/ADR-032 #5 — hard block (422), unlike
+        // usage-quota's soft-warn-then-block: agent-count is deterministic
+        // and entirely under the leader's own control. Active agents only
+        // — deactivating one frees its slot back up (ADR-032 #5).
+        $organization = $request->user()->organization;
+        $activeAgentCount = User::where('organization_id', $organization->id)
+            ->where('role', 'agent')
+            ->where('status', 'active')
+            ->count();
+        abort_if(
+            $activeAgentCount >= $organization->agent_limit,
+            422,
+            "Your team's agent limit for your current plan has been reached. Contact your leader or account manager to increase it."
+        );
+
         $temporaryPassword = Str::password(12);
 
         $agent = User::create([

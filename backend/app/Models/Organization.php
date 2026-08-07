@@ -9,7 +9,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id'])]
+#[Fillable([
+    'name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id',
+    'tier', 'agent_limit', 'monthly_message_quota', 'monthly_roleplay_quota', 'per_agent_fair_use_pct',
+])]
 class Organization extends Model
 {
     use HasFactory;

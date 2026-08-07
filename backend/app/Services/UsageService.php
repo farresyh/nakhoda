@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Message;
+use App\Models\Notification;
+use App\Models\Organization;
+use App\Models\RoleplaySession;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * docs/adr.md ADR-029 #5-14, ADR-032. Usage is always derived from
+ * COUNT() queries against messages/roleplay_sessions — never a separate
+ * incrementing counter (ADR-029 #5, same "avoid two sources of truth"
+ * principle as ADR-021). All thresholds/status math lives here, once
+ * (ADR-032 #1) — callers (HTTP controllers, RoleplaySessionController)
+ * read the computed status, never re-derive the 80%/100% math themselves.
+ */
+class UsageService
+{
+    public const POOLS = ['chat', 'roleplay'];
+
+    public const FAIR_USE_ALERT_RATIO = 0.4;
+
+    public function __construct(private readonly NotificationService $notifications) {}
+
+    /**
+     * ADR-032 #1 — {pool, used, limit, status}. status is 'ok' below 80%,
+     * 'warning' from 80% up to (not including) 100%, 'blocked' at/over.
+     */
+    public function poolStatus(Organization $organization, string $pool): array
+    {
+        $used = $this->orgUsageThisMonth($organization, $pool);
+        $limit = $this->limitFor($organization, $pool);
+
+        return [
+            'pool' => $pool,
+            'used' => $used,
+            'limit' => $limit,
+            'status' => $this->statusFor($used, $limit),
+        ];
+    }
+
+    public function orgUsageThisMonth(Organization $organization, string $pool): int
+    {
+        return $this->baseQuery($organization, $pool)->count();
+    }
+
+    public function agentUsageThisMonth(Organization $organization, string $pool, int $agentId): int
+    {
+        return $this->scopeToAgent($this->baseQuery($organization, $pool), $pool, $agentId)->count();
+    }
+
+    /**
+     * ADR-032 #2/#7 — one row per active agent with their own count this
+     * month, for the leader Usage page's per-agent breakdown table and
+     * (once slice 4 lands) the fair-use 40% check. Deliberately per-pool,
+     * not merged into one combined number (ADR-029 #6/ADR-032 #7).
+     */
+    public function agentBreakdown(Organization $organization, string $pool): Collection
+    {
+        return User::where('organization_id', $organization->id)
+            ->where('role', 'agent')
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (User $agent) => [
+                'agent_id' => $agent->id,
+                'name' => $agent->name,
+                'used' => $this->agentUsageThisMonth($organization, $pool, $agent->id),
+            ]);
+    }
+
+    /**
+     * ADR-032 #4 — the single entry point every enforcement call-site uses
+     * instead of calling poolStatus() directly: computes the pool status
+     * AND fires the org-level 80% warning / this-agent's 40% fair-use
+     * alert as a side effect, each deduped against `notifications` by
+     * calendar month (no new column, ADR-032 #4) rather than re-querying
+     * every agent on every call — only the acting agent's own share is
+     * checked here, since that's the only count this request could have
+     * just pushed over the line.
+     */
+    public function evaluateAndNotify(Organization $organization, string $pool, User $actingAgent): array
+    {
+        $status = $this->poolStatus($organization, $pool);
+
+        if (in_array($status['status'], ['warning', 'blocked'], true)) {
+            $this->notifyOrgThresholdOnce($organization, $pool);
+        }
+
+        if ($status['limit'] > 0) {
+            $agentUsed = $this->agentUsageThisMonth($organization, $pool, $actingAgent->id);
+            if ($agentUsed / $status['limit'] >= self::FAIR_USE_ALERT_RATIO) {
+                $this->notifyFairUseOnce($organization, $pool, $actingAgent);
+            }
+        }
+
+        return $status;
+    }
+
+    private function notifyOrgThresholdOnce(Organization $organization, string $pool): void
+    {
+        $link = "/leader/usage?pool={$pool}";
+
+        $alreadyNotified = Notification::where('organization_id', $organization->id)
+            ->where('type', 'quota_warning')
+            ->where('link', $link)
+            ->where('created_at', '>=', $this->currentPeriodStart())
+            ->exists();
+
+        if ($alreadyNotified) {
+            return;
+        }
+
+        $this->notifications->notifyLeaders(
+            $organization,
+            'quota_warning',
+            'Monthly usage running high',
+            ucfirst($pool)." usage has crossed 80% of this month's limit.",
+            $link,
+        );
+    }
+
+    private function notifyFairUseOnce(Organization $organization, string $pool, User $agent): void
+    {
+        $link = "/leader/usage?pool={$pool}&agent={$agent->id}";
+
+        $alreadyNotified = Notification::where('organization_id', $organization->id)
+            ->where('type', 'fair_use_alert')
+            ->where('link', $link)
+            ->where('created_at', '>=', $this->currentPeriodStart())
+            ->exists();
+
+        if ($alreadyNotified) {
+            return;
+        }
+
+        $this->notifications->notifyLeaders(
+            $organization,
+            'fair_use_alert',
+            'One agent is using a large share of the team pool',
+            "{$agent->name} has used over ".(self::FAIR_USE_ALERT_RATIO * 100)."% of the team's monthly {$pool} pool by themselves this month.",
+            $link,
+        );
+    }
+
+    /**
+     * ADR-029 #10 — BYOK orgs bypass usage-quota entirely (agent_limit
+     * still applies elsewhere, untouched by this). organizations.llm_mode
+     * is Phase 8 scope (docs/adr.md ADR-004 Consequence #6) and doesn't
+     * exist as a column yet, so this always reads null/false today — no
+     * org can be BYOK until that column lands, at which point this starts
+     * working correctly with no change needed here.
+     */
+    public function isBypassed(Organization $organization): bool
+    {
+        return $organization->llm_mode === 'byok';
+    }
+
+    public function currentPeriodStart(): Carbon
+    {
+        return Carbon::now()->startOfMonth();
+    }
+
+    public function currentPeriodEnd(): Carbon
+    {
+        return Carbon::now()->startOfMonth()->addMonthNoOverflow();
+    }
+
+    private function limitFor(Organization $organization, string $pool): int
+    {
+        return $pool === 'chat' ? $organization->monthly_message_quota : $organization->monthly_roleplay_quota;
+    }
+
+    private function statusFor(int $used, int $limit): string
+    {
+        if ($limit <= 0 || $used >= $limit) {
+            return 'blocked';
+        }
+
+        if ($used / $limit >= 0.8) {
+            return 'warning';
+        }
+
+        return 'ok';
+    }
+
+    private function baseQuery(Organization $organization, string $pool): Builder
+    {
+        $periodStart = $this->currentPeriodStart();
+
+        if ($pool === 'chat') {
+            // ADR-029 #7 — only a genuinely LLM-generated turn counts.
+            // gatekeeper_match is its own response_status precisely so it
+            // never gets counted here (docs/adr.md ADR-032, the bug fixed
+            // right before this service was written) — canned/blocked/
+            // insufficient were already distinct values, never 'answered'.
+            return Message::where('organization_id', $organization->id)
+                ->where('role', 'assistant')
+                ->where('response_status', 'answered')
+                ->where('created_at', '>=', $periodStart);
+        }
+
+        // ADR-029 #7 — roleplay is metered per session-created, not per turn
+        // inside it.
+        return RoleplaySession::where('organization_id', $organization->id)
+            ->where('created_at', '>=', $periodStart);
+    }
+
+    private function scopeToAgent(Builder $query, string $pool, int $agentId): Builder
+    {
+        if ($pool === 'chat') {
+            return $query->whereHas('conversation', fn (Builder $q) => $q->where('agent_id', $agentId));
+        }
+
+        return $query->where('agent_id', $agentId);
+    }
+}

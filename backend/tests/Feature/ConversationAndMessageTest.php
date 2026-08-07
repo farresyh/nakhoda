@@ -101,6 +101,31 @@ class ConversationAndMessageTest extends TestCase
         $this->assertSame('answered', $response->json('message.response_status'));
     }
 
+    public function test_gatekeeper_match_is_a_distinct_response_status_from_answered(): void
+    {
+        // docs/adr.md ADR-032 — the zero-cost gatekeeper layer 3 exact-match
+        // short-circuit must not be stored as 'answered' (which ADR-029 #7's
+        // chat-quota counting treats as a real, billable LLM turn).
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        $message = Message::factory()->create([
+            'organization_id' => $organization->id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => null,
+            'response_status' => 'in_progress',
+        ]);
+
+        $response = $this->actingAs($agent)->putJson("/api/messages/{$message->id}", [
+            'content' => 'Claims are processed within 14 working days.',
+            'response_status' => 'gatekeeper_match',
+        ])->assertOk();
+
+        $this->assertSame('gatekeeper_match', $response->json('message.response_status'));
+        $this->assertNotSame('answered', $response->json('message.response_status'));
+    }
+
     public function test_agent_cannot_update_a_message_in_another_agents_conversation(): void
     {
         $organization = Organization::factory()->create();

@@ -9,8 +9,11 @@ import { backendFetch } from "@/lib/server/backendFetch";
 
 /**
  * Orchestrates one chat turn for /llm/chat (docs/prd.md §8.3/§10/§13,
- * docs/adr.md ADR-023). Five possible outcomes per turn, in order:
+ * docs/adr.md ADR-023). Six possible outcomes per turn, in order:
  *
+ * 0. GET /api/usage/check's pool=chat status is 'blocked' (docs/adr.md
+ *    ADR-029/ADR-032) — the org's monthly chat pool is exhausted, zero
+ *    cost, runs before the gatekeeper so nothing downstream ever fires.
  * 1. Gatekeeper layer 1 (blocked) — off-topic/prompt-injection, zero cost.
  * 2. Gatekeeper layer 2 (canned) — greeting/small-talk, zero cost.
  * 3. Gatekeeper layer 3 / /api/retrieve's gatekeeper_match — exact/near
@@ -25,8 +28,11 @@ import { backendFetch } from "@/lib/server/backendFetch";
  *
  * Every outcome writes a message row up front (write-ahead,
  * response_status='in_progress') before doing anything else — outcomes
- * 1-4 fill it in synchronously (fast, no external LLM latency to hide);
- * only outcome 5 defers the fill-in to the background.
+ * 0-4 fill it in synchronously (fast, no external LLM latency to hide);
+ * only outcome 5 defers the fill-in to the background. Every outcome also
+ * carries the chat pool's `usageStatus` ('ok'/'warning'/'blocked') so the
+ * UI can show a non-numeric usage banner regardless of which outcome fired
+ * (ADR-032 #3) — a turn that itself succeeds can still be sitting at 80%.
  */
 
 type ChatRequestBody = {
@@ -48,6 +54,28 @@ type RetrievedChunk = {
 
 const INSUFFICIENT_KNOWLEDGE_REPLY =
   "I don't have approved knowledge to answer that confidently yet. I've noted the question so your leader can review it — in the meantime, please check with your leader directly for this one.";
+
+// docs/adr.md ADR-029 #9 — never states an exact number to the agent, only
+// that the team-wide limit is reached.
+const QUOTA_EXCEEDED_REPLY =
+  "Your team's monthly usage limit has been reached for this month. Please contact your leader.";
+
+type UsageStatus = "ok" | "warning" | "blocked";
+
+async function checkChatQuota(request: NextRequest): Promise<UsageStatus> {
+  // docs/adr.md ADR-032 #1 — Laravel computes the status once; this just
+  // reads it. Fails open (treated as "ok") on a network/backend error —
+  // usage-metering must never be the reason a real chat turn breaks.
+  try {
+    const res = await backendFetch(request, "/api/usage/check?pool=chat", { method: "GET" });
+    if (!res.ok) return "ok";
+    const data: { status: UsageStatus; bypassed: boolean } = await res.json();
+    return data.bypassed ? "ok" : data.status;
+  } catch (error) {
+    console.error("[llm/chat] usage check failed, failing open", error);
+    return "ok";
+  }
+}
 
 export class ChatError extends Error {
   constructor(
@@ -157,7 +185,12 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     response_status: "in_progress",
   });
 
-  const respondInstantly = async (content: string, responseStatus: string, sources: Array<Record<string, unknown>> = []) => {
+  const respondInstantly = async (
+    content: string,
+    responseStatus: string,
+    sources: Array<Record<string, unknown>> = [],
+    usageStatus: UsageStatus = "ok"
+  ) => {
     await fillInMessage(request, assistantMessage.id, { content, response_status: responseStatus });
     await attachSources(request, assistantMessage.id, sources);
 
@@ -166,22 +199,35 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         type: "instant",
         conversationId,
         message: { id: assistantMessage.id, role: "assistant", content, response_status: responseStatus },
+        // docs/adr.md ADR-032 #3 — the agent-facing UI reads this to show a
+        // non-numeric "usage running high" banner at warning; never send
+        // used/limit here, only the computed status (ADR-029 #9).
+        usageStatus,
       },
       {
         headers: {
           "X-Conversation-Id": String(conversationId),
           "X-Assistant-Message-Id": String(assistantMessage.id),
+          "X-Usage-Status": usageStatus,
         },
       }
     );
   };
 
+  // docs/adr.md ADR-029 (Consequence)/ADR-032 #8 — runs before the
+  // gatekeeper, ahead of any LLM/embedding cost. quota_exceeded joins the
+  // zero-cost blocked/canned/gatekeeper_match class of outcomes.
+  const chatUsageStatus = await checkChatQuota(request);
+  if (chatUsageStatus === "blocked") {
+    return respondInstantly(QUOTA_EXCEEDED_REPLY, "quota_exceeded", [], "blocked");
+  }
+
   const gatekeeperResult = runGatekeeper(body.message);
   if (gatekeeperResult.action === "blocked") {
-    return respondInstantly(gatekeeperResult.message, "blocked");
+    return respondInstantly(gatekeeperResult.message, "blocked", [], chatUsageStatus);
   }
   if (gatekeeperResult.action === "canned") {
-    return respondInstantly(gatekeeperResult.message, "canned");
+    return respondInstantly(gatekeeperResult.message, "canned", [], chatUsageStatus);
   }
 
   const retrieveRes = await backendFetch(request, "/api/retrieve", {
@@ -203,14 +249,19 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   } = await retrieveRes.json();
 
   if (retrieval.gatekeeper_match) {
-    return respondInstantly(retrieval.customer_response_example ?? "", "answered", [
-      {
-        knowledge_version_id: retrieval.knowledge_version_id,
-        chunk_source_field: "customer_response_example",
-        chunk_index: 0,
-        similarity_score: 1,
-      },
-    ]);
+    return respondInstantly(
+      retrieval.customer_response_example ?? "",
+      "gatekeeper_match",
+      [
+        {
+          knowledge_version_id: retrieval.knowledge_version_id,
+          chunk_source_field: "customer_response_example",
+          chunk_index: 0,
+          similarity_score: 1,
+        },
+      ],
+      chatUsageStatus
+    );
   }
 
   if (!retrieval.sufficient) {
@@ -240,7 +291,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       }
     });
 
-    return respondInstantly(INSUFFICIENT_KNOWLEDGE_REPLY, "insufficient");
+    return respondInstantly(INSUFFICIENT_KNOWLEDGE_REPLY, "insufficient", [], chatUsageStatus);
   }
 
   const result = streamText({
@@ -276,6 +327,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   streamResponse.headers.set("X-Conversation-Id", String(conversationId));
   streamResponse.headers.set("X-Chat-Response-Type", "stream");
   streamResponse.headers.set("X-Assistant-Message-Id", String(assistantMessage.id));
+  streamResponse.headers.set("X-Usage-Status", chatUsageStatus);
 
   return streamResponse;
 }

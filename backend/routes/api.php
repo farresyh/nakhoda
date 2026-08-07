@@ -17,6 +17,7 @@ use App\Http\Controllers\RoleplayTrainingTypeController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UnansweredQuestionController;
+use App\Http\Controllers\UsageController;
 use Illuminate\Support\Facades\Route;
 
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
@@ -36,6 +37,12 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // leader-only, unlike everything else in this file so far.
     Route::post('/retrieve', [RetrievalController::class, 'retrieve']);
     Route::get('/system-settings', [SystemSettingController::class, 'show']);
+
+    // docs/adr.md ADR-029/ADR-032 — completion.ts calls this before the
+    // gatekeeper runs (chat pool); RoleplaySessionController checks
+    // UsageService directly in-process for the roleplay pool, no HTTP
+    // round-trip needed there.
+    Route::get('/usage/check', [UsageController::class, 'check']);
     Route::get('/conversations', [ConversationController::class, 'index']);
     Route::post('/conversations', [ConversationController::class, 'store']);
     Route::get('/conversations/{conversation}', [ConversationController::class, 'show']);
@@ -97,6 +104,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::middleware('leader')->prefix('leader')->group(function () {
         // Phase 7 (docs/prd.md DASH-1..4, docs/adr.md ADR-028 #14..16).
         Route::get('/dashboard', [DashboardController::class, 'leaderIndex']);
+
+        // docs/adr.md ADR-032 #2 — the leader Usage page.
+        Route::get('/usage', [UsageController::class, 'leaderIndex']);
 
         Route::get('/agents', [AgentController::class, 'index']);
         Route::get('/leaders', [AgentController::class, 'leaders']);

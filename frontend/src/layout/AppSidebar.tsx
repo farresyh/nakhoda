@@ -13,7 +13,7 @@ import {
   HorizontaLDots,
   UserCircleIcon,
 } from "../icons/index";
-import { Drama, Users } from "lucide-react";
+import { Drama, Gauge, Users } from "lucide-react";
 
 type SubNavItem = {
   name: string;
@@ -74,6 +74,12 @@ const navItems: NavItem[] = [
     icon: <Users size={20} />,
     name: "Team",
     path: "/leader/agents",
+    leaderOnly: true,
+  },
+  {
+    icon: <Gauge size={20} />,
+    name: "Usage",
+    path: "/leader/usage",
     leaderOnly: true,
   },
   {

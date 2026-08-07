@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\RoleplayScenario;
 use App\Models\RoleplaySession;
+use App\Models\User;
+use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -33,7 +35,7 @@ class RoleplaySessionController extends Controller
         return response()->json(['roleplay_sessions' => $sessions]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, UsageService $usage)
     {
         $user = $request->user();
 
@@ -41,6 +43,8 @@ class RoleplaySessionController extends Controller
             'roleplay_scenario_id' => ['required', 'integer'],
             'difficulty' => ['nullable', Rule::in(['easy', 'medium', 'hard'])],
         ]);
+
+        $this->enforceRoleplayQuota($user, $usage);
 
         $scenario = RoleplayScenario::visibleTo($user)
             ->where('status', 'active')
@@ -78,10 +82,15 @@ class RoleplaySessionController extends Controller
      * the original roleplay_scenario_id — this method is only for restarting
      * an in-progress session.
      */
-    public function restart(Request $request, RoleplaySession $roleplaySession)
+    public function restart(Request $request, RoleplaySession $roleplaySession, UsageService $usage)
     {
         abort_if($roleplaySession->agent_id !== $request->user()->id, 403, 'Not your session.');
         abort_if($roleplaySession->status !== 'active', 422, 'Only an active session can be restarted.');
+
+        // ADR-032 slice 2 — restart() creates a brand-new roleplay_sessions
+        // row exactly like store() does; without this check it would be an
+        // unmetered way around the roleplay pool.
+        $this->enforceRoleplayQuota($request->user(), $usage);
 
         $roleplaySession->update(['status' => 'abandoned']);
 
@@ -169,5 +178,29 @@ class RoleplaySessionController extends Controller
         $roleplaySession->update($data);
 
         return response()->json(['roleplay_session' => $roleplaySession->fresh()]);
+    }
+
+    /**
+     * docs/adr.md ADR-029 #7/#10, ADR-032 #8 — gated at session-create time
+     * only (not per-turn inside a session). BYOK orgs bypass entirely.
+     * Non-numeric per ADR-029 #9 — same reply text and shape as
+     * completion.ts's QUOTA_EXCEEDED_REPLY, kept in sync by convention
+     * (there is no shared string across the Laravel/Next.js boundary).
+     */
+    private function enforceRoleplayQuota(User $user, UsageService $usage): void
+    {
+        $organization = $user->organization;
+
+        if ($usage->isBypassed($organization)) {
+            return;
+        }
+
+        $status = $usage->evaluateAndNotify($organization, 'roleplay', $user);
+
+        abort_if(
+            $status['status'] === 'blocked',
+            422,
+            "Your team's monthly usage limit has been reached for this month. Please contact your leader."
+        );
     }
 }

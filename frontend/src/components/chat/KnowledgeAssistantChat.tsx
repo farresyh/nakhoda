@@ -134,7 +134,7 @@ function TypingIndicator() {
 }
 
 export default function KnowledgeAssistantChat() {
-  const { messages, isSending, error, sendMessage, newChat, loadConversation, giveFeedback } = useKnowledgeAssistantChat();
+  const { messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback } = useKnowledgeAssistantChat();
   const [input, setInput] = useState("");
   const [scope, setScope] = useState<ChatScope>("all");
   const [productId, setProductId] = useState<number | null>(null);
@@ -212,6 +212,16 @@ export default function KnowledgeAssistantChat() {
           </Button>
         </div>
       </div>
+
+      {/* docs/adr.md ADR-032 #3 — non-numeric heads-up once the org's chat
+          pool crosses 80%; 'blocked' isn't shown here separately since the
+          assistant's own reply already says the limit is reached. */}
+      {usageStatus === "warning" && (
+        <div className="flex items-center gap-2 border-b border-warning-200 bg-warning-50 px-5 py-2 text-xs text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
+          <AlertIcon className="h-3.5 w-3.5 shrink-0" />
+          Usage is running high this month — contact your leader if you hit a limit.
+        </div>
+      )}
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {messages.length === 0 && (

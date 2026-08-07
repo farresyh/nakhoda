@@ -1,0 +1,206 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import Badge from "@/components/ui/badge/Badge";
+import AvatarText from "@/components/ui/avatar/AvatarText";
+import { ApiError, getLeaderUsage, LeaderUsage, UsagePool, UsagePoolStatus } from "@/lib/api";
+
+// docs/adr.md ADR-032 #2/#7 — fair-use is tracked independently per pool
+// (ADR-029 #6), so this reads the same 40% ratio the backend's
+// UsageService::FAIR_USE_ALERT_RATIO alerts on, purely for highlighting —
+// the actual alert/dedup logic lives server-side, this is display only.
+const FAIR_USE_ALERT_RATIO = 0.4;
+
+// docs/adr.md ADR-032 #6 — 99999 is this codebase's internal sentinel for
+// "effectively unlimited" (demo/dev orgs, and any org a founder wants
+// exempt from enforcement), never a real number a paying tier carries
+// (ADR-029 #12's real tiers top out at 500/15). A real custom-tier deal
+// can still have its own specific negotiated cap below this threshold —
+// that case still shows real numbers, only the sentinel itself is masked.
+const UNLIMITED_SENTINEL = 99999;
+
+function statusBadge(status: UsagePoolStatus) {
+  if (status === "blocked") return <Badge color="error">Blocked</Badge>;
+  if (status === "warning") return <Badge color="warning">Warning (≥80%)</Badge>;
+  return <Badge color="success">OK</Badge>;
+}
+
+function barColor(status: UsagePoolStatus) {
+  if (status === "blocked") return "bg-error-500";
+  if (status === "warning") return "bg-warning-500";
+  return "bg-success-500";
+}
+
+function PoolCard({ title, pool, bypassed }: { title: string; pool: UsagePool; bypassed: boolean }) {
+  const isUnlimited = pool.limit >= UNLIMITED_SENTINEL;
+  const pct = bypassed ? 0 : Math.min(100, pool.limit > 0 ? Math.round((pool.used / pool.limit) * 100) : 100);
+
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
+      <div className="flex items-center justify-between">
+        <h4 className="font-semibold text-gray-800 dark:text-white/90">{title}</h4>
+        {bypassed ? (
+          <Badge color="info">BYOK — unmetered</Badge>
+        ) : isUnlimited ? (
+          <Badge color="info">Unlimited</Badge>
+        ) : (
+          statusBadge(pool.status)
+        )}
+      </div>
+      {!bypassed && !isUnlimited && (
+        <>
+          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+            <div className={`h-full rounded-full ${barColor(pool.status)}`} style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-2 text-theme-sm text-gray-500 dark:text-gray-400">
+            {pool.used.toLocaleString()} / {pool.limit.toLocaleString()} used this month ({pct}%)
+          </p>
+        </>
+      )}
+      {!bypassed && isUnlimited && (
+        <p className="mt-4 text-theme-sm text-gray-500 dark:text-gray-400">
+          {pool.used.toLocaleString()} used this month — no pool limit set.
+        </p>
+      )}
+      {bypassed && (
+        <p className="mt-4 text-theme-sm text-gray-500 dark:text-gray-400">
+          This organization brings its own API key — usage isn&apos;t metered against a pool.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function UsageManager() {
+  const [usage, setUsage] = useState<LeaderUsage | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function refresh() {
+    setIsLoading(true);
+    setError(null);
+    try {
+      setUsage(await getLeaderUsage());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Unable to load usage.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const resetLabel = usage
+    ? new Date(usage.reset_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })
+    : null;
+
+  // One row per agent who appears in either pool's breakdown — both pools
+  // list the same active-agent roster (UsageService::agentBreakdown), so
+  // chat's list is used as the canonical row order.
+  const agentIds = usage?.pools.chat.agents.map((a) => a.agent_id) ?? [];
+  const roleplayByAgent = new Map(usage?.pools.roleplay.agents.map((a) => [a.agent_id, a.used]) ?? []);
+
+  return (
+    <div className="space-y-4">
+      {error && (
+        <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+          {error}
+        </div>
+      )}
+
+      {isLoading && !usage && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="h-32 animate-pulse rounded-2xl bg-gray-100 dark:bg-gray-800" />
+          <div className="h-32 animate-pulse rounded-2xl bg-gray-100 dark:bg-gray-800" />
+        </div>
+      )}
+
+      {usage && (
+        <>
+          <div className="flex items-center justify-between">
+            <p className="text-theme-sm text-gray-500 dark:text-gray-400">
+              Tier <span className="font-medium text-gray-700 dark:text-gray-300 capitalize">{usage.tier}</span> — resets{" "}
+              <span className="font-medium text-gray-700 dark:text-gray-300">{resetLabel}</span>
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <PoolCard title="Knowledge Assistant (Chat)" pool={usage.pools.chat} bypassed={usage.bypassed} />
+            <PoolCard title="Sales Role-play" pool={usage.pools.roleplay} bypassed={usage.bypassed} />
+          </div>
+
+          <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+            <div className="border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
+              <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Per-agent usage this month</h3>
+              <p className="text-theme-sm text-gray-500 dark:text-gray-400">
+                An agent highlighted in amber has used over {FAIR_USE_ALERT_RATIO * 100}% of the team&apos;s pool by themselves.
+              </p>
+            </div>
+            <div className="max-w-full overflow-x-auto">
+              <Table>
+                <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+                  <TableRow>
+                    <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                      Agent
+                    </TableCell>
+                    <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                      Chat
+                    </TableCell>
+                    <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                      Role-play
+                    </TableCell>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+                  {agentIds.length === 0 && (
+                    <TableRow>
+                      <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                        No active agents yet.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {usage.pools.chat.agents.map((agent) => {
+                    const roleplayUsed = roleplayByAgent.get(agent.agent_id) ?? 0;
+                    const chatFairUse = usage.pools.chat.limit > 0 && agent.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+                    const roleplayFairUse =
+                      usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
+
+                    return (
+                      <TableRow key={agent.agent_id}>
+                        <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                          <div className="flex items-center gap-3">
+                            <AvatarText name={agent.name} className="h-8 w-8" />
+                            <span className="text-theme-sm text-gray-700 dark:text-gray-300">{agent.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell
+                          className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-gray-300"}`}
+                        >
+                          {agent.used.toLocaleString()}
+                        </TableCell>
+                        <TableCell
+                          className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-gray-300"}`}
+                        >
+                          {roleplayUsed.toLocaleString()}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
