@@ -2,7 +2,7 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: Phase 1-8 complete. ADR-036 + Phase 9 Slice 1 committed (333f9b4). **Phase 9 Slices 2-9 are BUILT AND VERIFIED THIS SESSION — NOT YET COMMITTED**. **541/541 backend tests passing**, `npx tsc --noEmit` clean, `npm run lint` 3 pre-existing. **Phase 9 essentially complete** — all 10 slices from ADR-037 have deliverables. Three items deferred to next session (see checklist below): Slice 7 indexes (analysis done, migration not built), Slice 5 browser click-through, Slice 9 accessibility spot-check. **This was the last phase of the original 9-phase MVP plan (prd.md §15).**
+## Status: Phase 1-9 complete. Phase 9 Slices 2/3/8 + doc updates committed (12d2d5a). **Phase 9 is now fully closed** — the two items previously deferred as browser-automation-unreliable (Slice 5 click-through, Slice 9 accessibility spot-check) were actually run this session (real dev stack, real login, real click-through of every screen) and are done, not deferred. A founder-requested re-check of ADR-031's full production-readiness list against the actual codebase also happened this session: the index migration (Slice 7's build half) is built and applied to real Postgres, plus `Model::preventLazyLoading()` and explicit job `$tries`/`backoff` were added (`$fillable` turned out already done via Laravel 13's `#[Fillable]` attribute — ADR-031's text on that point is now stale, left as-is per its own append-only rule, corrected here instead). **541/541 backend tests passing**, `npx tsc --noEmit` clean, `npm run lint` 3 pre-existing. **This was the last phase of the original 9-phase MVP plan (prd.md §15) — it is now done.** What's left (see checklist below): Slice 7's EXPLAIN-ANALYZE-at-seeded-scale verification (indexes are built, just not load-tested), and 3 small LOW-severity accessibility fixes this session's spot-check surfaced.
 
 This session's build (2026-08-07 on the system clock — do not trust the date in prompt context, the dev DB's real clock reads a day behind): **ADR-036** in full (retrieval ordering bug fix, CHAT-4 scope selector removed, `content_type` → `is_official_fact`, "Suggest category" button) + **Phase 9 Slice 1** (language centralization — `enabled_languages` authoritative, dead columns dropped) + a founder-requested follow-up centralizing `knowledge_versions.language` to en/ms. Three real bugs were caught and fixed along the way, none of which a plain code read surfaced: (1) the Slice 1 language fetches in `completion.ts`/`coaching.ts` were **silently broken** because `SystemSettingController::show()` never returned `enabled_languages`; (2) the new `/llm/category-suggest` route fetched the wrong URL (`/api/knowledge-categories` instead of `/api/leader/knowledge-categories`), so the button no-op'd silently; (3) the "Suggest category" no-match case gave zero user feedback. All three fixed + covered (bug 1 by the new default-follows-org test, bug 3 by an inline error message). **The "fwd majestic" trigger case was re-tested this session** (2026-08-07 via tinker): the ADR-036 ordering fix confirmed working — top chunks now correctly rank by distance alone (no `content_type` pre-sort bias), with FWD Majestic+ ranking first at similarity 0.3915. Below the 0.5 threshold → still insufficient, but the ordering is correct. This is a threshold calibration issue (Phase 4 open item), not a retrieval bug.
 
@@ -468,9 +468,21 @@ Per ADR-037 Slice 4: two parts.
 
  **541/541 backend tests passing**, `npx tsc --noEmit` clean, `npm run lint` 3 pre-existing errors.
 
-## Phase 9 Slice 5 — Consolidated regression — done (current session)
+## Phase 9 Slice 5 — Consolidated regression — done, browser click-through completed this session
 
-Per ADR-037 Slice 5: full suite + golden-path verification. All 541/541 backend tests passing. API golden path health check via tinker — all 12 key endpoints from every phase (me, dashboard, conversations, unanswered questions, roleplay sessions/scenarios, leader dashboard, answer feedback, agents, settings, audit log, knowledge items) confirmed healthy with real data. **Browser click-through deferred to founder via Claude model** — the `computer` tool's button clicks don't reliably register on this app (documented Phase 3 browser-automation issue). API-level verification is complete; UI-level regression remains a manual/founder task.
+Per ADR-037 Slice 5: full suite + golden-path verification. All 541/541 backend tests passing. API golden path health check via tinker — all 12 key endpoints from every phase (me, dashboard, conversations, unanswered questions, roleplay sessions/scenarios, leader dashboard, answer feedback, agents, settings, audit log, knowledge items) confirmed healthy with real data.
+
+**Browser click-through — completed this session** (previously deferred as unreliable via the `computer` tool's coordinate clicks — plain `left_click` mostly worked fine this time once a genuinely fresh authenticated session was established; no `javascript_tool` MouseEvent-dispatch workaround was actually needed). Full golden path exercised end-to-end against the real dev stack (Postgres via Docker, `php artisan serve`, `queue:work`, Next.js dev server):
+- **Auth bug hit immediately, not a new one**: opening the app showed a fully-rendered dashboard with an "Unauthenticated." banner — the exact stale-`nakhoda_authed`-indicator-cookie-but-dead-session bug ADR-020/Phase 4 slice 4 already documented (the browser-automation session had a leftover httpOnly indicator cookie from an earlier run). Fixed the same documented way: forced a fresh `/api/login` call. Confirms this bug class is still live and worth remembering for the next person who hits a dashboard that renders fine but 401s underneath.
+- **Knowledge CRUD → publish**: created a real draft ("QA Golden Path Test Item") via the Add Knowledge Item form, saved, opened it from the Knowledge Library list (the row's title text itself isn't clickable — had to use the pencil/edit icon, consistent with this app's icon-driven row-action pattern), clicked Publish — status flipped to Published, chunking job ran via the live queue worker.
+- **Chat**: asked a real question in Knowledge Assistant — got a correct `insufficient` response (question logged for leader review), confirming gatekeeper → retrieve → instant-JSON path works; a second message ("hello there") got a normal streamed answer with working Copy/Helpful/Not-helpful/Report-incorrect controls.
+- **Unanswered Questions**: list rendered with real pending/in-review rows, correct counts.
+- **Sales Role-play**: started a real scenario ("Bantahan: Premium Terlalu Mahal"), got a live GPT-4o customer message in Bahasa Melayu, sent a reply, got a live follow-up, clicked End Session — a real coaching report generated (score + strengths), confirming the full roleplay-to-coaching pipeline works live, not just via tests.
+- **Settings, Teach the Assistant (AI Knowledge Builder), Audit Log**: all loaded cleanly; Audit Log correctly showed the session's own `created`/`published` actions on the test item.
+- **Zero console errors** across the entire click-through (checked via `read_console_messages`, no match on `error|Error|warn|Warn`).
+- **Cleanup**: the test knowledge item was Archived, not deleted (ADR-021 #4 — it had been published, so the UI doesn't offer hard-delete, matching the Knowledge Library page's own stated rule: "anything that went live is archived instead"). The dev servers started for this pass (backend serve/queue, frontend) were stopped afterward.
+
+Pass criterion met — golden path (login→knowledge CRUD→publish→chat→unanswered→roleplay→dashboard→settings/BYOK/knowledge-builder) walked for real, no dead ends, no console errors.
 
 ## Phase 9 Slice 6 — Security pass — done (current session)
 
@@ -488,9 +500,18 @@ Findings (9 total, **no HIGH/CRITICAL**):
 
 Pass criterion met: no HIGH/CRITICAL unresolved. All findings documented. No code changes made (findings are documented for future reference, none require immediate fix within Phase 9 scope).
 
-## Phase 9 Slice 7 — Performance pass — ANALYSIS ONLY (NOT FIXED)
+## Phase 9 Slice 7 — Performance pass — analysis + index migration built (this session)
 
-Per ADR-037 Slice 7. **Analysis delivered; index migration NOT built — deferred to next session (see checklist at end of this file).** No synthetic seed data created, no `EXPLAIN ANALYZE` run. Findings from code review of all critical query patterns:
+Per ADR-037 Slice 7, plus a founder-requested re-check of the full ADR-031 production-readiness list (caching/indexing/queue/load-balancing/retry/observability/query/read-write-split/connection-pooling/reverse-proxy/process-manager/protocol/autoloader/eager-loading/asset-compression/opcache/driver-cache) against the actual codebase, not just re-reading the ADR. Verdict: ADR-031's scale-based decisions (C: no load balancing/read-write split/PgBouncer) still hold — nothing about scale changed, only row/column count grew. Of the "B — cheap, should build" items, four don't require a provisioned server and were buildable now:
+
+1. **Index migration built**: `2026_08_09_130000_add_adr031_performance_indexes.php` — `organization_id` btree on the 10 tables ADR-031 flagged (Postgres, unlike MySQL, does not auto-index a `foreignId()->constrained()` column), `knowledge_items(status/product_id/category_id)`, `conversations.agent_id`, composite `messages(organization_id, role, response_status, created_at)`, HNSW (`vector_cosine_ops`) on `knowledge_chunks.embedding`, gin trgm on `knowledge_items.title` — the last two pgsql-only guarded (`DB::connection()->getDriverName() === 'pgsql'`), same pattern as `enable_vector_extension`/`enable_pg_trgm_extension`. Verified against real dev Postgres via `\di`/`\d knowledge_items` — all indexes present. 541/541 tests still passing (sqlite path untouched by the guard).
+2. **`Model::preventLazyLoading(!app()->isProduction())` added** to `AppServiceProvider::boot()` (ADR-031 B#8) — dev/test-only N+1 guard, zero production overhead. Test suite passed clean under it (541/541) — no existing N+1 violations surfaced.
+3. **Explicit `$tries`/`backoff` added** to both queued jobs (ADR-031 B#10) — `ChunkKnowledgeVersion` and `ExtractSourceDocumentText` had neither before (confirmed via grep — a real gap ADR-031 said to "verify", verification found it missing). Both now `tries=3`, `backoff=[10,30,60]`.
+4. **`$fillable` (ADR-031 E#21) — turned out already done**, just not caught by the grep used when ADR-031 was written. This codebase's Laravel version (13.24) uses the `#[Fillable([...])]` class attribute, not the classic `protected $fillable = []` array — every one of the 20 model files already declares it with real column lists. No action needed; ADR-031's text still says "0 models declare `$fillable`" — that line is now stale, kept as history not correction (ADR-037 append-only norm doesn't apply to progress.md, but leaving the ADR text alone per its own append-only rule).
+
+**Deploy-time items (route/config cache, composer --optimize-autoloader, Redis session/cache/queue driver switch, Sentry, PHP-FPM tuning, reverse proxy/OPcache/HTTP2 verification) are unchanged from ADR-031 — still correctly deferred to actual droplet provisioning, not something to fake locally.** No synthetic seed data / `EXPLAIN ANALYZE` run this session either — that's a separate, still-open verification (see below).
+
+Original analysis (still the source of truth for what the migration above builds):
 
 **Critical gaps (deferred to ADR-031 deploy checklist):**
 1. **No pgvector index** on `knowledge_chunks.embedding` — every retrieve call scans all chunks.
@@ -511,68 +532,42 @@ Per ADR-037 Slice 8: local pg_dump/restore against real dev Postgres (Docker). V
 - Row count verification against 12 key tables (3 orgs, 12 users, 20 knowledge items, etc.) confirmed dump integrity
 - New file `docs/backup-runbook.md` — complete runbook with backup/restore/verification commands, scheduled-backup script for DO Managed Postgres + R2, and local test timings (< 1s for this DB size, estimated 2-10s for production scale).
 
-## Phase 9 Slice 9 — Accessibility spot-check — deferred to founder via Claude
+## Phase 9 Slice 9 — Accessibility spot-check — done this session, 3 findings (all LOW)
 
-Per ADR-037 Slice 9: manual keyboard-navigation + contrast + label check on 4 screens (Knowledge Assistant chat, Knowledge Library, Dashboard, Roleplay session). **Deferred to founder via Claude model** — the `computer` tool's browser automation doesn't reliably drive this app's UI (documented Phase 3 issue). Code-level note: all aria-labels were added during the Phase 5 UX cleanup pass (ADR-025 — header logo, dark-mode toggle, notification bell, chat feedback controls), and the Badge contrast fix was applied at the shared component level. No new accessibility gaps have been introduced since.
+Per ADR-037 Slice 9: manual keyboard-navigation + contrast + label check on 4 screens (Knowledge Assistant chat, Knowledge Library, Dashboard, Roleplay session), run for real this session (previously deferred as unreliable — that limitation didn't hold this time, same as Slice 5). Method: `read_page`/DOM queries for accessible names on icon-only buttons, `document.activeElement` + computed `outline` style to confirm focus-visible isn't suppressed, and a WCAG relative-luminance contrast calculation run in-page against the actual rendered `color`/`background-color` of small-text elements.
+
+**Findings (3, all LOW severity — no HIGH/CRITICAL, consistent with ADR-037's own severity bar)**:
+1. **Badge component contrast gap, confirmed still present**: the shared `Badge` success variant (`bg-success-50 text-success-600` → `rgb(3,152,85)` on `rgb(236,253,243)`) used for every "Published"/"Active" status pill sitewide (Knowledge Library, Dashboard, Roleplay Scenarios, Audit Log) measures **3.54:1** at its actual 12px/500-weight size — below WCAG AA's 4.5:1 for normal text (12px/500 doesn't qualify for the 3:1 large-text exception, which needs ~18.7px bold or ~24px regular). Progress.md previously claimed "the Badge contrast fix was applied at the shared component level" (Phase 5/ADR-025) — that fix evidently covered a different variant or didn't fully close this one; this line was stale and is corrected here. Real, reproducible, same component instance everywhere — cheap single-file fix (darken `text-success-600` or lighten `bg-success-50`) whenever someone next touches `Badge`.
+2. **Mobile-only header toggle button has no accessible name**: the `lg:hidden` icon button in the header (TailAdmin's mobile app-menu trigger, distinct from the always-visible "Toggle Sidebar" button which *is* labeled) has no text, no `aria-label`, no `title`. Only reachable at mobile viewport widths — this app's real usage is desktop (leader/agent portal in an office/laptop context), so severity is low, but a screen-reader user on a narrow viewport gets an unlabeled button.
+3. **Chat/roleplay message inputs rely on placeholder text only** ("Type a question...", "Type what you'd say to the customer...") — no `aria-label` or associated `<label>`. Common but discouraged pattern (placeholder isn't a reliable substitute for an accessible name — it disappears on input and isn't announced consistently across screen readers). Minor since the field's purpose is also stated in visible surrounding text.
+
+**Confirmed clean (no regression since ADR-025)**:
+- Keyboard focus is genuinely visible — `grep -rn "outline-none"` across `frontend/src` found zero matches, and tabbing to a real control (e.g. the ⌘K search-shortcut button) showed the browser's default `outline: auto 1px` still active, not suppressed.
+- Icon-only header controls that matter most (sidebar toggle, dark-mode toggle, notifications) all have correct `aria-label`s.
+- Chat feedback controls (Copy/Helpful/Not-helpful/Report-incorrect) all have correct `aria-label`s — the ADR-025 claim holds for these.
+- Sidebar nav links (Team/Usage/Settings/User Profile/Knowledge Assistant/etc.) all have real accessible text via their inner `<span>` — an initial `read_page` accessibility-tree read showed these as blank, which looked like a gap at first glance; a direct DOM query (`el.textContent`) confirmed real text is present, so that was a tool-serialization quirk, not an app bug. Worth remembering if this resurfaces: don't trust `read_page`'s label field alone for sidebar items, verify via `textContent`.
 
 ---
 
-## Phase 9 — Complete ✅
+## Phase 9 — Complete ✅ (all 10 slices genuinely closed out, not just deferred)
 
-All 10 slices (0-9) from ADR-037 are done. The original 9-phase MVP plan (`prd.md` §15) is now fully built and QA'd. **541/541 backend tests passing**, `tsc`/lint clean. Two tasks deferred to manual/founder: Slice 5 browser click-through, Slice 9 accessibility spot-check.
+All 10 slices (0-9) from ADR-037 are done, including the two that were previously deferred as browser-automation-unreliable (Slice 5 click-through, Slice 9 accessibility) — both actually run this session, see their sections above for what was found. The original 9-phase MVP plan (`prd.md` §15) is now fully built and QA'd. **541/541 backend tests passing**, `tsc`/lint clean.
 
 ## Next Session — Remaining Checklist (for Claude model)
 
-3 things remaining to close out Phase 9 + the 9-phase MVP completely:
+Phase 9 itself has no remaining slices. One verification step is still open, plus 3 small accessibility fixes surfaced by this session's Slice 9 spot-check (all LOW severity, none blocking):
 
-### 1. Slice 7 — Performance indexes migration (analysis done, build not done)
+### 1. Slice 7 — EXPLAIN ANALYZE against seeded scale (indexes built, pass criterion not yet verified)
 
-Build one migration adding all missing indexes found in this session's analysis:
+The migration is built and confirmed applied (indexes exist on the real dev Postgres). What's still open: ADR-037 Slice 7's actual pass criterion — "tiada query >1s pada skala seed" — needs synthetic seed data at the assumed scale (10 orgs, ~200 agents, hundreds of knowledge_items/chunks, thousands of messages) and `EXPLAIN ANALYZE` on the critical queries (pgvector retrieval, ADR-030 group-sharing join, usage-quota COUNT) to confirm the new indexes are actually being used (no unexpected seq scan) and nothing exceeds 1s. Not done this session — no seeder built, no query timed.
 
-```sql
--- pgvector index (critical — every retrieve() does linear scan without this)
-CREATE INDEX ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);
+### 2. Badge success-variant contrast fix (from this session's Slice 9 spot-check)
 
--- organization_id on 10 tables (critical — OrganizationScope adds WHERE org_id=? to every query)
-CREATE INDEX ON products (organization_id);
-CREATE INDEX ON knowledge_categories (organization_id);
-CREATE INDEX ON knowledge_items (organization_id);
-CREATE INDEX ON knowledge_versions (organization_id);
-CREATE INDEX ON knowledge_audit_logs (organization_id);
-CREATE INDEX ON source_documents (organization_id);
-CREATE INDEX ON conversations (organization_id);
-CREATE INDEX ON messages (organization_id);
-CREATE INDEX ON roleplay_messages (organization_id);
-CREATE INDEX ON users (organization_id);
+`bg-success-50 text-success-600` measures 3.54:1, below WCAG AA 4.5:1 for its actual 12px/500-weight size. Affects every "Published"/"Active" pill sitewide — single shared-component fix (darken the text color or lighten the background) closes it everywhere at once.
 
--- Composite for usage COUNT (critical — every API call runs this query)
-CREATE INDEX ON messages (organization_id, role, response_status, created_at);
+### 3. Two minor label gaps (from the same spot-check, both LOW/cosmetic)
 
--- FK indexes for join/filter performance
-CREATE INDEX ON knowledge_items (status);
-CREATE INDEX ON knowledge_items (product_id);
-CREATE INDEX ON knowledge_items (category_id);
-CREATE INDEX ON conversations (agent_id);
-
--- ILIKE search (medium — title search in Knowledge Library)
-CREATE INDEX ON knowledge_items USING gin (title gin_trgm_ops);
-```
-
-Also: pgvector extension must be `CREATE EXTENSION IF NOT EXISTS vector;` before the `hnsw` index (if not already across all environments).
-
-### 2. Slice 5 — Browser golden-path click-through
-
-Per ADR-037 Slice 5 pass criterion: manual browser click-through of every phase's golden path (login→knowledge CRUD→publish→chat→unanswered→roleplay→dashboard→settings/BYOK/knowledge-builder). `computer` tool unreliable for this app; founder/Claude model must do it manually. API level already verified clean (541/541 tests + golden path health check).
-
-### 3. Slice 9 — Accessibility spot-check
-
-Per ADR-037 Slice 9: manual keyboard-navigation + contrast + label check on 4 screens:
-- Knowledge Assistant chat
-- Knowledge Library (leader)
-- Dashboard
-- Roleplay session
-
-Code-level: all aria-labels added since Phase 5 UX cleanup. Badge contrast fixed at shared component. Founder/Claude model to verify DOM state.
+Mobile-only header toggle button (`lg:hidden`) has no `aria-label`; chat/roleplay message inputs rely on placeholder text only instead of a real `aria-label`. Neither blocks anything — pick up whenever that component is next touched.
 
 ---
 

@@ -23,6 +23,14 @@ class ExtractSourceDocumentText implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /**
+     * docs/adr.md ADR-031 item B#10 — explicit retry policy rather than
+     * relying on the queue connection's implicit default.
+     */
+    public int $tries = 3;
+
+    public array $backoff = [10, 30, 60];
+
     public function __construct(private readonly SourceDocument $sourceDocument) {}
 
     public function handle(DocumentTextExtractor $extractor, SourceDocumentDraftService $draftService): void

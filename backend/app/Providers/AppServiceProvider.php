@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 use Pgvector\Laravel\Schema as PgvectorSchema;
 
@@ -29,5 +30,12 @@ class AppServiceProvider extends ServiceProvider
         // own guarded migration) without the package's service provider
         // avoids that side effect.
         PgvectorSchema::register();
+
+        // docs/adr.md ADR-031 item B#8 — dev/test-only guard, throws on any
+        // lazy-loaded relation so N+1s surface immediately instead of only
+        // showing up as a slow endpoint once real data volume exists. Fully
+        // off in production — zero runtime overhead, never touches queue
+        // workers.
+        Model::preventLazyLoading(! app()->isProduction());
     }
 }

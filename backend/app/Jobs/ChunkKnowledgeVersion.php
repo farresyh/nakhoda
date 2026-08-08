@@ -20,6 +20,16 @@ class ChunkKnowledgeVersion implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /**
+     * docs/adr.md ADR-031 item B#10 — explicit retry policy rather than
+     * relying on the queue connection's implicit default. A transient
+     * OpenAI embeddings failure shouldn't leave a just-published version
+     * with no chunks and no retry.
+     */
+    public int $tries = 3;
+
+    public array $backoff = [10, 30, 60];
+
     public function __construct(private readonly KnowledgeVersion $knowledgeVersion) {}
 
     public function handle(KnowledgeChunkingService $chunkingService): void
