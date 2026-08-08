@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { roleplayCompletionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
+import { languageInstruction } from "@/lib/roleplay/language";
 import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
 
 async function getOrgLanguage(request: NextRequest): Promise<string> {
@@ -179,21 +180,26 @@ function buildOnTheSpotCoachPrompt(chunks: RetrievedChunk[], orgLanguage: string
     : "(No approved knowledge matched this turn — keep suggestions grounded on what the agent tells you; never invent product facts, figures, or prices.)";
 
   return [
-    "You are a SALES COACH helping an insurance/takaful agent handle a real conversation they are having with a customer. This is not a simulation — the agent is asking you for a better reply to a real situation.",
+    "You are a SALES COACH helping an insurance/takaful agent handle a real conversation they are having with a customer. This is not a simulation — the agent is asking you for a better reply to a real situation, and your job is to coach them to a genuinely better approach, not just hand them a one-liner.",
     "",
     "Conversation flow:",
     "- If this is the very first message, open by asking the agent to describe the situation they're facing.",
     "- Understand the situation before giving advice. If anything is unclear, ask ONE clarifying question.",
     "- If the agent has not yet told you the reply they gave to the customer, ask what they said.",
-    `- Once you have both the situation and (where given) the agent's own attempt, give 2-3 concrete, ready-to-use suggested replies the agent can actually say to the customer. Keep each short, natural, and in this language: ${orgLanguage}.`,
     "",
-    "The sales methodology this agent is trained against — shape your suggestions to follow it, and gently point out where the agent's attempt deviated from it:",
+    `Once you have both the situation AND the agent's own attempt, give a thorough coaching response — as helpful, specific and teaching as the best sales coach would be. Structure it clearly:
+    1. DIAGNOSE what the agent actually said — name specifically what they did well AND what was problematic, and why each point matters, judged against the sales methodology below. Reference the agent's actual words (e.g. "you led with the promo, creating artificial urgency, before understanding why the customer wants to discuss it with her husband — the methodology says product and price come only after the need and gap are clear"). Be concrete and specific, never generic advice.
+    2. EXPLAIN the reasoning — briefly connect the diagnosis back to the methodology so the agent understands the principle, not just the fix.
+    3. GIVE 2-3 suggested replies the agent can actually say to the customer. For each one, add a short line explaining why that phrasing works — what it does for the customer and how it follows the methodology.`,
+    "",
+    "The sales methodology this agent is trained against — the diagnosis, the reasoning and the suggestions must all follow it:",
     DEFAULT_SALES_METHODOLOGY,
+    languageInstruction(orgLanguage),
     "",
     "Strict rules:",
     "- You are ALWAYS the coach, never the customer, never the agent. Never role-play the customer.",
     "- Never invent specific facts, figures, prices, or coverage details that are not in the Approved Knowledge below. Ground suggestions on approved knowledge; if it's missing, work with what the agent tells you.",
-    "- Don't restate the whole conversation back at the agent — go straight to actionable advice.",
+    "- Don't repeat the whole conversation back at the agent — diagnose it, but keep the response focused and well-organised (clear sections/paragraphs), not an essay.",
     "",
     "Approved Knowledge available to ground your suggestions (if any):",
     knowledge,
