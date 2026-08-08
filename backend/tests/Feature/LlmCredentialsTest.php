@@ -45,15 +45,21 @@ class LlmCredentialsTest extends TestCase
         $this->actingAs($this->agent($organization))
             ->getJson('/api/llm-credentials', ['X-Internal-Api-Secret' => self::SECRET])
             ->assertOk()
-            ->assertJson(['llm_mode' => 'platform', 'deepseek_api_key' => null, 'openai_api_key' => null]);
+            ->assertJson([
+                'llm_mode' => 'platform',
+                'deepseek_api_key' => null,
+                'openai_api_key' => null,
+                'groq_api_key' => null,
+            ]);
     }
 
-    public function test_byok_mode_returns_both_decrypted_keys(): void
+    public function test_byok_mode_returns_all_three_decrypted_keys(): void
     {
         $organization = Organization::factory()->create([
             'llm_mode' => 'byok',
             'byok_deepseek_api_key_encrypted' => 'sk-deepseek-real',
             'byok_openai_api_key_encrypted' => 'sk-openai-real',
+            'byok_groq_api_key_encrypted' => 'gsk-groq-real',
         ]);
 
         $this->actingAs($this->agent($organization))
@@ -63,6 +69,7 @@ class LlmCredentialsTest extends TestCase
                 'llm_mode' => 'byok',
                 'deepseek_api_key' => 'sk-deepseek-real',
                 'openai_api_key' => 'sk-openai-real',
+                'groq_api_key' => 'gsk-groq-real',
             ]);
     }
 

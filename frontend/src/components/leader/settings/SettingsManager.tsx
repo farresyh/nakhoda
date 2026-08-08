@@ -25,8 +25,10 @@ export default function SettingsManager() {
   const [llmMode, setLlmMode] = useState<LlmMode>("platform");
   const [deepseekKeyInput, setDeepseekKeyInput] = useState("");
   const [openaiKeyInput, setOpenaiKeyInput] = useState("");
+  const [groqKeyInput, setGroqKeyInput] = useState("");
   const [clearDeepseekKey, setClearDeepseekKey] = useState(false);
   const [clearOpenaiKey, setClearOpenaiKey] = useState(false);
+  const [clearGroqKey, setClearGroqKey] = useState(false);
   const [complianceReminderText, setComplianceReminderText] = useState("");
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [fallbackMessage, setFallbackMessage] = useState("");
@@ -38,8 +40,10 @@ export default function SettingsManager() {
     setLlmMode(data.organization.llm_mode);
     setDeepseekKeyInput("");
     setOpenaiKeyInput("");
+    setGroqKeyInput("");
     setClearDeepseekKey(false);
     setClearOpenaiKey(false);
+    setClearGroqKey(false);
     setComplianceReminderText(data.system_settings.compliance_reminder_text ?? "");
     setWelcomeMessage(data.system_settings.welcome_message ?? "");
     setFallbackMessage(data.system_settings.fallback_message ?? "");
@@ -80,6 +84,8 @@ export default function SettingsManager() {
     else if (clearDeepseekKey) payload.byok_deepseek_api_key = null;
     if (openaiKeyInput.trim() !== "") payload.byok_openai_api_key = openaiKeyInput.trim();
     else if (clearOpenaiKey) payload.byok_openai_api_key = null;
+    if (groqKeyInput.trim() !== "") payload.byok_groq_api_key = groqKeyInput.trim();
+    else if (clearGroqKey) payload.byok_groq_api_key = null;
 
     try {
       applySettings(await updateLeaderSettings(payload));
@@ -129,8 +135,9 @@ export default function SettingsManager() {
       <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
         <h3 className="mb-1 text-lg font-semibold text-gray-800 dark:text-white/90">AI cost mode (BYOK)</h3>
         <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">
-          Platform mode: Nakhoda pays for chat/role-play/embedding calls, bundled in your subscription. BYOK: every
-          call routes through your own DeepSeek and OpenAI account instead — you pay those providers directly.
+          Platform mode: Nakhoda pays for chat/role-play/embedding/voice-transcription calls, bundled in your
+          subscription. BYOK: every call routes through your own DeepSeek, OpenAI, and Groq accounts instead — you
+          pay those providers directly.
         </p>
 
         <div className="mb-4 flex w-fit rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
@@ -216,6 +223,40 @@ export default function SettingsManager() {
               Covers embeddings and Sales Role-play too — one OpenAI key for both, unlike the platform&apos;s own
               internal cost-tracking split.
             </p>
+
+            <div>
+              <Label htmlFor="groq-key">
+                Groq API key{" "}
+                {settings.organization.byok_groq_key_configured ? (
+                  <Badge size="sm" color="success">Configured</Badge>
+                ) : (
+                  <Badge size="sm" color="warning">Not set</Badge>
+                )}
+              </Label>
+              <Input
+                id="groq-key"
+                type="password"
+                placeholder={settings.organization.byok_groq_key_configured ? "Leave blank to keep existing key" : "gsk_..."}
+                value={groqKeyInput}
+                onChange={(e) => {
+                  setGroqKeyInput(e.target.value);
+                  if (e.target.value !== "") setClearGroqKey(false);
+                }}
+              />
+              {settings.organization.byok_groq_key_configured && groqKeyInput === "" && (
+                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
+                  <input
+                    type="checkbox"
+                    checked={clearGroqKey}
+                    onChange={(e) => setClearGroqKey(e.target.checked)}
+                  />
+                  Remove stored key instead
+                </label>
+              )}
+              <p className="mt-1.5 text-theme-xs text-gray-500 dark:text-gray-400">
+                Used for voice-to-text and &quot;Analyze a Recording&quot; transcription.
+              </p>
+            </div>
           </div>
         )}
       </section>

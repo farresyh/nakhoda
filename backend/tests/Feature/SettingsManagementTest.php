@@ -60,6 +60,7 @@ class SettingsManagementTest extends TestCase
                 'llm_mode' => 'platform',
                 'byok_deepseek_key_configured' => false,
                 'byok_openai_key_configured' => false,
+                'byok_groq_key_configured' => false,
             ],
         ]);
     }
@@ -89,7 +90,7 @@ class SettingsManagementTest extends TestCase
         $this->assertSame('Agensi Baharu Sdn Bhd', $organization->fresh()->display_name);
     }
 
-    public function test_enabling_byok_without_both_keys_is_rejected(): void
+    public function test_enabling_byok_without_all_three_keys_is_rejected(): void
     {
         $organization = Organization::factory()->create();
 
@@ -100,7 +101,24 @@ class SettingsManagementTest extends TestCase
         $this->assertSame('platform', $organization->fresh()->llm_mode);
     }
 
-    public function test_enabling_byok_with_both_keys_in_the_same_request_succeeds_and_never_echoes_the_raw_key(): void
+    public function test_enabling_byok_with_deepseek_and_openai_but_no_groq_key_is_rejected(): void
+    {
+        // docs/adr.md ADR-040 #13 — Groq joined the same fail-closed check;
+        // two keys used to be enough, now all three are required together.
+        $organization = Organization::factory()->create();
+
+        $this->actingAs($this->leader($organization))
+            ->putJson('/api/leader/settings', [
+                'llm_mode' => 'byok',
+                'byok_deepseek_api_key' => 'sk-deepseek-real-secret',
+                'byok_openai_api_key' => 'sk-openai-real-secret',
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame('platform', $organization->fresh()->llm_mode);
+    }
+
+    public function test_enabling_byok_with_all_three_keys_in_the_same_request_succeeds_and_never_echoes_the_raw_key(): void
     {
         $organization = Organization::factory()->create();
 
@@ -109,6 +127,7 @@ class SettingsManagementTest extends TestCase
                 'llm_mode' => 'byok',
                 'byok_deepseek_api_key' => 'sk-deepseek-real-secret',
                 'byok_openai_api_key' => 'sk-openai-real-secret',
+                'byok_groq_api_key' => 'gsk-groq-real-secret',
             ])
             ->assertOk();
 
@@ -117,14 +136,17 @@ class SettingsManagementTest extends TestCase
                 'llm_mode' => 'byok',
                 'byok_deepseek_key_configured' => true,
                 'byok_openai_key_configured' => true,
+                'byok_groq_key_configured' => true,
             ],
         ]);
         $response->assertDontSee('sk-deepseek-real-secret', false);
         $response->assertDontSee('sk-openai-real-secret', false);
+        $response->assertDontSee('gsk-groq-real-secret', false);
 
         $organization->refresh();
         $this->assertSame('sk-deepseek-real-secret', $organization->byok_deepseek_api_key_encrypted);
         $this->assertSame('sk-openai-real-secret', $organization->byok_openai_api_key_encrypted);
+        $this->assertSame('gsk-groq-real-secret', $organization->byok_groq_api_key_encrypted);
     }
 
     public function test_omitting_a_key_field_on_a_later_update_leaves_the_stored_key_untouched(): void
@@ -133,6 +155,7 @@ class SettingsManagementTest extends TestCase
             'llm_mode' => 'byok',
             'byok_deepseek_api_key_encrypted' => 'sk-deepseek-existing',
             'byok_openai_api_key_encrypted' => 'sk-openai-existing',
+            'byok_groq_api_key_encrypted' => 'gsk-groq-existing',
         ]);
 
         $this->actingAs($this->leader($organization))
@@ -141,11 +164,13 @@ class SettingsManagementTest extends TestCase
             ->assertJson(['organization' => [
                 'byok_deepseek_key_configured' => true,
                 'byok_openai_key_configured' => true,
+                'byok_groq_key_configured' => true,
             ]]);
 
         $organization->refresh();
         $this->assertSame('sk-deepseek-existing', $organization->byok_deepseek_api_key_encrypted);
         $this->assertSame('sk-openai-existing', $organization->byok_openai_api_key_encrypted);
+        $this->assertSame('gsk-groq-existing', $organization->byok_groq_api_key_encrypted);
     }
 
     public function test_clearing_a_key_while_still_in_byok_mode_is_rejected(): void
@@ -154,6 +179,7 @@ class SettingsManagementTest extends TestCase
             'llm_mode' => 'byok',
             'byok_deepseek_api_key_encrypted' => 'sk-deepseek-existing',
             'byok_openai_api_key_encrypted' => 'sk-openai-existing',
+            'byok_groq_api_key_encrypted' => 'gsk-groq-existing',
         ]);
 
         $this->actingAs($this->leader($organization))
@@ -169,6 +195,7 @@ class SettingsManagementTest extends TestCase
             'llm_mode' => 'byok',
             'byok_deepseek_api_key_encrypted' => 'sk-deepseek-existing',
             'byok_openai_api_key_encrypted' => 'sk-openai-existing',
+            'byok_groq_api_key_encrypted' => 'gsk-groq-existing',
         ]);
 
         $this->actingAs($this->leader($organization))

@@ -22,6 +22,8 @@ class LlmCredentialsController extends Controller
             'llm_mode' => $organization->llm_mode,
             'deepseek_api_key' => $isByok ? $organization->byok_deepseek_api_key_encrypted : null,
             'openai_api_key' => $isByok ? $organization->byok_openai_api_key_encrypted : null,
+            // docs/adr.md ADR-040 #13 — same llm_mode toggle, no separate flag.
+            'groq_api_key' => $isByok ? $organization->byok_groq_api_key_encrypted : null,
         ]);
     }
 }

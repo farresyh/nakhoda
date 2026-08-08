@@ -13,9 +13,16 @@ export type LlmCredentials = {
   llm_mode: "platform" | "byok";
   deepseek_api_key: string | null;
   openai_api_key: string | null;
+  // docs/adr.md ADR-040 #13 — same llm_mode toggle, no separate Groq flag.
+  groq_api_key: string | null;
 };
 
-const PLATFORM_CREDENTIALS: LlmCredentials = { llm_mode: "platform", deepseek_api_key: null, openai_api_key: null };
+const PLATFORM_CREDENTIALS: LlmCredentials = {
+  llm_mode: "platform",
+  deepseek_api_key: null,
+  openai_api_key: null,
+  groq_api_key: null,
+};
 
 export async function getLlmCredentials(request: NextRequest): Promise<LlmCredentials> {
   // Fails open to platform credentials on any network/backend error — same

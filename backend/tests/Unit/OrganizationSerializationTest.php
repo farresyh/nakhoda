@@ -24,6 +24,7 @@ class OrganizationSerializationTest extends TestCase
             'llm_mode' => 'byok',
             'byok_deepseek_api_key_encrypted' => 'sk-deepseek-secret',
             'byok_openai_api_key_encrypted' => 'sk-openai-secret',
+            'byok_groq_api_key_encrypted' => 'gsk-groq-secret',
         ]);
 
         $array = $organization->toArray();
@@ -31,13 +32,16 @@ class OrganizationSerializationTest extends TestCase
 
         $this->assertArrayNotHasKey('byok_deepseek_api_key_encrypted', $array);
         $this->assertArrayNotHasKey('byok_openai_api_key_encrypted', $array);
+        $this->assertArrayNotHasKey('byok_groq_api_key_encrypted', $array);
         $this->assertStringNotContainsString('sk-deepseek-secret', $json);
         $this->assertStringNotContainsString('sk-openai-secret', $json);
+        $this->assertStringNotContainsString('gsk-groq-secret', $json);
 
         // $hidden only affects serialization (per the model's own docblock)
         // — direct attribute access must still work, since
         // LlmCredentialsController relies on exactly that.
         $this->assertSame('sk-deepseek-secret', $organization->byok_deepseek_api_key_encrypted);
         $this->assertSame('sk-openai-secret', $organization->byok_openai_api_key_encrypted);
+        $this->assertSame('gsk-groq-secret', $organization->byok_groq_api_key_encrypted);
     }
 }
