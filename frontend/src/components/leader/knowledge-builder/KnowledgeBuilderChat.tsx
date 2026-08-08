@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/ui/button/Button";
 import { Sparkles } from "lucide-react";
 import { PaperPlaneIcon } from "@/icons/index";
+import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
 import {
   ApiError,
   KnowledgeBuilderMessage,
@@ -171,6 +172,10 @@ export default function KnowledgeBuilderChat() {
             rows={1}
             placeholder="Type here…"
             className="flex-1 resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-gray-700 dark:text-white/90"
+          />
+          <VoiceRecordButton
+            disabled={isSending}
+            onTranscribed={(text) => text && setInput((prev) => (prev ? `${prev} ${text}` : text))}
           />
           <Button size="sm" startIcon={<PaperPlaneIcon />} onClick={handleSend} disabled={isSending || !input.trim()}>
             Send

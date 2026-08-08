@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import Button from "@/components/ui/button/Button";
 import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
+import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
 import { getComplianceReminder } from "@/lib/api";
 
@@ -247,6 +248,10 @@ export default function KnowledgeAssistantChat() {
             rows={2}
             disabled={isSending}
             className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-gray-700 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+          />
+          <VoiceRecordButton
+            disabled={isSending}
+            onTranscribed={(text) => text && setInput((prev) => (prev ? `${prev} ${text}` : text))}
           />
           <Button size="md" onClick={() => handleSend(input)} disabled={isSending || !input.trim()} startIcon={<PaperPlaneIcon className="h-4 w-4" />}>
             Send
