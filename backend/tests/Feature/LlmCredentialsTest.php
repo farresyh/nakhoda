@@ -11,10 +11,23 @@ use Tests\TestCase;
  * Slice 2 (docs/adr.md ADR-035, build order) — GET /api/llm-credentials.
  * Agent+leader accessible (both roles trigger completion calls); never
  * returns a key at all in platform mode, always both once byok.
+ *
+ * Security Slice 6 MEDIUM fix (docs/progress.md): route now also requires
+ * the 'internal' middleware's X-Internal-Api-Secret header, since a valid
+ * Sanctum session alone was previously enough for any authenticated user's
+ * own browser to read their org's plaintext BYOK key directly.
  */
 class LlmCredentialsTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const SECRET = 'test-internal-secret';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['internal.api_secret' => self::SECRET]);
+    }
 
     private function agent(Organization $organization): User
     {
@@ -30,7 +43,7 @@ class LlmCredentialsTest extends TestCase
         $organization = Organization::factory()->create(['llm_mode' => 'platform']);
 
         $this->actingAs($this->agent($organization))
-            ->getJson('/api/llm-credentials')
+            ->getJson('/api/llm-credentials', ['X-Internal-Api-Secret' => self::SECRET])
             ->assertOk()
             ->assertJson(['llm_mode' => 'platform', 'deepseek_api_key' => null, 'openai_api_key' => null]);
     }
@@ -44,7 +57,7 @@ class LlmCredentialsTest extends TestCase
         ]);
 
         $this->actingAs($this->agent($organization))
-            ->getJson('/api/llm-credentials')
+            ->getJson('/api/llm-credentials', ['X-Internal-Api-Secret' => self::SECRET])
             ->assertOk()
             ->assertJson([
                 'llm_mode' => 'byok',
@@ -62,6 +75,30 @@ class LlmCredentialsTest extends TestCase
             'status' => 'active',
         ]);
 
-        $this->actingAs($leader)->getJson('/api/llm-credentials')->assertOk();
+        $this->actingAs($leader)
+            ->getJson('/api/llm-credentials', ['X-Internal-Api-Secret' => self::SECRET])
+            ->assertOk();
+    }
+
+    public function test_authenticated_browser_request_without_internal_secret_is_rejected(): void
+    {
+        $organization = Organization::factory()->create([
+            'llm_mode' => 'byok',
+            'byok_deepseek_api_key_encrypted' => 'sk-deepseek-real',
+            'byok_openai_api_key_encrypted' => 'sk-openai-real',
+        ]);
+
+        $this->actingAs($this->agent($organization))
+            ->getJson('/api/llm-credentials')
+            ->assertForbidden();
+    }
+
+    public function test_authenticated_browser_request_with_wrong_internal_secret_is_rejected(): void
+    {
+        $organization = Organization::factory()->create(['llm_mode' => 'platform']);
+
+        $this->actingAs($this->agent($organization))
+            ->getJson('/api/llm-credentials', ['X-Internal-Api-Secret' => 'wrong-secret'])
+            ->assertForbidden();
     }
 }

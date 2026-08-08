@@ -130,8 +130,19 @@ class KnowledgeItemController extends Controller
             // 'manual' stays the default so every existing caller/test is
             // unaffected. source_conversation_id is BUILD-4's "leader
             // notes" — the builder conversation this draft came from.
+            // Security Slice 6 LOW fix: org-scoping alone let a leader pass
+            // any conversation_id in their org (another leader's, or a plain
+            // knowledge_assistant chat) as the attribution source — also
+            // require it be this leader's own knowledge_builder conversation,
+            // matching how ConversationController::store() actually creates one.
             'creation_method' => ['nullable', Rule::in(['manual', 'document_upload', 'ai_knowledge_builder', 'unanswered_question_resolution'])],
-            'source_conversation_id' => ['nullable', Rule::exists('conversations', 'id')->where('organization_id', $request->user()->organization_id)],
+            'source_conversation_id' => [
+                'nullable',
+                Rule::exists('conversations', 'id')
+                    ->where('organization_id', $request->user()->organization_id)
+                    ->where('agent_id', $request->user()->id)
+                    ->where('mode', 'knowledge_builder'),
+            ],
         ]);
 
         $item = DB::transaction(function () use ($data, $request) {

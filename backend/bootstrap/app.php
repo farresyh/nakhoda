@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'leader' => \App\Http\Middleware\EnsureUserIsLeader::class,
             'account.active' => \App\Http\Middleware\EnsureAccountIsActive::class,
+            'internal' => \App\Http\Middleware\EnsureRequestIsInternal::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

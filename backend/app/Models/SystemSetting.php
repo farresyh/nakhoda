@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * this table further, not replace it.
  */
 #[Fillable([
-    'organization_id', 'compliance_reminder_text', 'retrieval_similarity_threshold', 'unanswered_similarity_threshold',
+    'organization_id', 'compliance_reminder_text', 'unanswered_similarity_threshold',
     'quick_start_prompts', 'welcome_message', 'fallback_message', 'enabled_languages',
 ])]
 class SystemSetting extends Model

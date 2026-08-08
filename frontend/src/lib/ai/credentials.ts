@@ -25,7 +25,15 @@ export async function getLlmCredentials(request: NextRequest): Promise<LlmCreden
   // org during an outage is one turn silently billed to the platform
   // instead of them, not a broken feature.
   try {
-    const res = await backendFetch(request, "/api/llm-credentials", { method: "GET" });
+    // Security Slice 6 MEDIUM fix — this route is now gated by Laravel's
+    // 'internal' middleware (docs/adr.md ADR-035 #1/#2 area), since a valid
+    // Sanctum session alone doesn't prove the request came from this server
+    // rather than the same authenticated user's own browser. This header is
+    // the proof; INTERNAL_API_SECRET is never sent to the browser.
+    const res = await backendFetch(request, "/api/llm-credentials", {
+      method: "GET",
+      headers: { "X-Internal-Api-Secret": process.env.INTERNAL_API_SECRET ?? "" },
+    });
     if (!res.ok) return PLATFORM_CREDENTIALS;
     return await res.json();
   } catch (error) {

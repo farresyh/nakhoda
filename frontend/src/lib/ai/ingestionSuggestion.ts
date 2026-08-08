@@ -39,7 +39,7 @@ const suggestionSchema = z.object({
     .describe("An example of how an agent could phrase this to a customer, in their own words."),
 });
 
-type NamedOption = { id: number; name: string };
+type NamedOption = { id: number; name: string; organization_id: number };
 
 function resolveByName(name: string | null, options: NamedOption[]): number | null {
   if (!name) return null;
@@ -71,14 +71,29 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
     throw new IngestionSuggestionError("This document has no draft knowledge item to enrich.", 422);
   }
 
-  const [categoriesRes, productsRes] = await Promise.all([
+  const [categoriesRes, productsRes, meRes] = await Promise.all([
     backendFetch(request, "/api/leader/knowledge-categories"),
     backendFetch(request, "/api/leader/products"),
+    backendFetch(request, "/api/me"),
   ]);
-  const { knowledge_categories: categories }: { knowledge_categories: NamedOption[] } = categoriesRes.ok
+  const { knowledge_categories: allCategories }: { knowledge_categories: NamedOption[] } = categoriesRes.ok
     ? await categoriesRes.json()
     : { knowledge_categories: [] };
-  const { products }: { products: NamedOption[] } = productsRes.ok ? await productsRes.json() : { products: [] };
+  const { products: allProducts }: { products: NamedOption[] } = productsRes.ok ? await productsRes.json() : { products: [] };
+  const me: { user?: { organization_id: number } } = meRes.ok ? await meRes.json() : {};
+  const ownOrganizationId = me.user?.organization_id ?? null;
+
+  // docs/adr.md ADR-030 — /api/leader/knowledge-categories and .../products
+  // return this org's own rows PLUS active ones shared in from sibling orgs
+  // in the same knowledge_sharing_group (for leaders to browse/reference on
+  // existing items). A newly created knowledge item's category_id/product_id
+  // must still belong to this leader's own org (KnowledgeItemController's
+  // store()/update() validate strictly own-org, matching #5's "read-only for
+  // non-owning org" governance) — a sibling org's category name can
+  // otherwise collide and get resolved to an id that then 422s. Only offer
+  // DeepSeek this org's own options to suggest from.
+  const categories = allCategories.filter((c) => c.organization_id === ownOrganizationId);
+  const products = allProducts.filter((p) => p.organization_id === ownOrganizationId);
 
   const credentials = await getLlmCredentials(request);
   const { object: suggestion } = await generateObject({

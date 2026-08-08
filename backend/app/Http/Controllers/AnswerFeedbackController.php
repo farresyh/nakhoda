@@ -64,15 +64,20 @@ class AnswerFeedbackController extends Controller
     /**
      * ADR-028 #7 — acknowledgment only, no resolution workflow. A leader who
      * spots a knowledge gap fixes it separately in the Knowledge Library.
+     * internal_note is optional (ADR-028 #7's decision text, closed as a
+     * schema gap this session — see the migration docblock).
      */
     public function markReviewed(Request $request, AnswerFeedback $answerFeedback)
     {
         abort_unless($answerFeedback->feedback_type === 'incorrect', 404);
 
+        $data = $request->validate(['internal_note' => ['nullable', 'string', 'max:2000']]);
+
         $answerFeedback->update([
             'review_status' => 'reviewed',
             'reviewed_by' => $request->user()->id,
             'reviewed_at' => now(),
+            'internal_note' => $data['internal_note'] ?? null,
         ]);
 
         $this->auditLog->record('reviewed', $answerFeedback);

@@ -217,4 +217,53 @@ class AnswerFeedbackReviewTest extends TestCase
         $response->assertJsonPath('answer_feedback.reviewed_by.id', $leader->id);
         $this->assertNotNull($feedback->fresh()->reviewed_at);
     }
+
+    public function test_mark_reviewed_accepts_an_optional_internal_note(): void
+    {
+        $org = Organization::factory()->create();
+        $leader = $this->leader($org);
+        $agent = $this->agent($org);
+
+        $conversation = Conversation::factory()->create(['organization_id' => $org->id, 'agent_id' => $agent->id]);
+        $message = Message::factory()->create(['organization_id' => $org->id, 'conversation_id' => $conversation->id]);
+        $feedback = AnswerFeedback::factory()->create([
+            'organization_id' => $org->id,
+            'message_id' => $message->id,
+            'agent_id' => $agent->id,
+            'feedback_type' => 'incorrect',
+            'review_status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($leader)->putJson("/api/leader/answer-feedback/{$feedback->id}", [
+            'internal_note' => 'Knowledge item #42 needs updating — confirmed with product team.',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('answer_feedback.review_status', 'reviewed');
+        $this->assertSame(
+            'Knowledge item #42 needs updating — confirmed with product team.',
+            $feedback->fresh()->internal_note
+        );
+    }
+
+    public function test_mark_reviewed_without_a_note_leaves_it_null(): void
+    {
+        $org = Organization::factory()->create();
+        $leader = $this->leader($org);
+        $agent = $this->agent($org);
+
+        $conversation = Conversation::factory()->create(['organization_id' => $org->id, 'agent_id' => $agent->id]);
+        $message = Message::factory()->create(['organization_id' => $org->id, 'conversation_id' => $conversation->id]);
+        $feedback = AnswerFeedback::factory()->create([
+            'organization_id' => $org->id,
+            'message_id' => $message->id,
+            'agent_id' => $agent->id,
+            'feedback_type' => 'incorrect',
+            'review_status' => 'pending',
+        ]);
+
+        $this->actingAs($leader)->putJson("/api/leader/answer-feedback/{$feedback->id}")->assertOk();
+
+        $this->assertNull($feedback->fresh()->internal_note);
+    }
 }

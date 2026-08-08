@@ -17,6 +17,7 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isActing, setIsActing] = useState(false);
+  const [internalNote, setInternalNote] = useState("");
 
   const load = useCallback(() => {
     return getAnswerFeedback(feedbackId)
@@ -35,7 +36,7 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
     setActionError(null);
     setIsActing(true);
     try {
-      await markAnswerFeedbackReviewed(feedbackId);
+      await markAnswerFeedbackReviewed(feedbackId, internalNote);
       await load();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Unable to mark this report reviewed.");
@@ -116,10 +117,26 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
           </div>
 
           {!isReviewed && (
-            <div className="flex justify-end border-t border-gray-100 px-5 py-4 dark:border-white/[0.05]">
-              <Button size="sm" onClick={handleMarkReviewed} disabled={isActing}>
-                {isActing ? "Marking..." : "Mark Reviewed"}
-              </Button>
+            <div className="space-y-3 border-t border-gray-100 px-5 py-4 dark:border-white/[0.05]">
+              <div>
+                <label htmlFor="internal-note" className="mb-1.5 block text-theme-xs font-medium text-gray-500 dark:text-gray-400">
+                  Internal note (optional — never shown to the agent)
+                </label>
+                <textarea
+                  id="internal-note"
+                  rows={2}
+                  value={internalNote}
+                  onChange={(e) => setInternalNote(e.target.value)}
+                  maxLength={2000}
+                  placeholder="e.g. Knowledge item #42 needs updating — confirmed with product team."
+                  className="w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-theme-sm text-gray-800 outline-none placeholder:text-gray-400 focus:border-brand-300 dark:border-gray-700 dark:text-white/90 dark:placeholder:text-gray-500"
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button size="sm" onClick={handleMarkReviewed} disabled={isActing}>
+                  {isActing ? "Marking..." : "Mark Reviewed"}
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -152,6 +169,12 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
               </>
             )}
           </dl>
+          {isReviewed && report.internal_note && (
+            <div className="mt-4 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2.5 dark:border-white/[0.05] dark:bg-white/[0.03]">
+              <p className="text-theme-xs font-medium text-gray-500 dark:text-gray-400">Internal note</p>
+              <p className="mt-1 whitespace-pre-wrap text-theme-sm text-gray-700 dark:text-gray-300">{report.internal_note}</p>
+            </div>
+          )}
         </div>
 
         {/* ADR-028 #6 — cited knowledge, or a graceful empty-state when the

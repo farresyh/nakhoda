@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * ADR-023 #9. An `incorrect` feedback_type row IS the leader review item
  * (review_status=pending on creation) — no separate table (CONV-6).
  */
-#[Fillable(['organization_id', 'message_id', 'agent_id', 'feedback_type', 'reason', 'review_status', 'reviewed_by', 'reviewed_at'])]
+#[Fillable(['organization_id', 'message_id', 'agent_id', 'feedback_type', 'reason', 'review_status', 'reviewed_by', 'reviewed_at', 'internal_note'])]
 class AnswerFeedback extends Model
 {
     use BelongsToOrganization, HasFactory;

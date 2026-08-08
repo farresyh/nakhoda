@@ -28,6 +28,17 @@ class ConversationController extends Controller
         // existing caller (Knowledge Assistant's "New Chat") unaffected.
         $data = $request->validate(['mode' => ['sometimes', Rule::in(['knowledge_assistant', 'knowledge_builder'])]]);
 
+        // Security Slice 6 LOW fix — AI Knowledge Builder is a leader-only
+        // feature (ADR-035 #5); this route has no 'leader' middleware
+        // (agents legitimately call it for their own Knowledge Assistant
+        // chats), so an agent could previously pass mode=knowledge_builder
+        // too. Harmless (still their own conversation, still org-scoped),
+        // but sloppy gating — reject explicitly instead of relying on the
+        // frontend to never send it.
+        if (($data['mode'] ?? null) === 'knowledge_builder' && $request->user()->role !== 'leader') {
+            abort(403, 'Only leaders can start a Knowledge Builder conversation.');
+        }
+
         $conversation = Conversation::create([
             'agent_id' => $request->user()->id,
             'mode' => $data['mode'] ?? 'knowledge_assistant',

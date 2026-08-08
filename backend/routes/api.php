@@ -42,8 +42,12 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/system-settings', [SystemSettingController::class, 'show']);
 
     // docs/adr.md ADR-035 #1/#2 — server-to-server only, called from
-    // Next.js's backendFetch(), never the browser directly.
-    Route::get('/llm-credentials', [LlmCredentialsController::class, 'show']);
+    // Next.js's backendFetch(), never the browser directly. Security Slice 6
+    // MEDIUM fix: auth:sanctum alone can't tell a Next.js-relayed request
+    // apart from the same authenticated user's own browser hitting this path
+    // directly (same session cookie either way) — 'internal' requires the
+    // INTERNAL_API_SECRET header a browser never has.
+    Route::middleware('internal')->get('/llm-credentials', [LlmCredentialsController::class, 'show']);
 
     // docs/adr.md ADR-029/ADR-032 — completion.ts calls this before the
     // gatekeeper runs (chat pool); RoleplaySessionController checks

@@ -41,8 +41,12 @@ class SettingsController extends Controller
         $data = $request->validate([
             'display_name' => ['sometimes', 'string', 'max:255'],
             'llm_mode' => ['sometimes', 'in:platform,byok'],
-            'byok_deepseek_api_key' => ['sometimes', 'nullable', 'string'],
-            'byok_openai_api_key' => ['sometimes', 'nullable', 'string'],
+            // Security Slice 6 LOW fix — no max-length previously, an
+            // unbounded string was written straight into an encrypted
+            // column. Real API keys are well under 200 chars; 500 leaves
+            // headroom without allowing an arbitrarily large payload.
+            'byok_deepseek_api_key' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'byok_openai_api_key' => ['sometimes', 'nullable', 'string', 'max:500'],
             'compliance_reminder_text' => ['sometimes', 'nullable', 'string'],
             'welcome_message' => ['sometimes', 'nullable', 'string'],
             'fallback_message' => ['sometimes', 'nullable', 'string'],

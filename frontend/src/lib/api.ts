@@ -1198,6 +1198,9 @@ export type AnswerFeedbackSummary = {
   reason: string | null;
   review_status: AnswerFeedbackReviewStatus;
   reviewed_at: string | null;
+  // ADR-028 #7 — optional leader-authored note, never shown to the agent
+  // whose flagged message this is (leader-only detail/list surfaces only).
+  internal_note: string | null;
   created_at: string;
   agent: { id: number; name: string } | null;
   // Collides with the raw reviewed_by FK column once the reviewedBy
@@ -1248,9 +1251,10 @@ export async function getAnswerFeedback(id: number): Promise<AnswerFeedbackDetai
   return data.answer_feedback;
 }
 
-export async function markAnswerFeedbackReviewed(id: number): Promise<AnswerFeedbackSummary> {
+export async function markAnswerFeedbackReviewed(id: number, internalNote?: string): Promise<AnswerFeedbackSummary> {
   const data = await leaderFetch<{ answer_feedback: AnswerFeedbackSummary }>(`/api/leader/answer-feedback/${id}`, {
     method: "PUT",
+    body: JSON.stringify({ internal_note: internalNote || undefined }),
   });
   return data.answer_feedback;
 }

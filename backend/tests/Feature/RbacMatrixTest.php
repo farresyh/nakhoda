@@ -68,6 +68,13 @@ class RbacMatrixTest extends TestCase
     {
         parent::setUp();
 
+        // Security Slice 6 MEDIUM fix — GET /api/llm-credentials now also
+        // requires the 'internal' middleware's shared secret (see
+        // LlmCredentialsTest for the dedicated test proving a request
+        // without it is rejected). This matrix's callAs() simulates the
+        // real caller (Next.js's backendFetch()), which always sends it.
+        config(['internal.api_secret' => 'test-internal-secret']);
+
         $this->org = Organization::factory()->create();
         $this->leader = User::factory()->create([
             'organization_id' => $this->org->id, 'role' => 'leader', 'status' => 'active',
@@ -214,7 +221,15 @@ class RbacMatrixTest extends TestCase
 
     private function callAs(User $user, string $method, string $url): \Illuminate\Testing\TestResponse
     {
-        return $this->actingAs($user)->{$method}($this->resolve($url, $user));
+        $headers = ['X-Internal-Api-Secret' => 'test-internal-secret'];
+        $resolved = $this->resolve($url, $user);
+        $actor = $this->actingAs($user);
+
+        // getJson's signature is (uri, headers) — the others are
+        // (uri, data, headers). Same shared secret either way (see setUp()).
+        return $method === 'getJson'
+            ? $actor->getJson($resolved, $headers)
+            : $actor->{$method}($resolved, [], $headers);
     }
 
     // ── Leader-only routes ───────────────────────────────────────────
