@@ -1311,3 +1311,88 @@ export async function suggestCategory(title: string, approved_content: string): 
   }
   return res.json();
 }
+
+// docs/adr.md ADR-040 #10/#17 — "Analyze a Recording" (On-the-Spot Coach
+// only). Fully private to the uploading agent — every function here talks to
+// agent-scoped-only Laravel routes, no leader equivalent exists anywhere.
+export type RecordingAnalysisMoment = {
+  quote: string;
+  issue: string;
+  suggestion: string;
+  why: string;
+};
+
+export type RecordingAnalysisStatus = "uploaded" | "transcribing" | "ready_for_review" | "analyzing" | "completed" | "failed";
+
+export type RecordingAnalysis = {
+  id: number;
+  organization_id: number;
+  agent_id: number;
+  label: string | null;
+  duration_seconds: number | null;
+  status: RecordingAnalysisStatus;
+  transcript: string | null;
+  analysis_summary: string | null;
+  analysis_moments: RecordingAnalysisMoment[] | null;
+  error_message: string | null;
+  created_at: string;
+};
+
+export async function listRecordingAnalyses(): Promise<Paginated<RecordingAnalysis>> {
+  const data = await leaderFetch<{ recording_analyses: Paginated<RecordingAnalysis> }>("/api/recording-analyses");
+  return data.recording_analyses;
+}
+
+export async function getRecordingAnalysis(id: number): Promise<RecordingAnalysis> {
+  const data = await leaderFetch<{ recording_analysis: RecordingAnalysis }>(`/api/recording-analyses/${id}`);
+  return data.recording_analysis;
+}
+
+export async function presignRecordingUpload(extension: string): Promise<{ upload_url: string; headers: Record<string, string>; object_key: string }> {
+  return leaderFetch("/api/recording-analyses/presign-upload", {
+    method: "POST",
+    body: JSON.stringify({ extension }),
+  });
+}
+
+// Browser PUTs straight to R2 with the presigned URL — never through this
+// app's own server (ADR-040 #5). Not wrapped in apiFetch/leaderFetch: no
+// Sanctum session, no XSRF token, no credentials — a plain signed request.
+export async function uploadRecordingToR2(uploadUrl: string, headers: Record<string, string>, file: Blob): Promise<void> {
+  const res = await fetch(uploadUrl, { method: "PUT", headers, body: file });
+  if (!res.ok) throw new ApiError("The upload failed. Please try again.", res.status);
+}
+
+export async function confirmRecordingUpload(input: {
+  object_key: string;
+  label?: string | null;
+  duration_seconds?: number | null;
+}): Promise<RecordingAnalysis> {
+  const data = await leaderFetch<{ recording_analysis: RecordingAnalysis }>("/api/recording-analyses", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.recording_analysis;
+}
+
+export async function updateRecordingTranscript(id: number, transcript: string): Promise<RecordingAnalysis> {
+  const data = await leaderFetch<{ recording_analysis: RecordingAnalysis }>(`/api/recording-analyses/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ transcript }),
+  });
+  return data.recording_analysis;
+}
+
+export async function deleteRecordingAnalysis(id: number): Promise<void> {
+  await apiFetch(`/api/recording-analyses/${id}`, { method: "DELETE" });
+}
+
+// Calls /llm/recording-analysis (Next.js) — runs the actual GPT-4o call
+// (ADR-040 #8), unlike every other recording-analysis function here which
+// talks straight to Laravel.
+export async function runRecordingAnalysis(id: number): Promise<{ recording_analysis: RecordingAnalysis }> {
+  return leaderFetch("/llm/recording-analysis", {
+    method: "POST",
+    body: JSON.stringify({ recordingAnalysisId: id }),
+  });
+}

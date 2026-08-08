@@ -19,7 +19,7 @@ import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
 import Select from "@/components/form/Select";
 import { PencilIcon, PlusIcon } from "@/icons";
-import { Play, Zap } from "lucide-react";
+import { Mic, Play, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -225,6 +225,16 @@ export default function RoleplayScenariosManager() {
         >
           {isStartingOnTheSpot ? "Starting…" : "On-the-Spot"}
         </Button>
+        {/* docs/adr.md ADR-040 #4 — second entry point beside On-the-Spot,
+            deliberately not on any other surface (Full Scenario/Knowledge
+            Assistant/Knowledge Builder). */}
+        <Link
+          href="/roleplay/recording-analysis"
+          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
+        >
+          <Mic className="h-4 w-4" />
+          Analyze a Recording
+        </Link>
         <Button size="sm" startIcon={<PlusIcon />} onClick={openCreateModal}>
           Add Scenario
         </Button>
