@@ -242,13 +242,13 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
     ],
   });
 
-  const { message } = await createMessage(
+  const openingMessage = await createMessage(
     request,
     sessionId,
     isOnTheSpot ? "coach" : "simulated_customer",
     text
   );
-  return message;
+  return openingMessage;
 }
 
 export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTurnBody) {
@@ -283,8 +283,8 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
     messages: history,
   });
 
-  const { message: agentMessage } = await createMessage(request, body.sessionId, "agent", body.message);
-  const { message: replyMessage } = await createMessage(
+  const agentMessage = await createMessage(request, body.sessionId, "agent", body.message);
+  const replyMessage = await createMessage(
     request,
     body.sessionId,
     isOnTheSpot ? "coach" : "simulated_customer",
