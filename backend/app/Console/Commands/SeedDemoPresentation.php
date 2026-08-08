@@ -283,7 +283,7 @@ class SeedDemoPresentation extends Command
         ]);
         $version = KnowledgeVersion::create([
             'organization_id' => $org->id, 'knowledge_item_id' => $item->id, 'version_number' => 1,
-            'approved_content' => \$approvedContent, 'language' => 'ms', 'tags' => [],
+            'approved_content' => $approvedContent, 'language' => 'ms', 'tags' => [],
             'question_variations' => $questionVariations, 'customer_response_example' => $customerResponseExample,
             'is_official_fact' => $contentType === 'product_fact', 'creation_method' => 'manual',
             'created_by' => $creator->id, 'approved_by' => $creator->id, 'approved_at' => now(),
@@ -302,7 +302,7 @@ class SeedDemoPresentation extends Command
         ]);
         KnowledgeVersion::create([
             'organization_id' => $org->id, 'knowledge_item_id' => $item->id, 'version_number' => 1,
-            'approved_content' => \$approvedContent, 'language' => 'ms', 'tags' => [],
+            'approved_content' => $approvedContent, 'language' => 'ms', 'tags' => [],
             'is_official_fact' => $contentType === 'product_fact', 'creation_method' => 'manual', 'created_by' => $creator->id,
         ]);
 
