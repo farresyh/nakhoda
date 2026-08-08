@@ -91,6 +91,23 @@ class RecordingAnalysisTest extends TestCase
         Queue::assertPushed(TranscribeRecordingAnalysis::class);
     }
 
+    public function test_confirming_an_upload_is_blocked_once_the_roleplay_pool_is_exhausted(): void
+    {
+        // docs/adr.md ADR-040 #12 — same roleplay pool RoleplaySessionController
+        // gates, same block behavior (422, no dispatch).
+        Queue::fake();
+        $organization = Organization::factory()->create(['monthly_roleplay_quota' => 1]);
+        $agent = $this->agent($organization);
+        RecordingAnalysis::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        $objectKey = "recording-analyses/{$organization->id}/{$agent->id}/".fake()->uuid().'.m4a';
+
+        $this->actingAs($agent)
+            ->postJson('/api/recording-analyses', ['object_key' => $objectKey])
+            ->assertStatus(422);
+
+        Queue::assertNotPushed(TranscribeRecordingAnalysis::class);
+    }
+
     public function test_confirming_an_upload_with_another_agents_object_key_prefix_is_rejected(): void
     {
         Queue::fake();

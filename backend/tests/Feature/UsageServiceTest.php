@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Organization;
+use App\Models\RecordingAnalysis;
 use App\Models\RoleplaySession;
 use App\Models\User;
 use App\Services\UsageService;
@@ -135,6 +136,20 @@ class UsageServiceTest extends TestCase
         $this->assertSame(3, $status['used']);
         $this->assertSame(4, $status['limit']);
         $this->assertSame('ok', $status['status']);
+    }
+
+    public function test_roleplay_pool_also_counts_recording_analyses(): void
+    {
+        // docs/adr.md ADR-040 #12 — "Analyze a Recording" folds into the
+        // same roleplay pool, no third quota dimension.
+        $organization = $this->orgWithLimits();
+        $agent = $this->agent($organization);
+        RoleplaySession::factory()->count(2)->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        RecordingAnalysis::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+
+        $usage = app(UsageService::class);
+        $this->assertSame(3, $usage->orgUsageThisMonth($organization, 'roleplay'));
+        $this->assertSame(3, $usage->agentUsageThisMonth($organization, 'roleplay', $agent->id));
     }
 
     public function test_agent_breakdown_is_scoped_per_agent_and_per_pool(): void

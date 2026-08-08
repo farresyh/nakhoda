@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Message;
 use App\Models\Notification;
 use App\Models\Organization;
+use App\Models\RecordingAnalysis;
 use App\Models\RoleplaySession;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,12 +47,25 @@ class UsageService
 
     public function orgUsageThisMonth(Organization $organization, string $pool): int
     {
-        return $this->baseQuery($organization, $pool)->count();
+        if ($pool === 'chat') {
+            return $this->baseQuery($organization, $pool)->count();
+        }
+
+        // docs/adr.md ADR-040 #12 — "Analyze a Recording" folds into the
+        // same roleplay pool rather than a third quota dimension, so the
+        // roleplay count is now two tables summed, not one.
+        return $this->roleplaySessionQuery($organization)->count()
+            + $this->recordingAnalysisQuery($organization)->count();
     }
 
     public function agentUsageThisMonth(Organization $organization, string $pool, int $agentId): int
     {
-        return $this->scopeToAgent($this->baseQuery($organization, $pool), $pool, $agentId)->count();
+        if ($pool === 'chat') {
+            return $this->scopeToAgent($this->baseQuery($organization, $pool), $agentId)->count();
+        }
+
+        return $this->roleplaySessionQuery($organization)->where('agent_id', $agentId)->count()
+            + $this->recordingAnalysisQuery($organization)->where('agent_id', $agentId)->count();
     }
 
     /**
@@ -197,32 +211,36 @@ class UsageService
 
     private function baseQuery(Organization $organization, string $pool): Builder
     {
-        $periodStart = $this->currentPeriodStart();
-
-        if ($pool === 'chat') {
-            // ADR-029 #7 — only a genuinely LLM-generated turn counts.
-            // gatekeeper_match is its own response_status precisely so it
-            // never gets counted here (docs/adr.md ADR-032, the bug fixed
-            // right before this service was written) — canned/blocked/
-            // insufficient were already distinct values, never 'answered'.
-            return Message::where('organization_id', $organization->id)
-                ->where('role', 'assistant')
-                ->where('response_status', 'answered')
-                ->where('created_at', '>=', $periodStart);
-        }
-
-        // ADR-029 #7 — roleplay is metered per session-created, not per turn
-        // inside it.
-        return RoleplaySession::where('organization_id', $organization->id)
-            ->where('created_at', '>=', $periodStart);
+        // ADR-029 #7 — only a genuinely LLM-generated turn counts.
+        // gatekeeper_match is its own response_status precisely so it
+        // never gets counted here (docs/adr.md ADR-032, the bug fixed
+        // right before this service was written) — canned/blocked/
+        // insufficient were already distinct values, never 'answered'.
+        return Message::where('organization_id', $organization->id)
+            ->where('role', 'assistant')
+            ->where('response_status', 'answered')
+            ->where('created_at', '>=', $this->currentPeriodStart());
     }
 
-    private function scopeToAgent(Builder $query, string $pool, int $agentId): Builder
+    private function scopeToAgent(Builder $query, int $agentId): Builder
     {
-        if ($pool === 'chat') {
-            return $query->whereHas('conversation', fn (Builder $q) => $q->where('agent_id', $agentId));
-        }
+        return $query->whereHas('conversation', fn (Builder $q) => $q->where('agent_id', $agentId));
+    }
 
-        return $query->where('agent_id', $agentId);
+    // ADR-029 #7 — roleplay is metered per session-created, not per turn
+    // inside it.
+    private function roleplaySessionQuery(Organization $organization): Builder
+    {
+        return RoleplaySession::where('organization_id', $organization->id)
+            ->where('created_at', '>=', $this->currentPeriodStart());
+    }
+
+    // ADR-040 #12 — metered per upload-confirmed, the "Analyze a Recording"
+    // equivalent of a roleplay session-start (RecordingAnalysisController::
+    // store(), not any later step in the pipeline).
+    private function recordingAnalysisQuery(Organization $organization): Builder
+    {
+        return RecordingAnalysis::where('organization_id', $organization->id)
+            ->where('created_at', '>=', $this->currentPeriodStart());
     }
 }

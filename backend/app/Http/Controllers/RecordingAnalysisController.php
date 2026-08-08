@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Jobs\TranscribeRecordingAnalysis;
 use App\Models\RecordingAnalysis;
+use App\Models\User;
+use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -75,7 +77,7 @@ class RecordingAnalysisController extends Controller
      * download step is where a missing/failed upload surfaces (as a failed
      * job), not here.
      */
-    public function store(Request $request)
+    public function store(Request $request, UsageService $usage)
     {
         $data = $request->validate([
             'object_key' => ['required', 'string', 'starts_with:recording-analyses/'],
@@ -88,6 +90,8 @@ class RecordingAnalysisController extends Controller
         // scoped to someone else's prefix, defense in depth.
         $expectedPrefix = sprintf('recording-analyses/%d/%d/', $request->user()->organization_id, $request->user()->id);
         abort_unless(str_starts_with($data['object_key'], $expectedPrefix), 403, 'Invalid upload reference.');
+
+        $this->enforceRoleplayQuota($request->user(), $usage);
 
         $recording = RecordingAnalysis::create([
             'agent_id' => $request->user()->id,
@@ -184,5 +188,29 @@ class RecordingAnalysisController extends Controller
         $recordingAnalysis->delete();
 
         return response()->json(status: 204);
+    }
+
+    /**
+     * docs/adr.md ADR-040 #12 — consumes 1 unit from the existing roleplay
+     * pool (no third quota dimension), gated at upload-confirm — the
+     * "Analyze a Recording" equivalent of a roleplay session-start. Exact
+     * same enforcement shape as RoleplaySessionController::enforceRoleplayQuota()
+     * (BYOK bypass, 80%-warning/100%-block via evaluateAndNotify()).
+     */
+    private function enforceRoleplayQuota(User $user, UsageService $usage): void
+    {
+        $organization = $user->organization;
+
+        if ($usage->isBypassed($organization)) {
+            return;
+        }
+
+        $status = $usage->evaluateAndNotify($organization, 'roleplay', $user);
+
+        abort_if(
+            $status['status'] === 'blocked',
+            422,
+            "Your team's monthly usage limit has been reached for this month. Please contact your leader."
+        );
     }
 }
