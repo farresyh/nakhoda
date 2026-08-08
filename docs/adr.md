@@ -568,7 +568,38 @@ Rekod keputusan seni bina dan rasional di sebaliknya. Ditulis sebelum baris kod 
 
 **Rationale:** Majoriti item (A, sebahagian besar B) **dah** diselesaikan secara percuma oleh keputusan stack ADR-029 (Forge+Vercel) — ADR ni kebanyakannya **dokumentasikan** apa yang dah automatik/betul, bukan bina baharu besar-besaran. C's tiga item sengaja SKIP ikut prinsip yang codebase ni dah established berulang (ADR-017/019/030's "jangan bina tanpa bukti keperluan") — overhead kerja/kerumitan untuk skala yang tak wujud. D (observability) satu-satunya gap **baharu** — sistem 24/7 client bayar sebenar tanpa error-tracking ialah risiko operasi sebenar, bukan spekulatif. E (security) diaudit terhadap **kod sebenar** (grep-verified, bukan textbook checklist) — 4/5 topik confirmed clean, cuma mass-assignment defense-in-depth yang jadi action item konkrit.
 
-**Consequence:** Forge deploy script dapat command tambahan (`route:cache`, `config:cache`, `composer install --optimize-autoloader --no-dev`). `.env` production: `SESSION_DRIVER`/`CACHE_DRIVER`/`QUEUE_CONNECTION` tukar ke `redis`. `AppServiceProvider::boot()` dapat `Model::preventLazyLoading(!app()->isProduction())`. Migration baharu (index sahaja, tiada schema baharu) untuk `messages`/`roleplay_sessions`/`knowledge_items`/`products`/`knowledge_categories` — **kena gandingkan dengan migration ADR-029/030 sendiri**, bukan migration berasingan. `composer.json` dapat `sentry/sentry-laravel`; `frontend/package.json` dapat `@sentry/nextjs`. Setiap model (`KnowledgeItem`, `User`, `Organization`, dll — semua yang guna `::create()`) dapat `protected $fillable = [...]` eksplisit. **Tiada** perubahan pada CSRF/XSS/SQL-query pattern sedia ada — audit sahaja confirm dah betul. Kerja ni **belum ada slot Phase 1-9** — dicadangkan sebagai one-time server-setup/hardening task dijalankan **sekali gus dengan** provisioning droplet (ADR-029) dan implementation ADR-030 (index tambahan tu), bukan phase feature slice berasingan.
+**Consequence:** Forge deploy script dapat command tambahan (`route:cache`, `config:cache`, `composer install --optimize-autoloader --no-dev`). `.env` production: `SESSION_DRIVER`/`CACHE_DRIVER`/`QUEUE_CONNECTION` tukar ke `redis`. `AppServiceProvider::boot()` dapat `Model::preventLazyLoading(!app()->isProduction())`. Migration baharu (index sahaja, tiada schema baharu) — **kena gandingkan dengan migration ADR-029/030 sendiri**, bukan migration berasingan. `composer.json` dapat `sentry/sentry-laravel`; `frontend/package.json` dapat `@sentry/nextjs`. Setiap model (`KnowledgeItem`, `User`, `Organization`, dll — semua yang guna `::create()`) dapat `protected $fillable = [...]` eksplisit. **Tiada** perubahan pada CSRF/XSS/SQL-query pattern sedia ada — audit sahaja confirm dah betul. Kerja ni **belum ada slot Phase 1-9** — dicadangkan sebagai one-time server-setup/hardening task dijalankan **sekali gus dengan** provisioning droplet (ADR-029) dan implementation ADR-030 (index tambahan tu), bukan phase feature slice berasingan.
+
+**ADR-031 index list (updated per Phase 9 Slice 7 analysis):**
+
+```
+-- pgvector (critical — linear scan without this)
+CREATE INDEX ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);
+
+-- organization_id on 10 tables missing it (OrganizationScope hot path)
+CREATE INDEX ON products (organization_id);
+CREATE INDEX ON knowledge_categories (organization_id);
+CREATE INDEX ON knowledge_items (organization_id);
+CREATE INDEX ON knowledge_versions (organization_id);
+CREATE INDEX ON knowledge_audit_logs (organization_id);
+CREATE INDEX ON source_documents (organization_id);
+CREATE INDEX ON conversations (organization_id);
+CREATE INDEX ON messages (organization_id);
+CREATE INDEX ON roleplay_messages (organization_id);
+CREATE INDEX ON users (organization_id);
+
+-- Composite: usage COUNT (every API call)
+CREATE INDEX ON messages (organization_id, role, response_status, created_at);
+
+-- FK/filter indexes
+CREATE INDEX ON knowledge_items (status);
+CREATE INDEX ON knowledge_items (product_id);
+CREATE INDEX ON knowledge_items (category_id);
+CREATE INDEX ON conversations (agent_id);
+
+-- ILIKE search
+CREATE INDEX ON knowledge_items USING gin (title gin_trgm_ops);
+```
 
 ---
 
