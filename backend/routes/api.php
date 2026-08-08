@@ -12,6 +12,7 @@ use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\RecordingAnalysisController;
 use App\Http\Controllers\RetrievalController;
 use App\Http\Controllers\RoleplayScenarioController;
 use App\Http\Controllers\RoleplaySessionController;
@@ -104,6 +105,19 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/roleplay-sessions/{roleplaySession}/end', [RoleplaySessionController::class, 'end']);
     Route::put('/roleplay-sessions/{roleplaySession}/coaching-report', [RoleplaySessionController::class, 'storeCoachingReport']);
     Route::post('/roleplay-sessions/{roleplaySession}/restart', [RoleplaySessionController::class, 'restart']);
+
+    // docs/adr.md ADR-040 #10/#17 — "Analyze a Recording" (On-the-Spot Coach
+    // only). Fully agent-scoped, no leader route anywhere for this table —
+    // ownership checked inside the controller (same bar as
+    // /api/conversations), not via middleware.
+    Route::get('/recording-analyses', [RecordingAnalysisController::class, 'index']);
+    Route::post('/recording-analyses/presign-upload', [RecordingAnalysisController::class, 'presignUpload']);
+    Route::post('/recording-analyses', [RecordingAnalysisController::class, 'store']);
+    Route::get('/recording-analyses/{recordingAnalysis}', [RecordingAnalysisController::class, 'show']);
+    Route::put('/recording-analyses/{recordingAnalysis}', [RecordingAnalysisController::class, 'update']);
+    Route::post('/recording-analyses/{recordingAnalysis}/start-analysis', [RecordingAnalysisController::class, 'startAnalysis']);
+    Route::put('/recording-analyses/{recordingAnalysis}/analysis', [RecordingAnalysisController::class, 'storeAnalysis']);
+    Route::delete('/recording-analyses/{recordingAnalysis}', [RecordingAnalysisController::class, 'destroy']);
 
     // Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9) —
     // agent+leader accessible, both directions (leaders notified of new

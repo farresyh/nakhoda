@@ -24,6 +24,16 @@ return [
         'key' => env('OPENAI_API_KEY'),
     ],
 
+    // docs/adr.md ADR-040 #2/#6 — long-recording transcription only
+    // (TranscribeRecordingAnalysis job, chunked). The short-clip voice-to-text
+    // path's Groq key lives in frontend/.env.local instead (/llm/transcribe,
+    // ADR-004's "completion calls happen in Next.js" split) — same value can
+    // be used in both places, same pattern as OPENAI_API_KEY existing in both
+    // backend/.env (embeddings) and frontend/.env.local (roleplay).
+    'groq' => [
+        'key' => env('GROQ_API_KEY'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

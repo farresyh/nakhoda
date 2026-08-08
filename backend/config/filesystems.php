@@ -60,6 +60,25 @@ return [
             'report' => false,
         ],
 
+        // docs/adr.md ADR-040 #5 — "Analyze a Recording" long-upload staging.
+        // Browser uploads directly here via a presigned PUT URL, never
+        // through a Route Handler/Laravel request body (Vercel's 4.5MB cap
+        // is why; source_documents/Phase 3 stays on 'local', unaffected).
+        // Cloudflare R2 is S3-compatible — same 's3' driver, distinct disk
+        // name/credentials so this can be configured independently of any
+        // future 'ADR-029 #2' migration of source_documents itself.
+        'r2' => [
+            'driver' => 's3',
+            'key' => env('R2_ACCESS_KEY_ID'),
+            'secret' => env('R2_SECRET_ACCESS_KEY'),
+            'region' => 'auto',
+            'bucket' => env('R2_BUCKET'),
+            'endpoint' => env('R2_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'throw' => false,
+            'report' => false,
+        ],
+
     ],
 
     /*
