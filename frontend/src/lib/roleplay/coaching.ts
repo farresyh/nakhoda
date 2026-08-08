@@ -5,6 +5,7 @@ import { completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
+import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
 
 async function getOrgLanguage(request: NextRequest): Promise<string> {
   try {
@@ -26,15 +27,16 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
  * same reasoning as ADR-026 #5). score is always surfaced with an explicit
  * "training aid, not an official employee assessment" label (ROLE-9,
  * USER-6) — that label lives in the frontend component, not here.
+ *
+ * ADR-039 #9 — full_scenario sessions only. On-the-Spot sessions end
+ * manually and have no coaching report (the transcript is the deliverable);
+ * the frontend never calls this for them.
  */
 // Real bug found 2026-08-08: a bare language code buried at the end of a
 // long prompt was ignored by DeepSeek's structured-output path — the report
 // came back in English despite session.language being "ms". Moving the
 // instruction into `system` (read first, not diluted by the transcript) and
-// naming the language explicitly (see language.ts) fixes this — same
-// language.ts helper generateRoundFeedback() in completion.ts uses, since
-// the same "bare code doesn't stick" failure mode turned out to affect that
-// plain-text call site too, just less consistently.
+// naming the language explicitly (see language.ts) fixes this.
 function coachingLanguageInstruction(languageCode: string): string {
   const name = resolveLanguageName(languageCode);
   return [
@@ -93,62 +95,32 @@ async function fetchFactCheckChunks(request: NextRequest, transcript: string, pr
 
 export async function generateRoleplayCoachingReport(request: NextRequest, sessionId: number) {
   const session = await getEndedSession(request, sessionId);
-  const messages: Array<{ role: string; content: string; round_feedback?: string | null }> = session.messages ?? [];
+  const messages: Array<{ role: string; content: string }> = session.messages ?? [];
 
   const transcript = messages
-    .map((m) => `${m.role === "agent" ? "Agent" : "Customer"}: ${m.content}`)
+    .map((m) => `${m.role === "agent" ? "Agent" : m.role === "coach" ? "Coach" : "Customer"}: ${m.content}`)
     .join("\n");
   const agentText = messages.filter((m) => m.role === "agent").map((m) => m.content).join(" ");
 
   const factCheckChunks = await fetchFactCheckChunks(request, agentText, session.product_id);
 
-  // ADR-033 #5 — Quick Drill's wrap-up rolls up the 5 round_feedback tips
-  // already generated live during the session, rather than re-analyzing the
-  // full transcript from scratch the way a full-scenario report does.
-  const isQuickDrill = session.mode === "quick_drill";
-  const roundFeedbackSummary = messages
-    .filter((m) => m.role === "agent" && m.round_feedback)
-    .map((m, i) => `Round ${i + 1} tip: ${m.round_feedback}`)
-    .join("\n");
-
-  // ADR-034 #4b — when set, this becomes the primary grading rubric,
-  // supplementing (not replacing) the generic coaching criteria below.
-  const methodologyRubric = session.evaluation_method
-    ? [
-        "",
-        "Grade primarily against this specific sales methodology the agent is expected to follow:",
-        session.evaluation_method,
-      ]
-    : [];
-
-  const prompt = isQuickDrill
-    ? [
-        `You are a sales coach wrapping up a completed "Quick Drill" training session (5 rounds, training focus: ${session.training_type_name}, difficulty: ${session.difficulty}).`,
-        "The trainee already received a short coaching tip after each of the 5 rounds during the session itself. Your job now is to roll those up into one overall score and summary — not to re-analyze the transcript from scratch.",
-        ...methodologyRubric,
-        "",
-        "The 5 per-round tips already given:",
-        roundFeedbackSummary || "(no per-round tips were recorded)",
-        "",
-        "Full transcript, for reference only:",
-        transcript,
-        "",
-        "Give an overall score and a concise summary consistent with the per-round tips above — don't contradict them, synthesize them.",
-      ].join("\n")
-    : [
-        `You are a sales coach reviewing a completed role-play training transcript. Scenario: "${session.scenario_title}" (training focus: ${session.training_type_name}, difficulty: ${session.difficulty}).`,
-        "The agent is the trainee being coached; the customer turns were played by an AI simulating this situation:",
-        session.situation_brief,
-        ...methodologyRubric,
-        "",
-        "Approved knowledge available to fact-check what the agent claimed (if any):",
-        factCheckChunks.length > 0 ? factCheckChunks.join("\n\n") : "(none available)",
-        "",
-        "Full transcript:",
-        transcript,
-        "",
-        "Give specific, actionable coaching feedback grounded in what actually happened in this transcript — not generic sales advice.",
-      ].join("\n");
+  const prompt = [
+    `You are a sales coach reviewing a completed role-play training transcript. Scenario: "${session.scenario_title}" (training focus: ${session.training_type_name}, difficulty: ${session.difficulty}).`,
+    "The agent is the trainee being coached; the customer turns were played by an AI simulating this situation:",
+    session.situation_brief,
+    // ADR-039 #4 — the embedded default methodology is the grading rubric.
+    "",
+    "The agent's training follows this sales methodology. Grade the transcript primarily against it — did the agent ask permission and discover the customer's situation before recommending, or jump straight to a product? Point out where they followed it and where they deviated:",
+    DEFAULT_SALES_METHODOLOGY,
+    "",
+    "Approved knowledge available to fact-check what the agent claimed (if any):",
+    factCheckChunks.length > 0 ? factCheckChunks.join("\n\n") : "(none available)",
+    "",
+    "Full transcript:",
+    transcript,
+    "",
+    "Give specific, actionable coaching feedback grounded in what actually happened in this transcript — not generic sales advice.",
+  ].join("\n");
 
   const credentials = await getLlmCredentials(request);
   const orgLanguage = await getOrgLanguage(request);

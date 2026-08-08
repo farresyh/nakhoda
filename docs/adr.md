@@ -784,3 +784,101 @@ Keputusan:
 **Consequence:** `system_settings.enabled_languages`'s UI (`SettingsManager.tsx`) tukar dari checkbox multi-select ke single-select. `completion.ts`, `roleplay/completion.ts`, `roleplay/coaching.ts` kena kemaskini sumber language instruction. Migration baharu: drop `roleplay_scenarios.language` (dan `roleplay_sessions.language` snapshot column jika turut wujud — verify masa build) + drop `users.language_preference`, buang UI berkaitan di `RoleplayScenariosManager.tsx` dan `TeamManager.tsx`. Test suite Phase 1-9 bertambah besar (RBAC sweep + isolation/sharing matrix + reliability sim, semua kekal dalam suite lepas Phase 9 tutup, bukan one-off). Tiada perubahan pada ADR-031's status — kekal locked, belum dibina, dijadualkan semula bila deploy sebenar bermula. **Belum ada kod ditulis untuk ADR ni** — 10 slice di atas (0-9) jadi authoritative build order bila sesi lain (termasuk opencode) mula, jangan re-derive dari PRD §15 punya satu-baris wording sahaja.
 
 ---
+
+## ADR-038: Hybrid Retrieval — LLM semantic re-ranker menggantikan similarity-threshold numeric gate
+
+**Status:** Accepted — dikunci semasa sesi diskusi 2026-08-08, selepas benchmark 12-query retrieval terhadap 21-item FWD Takaful knowledge base (real OpenAI embeddings) mendedahkan tiga kelemahan threshold numerik: BM queries score rendah (embedding bias language), short queries kurang semantic signal ("fwd majestic" = 0.32), dan threshold statik tak fleksibel merentasi query type/bahasa. Dipicu founder question: "adakah cara kita guna embedding lebih bagus, atau beri AI kebebasan fahamkan dan cari di knowledge?" — jawapan: hybrid, embedding narrowing + LLM reasoning.
+
+**Decision:**
+
+1. **LLM semantic re-ranker menggantikan threshold numerik `retrieval_similarity_threshold`.** Flow baru: `/api/retrieve` sentiasa return top-5 chunks (pgvector, unchanged) → `completion.ts` panggil re-ranker (`generateObject`, structured output) → re-ranker tentukan chunk mana relevan → baru `streamText` guna chunk relevan sahaja. Kalau re-ranker kata insufficient, instant JSON + unanswered question (sama flow sekarang), tapi dengan `reasoning` dari re-ranker tentang apa yang missing.
+
+2. **Re-ranker lives di Next.js** (ADR-004 — semua LLM completion dari Next.js). File baharu: `frontend/src/lib/chat/reRanker.ts`. Satu `generateObject` call (zod schema: `{sufficient, relevant_chunk_indices, reasoning}`) — bukan `streamText`, bukan route handler berasingan, cuma satu function call dari `completion.ts`'s `handleChatMessage`. System prompt suruh LLM baca 5 chunk + soalan, tentukan mana betul-betul relevan, be strict tentang wrong product / tangentially related topics.
+
+3. **Model re-ranker: DeepSeek** (keputusan founder). Task simple — klasifikasi binari relevan/tidak — tak perlu reasoning tinggi, DeepSeek lebih dari cukup. Kos: ~300-500 input token + ~50-100 output token ≈ **$0.0003 per call**. Tambahan $0.05/hari untuk 50 agent × 10 soalan × 30% insufficient rate.
+
+4. **`RetrievalController` stop compute `sufficient`.** Field `sufficient` dibuang dari response JSON — caller (Next.js) sendiri yang decide via re-ranker, bukan Laravel via threshold math. Gatekeeper layer 3 (pg_trgm exact match pada `question_variations`) kekal untouched — zero-cost short-circuit masih berlaku sebelum embedding dipanggil. Roleplay grounding (Phase 6, ROLE-6 — `roleplay/completion.ts` panggil `/api/retrieve`) tak terjejas — ia tak pernah baca `sufficient` field, cuma perlukan `chunks` array.
+
+5. **Answer generation hanya guna chunk yang re-ranker pilih** — bukan semua 5. `buildSystemPrompt()` terima filtered chunk array. `message_sources` hanya attach source untuk chunk yang actually digunakan. Kalau re-ranker kata insufficient, `relevant_chunk_indices` kosong dan `reasoning` explain gap: contoh "No chunk mentions FWD Majestic — closest is Medical Care+ which is a different product."
+
+6. **`unanswered_questions` dapat column baharu `missing_context` (nullable text).** Diisi re-ranker's `reasoning` bila insufficient. Dipapar di **kedua-dua** agent-facing `ResolvedQuestionView` (agent tahu "soalan saya tak dapat jawab sebab knowledge base tak cover produk ni") dan leader review screen (leader tahu exactly apa knowledge gap untuk diisi). Founder pilih papar kedua-dua belah — transparency.
+
+7. **`retrieval_similarity_threshold` column + `system_settings` field TIDAK disentuh.** Column kekal dalam schema (untuk rollback safety), tapi tak dibaca oleh mana-mana code path lagi. Drop dalam cleanup migration berasingan kemudian — bukan sebahagian ADR ni. Founder pilih "biar dulu".
+
+**Build order** (3 slice, ikut precedent setiap ADR lain — follow, jangan re-derive):
+
+0. **Backend** — migration `unanswered_questions.missing_context` (nullable text). `RetrievalController::retrieve()` buang `$sufficient` computation + `$threshold` read — sentiasa return `chunks` array penuh (top-5) dengan `similarity_score` metadata, cuma `sufficient` field dikeluarkan dari response. Gatekeeper layer 3 untouched. Tests: verify response shape baru (chunks sentiasa ada bila retrieval berjaya), verify roleplay grounding `/api/retrieve` call still works.
+
+1. **Re-ranker + wiring** — `frontend/src/lib/chat/reRanker.ts` (`generateObject` + zod schema + system prompt). `completion.ts`'s `handleChatMessage`: selepas `/api/retrieve` return, panggil re-ranker; kalau sufficient, terus ke `streamText` dengan chunk terpilih sahaja; kalau insufficient, instant JSON + `after()` cipta unanswered question dengan `missing_context`. `buildSystemPrompt()` terima filtered chunk array. `message_sources` hanya attach chunk indices dari re-ranker. `completion.ts`'s `INSUFFICIENT_KNOWLEDGE_REPLY` kekal (agent-facing message), tapi unanswered question record dapat context tambahan.
+
+2. **Verify** — full backend test suite. Real browser end-to-end: test BM query yang sebelum ni gagal (score bawah 0.65), confirm sekarang lulus bila LLM judge relevan; test "fwd majestic" → confirm dapat insufficient dengan reasoning berguna ("no chunk about FWD Majestic"); test "rendang"/unrelated → confirm masih insufficient. `tsc --noEmit` + `npm run lint` clean. Kemaskini `docs/progress.md`. *(Built 2026-08-08 — backend suite 540/540, re-ranker verified against real DeepSeek via scratch script, full browser click-through pending. See `docs/progress.md`'s ADR-038 section.)*
+
+**Rationale:** #1's hybrid approach selesai tiga kelemahan threshold numerik secara fundamental — bukan tweak parameter (turunkan threshold lagi), tapi tukar paradigma gate dari "math comparison" ke "semantic reasoning". LLM boleh faham BM native, boleh infer "fwd majestic" adalah nama produk walaupun 2 patah perkataan, dan boleh explain KENAPA insufficient (bukan sekadar "score bawah cut-off"). #2's "re-ranker in Next.js, not Laravel" ikut ADR-004 strictly — semua LLM completion dari Next.js, termasuk re-ranking. #3's DeepSeek untuk re-ranker ikut prinsip "jangan tambah provider ketiga" yang founder dah establish (ADR-027 pilih GPT-4o untuk roleplay instead of Anthropic explicitly untuk kurangkan bilangan provider). #4's decision untuk stop compute `sufficient` di Laravel (bukan sekadar ignore) sengaja — elak dua punca kebenaran untuk satu keputusan yang sama (Laravel kata sufficient=true tapi LLM kata insufficient, atau sebaliknya). #7's "jangan drop column dulu" ikut prinsip defensive — senang rollback ke old behavior kalau re-ranker approach ada isu critical dalam real-world testing.
+
+**Consequence:** `unanswered_questions` dapat column `missing_context` (nullable text). `RetrievalController::retrieve()` response shape berubah — `sufficient` field hilang, `chunks` sentiasa populated bila ada hasil pgvector. `completion.ts`'s `handleChatMessage` dapat call re-ranker antara retrieval dan answer generation; outcome 4 (insufficient) berubah dari "instant JSON, zero LLM cost" ke "instant JSON, satu `generateObject` re-ranker call". `buildSystemPrompt()` signature berubah — terima filtered chunks, bukan all-5. Frontend `ResolvedQuestionView.tsx` dapat papar `missing_context`. **Tiada** perubahan pada gatekeeper layers 1-3, **tiada** perubahan pada roleplay grounding, **tiada** perubahan pada `system_settings` table/Settings UI. Backward-compatible sepenuhnya untuk roleplay — `/api/retrieve` response masih ada `chunks` array dengan shape sama, cuma `sufficient` field optional yang roleplay tak pernah baca. Build order 0-2 di atas jadi authoritative slice sequence — ikut, jangan re-derive.
+
+---
+
+## ADR-039: Sales Role-play — "Quick Drill" diganti "On-the-Spot Coach", methodology jadi embedded default global, training type jadi optional
+
+**Status:** Accepted — dikunci selepas sesi grilling berfasa (chat-based, bukan `AskUserQuestion` berstruktur) 2026-08-08, dipicu feedback client FWD Takaful semasa presentation. Client kagum dengan prompt ChatGPT yang mereka bina sendiri (consultative-selling methodology + roleplay coach) dan mahu keupayaan yang sama dalam Nakhoda. Menyebelahi keputusan ADR-033 (Quick Drill) dan ADR-034 (evaluation_method) — supersede dua-dua.
+
+### Konteks
+
+Client FWD Takaful menghantar ejen ke sekolah untuk bantu cikgu restructure hutang sambil jual insurans. Keperluan sebenar yang dinyatakan: **selepas sesi sebenar dengan cikgu** (agent pergi tandas/keluar sekejap), ejen nak tanya LLM "jawapan mana yang lebih baik untuk close customer" terhadap situasi yang berlaku — **bantuan hidup, bukan latihan**. Ini berbeza dari Quick Drill (ADR-033, roleplay pendek 5-round) yang masih "berlatih lawan customer simulated". Tiga isu dikenal pasti semasa grilling:
+1. Quick Drill adalah **latihan**, bukan bantuan — struktur AI-customer + 5-round + per-round tip tidak padan dengan keperluan "beri saya jawapan yang lebih baik untuk situasi sebenar saya".
+2. Methodology `evaluation_method` (ADR-034, 3 kolum + injection di training type/scenario/session) menjadi berlebihan — client mahu methodology **sentiasa** digunakan, bukan konfigurasi per-org yang leader kena isi.
+3. Terlalu banyak field/filter yang agent/leader kena isi — friction menolak penggunaan.
+
+### Decision
+
+1. **Mode `quick_drill` diganti `on_the_spot`** (bukan mode ketiga — Quick Drill dibuang sepenuhnya). On-the-Spot = perbualan coaching langsung di mana AI jadi **coach** (bukan customer), berbeza dari ROLE-5's "AI selalu customer" yang kekal untuk full_scenario. Satu klik mula — tiada pilihan scenario, tiada form.
+2. **Flow On-the-Spot**: coach buka dengan "Apa masalah/situasi awak yang boleh saya bantu? Terangkan, saya cuba bantu." → agent terangkan situasi (opsional + jawapan yang dia dah bagi ke cikgu) → coach fahamkan dulu (clarify kalau kabur; kalau jawapan agent tak diberikan, tanya "apa jawapan awak bagi?") → coach bagi 2-3 cadangan konkrit siap-guna, grounded pada approved knowledge + ikut methodology.
+3. **Model: GPT-4o** (`roleplayCompletionModel()`, `OPENAI_ROLEPLAY_API_KEY` sedia ada ADR-027) — model yang client kagum. Bukan DeepSeek. Coaching report kekal DeepSeek.
+4. **Methodology jadi embedded default global** — constant `DEFAULT_SALES_METHODOLOGY` dalam `frontend/src/lib/roleplay/methodology.ts` (versi dilaras dari methodology client, ~175 patah perkataan, imperative, tiada arahan format — format/round/skor/bahasa dikawal Nakhoda). Disuntik ke **3 titik**: (a) prompt on-the-spot coach, (b) full-scenario `buildSystemPrompt()` — customer react bila ejen langgar method, (c) coaching report `coaching.ts` — jadi rubric grading. **Menggantikan** mekanik `evaluation_method` ADR-034 sepenuhnya.
+5. **`evaluation_method` dibuang** (3 kolum: `roleplay_training_types`, `roleplay_scenarios`, `roleplay_sessions`) + conditional block injection di `completion.ts`/`coaching.ts`/`generateRoundFeedback`. `generateRoundFeedback` sendiri mati bersama Quick Drill.
+6. **`roleplay_messages.round_feedback` dibuang** (redundant selepas Quick Drill mati). `roleplay_messages.role` tambah nilai `coach`.
+7. **Training type jadi OPTIONAL** (ADR-026 #6's `roleplay_scenarios.training_type_id` → nullable). Dropdown kekal dalam form Add/Edit Scenario tapi tak wajib — kosong = "—" dalam table/history. Kategori (Objection Handling, Cold Approach, dll) masih boleh guna; friction minimum. On-the-Spot tiada kaitan training type langsung.
+8. **Snapshot columns nullable** (`scenario_title`, `training_type_name`, `customer_personality`, `difficulty`, `situation_brief`) — on-the-spot tiada scenario, nilai null. Full_scenario tetap isi macam biasa.
+9. **Tiada coaching report** untuk on-the-spot (transkrip = hasil; end manual). `storeCoachingReport()` kekal untuk full_scenario sahaja.
+10. **Turn cap + rate limit per-agent** (server-side, tiada UI friction): on-the-spot dihad 15 turn agent/sesi (derived `COUNT()`, 422 bila capai — end manual, bukan auto-end); `POST .../messages` kena rate limit 10 turn/minit/agent (Laravel `RateLimiter`, 429). Sebab: satu GPT-4o key dikongsi seluruh platform; quota bulanan (1 unit/sesi) bukan gate masa-nyata.
+11. **Kapasiti GPT-4o: satu key + tier upgrade** — bukan multi-key rotation. Fakta teknikal: OpenAI rate limit ikut organisation/project, BUKAN per-key; berapa banyak key pun dalam account sama kongsi bucket yang sama. Multi-project berasingan satu-satunya cara failover sebenar, ditolak atas complexity (provider.ts rotation + retry pada 429) tanpa bukti keperluan. Tier upgrade adalah penyelesaian betul.
+12. **Quota**: on-the-spot = 1 unit `monthly_roleplay_quota`, pool sama (pattern ADR-033 #7 dikekalkan, `UsageService` COUNT tak berubah).
+13. **Voice transcription ditangguh** — keperluan infra (rakaman MediaRecorder, STT provider, R2 storage, async job) + isu consent untuk rakam customer sebenar. ADR future berasingan.
+
+### Rationale
+
+- #1/#2/#3: Keperluan client adalah **bantuan hidup**, bukan latihan. Quick Drill berulang masalah yang ADR-033 cuba selesaikan — masih roleplay. On-the-Spot sebagai coach-conversation adalah satu-satunya bentuk yang betul-betul padan ("lepas sesi, taip situasi, dapat cadangan").
+- #4/#5: Methodology `evaluation_method` bawa beban konfigurasi (3 kolum, inherit/override, prompt template) tanpa nilai berbeza untuk MVP — client mahu method FWD **sentiasa** jadi asas. Satu constant global lebih mudah dilaras dan zero config, selari prinsip "automate, kurangkan friction" founder. Risiko didedah eksplisit: non-FWD org (multi-vertical, ADR-008) dapat method FWD juga — diterima sebagai keputusan MVP, senang naik taraf ke org-level setting kemudian.
+- #10/#11: Koncurrency untuk "berpuluh-ratus agent" — bottleneck sebenar ialah satu GPT-4o key (rate limit per-org, bukan per-key). Turn cap + rate limit per-agent ratakan beban automatik; tier upgrade naikkan kapasiti sebenar. Kedua-dua server-side, tidak menambah friction UI.
+
+### Consequence
+
+**Backend:**
+- Migration 1: `roleplay_sessions.mode` enum `quick_drill` → `on_the_spot` (Postgres `ALTER TYPE`, sqlite driver-guard); `roleplay_messages.role` tambah `coach`; drop `round_feedback`.
+- Migration 2: drop 3 kolum `evaluation_method`; jadikan 5 snapshot columns nullable; `roleplay_scenarios.training_type_id` → nullable.
+- `RoleplaySessionController::store()`: terima `mode=on_the_spot` tanpa scenario (tiada random pick, snapshot null); buang resolution evaluation_method.
+- `storeMessage()`: allow `role=coach`; buang 5-round cap + auto-end quick_drill; tambah turn-cap on_the_spot (15) + rate limiter (10/minit/agent).
+- `RoleplayScenarioController`/`RoleplayTrainingTypeController`: buang validation/fill `evaluation_method`; buang required `training_type_id`.
+- Models: buang `evaluation_method` dari `#[Fillable]`.
+- Tests: schema (enum/nullable/drop), store mode-aware, turn cap, rate limit, org-isolation, `role=coach`, training-type optional.
+
+**Frontend:**
+- `methodology.ts` baharu: `DEFAULT_SALES_METHODOLOGY`.
+- `completion.ts`: `buildOnTheSpotCoachPrompt()` + `handleOnTheSpotTurn()` + `generateOnTheSpotOpening()` (GPT-4o, embed methodology + grounding + org language); full-scenario `buildSystemPrompt()` ganti block evaluation_method dengan `DEFAULT_SALES_METHODOLOGY`; buang `generateRoundFeedback`.
+- `coaching.ts`: buang `methodologyRubric` + cabang quick_drill; embed `DEFAULT_SALES_METHODOLOGY`.
+- `RoleplaySessionChat.tsx`: mode-aware coach bubble (bukan customer), tiada round badge/tip, End tanpa report.
+- `RoleplayScenariosManager.tsx`: butang "On-the-Spot" (ganti "Quick Drill"); form training-type optional.
+- `RoleplayTrainingTypesManager.tsx`: buang textarea methodology + prompt template.
+- `RoleplayHistoryManager.tsx`: filter/badge "On-the-Spot".
+- `api.ts`: `createOnTheSpotSession()`, types update.
+
+**Docs:** supersede ADR-033 + ADR-034, update `progress.md`.
+
+**Build order (ADR-018 vertical-slice):**
+0. Schema migration (mode rename, role coach, drop round_feedback/evaluation_method, nullable columns) + tests
+1. Backend store/storeMessage mode-aware + turn cap + rate limit + tests
+2. Frontend methodology.ts + on-the-spot prompts (completion.ts) + routes
+3. Frontend UI (session chat mode-aware, scenarios button, history badge, form cleanup)
+4. Full-scenario methodology embed + coaching.ts cleanup
+5. Docs + verify

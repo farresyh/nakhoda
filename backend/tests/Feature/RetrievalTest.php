@@ -90,7 +90,7 @@ class RetrievalTest extends TestCase
             ->assertOk();
     }
 
-    public function test_no_knowledge_at_all_is_insufficient(): void
+    public function test_no_knowledge_at_all_returns_empty_chunks(): void
     {
         $organization = Organization::factory()->create();
 
@@ -98,7 +98,7 @@ class RetrievalTest extends TestCase
             ->postJson('/api/retrieve', ['query' => 'How does claims processing work?'])
             ->assertOk();
 
-        $response->assertJson(['gatekeeper_match' => false, 'sufficient' => false, 'chunks' => []]);
+        $response->assertJson(['gatekeeper_match' => false, 'chunks' => []]);
     }
 
     public function test_a_near_matching_question_variation_short_circuits_to_the_gatekeeper_response(): void
@@ -115,7 +115,6 @@ class RetrievalTest extends TestCase
 
         $response->assertJson([
             'gatekeeper_match' => true,
-            'sufficient' => true,
             'customer_response_example' => 'Claims are usually settled within 14 working days.',
         ]);
         // Zero-cost per ADR-012 — no embedding call reached.
@@ -148,10 +147,10 @@ class RetrievalTest extends TestCase
             ->postJson('/api/retrieve', ['query' => 'Anything at all'])
             ->assertOk();
 
-        $response->assertJson(['sufficient' => false, 'chunks' => []]);
+        $response->assertJson(['chunks' => []]);
     }
 
-    public function test_sufficient_chunks_are_returned_with_expected_shape(): void
+    public function test_chunks_are_returned_with_expected_shape(): void
     {
         $organization = Organization::factory()->create();
         $item = $this->publishedItemWithChunk(
@@ -164,7 +163,6 @@ class RetrievalTest extends TestCase
             ->postJson('/api/retrieve', ['query' => 'How is the premium calculated?'])
             ->assertOk();
 
-        $response->assertJsonPath('sufficient', true);
         $response->assertJsonPath('chunks.0.content', 'The premium is calculated based on age and coverage amount.');
         $response->assertJsonPath('chunks.0.is_official_fact', true);
         $response->assertJsonPath('chunks.0.knowledge_version_id', $item->current_version_id);
@@ -229,18 +227,4 @@ class RetrievalTest extends TestCase
         $this->assertFalse($contents->contains('Category B fact'));
     }
 
-    public function test_a_configured_threshold_higher_than_the_match_makes_it_insufficient(): void
-    {
-        $organization = Organization::factory()->create();
-        $this->publishedItemWithChunk($organization, versionOverrides: ['question_variations' => null, 'customer_response_example' => null]);
-        // sqlite fallback always scores a dummy distance of 0.1 (similarity
-        // 0.9) — a threshold above that should flip sufficient to false.
-        SystemSetting::factory()->create(['organization_id' => $organization->id, 'retrieval_similarity_threshold' => 0.95]);
-
-        $response = $this->actingAs($this->agent($organization))
-            ->postJson('/api/retrieve', ['query' => 'anything'])
-            ->assertOk();
-
-        $response->assertJsonPath('sufficient', false);
-    }
 }

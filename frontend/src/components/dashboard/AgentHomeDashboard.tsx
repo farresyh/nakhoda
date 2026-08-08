@@ -2,12 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { RefreshCw, Zap } from "lucide-react";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { useAuth } from "@/context/AuthContext";
 import { AlertIcon, BellIcon, ChatIcon, PaperPlaneIcon, TaskIcon } from "@/icons";
-import { AgentDashboard as AgentDashboardData, ApiError, getAgentDashboard } from "@/lib/api";
+import { AgentDashboard as AgentDashboardData, ApiError, createOnTheSpotSession, getAgentDashboard } from "@/lib/api";
 
 // HOME-3 — hardcoded default array shown whenever the org hasn't
 // customized system_settings.quick_start_prompts (docs/adr.md ADR-028 #17,
@@ -22,8 +23,10 @@ const DEFAULT_QUICK_START_PROMPTS = [
 
 export default function AgentHomeDashboard() {
   const { user } = useAuth();
+  const router = useRouter();
   const [data, setData] = useState<AgentDashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isStartingOnTheSpot, setIsStartingOnTheSpot] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -41,6 +44,21 @@ export default function AgentHomeDashboard() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // ADR-039 #1 — one-click On-the-Spot entry from the dashboard, same as
+  // the scenarios page button: the AI coach asks the situation directly.
+  async function handleStartOnTheSpot() {
+    if (isStartingOnTheSpot) return;
+    setIsStartingOnTheSpot(true);
+    setError(null);
+    try {
+      const session = await createOnTheSpotSession();
+      router.push(`/roleplay/${session.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Unable to start an On-the-Spot session.");
+      setIsStartingOnTheSpot(false);
+    }
+  }
 
   const prompts = data?.quick_start_prompts?.length ? data.quick_start_prompts : DEFAULT_QUICK_START_PROMPTS;
 
@@ -92,6 +110,28 @@ export default function AgentHomeDashboard() {
               {prompt}
             </Link>
           ))}
+        </div>
+      </div>
+
+      {/* ADR-039 #1 — On-the-Spot coach, one-click: the AI coach asks the
+          situation, no scenario/form selection. */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">On-the-Spot Coaching</h4>
+            <p className="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">
+              Just finished a call with a customer? Get a better reply for the situation you faced.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            startIcon={<Zap className="h-4 w-4" />}
+            onClick={handleStartOnTheSpot}
+            disabled={isStartingOnTheSpot}
+          >
+            {isStartingOnTheSpot ? "Starting…" : "On-the-Spot"}
+          </Button>
         </div>
       </div>
 
@@ -177,7 +217,7 @@ export default function AgentHomeDashboard() {
                 <span className="flex items-center gap-3 truncate">
                   <TaskIcon className="size-4 shrink-0 text-gray-400" />
                   <span className="truncate text-theme-sm font-medium text-gray-800 dark:text-white/90">
-                    {s.scenario_title}
+                    {s.scenario_title ?? "On-the-Spot coaching"}
                   </span>
                 </span>
                 <div className="flex shrink-0 items-center gap-2">

@@ -61,6 +61,7 @@ class UnansweredQuestionController extends Controller
                 'nullable', 'integer',
                 Rule::exists('knowledge_categories', 'id')->where('organization_id', $organizationId),
             ],
+            'missing_context' => ['nullable', 'string'],
         ]);
 
         $questionText = trim($data['question_text']);
@@ -88,6 +89,7 @@ class UnansweredQuestionController extends Controller
             'scope' => $data['scope'] ?? null,
             'product_id' => $data['product_id'] ?? null,
             'category_id' => $data['category_id'] ?? null,
+            'missing_context' => $data['missing_context'] ?? null,
             'embedding' => $embedding,
             'best_match_id' => $bestMatchId,
             'best_match_similarity' => $bestMatchSimilarity,

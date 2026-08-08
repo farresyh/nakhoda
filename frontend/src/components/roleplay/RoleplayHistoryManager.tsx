@@ -12,16 +12,19 @@ import {
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import Badge from "@/components/ui/badge/Badge";
-import { TrendingUp, Zap } from "lucide-react";
+import { TrendingUp, UserRound } from "lucide-react";
 import { ApiError, RoleplaySession, createRoleplaySession, listRoleplaySessions } from "@/lib/api";
 
 const MODE_FILTERS: Array<{ value: "all" | RoleplaySession["mode"]; label: string }> = [
   { value: "all", label: "All modes" },
   { value: "full_scenario", label: "Full Scenario" },
-  { value: "quick_drill", label: "Quick Drill" },
+  { value: "on_the_spot", label: "On-the-Spot" },
 ];
 
-const NEXT_DIFFICULTY: Record<RoleplaySession["difficulty"], RoleplaySession["difficulty"]> = {
+// ADR-039 #8 — session.difficulty is null for on_the_spot sessions; the
+// "Harder" ladder only applies to full_scenario sessions that have one.
+type Difficulty = NonNullable<RoleplaySession["difficulty"]>;
+const NEXT_DIFFICULTY: Record<Difficulty, Difficulty> = {
   easy: "medium",
   medium: "hard",
   hard: "hard",
@@ -61,8 +64,8 @@ export default function RoleplayHistoryManager() {
     refresh();
   }, []);
 
-  async function handleRepeat(session: RoleplaySession, difficulty: RoleplaySession["difficulty"]) {
-    if (!session.roleplay_scenario_id) return;
+  async function handleRepeat(session: RoleplaySession, difficulty: Difficulty) {
+    if (!session.roleplay_scenario_id || !session.difficulty) return;
     setRepeatingId(session.id);
     setListError(null);
     try {
@@ -141,24 +144,24 @@ export default function RoleplayHistoryManager() {
                 <TableRow key={session.id}>
                   <TableCell className="px-5 py-4 text-start">
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
-                      {session.scenario_title}
+                      {session.scenario_title ?? "On-the-Spot coaching"}
                     </span>
                     <span className="block text-gray-500 text-theme-xs dark:text-gray-400">
-                      {session.training_type_name}
+                      {session.training_type_name ?? "Coach session"}
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    {session.mode === "quick_drill" ? (
+                    {session.mode === "on_the_spot" ? (
                       <Badge size="sm" color="warning">
-                        <Zap className="mr-1 inline h-3 w-3" />
-                        Quick Drill
+                        <UserRound className="mr-1 inline h-3 w-3" />
+                        On-the-Spot
                       </Badge>
                     ) : (
                       <Badge size="sm" color="light">Full Scenario</Badge>
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-gray-400">
-                    {session.difficulty}
+                    {session.difficulty ? session.difficulty : "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <Badge
@@ -176,11 +179,11 @@ export default function RoleplayHistoryManager() {
                       <Link href={`/roleplay/${session.id}`} className="text-theme-xs font-medium text-brand-500 hover:underline">
                         View
                       </Link>
-                      {session.status !== "active" && (
-                        session.roleplay_scenario_id ? (
+                      {session.status !== "active" && session.mode === "full_scenario" && (
+                        session.roleplay_scenario_id && session.difficulty ? (
                           <>
                             <button
-                              onClick={() => handleRepeat(session, session.difficulty)}
+                              onClick={() => handleRepeat(session, session.difficulty as Difficulty)}
                               disabled={repeatingId === session.id}
                               className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
                             >
@@ -188,7 +191,7 @@ export default function RoleplayHistoryManager() {
                             </button>
                             {session.difficulty !== "hard" && (
                               <button
-                                onClick={() => handleRepeat(session, NEXT_DIFFICULTY[session.difficulty])}
+                                onClick={() => handleRepeat(session, NEXT_DIFFICULTY[session.difficulty as Difficulty])}
                                 disabled={repeatingId === session.id}
                                 className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
                               >

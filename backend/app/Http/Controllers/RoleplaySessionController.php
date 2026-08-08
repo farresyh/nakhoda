@@ -7,6 +7,7 @@ use App\Models\RoleplaySession;
 use App\Models\User;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 
 /**
@@ -17,14 +18,22 @@ use Illuminate\Validation\Rule;
  * roleplay_scenario_id live, so a later scenario edit/deactivation never
  * rewrites what a past (or in-progress) session actually used.
  *
+ * ADR-039: `mode` is now full_scenario (the original flow, scenario required)
+ * or on_the_spot (the On-the-Spot Coach — no scenario, AI plays a coach, not
+ * a customer). Quick Drill is gone. on_the_spot sessions have null snapshot
+ * columns and are rate-limited/turn-capped per agent.
+ *
  * Turn-by-turn message persistence (storeMessage) is deliberately a plain
  * generic create — the actual grounding + LLM completion call lives in
  * Next.js (/llm/roleplay-turn, ADR-026 #3), which calls this endpoint twice
- * per turn (once for the agent's message, once for the simulated customer's
- * reply), mirroring MessageController::store()'s shape from Phase 4.
+ * per turn (once for the agent's message, once for the simulated
+ * customer's/coach's reply), mirroring MessageController::store()'s shape
+ * from Phase 4.
  */
 class RoleplaySessionController extends Controller
 {
+    public const ON_THE_SPOT_MAX_AGENT_TURNS = 15;
+
     public function index(Request $request)
     {
         $sessions = RoleplaySession::query()
@@ -40,17 +49,31 @@ class RoleplaySessionController extends Controller
         $user = $request->user();
 
         $data = $request->validate([
-            'mode' => ['nullable', Rule::in(['full_scenario', 'quick_drill'])],
-            // ADR-033 #1 — Quick Drill defaults to a random active scenario,
-            // so roleplay_scenario_id is only required for full_scenario;
-            // a leader/agent can still hand-pick one for quick_drill too.
-            'roleplay_scenario_id' => ['required_unless:mode,quick_drill', 'nullable', 'integer'],
+            'mode' => ['nullable', Rule::in(['full_scenario', 'on_the_spot'])],
+            // ADR-039 #1 — On-the-Spot needs no scenario (AI is a coach, not
+            // a customer): scenario_id is required for full_scenario and
+            // prohibited for on_the_spot (passing one is a caller bug, not
+            // something to silently ignore).
+            'roleplay_scenario_id' => ['required_unless:mode,on_the_spot', 'prohibited_if:mode,on_the_spot', 'nullable', 'integer'],
             'difficulty' => ['nullable', Rule::in(['easy', 'medium', 'hard'])],
         ]);
 
         $this->enforceRoleplayQuota($user, $usage);
 
         $mode = $data['mode'] ?? 'full_scenario';
+
+        if ($mode === 'on_the_spot') {
+            // No scenario — snapshot columns stay null. The agent describes
+            // the real situation in-conversation; there is nothing to copy.
+            $session = RoleplaySession::create([
+                'agent_id' => $user->id,
+                'roleplay_scenario_id' => null,
+                'mode' => 'on_the_spot',
+                'status' => 'active',
+            ]);
+
+            return response()->json(['roleplay_session' => $session], 201);
+        }
 
         $visibleScenarios = RoleplayScenario::visibleTo($user)->where('status', 'active');
 
@@ -65,18 +88,13 @@ class RoleplaySessionController extends Controller
             'roleplay_scenario_id' => $scenario->id,
             'mode' => $mode,
             'scenario_title' => $scenario->title,
-            'training_type_name' => $scenario->trainingType->name,
+            'training_type_name' => $scenario->trainingType?->name,
             'product_id' => $scenario->product_id,
             'customer_personality' => $scenario->customer_personality,
             // ROLE-11 — repeat the same scenario or start a higher-difficulty
             // version; an explicit override wins, otherwise the scenario's own.
             'difficulty' => $data['difficulty'] ?? $scenario->difficulty,
             'situation_brief' => $scenario->situation_brief,
-            // ADR-034 #3 — resolved once here and snapshotted (never a live
-            // join on later reads), same discipline as every other column
-            // above: scenario's own override wins, else the training type's
-            // default, else null (no methodology instruction at all).
-            'evaluation_method' => $scenario->evaluation_method ?? $scenario->trainingType->evaluation_method,
             'status' => 'active',
         ]);
 
@@ -117,7 +135,6 @@ class RoleplaySessionController extends Controller
             'customer_personality' => $roleplaySession->customer_personality,
             'difficulty' => $roleplaySession->difficulty,
             'situation_brief' => $roleplaySession->situation_brief,
-            'evaluation_method' => $roleplaySession->evaluation_method,
             'status' => 'active',
         ]);
 
@@ -138,35 +155,37 @@ class RoleplaySessionController extends Controller
         abort_if($roleplaySession->agent_id !== $request->user()->id, 403, 'Not your session.');
 
         $data = $request->validate([
-            'role' => ['required', Rule::in(['agent', 'simulated_customer'])],
+            'role' => ['required', Rule::in(['agent', 'simulated_customer', 'coach'])],
             'content' => ['required', 'string'],
-            'round_feedback' => ['nullable', 'string'],
         ]);
 
-        // ADR-033 #3 — 5-round cap, derived COUNT(), backend-enforced. One
-        // round = one agent turn, so the 6th agent message is where the cap
-        // bites; the customer's 5th reply is still allowed through.
-        if ($roleplaySession->mode === 'quick_drill' && $data['role'] === 'agent') {
-            $agentTurnsSoFar = $roleplaySession->messages()->where('role', 'agent')->count();
-            abort_if($agentTurnsSoFar >= 5, 422, 'Quick Drill is limited to 5 rounds.');
+        // ADR-039 #10 — both burst protections apply to agent-authored
+        // messages only (the user's own typing), never to the backend's
+        // coach/simulated-customer replies that ride along each turn.
+        if ($data['role'] === 'agent') {
+            // Rate limit per agent — server-side only, no UI friction:
+            // protects the single shared GPT-4o key from a burst by one
+            // agent. 10 turns/minute is far above normal on-the-spot usage
+            // (an agent typing situation + reading suggestions is 2-4/min).
+            $rateKey = 'roleplay-turn:'.$request->user()->id;
+            if (RateLimiter::tooManyAttempts($rateKey, 10)) {
+                abort(429, 'Too many turns. Please wait a moment and try again.');
+            }
+            RateLimiter::hit($rateKey, 60);
+
+            // Turn cap (derived COUNT(), backend-enforced, same mechanism
+            // as the removed Quick-Drill 5-round cap). The 15th agent
+            // message is allowed through; the 16th is rejected. The agent
+            // ends the session manually when satisfied — no auto-end.
+            if ($roleplaySession->mode === 'on_the_spot') {
+                $agentTurnsSoFar = $roleplaySession->messages()->where('role', 'agent')->count();
+                abort_if($agentTurnsSoFar >= self::ON_THE_SPOT_MAX_AGENT_TURNS, 422, 'This On-the-Spot session has reached its turn limit.');
+            }
         }
 
         $message = $roleplaySession->messages()->create($data);
 
-        // ADR-033 #5 — round 5's customer reply completing (not an explicit
-        // End click) is what auto-ends a Quick Drill session. The abort_if
-        // above guarantees a 6th agent turn never reaches here, so a plain
-        // agent-turn count is a safe way to detect "that was round 5".
-        $sessionEnded = false;
-        if ($roleplaySession->mode === 'quick_drill' && $data['role'] === 'simulated_customer' && $roleplaySession->status === 'active') {
-            $agentTurnsSoFar = $roleplaySession->messages()->where('role', 'agent')->count();
-            if ($agentTurnsSoFar >= 5) {
-                $roleplaySession->update(['status' => 'ended', 'ended_at' => now()]);
-                $sessionEnded = true;
-            }
-        }
-
-        return response()->json(['roleplay_message' => $message, 'session_ended' => $sessionEnded], 201);
+        return response()->json(['roleplay_message' => $message], 201);
     }
 
     /**

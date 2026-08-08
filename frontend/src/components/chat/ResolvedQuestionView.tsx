@@ -48,9 +48,17 @@ export default function ResolvedQuestionView({ questionId }: { questionId: numbe
         <h2 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">{question.question_text}</h2>
 
         {isPending && (
-          <p className="text-theme-sm text-gray-500 dark:text-gray-400">
-            Your leader hasn&apos;t reviewed this yet — check back soon.
-          </p>
+          <>
+            <p className="text-theme-sm text-gray-500 dark:text-gray-400">
+              Your leader hasn&apos;t reviewed this yet — check back soon.
+            </p>
+            {question.missing_context && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-500/20 dark:bg-amber-500/10">
+                <p className="text-theme-xs font-medium text-amber-700 dark:text-amber-400">Why the assistant couldn&apos;t answer</p>
+                <p className="mt-1 text-theme-sm text-amber-600 dark:text-amber-300">{question.missing_context}</p>
+              </div>
+            )}
+          </>
         )}
 
         {question.status === "rejected" && (

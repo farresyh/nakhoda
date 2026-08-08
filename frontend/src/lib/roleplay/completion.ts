@@ -1,9 +1,9 @@
 import { generateText, type ModelMessage } from "ai";
 import { NextRequest } from "next/server";
-import { completionModel, roleplayCompletionModel } from "@/lib/ai/provider";
+import { roleplayCompletionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
-import { languageInstruction } from "@/lib/roleplay/language";
+import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
 
 async function getOrgLanguage(request: NextRequest): Promise<string> {
   try {
@@ -23,20 +23,21 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
 
 /**
  * Orchestrates one Sales Role-play turn for /llm/roleplay-turn (docs/prd.md
- * §8.5, docs/adr.md ADR-026). Deliberately simpler than Phase 4's chat turn
- * (src/lib/chat/completion.ts):
+ * §8.5, docs/adr.md ADR-026, ADR-039). Deliberately simpler than Phase 4's
+ * chat turn (src/lib/chat/completion.ts):
  *
  * - Uses roleplayCompletionModel() (GPT-4o), not completionModel() — a
  *   deliberate beta-test exception to ADR-006's DeepSeek default, scoped to
- *   this one call site only (docs/adr.md ADR-027). Coaching report
- *   generation (src/lib/roleplay/coaching.ts) is unaffected — still DeepSeek.
+ *   roleplay turns (docs/adr.md ADR-027). Applies to BOTH the full-scenario
+ *   simulated customer AND the On-the-Spot coach (ADR-039 #3). Coaching
+ *   report generation (src/lib/roleplay/coaching.ts) is unaffected — DeepSeek.
  *
  * - No gatekeeper layers 1-2 — the agent's message is sales dialogue, not a
  *   question to the AI, so blocking/canning it the way Phase 4 does to a
  *   genuine question would be wrong here (ADR-026 #3).
- * - No sufficiency gate / insufficient-refusal — a simulated customer with
- *   no grounding facts to hand just improvises in character; there's no
- *   "insufficient" outcome for a roleplay turn.
+ * - No sufficiency gate / insufficient-refusal — a simulated customer (or
+ *   coach) with no grounding facts to hand just improvises in character;
+ *   there's no "insufficient" outcome for a roleplay turn.
  * - Non-streaming (generateText, not streamText) and fully synchronous, no
  *   write-ahead/background persistence — ADR-026 didn't lock in Phase 4's
  *   reliability machinery for this flow, and a roleplay turn's latency
@@ -76,17 +77,16 @@ async function getSession(request: NextRequest, sessionId: number) {
 async function createMessage(
   request: NextRequest,
   sessionId: number,
-  role: "agent" | "simulated_customer",
-  content: string,
-  roundFeedback?: string
+  role: "agent" | "simulated_customer" | "coach",
+  content: string
 ) {
   const res = await backendFetch(request, `/api/roleplay-sessions/${sessionId}/messages`, {
     method: "POST",
-    body: JSON.stringify({ role, content, round_feedback: roundFeedback ?? null }),
+    body: JSON.stringify({ role, content }),
   });
   if (!res.ok) throw new RoleplayTurnError("Could not save the role-play message.", res.status);
-  const { roleplay_message, session_ended } = await res.json();
-  return { message: roleplay_message, sessionEnded: Boolean(session_ended) };
+  const { roleplay_message } = await res.json();
+  return roleplay_message;
 }
 
 async function fetchGroundingChunks(request: NextRequest, query: string, productId: number | null): Promise<RetrievedChunk[]> {
@@ -104,36 +104,40 @@ async function fetchGroundingChunks(request: NextRequest, query: string, product
     return data.chunks ?? [];
   } catch (error) {
     // Best-effort grounding (ADR-026 #3) — a failed retrieval call must not
-    // block the turn, the simulated customer just improvises instead.
+    // block the turn, the simulated customer/coach just improvises instead.
     console.error("[llm/roleplay-turn] grounding retrieval failed", error);
     return [];
   }
 }
 
-// ADR-033 #8 — accept/soften behavior keyed off the existing difficulty
-// enum, applies to BOTH roleplay modes (not quick_drill-specific). Gap
-// found during the ADR-033 grilling session itself: buildSystemPrompt used
-// to insert difficulty as raw text with no behavior mapping — the customer
-// never had any instruction for when it's allowed to soften or accept.
+// ADR-039 #4 — the accept/soften behavior keyed off the difficulty enum
+// applies to full_scenario sessions only (the On-the-Spot coach doesn't
+// role-play, it coaches). Kept from ADR-033 #8 verbatim.
 const ACCEPT_SOFTEN_RULES: Record<string, string> = {
   easy: "You soften and move toward accepting once the agent has handled just ONE of your objections/concerns reasonably well — you don't need everything addressed, a real easy-going customer moves on quickly once satisfied.",
   medium: "You soften and move toward accepting only after the agent has handled 2-3 of your objections/concerns reasonably well across the conversation — a moderate bar, not a pushover but not exhausting either.",
   hard: "You stay skeptical and keep raising concerns until the agent has genuinely addressed nearly every objection/concern you've raised in this conversation — only soften when it's clear almost nothing is left unaddressed.",
 };
 
+/**
+ * Full-scenario system prompt — the AI plays the simulated CUSTOMER (ROLE-5,
+ * ADR-026 #3). ADR-039 #4 — the default methodology is always injected so the
+ * customer reacts authentically when the agent follows or deviates from it
+ * (e.g. pushing back mildly when the agent states/assumes instead of asking,
+ * exactly like a real customer noticing a rushed interaction).
+ */
 function buildSystemPrompt(session: {
-  scenario_title: string;
-  training_type_name: string;
-  customer_personality: string;
-  difficulty: string;
-  situation_brief: string;
-  evaluation_method?: string | null;
+  scenario_title: string | null;
+  training_type_name: string | null;
+  customer_personality: string | null;
+  difficulty: string | null;
+  situation_brief: string | null;
 }, chunks: RetrievedChunk[], orgLanguage: string): string {
   const knowledge = chunks.length > 0
     ? chunks.map((chunk) => chunk.is_official_fact ? `[FAKTA RASMI] ${chunk.content}` : chunk.content).join("\n\n")
     : "(No specific approved facts matched this turn — stay in character and respond naturally without inventing specific figures, coverage details, or prices.)";
 
-  const acceptSoftenRule = ACCEPT_SOFTEN_RULES[session.difficulty] ?? ACCEPT_SOFTEN_RULES.medium;
+  const acceptSoftenRule = ACCEPT_SOFTEN_RULES[session.difficulty ?? "medium"] ?? ACCEPT_SOFTEN_RULES.medium;
 
   return [
     `You are role-playing as a CUSTOMER in a sales training exercise for an insurance/takaful agent. Scenario: "${session.scenario_title}" (training focus: ${session.training_type_name}).`,
@@ -147,19 +151,14 @@ function buildSystemPrompt(session: {
     "- Never invent specific facts, figures, prices, or coverage details that are not in the Approved Knowledge below. If asked something specific you don't know, react the way a real customer's counterpart-facing agent moment would — e.g. ask the agent to confirm, express mild impatience, or move the conversation on — without stating a number or fact you're not given.",
     "- Keep replies conversational and realistically brief, like a real customer texting or speaking, not an essay.",
     `- Whether you accept/soften or keep objecting: ${acceptSoftenRule}`,
-    // ADR-034 #4a — leader-authored sales methodology, optional (null for
-    // most scenarios today). React authentically to the agent following or
-    // deviating from it — e.g. push back mildly if they tell you things
-    // instead of asking, per the framework — same way a real customer would
-    // notice a rushed or pushy interaction, not a compliance checklist.
-    ...(session.evaluation_method
-      ? [
-          "",
-          "This training is graded against a specific sales methodology the agent is expected to follow:",
-          session.evaluation_method,
-          "React the way a real customer would to how well (or poorly) the agent follows this — e.g. mild pushback if they explain/assume things instead of asking, more openness if they discover your situation through good questions. Don't mention the methodology explicitly or coach the agent — just react in character.",
-        ]
-      : []),
+    // ADR-039 #4 — methodology is embedded, not leader-configured. The
+    // customer reacts to how well the agent follows it — mild pushback when
+    // they state/assume instead of asking, openness when they discover the
+    // customer's situation through good questions. Never coach or mention
+    // the methodology explicitly — react in character.
+    "",
+    "This agent's training follows a specific sales methodology. React the way a real customer would to how well the agent follows it:",
+    DEFAULT_SALES_METHODOLOGY,
     "",
     "Approved Knowledge available to ground your factual statements (if any):",
     knowledge,
@@ -167,13 +166,49 @@ function buildSystemPrompt(session: {
 }
 
 /**
+ * On-the-Spot Coach system prompt (docs/adr.md ADR-039 #2/#4) — the AI is a
+ * COACH helping an agent handle a real situation, not a role-play customer.
+ * Stages its own flow: open by asking the situation → understand/clarify →
+ * if the agent hasn't shared their reply yet, ask for it → then give
+ * concrete ready-to-use suggested replies, grounded + following the default
+ * methodology. Runs on GPT-4o (ADR-039 #3).
+ */
+function buildOnTheSpotCoachPrompt(chunks: RetrievedChunk[], orgLanguage: string): string {
+  const knowledge = chunks.length > 0
+    ? chunks.map((chunk) => chunk.is_official_fact ? `[FAKTA RASMI] ${chunk.content}` : chunk.content).join("\n\n")
+    : "(No approved knowledge matched this turn — keep suggestions grounded on what the agent tells you; never invent product facts, figures, or prices.)";
+
+  return [
+    "You are a SALES COACH helping an insurance/takaful agent handle a real conversation they are having with a customer. This is not a simulation — the agent is asking you for a better reply to a real situation.",
+    "",
+    "Conversation flow:",
+    "- If this is the very first message, open by asking the agent to describe the situation they're facing.",
+    "- Understand the situation before giving advice. If anything is unclear, ask ONE clarifying question.",
+    "- If the agent has not yet told you the reply they gave to the customer, ask what they said.",
+    `- Once you have both the situation and (where given) the agent's own attempt, give 2-3 concrete, ready-to-use suggested replies the agent can actually say to the customer. Keep each short, natural, and in this language: ${orgLanguage}.`,
+    "",
+    "The sales methodology this agent is trained against — shape your suggestions to follow it, and gently point out where the agent's attempt deviated from it:",
+    DEFAULT_SALES_METHODOLOGY,
+    "",
+    "Strict rules:",
+    "- You are ALWAYS the coach, never the customer, never the agent. Never role-play the customer.",
+    "- Never invent specific facts, figures, prices, or coverage details that are not in the Approved Knowledge below. Ground suggestions on approved knowledge; if it's missing, work with what the agent tells you.",
+    "- Don't restate the whole conversation back at the agent — go straight to actionable advice.",
+    "",
+    "Approved Knowledge available to ground your suggestions (if any):",
+    knowledge,
+  ].join("\n");
+}
+
+/**
  * Founder-requested flow change (2026-08-07, no ADR — small UX tweak, not an
- * architecture decision): the simulated customer opens the conversation by
- * stating their problem/objection first, instead of waiting for the agent
- * to type something to react to. Reuses the exact same system prompt turns
- * already build from (personality/difficulty/situation_brief/grounding) —
- * only difference is there's no prior agent message to respond to, so the
- * model is given a stage-direction-only user turn instead of real dialogue.
+ * architecture decision): the simulated customer/coach opens the conversation
+ * instead of waiting for the agent to type something. Full scenario: the
+ * customer states their problem/objection. On-the-Spot (ADR-039 #2): the
+ * coach asks what situation the agent needs help with. Reuses the same
+ * system-prompt turns the per-turn flow builds from — only difference is
+ * there's no prior agent message to respond to, so the model is given a
+ * stage-direction-only user turn instead of real dialogue.
  */
 export async function generateRoleplayOpening(request: NextRequest, sessionId: number) {
   const session = await getSession(request, sessionId);
@@ -185,8 +220,13 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
   }
 
   const orgLanguage = await getOrgLanguage(request);
-  const chunks = await fetchGroundingChunks(request, session.situation_brief, session.product_id);
-  const system = buildSystemPrompt(session, chunks, orgLanguage);
+  const isOnTheSpot = session.mode === "on_the_spot";
+  const chunks = isOnTheSpot
+    ? []
+    : await fetchGroundingChunks(request, session.situation_brief, session.product_id);
+  const system = isOnTheSpot
+    ? buildOnTheSpotCoachPrompt(chunks, orgLanguage)
+    : buildSystemPrompt(session, chunks, orgLanguage);
 
   const credentials = await getLlmCredentials(request);
   const { text } = await generateText({
@@ -195,55 +235,20 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
     messages: [
       {
         role: "user",
-        content:
-          "[Stage direction, not agent dialogue: open the conversation yourself as the customer. State your problem, question, or objection first, per the situation above — a real customer wouldn't wait silently for the agent to speak first. Reply with only the customer's opening line(s).]",
+        content: isOnTheSpot
+          ? "[Stage direction: this is the start of an On-the-Spot coaching session. Open by asking the agent what situation or problem they need help with, in one or two short sentences.]"
+          : "[Stage direction, not agent dialogue: open the conversation yourself as the customer. State your problem, question, or objection first, per the situation above — a real customer wouldn't wait silently for the agent to speak first. Reply with only the customer's opening line(s).]",
       },
     ],
   });
 
-  const { message } = await createMessage(request, sessionId, "simulated_customer", text);
+  const { message } = await createMessage(
+    request,
+    sessionId,
+    isOnTheSpot ? "coach" : "simulated_customer",
+    text
+  );
   return message;
-}
-
-/**
- * ADR-033 #4 — one short, real-time coaching tip on the agent's response
- * for this round, generated on DeepSeek (completionModel(), same model
- * coaching.ts's end-of-session report uses) in parallel with the GPT-4o
- * customer-dialogue call, never sequentially after it. Deliberately never
- * touches roleplayCompletionModel() — customer dialogue generation stays
- * 100% isolated from coaching (ADR-027's model separation).
- */
-async function generateRoundFeedback(
-  session: { training_type_name: string; difficulty: string; evaluation_method?: string | null },
-  priorMessages: Array<{ role: "agent" | "simulated_customer"; content: string }>,
-  agentResponse: string,
-  orgLanguage: string,
-  deepseekApiKey?: string
-): Promise<string> {
-  const lastObjection = [...priorMessages].reverse().find((m) => m.role === "simulated_customer")?.content
-    ?? "(opening turn — no prior customer objection yet)";
-
-  const { text } = await generateText({
-    model: completionModel(deepseekApiKey),
-    system: [
-      `You are a sales coach giving a quick, real-time tip during a "Quick Drill" training round (training focus: ${session.training_type_name}, difficulty: ${session.difficulty}).`,
-      "The trainee just replied to the simulated customer's objection below. Give ONE short, specific, actionable coaching tip (1-2 sentences) on how well they handled it this round — praise what worked, or suggest a concrete improvement. Do not restate the conversation, do not describe the whole session, keep it brief enough to read between rounds.",
-      // ADR-034 #4b — when set, grade primarily against this methodology
-      // (e.g. did they ask vs assume/state), not generic sales coaching.
-      ...(session.evaluation_method
-        ? [`This training is graded against this specific sales methodology — reference it directly in your tip: ${session.evaluation_method}`]
-        : []),
-      // Real bug, 2026-08-08: relying on the transcript's own language
-      // (with no explicit instruction) picked up Bahasa Melayu correctly
-      // most of the time but not reliably — 2 of 5 rounds came back in
-      // English in one real test despite a correct "ms" session snapshot.
-      languageInstruction(orgLanguage),
-      "Plain text only, no markdown formatting (no **bold**, no bullet markers) — this renders as a single line in the chat UI.",
-    ].join("\n"),
-    prompt: `Customer's objection: "${lastObjection}"\nAgent's response: "${agentResponse}"`,
-  });
-
-  return text.trim();
 }
 
 export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTurnBody) {
@@ -256,11 +261,14 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
     throw new RoleplayTurnError("This role-play session is no longer active.", 422);
   }
 
-  const priorMessages: Array<{ role: "agent" | "simulated_customer"; content: string }> = session.messages ?? [];
+  const priorMessages: Array<{ role: "agent" | "simulated_customer" | "coach"; content: string }> = session.messages ?? [];
 
   const orgLanguage = await getOrgLanguage(request);
   const chunks = await fetchGroundingChunks(request, body.message, session.product_id);
-  const system = buildSystemPrompt(session, chunks, orgLanguage);
+  const isOnTheSpot = session.mode === "on_the_spot";
+  const system = isOnTheSpot
+    ? buildOnTheSpotCoachPrompt(chunks, orgLanguage)
+    : buildSystemPrompt(session, chunks, orgLanguage);
 
   const history: ModelMessage[] = priorMessages.map((m) => ({
     role: m.role === "agent" ? "user" : "assistant",
@@ -268,26 +276,23 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
   }));
   history.push({ role: "user", content: body.message });
 
-  // docs/adr.md ADR-035 #2 — one credentials fetch covers both concurrent
-  // calls below (GPT-4o customer dialogue + DeepSeek round feedback).
   const credentials = await getLlmCredentials(request);
+  const { text: replyText } = await generateText({
+    model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
+    system,
+    messages: history,
+  });
 
-  // ADR-033 #4 — no new endpoint/round-trip: round_feedback rides along on
-  // the same agent-message create call below, so it must be known before
-  // that call fires. Both LLM calls run concurrently via Promise.all, not
-  // one after the other.
-  const [{ text: customerText }, roundFeedback] = await Promise.all([
-    generateText({ model: roleplayCompletionModel(credentials.openai_api_key ?? undefined), system, messages: history }),
-    session.mode === "quick_drill"
-      ? generateRoundFeedback(session, priorMessages, body.message, orgLanguage, credentials.deepseek_api_key ?? undefined)
-      : Promise.resolve(undefined),
-  ]);
+  const { message: agentMessage } = await createMessage(request, body.sessionId, "agent", body.message);
+  const { message: replyMessage } = await createMessage(
+    request,
+    body.sessionId,
+    isOnTheSpot ? "coach" : "simulated_customer",
+    replyText
+  );
 
-  const { message: agentMessage } = await createMessage(request, body.sessionId, "agent", body.message, roundFeedback);
-  // ADR-033 #5 — session_ended comes from THIS call (the customer's round-5
-  // reply), never the agent-message call above; the customer always speaks
-  // last in a round, so this is the one that can complete round 5.
-  const { message: customerMessage, sessionEnded } = await createMessage(request, body.sessionId, "simulated_customer", customerText);
-
-  return { agent_message: agentMessage, customer_message: customerMessage, session_ended: sessionEnded };
+  return {
+    agent_message: agentMessage,
+    customer_message: replyMessage,
+  };
 }

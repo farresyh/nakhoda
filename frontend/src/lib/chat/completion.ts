@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { runGatekeeper } from "@/lib/chat/gatekeeper";
+import { reRankChunks } from "@/lib/chat/reRanker";
 import { retryWithJitter } from "@/lib/chat/reliability";
 import { generateConversationTitle } from "@/lib/chat/titleGeneration";
 import { backendFetch } from "@/lib/server/backendFetch";
@@ -23,7 +24,7 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
 
 /**
  * Orchestrates one chat turn for /llm/chat (docs/prd.md §8.3/§10/§13,
- * docs/adr.md ADR-023). Six possible outcomes per turn, in order:
+ * docs/adr.md ADR-023, ADR-038). Six possible outcomes per turn, in order:
  *
  * 0. GET /api/usage/check's pool=chat status is 'blocked' (docs/adr.md
  *    ADR-029/ADR-032) — the org's monthly chat pool is exhausted, zero
@@ -32,21 +33,20 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
  * 2. Gatekeeper layer 2 (canned) — greeting/small-talk, zero cost.
  * 3. Gatekeeper layer 3 / /api/retrieve's gatekeeper_match — exact/near
  *    question_variations hit, zero embedding+LLM cost.
- * 4. /api/retrieve's sufficient=false — no LLM call for a factual answer
- *    (CHAT-6/CHAT-8's actual enforcement, not a prompt instruction). Also
- *    records an unanswered_questions row in the background (docs/prd.md
- *    §8.10 UQ-1, docs/adr.md ADR-024 #2).
- * 5. sufficient=true — the only outcome that calls an LLM at all, streamed
- *    to the agent immediately; persistence happens in the background via
- *    `after()` (ADR-023 #7), never blocking what the agent sees.
+ * 4. /api/retrieve returns chunks → LLM re-ranker (ADR-038) determines
+ *    relevance. If insufficient: one cheap `generateObject` call, instant
+ *    JSON, background unanswered_questions record with missing_context.
+ * 5. re-ranker sufficient=true — the only outcome that calls the full LLM
+ *    for answer generation, streamed to the agent immediately; persistence
+ *    happens in the background via `after()` (ADR-023 #7), never blocking
+ *    what the agent sees.
  *
  * Every outcome writes a message row up front (write-ahead,
  * response_status='in_progress') before doing anything else — outcomes
- * 0-4 fill it in synchronously (fast, no external LLM latency to hide);
- * only outcome 5 defers the fill-in to the background. Every outcome also
- * carries the chat pool's `usageStatus` ('ok'/'warning'/'blocked') so the
- * UI can show a non-numeric usage banner regardless of which outcome fired
- * (ADR-032 #3) — a turn that itself succeeds can still be sitting at 80%.
+ * 0-4 fill it in synchronously; only outcome 5 defers the fill-in to the
+ * background. Every outcome also carries the chat pool's `usageStatus`
+ * ('ok'/'warning'/'blocked') so the UI can show a non-numeric usage banner
+ * regardless of which outcome fired (ADR-032 #3).
  */
 
 type ChatRequestBody = {
@@ -255,7 +255,6 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   if (!retrieveRes.ok) throw new ChatError("Retrieval failed.", retrieveRes.status);
   const retrieval: {
     gatekeeper_match: boolean;
-    sufficient: boolean;
     knowledge_version_id?: number;
     customer_response_example?: string;
     chunks: RetrievedChunk[];
@@ -277,14 +276,27 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     );
   }
 
-  if (!retrieval.sufficient) {
-    // ADR-024 #2 — fired in the background via after(), same as CONV-3's
-    // title generation: the embedding call this makes on the Laravel side
-    // has real network latency, and this instant-JSON outcome must not
-    // wait on it. No retry-with-jitter here (unlike ADR-023 #7's message
-    // persistence) — losing one unanswered_questions record to a transient
-    // failure isn't the same failure class as losing a message the agent
-    // already saw; not worth the extra infra for Phase 5.
+  // ADR-038 — sufficiency is now an LLM semantic judgment, not a numeric
+  // threshold comparison. The re-ranker reads all retrieved chunks and
+  // determines which (if any) are genuinely relevant to the question.
+  const credentials = await getLlmCredentials(request);
+  const reRankResult = await reRankChunks(
+    body.message,
+    retrieval.chunks.map((chunk, i) => ({
+      index: i,
+      content: chunk.content,
+      similarity_score: chunk.similarity_score,
+    })),
+    credentials.deepseek_api_key ?? undefined,
+  );
+
+  if (!reRankResult.sufficient) {
+    // ADR-038 #6 — record the missing context from the re-ranker so the
+    // leader knows exactly what knowledge gap needs to be filled, not just
+    // "score below cut-off". Fired in the background via after(), same as
+    // the old ADR-024 #2 path — no retry-with-jitter here, losing one record
+    // to a transient failure isn't the same failure class as losing a
+    // message the agent already saw.
     after(async () => {
       try {
         const res = await backendFetch(request, "/api/unanswered-questions", {
@@ -293,6 +305,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
             conversation_id: conversationId,
             message_id: assistantMessage.id,
             question_text: body.message,
+            missing_context: reRankResult.reasoning,
           }),
         });
         if (!res.ok) throw new Error(`unanswered-questions create failed: ${res.status}`);
@@ -304,15 +317,14 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     return respondInstantly(INSUFFICIENT_KNOWLEDGE_REPLY, "insufficient", [], chatUsageStatus);
   }
 
-  // docs/adr.md ADR-035 #2 — only fetched on the one path that actually
-  // calls an LLM, so every zero-cost outcome above (blocked/canned/
-  // gatekeeper_match/insufficient/quota_exceeded) stays exactly as cheap as
-  // before this existed.
-  const credentials = await getLlmCredentials(request);
+  // ADR-038 #5 — only the chunks identified as relevant by the re-ranker
+  // are used for answer generation and recorded as message_sources.
+  const relevantChunks = reRankResult.relevant_chunk_indices.map((i) => retrieval.chunks[i]);
+
   const orgLanguage = await getOrgLanguage(request);
   const result = streamText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
-    system: buildSystemPrompt(retrieval.chunks, orgLanguage),
+    system: buildSystemPrompt(relevantChunks, orgLanguage),
     prompt: body.message,
   });
 
@@ -324,7 +336,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         attachSources(
           request,
           assistantMessage.id,
-          retrieval.chunks.map((chunk) => ({
+          relevantChunks.map((chunk) => ({
             knowledge_version_id: chunk.knowledge_version_id,
             chunk_source_field: chunk.chunk_source_field,
             chunk_index: chunk.chunk_index,
@@ -333,8 +345,6 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         )
       );
     } catch (error) {
-      // Every retry attempt failed — the row stays 'in_progress'. Nothing
-      // more to do here; the slice-7 sweep job is the intended backstop.
       console.error("[llm/chat] failed to persist the streamed answer after all retries", error);
     }
   });

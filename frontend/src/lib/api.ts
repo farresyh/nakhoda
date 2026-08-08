@@ -212,21 +212,18 @@ export async function reorderKnowledgeCategories(orderedIds: number[]): Promise<
 }
 
 // ROLE-2 (docs/prd.md §8.5, docs/adr.md ADR-026 #6). Agent+leader read
-// access; create/edit/toggle are leader-only (/api/leader/...).
+// access; create/edit/toggle are leader-only (/api/leader/...). ADR-039 —
+// evaluation_method is gone (methodology is a single embedded frontend
+// default, DEFAULT_SALES_METHODOLOGY).
 export type RoleplayTrainingType = {
   id: number;
   organization_id: number;
   name: string;
   status: "active" | "inactive";
-  // ADR-034 — reusable default sales methodology, verbatim-injected into
-  // the roleplay/coaching prompts for every scenario under this type
-  // (Scenario's own field can override it). null = no methodology.
-  evaluation_method: string | null;
 };
 
 export type RoleplayTrainingTypeInput = {
   name: string;
-  evaluation_method?: string | null;
 };
 
 export async function listRoleplayTrainingTypes(): Promise<RoleplayTrainingType[]> {
@@ -277,7 +274,9 @@ export type RoleplayScenario = {
   id: number;
   organization_id: number;
   created_by: number | null;
-  training_type_id: number;
+  // ADR-039 #7 — optional (nullable) since ADR-039; the form dropdown is no
+  // longer required.
+  training_type_id: number | null;
   product_id: number | null;
   title: string;
   customer_personality: string;
@@ -285,22 +284,18 @@ export type RoleplayScenario = {
   language: string;
   situation_brief: string;
   status: "active" | "inactive";
-  // ADR-034 — optional override of the training type's own
-  // evaluation_method. null (the default) means "inherit from training type".
-  evaluation_method: string | null;
   training_type?: RoleplayTrainingType;
   product?: Product | null;
   creator?: { id: number; name: string } | null;
 };
 
 export type RoleplayScenarioInput = {
-  training_type_id: number;
+  training_type_id?: number | null;
   product_id?: number | null;
   title: string;
   customer_personality: string;
   difficulty: "easy" | "medium" | "hard";
   situation_brief: string;
-  evaluation_method?: string | null;
 };
 
 export async function listRoleplayScenarios(): Promise<RoleplayScenario[]> {
@@ -344,11 +339,10 @@ export async function setRoleplayScenarioStatus(
 export type RoleplayMessage = {
   id: number;
   roleplay_session_id: number;
-  role: "agent" | "simulated_customer";
+  // ADR-039 #2 — 'coach' is the AI's role in an on_the_spot session; the
+  // full-scenario AI stays 'simulated_customer'.
+  role: "agent" | "simulated_customer" | "coach";
   content: string;
-  // ADR-033 #4 — a per-round DeepSeek coaching tip, quick_drill mode only;
-  // always null for full_scenario sessions and for the customer's own turns.
-  round_feedback?: string | null;
   created_at: string;
 };
 
@@ -357,19 +351,16 @@ export type RoleplaySession = {
   organization_id: number;
   agent_id: number;
   roleplay_scenario_id: number | null;
-  // ADR-033 #2 — full_scenario (default) or quick_drill.
-  mode: "full_scenario" | "quick_drill";
-  scenario_title: string;
-  training_type_name: string;
+  // ADR-039 #1 — full_scenario or on_the_spot (Quick Drill is gone).
+  mode: "full_scenario" | "on_the_spot";
+  // ADR-039 #8 — null for on_the_spot sessions (no scenario to snapshot).
+  scenario_title: string | null;
+  training_type_name: string | null;
   product_id: number | null;
-  customer_personality: string;
-  difficulty: "easy" | "medium" | "hard";
+  customer_personality: string | null;
+  difficulty: "easy" | "medium" | "hard" | null;
   language: string;
-  situation_brief: string;
-  // ADR-034 — resolved (scenario override ?? training type default ?? null)
-  // and snapshotted at session-creation time, same discipline as every
-  // other field above.
-  evaluation_method: string | null;
+  situation_brief: string | null;
   status: "active" | "ended" | "abandoned";
   coaching_strengths: string[] | null;
   coaching_improvement_areas: string[] | null;
@@ -386,17 +377,26 @@ export async function listRoleplaySessions(): Promise<Paginated<RoleplaySession>
   return data.roleplay_sessions;
 }
 
-// ADR-033 #1 — scenarioId is optional for mode="quick_drill" (backend
-// random-picks an active scenario when omitted); still required for the
-// default full_scenario mode.
+// scenarioId is required for the default full_scenario mode and must be
+// absent for on_the_spot (the backend 422s a scenario id there). The
+// on-the-spot entry point uses createOnTheSpotSession() below instead.
 export async function createRoleplaySession(
-  scenarioId?: number,
-  difficulty?: "easy" | "medium" | "hard",
-  mode?: "full_scenario" | "quick_drill"
+  scenarioId: number,
+  difficulty?: "easy" | "medium" | "hard"
 ): Promise<RoleplaySession> {
   const data = await leaderFetch<{ roleplay_session: RoleplaySession }>("/api/roleplay-sessions", {
     method: "POST",
-    body: JSON.stringify({ roleplay_scenario_id: scenarioId, difficulty, mode }),
+    body: JSON.stringify({ roleplay_scenario_id: scenarioId, difficulty, mode: "full_scenario" }),
+  });
+  return data.roleplay_session;
+}
+
+// ADR-039 #1 — one-click On-the-Spot start: no scenario, no difficulty.
+// The backend creates an on_the_spot session with null snapshot columns.
+export async function createOnTheSpotSession(): Promise<RoleplaySession> {
+  const data = await leaderFetch<{ roleplay_session: RoleplaySession }>("/api/roleplay-sessions", {
+    method: "POST",
+    body: JSON.stringify({ mode: "on_the_spot" }),
   });
   return data.roleplay_session;
 }
@@ -408,13 +408,13 @@ export async function getRoleplaySession(id: number): Promise<RoleplaySession> {
 
 // Calls /llm/roleplay-turn (Next.js), not Laravel directly — this is the
 // one call that runs grounding + the LLM completion for the simulated
-// customer's reply (ADR-026 #3), unlike every other roleplay-* function
-// here which talks straight to Laravel.
+// customer's/coach's reply (ADR-026 #3, ADR-039 #2), unlike every other
+// roleplay-* function here which talks straight to Laravel.
 export async function sendRoleplayTurn(
   sessionId: number,
   message: string
-): Promise<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage; session_ended: boolean }> {
-  return leaderFetch<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage; session_ended: boolean }>(
+): Promise<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }> {
+  return leaderFetch<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }>(
     "/llm/roleplay-turn",
     {
       method: "POST",
@@ -423,8 +423,10 @@ export async function sendRoleplayTurn(
   );
 }
 
-// Customer speaks first (2026-08-07 UX change) — called once automatically
-// right after a session loads with zero messages, not from a Send click.
+// Customer/coach speaks first (2026-08-07 UX change) — called once
+// automatically right after a session loads with zero messages, not from a
+// Send click. For on_the_spot sessions the "customer" is the coach asking
+// "what's the situation".
 export async function generateRoleplayOpening(sessionId: number): Promise<RoleplayMessage> {
   const data = await leaderFetch<{ customer_message: RoleplayMessage }>("/llm/roleplay-opening", {
     method: "POST",
@@ -834,7 +836,8 @@ export type DashboardRecentConversation = {
 
 export type DashboardRecentRoleplaySession = {
   id: number;
-  scenario_title: string;
+  // ADR-039 #8 — null for on_the_spot sessions.
+  scenario_title: string | null;
   status: "active" | "ended" | "abandoned";
   coaching_score: number | null;
   created_at: string;
@@ -890,6 +893,7 @@ export type UnansweredQuestionDetail = UnansweredQuestionSummary & {
   message_id: number | null;
   knowledge_item_id: number | null;
   resolution_answer_text: string | null;
+  missing_context: string | null;
   resolved_at: string | null;
   resolved_by: TeamLeader | null;
   best_match: { id: number; question_text: string; status: UnansweredQuestionStatus } | null;
@@ -907,6 +911,7 @@ export type OwnUnansweredQuestion = {
   question_text: string;
   status: UnansweredQuestionStatus;
   resolution_answer_text: string | null;
+  missing_context: string | null;
   resolved_at: string | null;
   knowledge_item: { id: number; title: string; current_version: { approved_content: string } | null } | null;
 };

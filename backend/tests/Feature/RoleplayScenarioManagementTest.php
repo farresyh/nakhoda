@@ -165,4 +165,23 @@ class RoleplayScenarioManagementTest extends TestCase
         $this->actingAs($agentA)->putJson("/api/roleplay-scenarios/{$scenarioB->id}", ['title' => 'Nope'])
             ->assertNotFound();
     }
+
+    public function test_leader_can_create_a_scenario_without_a_training_type(): void
+    {
+        // ADR-039 #7 — training type is optional; blank = uncategorized.
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+
+        $response = $this->actingAs($leader)->postJson('/api/roleplay-scenarios', [
+            'training_type_id' => null,
+            'product_id' => null,
+            'title' => 'Uncategorized cold approach',
+            'customer_personality' => 'hesitant',
+            'difficulty' => 'medium',
+            'situation_brief' => 'A teacher hesitating to discuss finances.',
+        ]);
+
+        $response->assertCreated();
+        $this->assertNull($response->json('roleplay_scenario.training_type_id'));
+    }
 }

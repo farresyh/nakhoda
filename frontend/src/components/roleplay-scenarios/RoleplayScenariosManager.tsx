@@ -28,6 +28,7 @@ import {
   RoleplayScenario,
   RoleplayScenarioInput,
   RoleplayTrainingType,
+  createOnTheSpotSession,
   createRoleplayScenario,
   createRoleplaySession,
   listProducts,
@@ -44,20 +45,13 @@ const DIFFICULTY_OPTIONS = [
 ];
 
 const emptyForm: RoleplayScenarioInput = {
-  training_type_id: 0,
+  training_type_id: null,
   product_id: null,
   title: "",
   customer_personality: "",
   difficulty: "medium",
   situation_brief: "",
-  evaluation_method: "",
 };
-
-// ADR-034 #6 — same authoring aid as the Training Type form, scoped to
-// "override" framing since a scenario's field only matters when it differs
-// from its training type's own default.
-const EVALUATION_METHOD_HELP =
-  "Optional — overrides the training type's default methodology for this scenario only. Leave blank to inherit the training type's methodology (or generic coaching if it has none either). See the Training Type form for tips on writing one with an LLM.";
 
 /**
  * ROLE-4/12 (docs/prd.md §8.5), docs/adr.md ADR-017, ADR-026 #7. Ownership
@@ -74,7 +68,7 @@ export default function RoleplayScenariosManager() {
 
   const [scenarios, setScenarios] = useState<RoleplayScenario[]>([]);
   const [startingId, setStartingId] = useState<number | null>(null);
-  const [isStartingQuickDrill, setIsStartingQuickDrill] = useState(false);
+  const [isStartingOnTheSpot, setIsStartingOnTheSpot] = useState(false);
   const [trainingTypes, setTrainingTypes] = useState<RoleplayTrainingType[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -123,7 +117,7 @@ export default function RoleplayScenariosManager() {
 
   function openCreateModal() {
     setEditing(null);
-    setForm({ ...emptyForm, training_type_id: trainingTypes[0]?.id ?? 0 });
+    setForm({ ...emptyForm, training_type_id: trainingTypes[0]?.id ?? null });
     setFormError(null);
     openModal();
   }
@@ -137,7 +131,6 @@ export default function RoleplayScenariosManager() {
       customer_personality: scenario.customer_personality,
       difficulty: scenario.difficulty,
       situation_brief: scenario.situation_brief,
-      evaluation_method: scenario.evaluation_method ?? "",
     });
     setFormError(null);
     openModal();
@@ -147,7 +140,7 @@ export default function RoleplayScenariosManager() {
     setFormError(null);
     setIsSaving(true);
     try {
-      const payload = { ...form, evaluation_method: form.evaluation_method?.trim() || null };
+      const payload = { ...form, training_type_id: form.training_type_id || null };
       if (editing) {
         await updateRoleplayScenario(editing.id, payload);
       } else {
@@ -187,24 +180,29 @@ export default function RoleplayScenariosManager() {
     }
   }
 
-  // ADR-033 #1 — Quick Drill defaults to a random active scenario, so this
-  // entry point never asks which scenario first; roleplay_scenario_id is
-  // left undefined and the backend picks.
-  async function handleStartQuickDrill() {
-    setIsStartingQuickDrill(true);
+  // ADR-039 #1 — On-the-Spot is a one-click coach session: no scenario, no
+  // form, no difficulty. The backend creates an on_the_spot session directly.
+  async function handleStartOnTheSpot() {
+    setIsStartingOnTheSpot(true);
     setListError(null);
     try {
-      const session = await createRoleplaySession(undefined, undefined, "quick_drill");
+      const session = await createOnTheSpotSession();
       router.push(`/roleplay/${session.id}`);
     } catch (err) {
-      setListError(err instanceof ApiError ? err.message : "Unable to start a Quick Drill session — is there at least one active scenario?");
-      setIsStartingQuickDrill(false);
+      setListError(err instanceof ApiError ? err.message : "Unable to start an On-the-Spot session.");
+      setIsStartingOnTheSpot(false);
     }
   }
 
   const trainingTypeOptions = trainingTypes
     .filter((t) => t.status === "active")
     .map((t) => ({ value: String(t.id), label: t.name }));
+  // Include the editing scenario's own training type even if it has since
+  // been deactivated, so the edit form shows the current value.
+  if (editing?.training_type_id && !trainingTypeOptions.some((o) => o.value === String(editing.training_type_id))) {
+    const current = trainingTypes.find((t) => t.id === editing.training_type_id);
+    if (current) trainingTypeOptions.push({ value: String(current.id), label: current.name });
+  }
   const productOptions = products
     .filter((p) => p.status === "active")
     .map((p) => ({ value: String(p.id), label: p.name }));
@@ -222,10 +220,10 @@ export default function RoleplayScenariosManager() {
           size="sm"
           variant="outline"
           startIcon={<Zap className="h-4 w-4" />}
-          onClick={handleStartQuickDrill}
-          disabled={isStartingQuickDrill}
+          onClick={handleStartOnTheSpot}
+          disabled={isStartingOnTheSpot}
         >
-          {isStartingQuickDrill ? "Starting…" : "Quick Drill"}
+          {isStartingOnTheSpot ? "Starting…" : "On-the-Spot"}
         </Button>
         <Button size="sm" startIcon={<PlusIcon />} onClick={openCreateModal}>
           Add Scenario
@@ -370,15 +368,13 @@ export default function RoleplayScenariosManager() {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="scenario-training-type">
-                Training Type <span className="text-error-500">*</span>
-              </Label>
+              <Label htmlFor="scenario-training-type">Training Type</Label>
               <Select
                 key={`training-type-${editing?.id ?? "new"}`}
-                options={trainingTypeOptions}
-                placeholder="Select training type"
+                options={[{ value: "", label: "None (uncategorized)" }, ...trainingTypeOptions]}
+                placeholder="Select training type (optional)"
                 defaultValue={form.training_type_id ? String(form.training_type_id) : ""}
-                onChange={(value) => setForm({ ...form, training_type_id: Number(value) })}
+                onChange={(value) => setForm({ ...form, training_type_id: value ? Number(value) : null })}
               />
             </div>
             <div>
@@ -424,16 +420,6 @@ export default function RoleplayScenariosManager() {
               value={form.situation_brief}
               onChange={(value) => setForm({ ...form, situation_brief: value })}
             />
-          </div>
-          <div>
-            <Label htmlFor="scenario-evaluation-method">Evaluation Method Override</Label>
-            <TextArea
-              rows={4}
-              placeholder="Leave blank to inherit the training type's methodology"
-              value={form.evaluation_method ?? ""}
-              onChange={(value) => setForm({ ...form, evaluation_method: value })}
-            />
-            <p className="mt-1.5 text-theme-xs text-gray-500 dark:text-gray-400">{EVALUATION_METHOD_HELP}</p>
           </div>
           <div className="flex items-center justify-end gap-3">
             <Button size="sm" variant="outline" onClick={closeModal}>

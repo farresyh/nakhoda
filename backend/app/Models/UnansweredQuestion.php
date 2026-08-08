@@ -20,7 +20,7 @@ use Pgvector\Laravel\Vector;
     'organization_id', 'conversation_id', 'message_id', 'agent_id', 'question_text',
     'scope', 'product_id', 'category_id', 'status', 'assigned_to',
     'similar_question_count', 'best_match_id', 'best_match_similarity', 'merged_into_id',
-    'knowledge_item_id', 'resolution_answer_text', 'resolved_by', 'resolved_at', 'embedding',
+    'knowledge_item_id', 'resolution_answer_text', 'missing_context', 'resolved_by', 'resolved_at', 'embedding',
 ])]
 class UnansweredQuestion extends Model
 {

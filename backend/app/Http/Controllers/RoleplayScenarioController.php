@@ -45,15 +45,15 @@ class RoleplayScenarioController extends Controller
         $organizationId = $user->organization_id;
 
         $data = $request->validate([
-            'training_type_id' => ['required', Rule::exists('roleplay_training_types', 'id')->where('organization_id', $organizationId)],
+            // ADR-039 #7 — training type is optional; blank = uncategorized
+            // scenario (shows as "—" in the UI). No methodology inherits from
+            // it anymore — methodology is a single embedded default.
+            'training_type_id' => ['nullable', Rule::exists('roleplay_training_types', 'id')->where('organization_id', $organizationId)],
             'product_id' => ['nullable', Rule::exists('products', 'id')->where('organization_id', $organizationId)],
             'title' => ['required', 'string', 'max:255'],
             'customer_personality' => ['required', 'string', 'max:255'],
             'difficulty' => ['required', Rule::in(['easy', 'medium', 'hard'])],
             'situation_brief' => ['required', 'string'],
-            // ADR-034 #2 — optional override of the training type's own
-            // evaluation_method; null (the default) means "inherit".
-            'evaluation_method' => ['nullable', 'string'],
         ]);
 
         $scenario = RoleplayScenario::create($data + [
@@ -71,13 +71,12 @@ class RoleplayScenarioController extends Controller
         $organizationId = $request->user()->organization_id;
 
         $data = $request->validate([
-            'training_type_id' => ['sometimes', Rule::exists('roleplay_training_types', 'id')->where('organization_id', $organizationId)],
+            'training_type_id' => ['sometimes', 'nullable', Rule::exists('roleplay_training_types', 'id')->where('organization_id', $organizationId)],
             'product_id' => ['sometimes', 'nullable', Rule::exists('products', 'id')->where('organization_id', $organizationId)],
             'title' => ['sometimes', 'string', 'max:255'],
             'customer_personality' => ['sometimes', 'string', 'max:255'],
             'difficulty' => ['sometimes', Rule::in(['easy', 'medium', 'hard'])],
             'situation_brief' => ['sometimes', 'string'],
-            'evaluation_method' => ['sometimes', 'nullable', 'string'],
         ]);
 
         $roleplayScenario->update($data);

@@ -234,6 +234,7 @@ export default function KnowledgeAssistantChat() {
       <div className="border-t border-gray-200 p-4 dark:border-gray-800">
         <div className="flex items-end gap-3">
           <textarea
+            aria-label="Type a question"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {

@@ -20,20 +20,18 @@ use Pgvector\Laravel\Vector;
  * layers 1-2 (off-topic/injection block, greeting canned-reply) already ran
  * in Next.js before this was even called (ADR-023 #10).
  *
- * `sufficient` is the actual CHAT-6/CHAT-8 enforcement mechanism (PRD §10) —
- * callers must not invoke an LLM for a factual answer when it's false. This
- * endpoint does not create an unanswered_questions record itself — that
- * table doesn't exist until Phase 5; today, sufficient=false is simply
- * returned for the caller to handle.
+ * ADR-038 — this endpoint no longer computes `sufficient`. The sufficiency
+ * decision moved to Next.js's LLM re-ranker (reRanker.ts), which reads the
+ * top-5 chunks returned here and semantically judges relevance. Chunks are
+ * always returned when retrieval succeeds — callers decide what to do with
+ * them. Gatekeeper layer 3 (exact-match on question_variations) is
+ * unchanged and still short-circuits before any embedding cost is incurred.
  */
 class RetrievalController extends Controller
 {
-    // KNOW-12 ordering + context size for the LLM once sufficient=true —
-    // separate concern from the sufficiency threshold itself (docs/adr.md
-    // ADR-023 #8), which only gates the go/no-go decision.
+    // Top-N chunks for the caller (chat re-ranker, roleplay grounding) —
+    // each caller decides what to do with them.
     private const TOP_N = 5;
-
-    private const DEFAULT_SUFFICIENCY_THRESHOLD = 0.75;
 
     // Trigram similarity cut-off for the gatekeeper's near-match — a much
     // stricter bar than DOC-9's duplicate-detection heuristic (which uses
@@ -65,7 +63,6 @@ class RetrievalController extends Controller
         if ($match = $this->matchQuestionVariation($query)) {
             return response()->json([
                 'gatekeeper_match' => true,
-                'sufficient' => true,
                 'knowledge_version_id' => $match->id,
                 'customer_response_example' => $match->customer_response_example,
                 'chunks' => [],
@@ -129,32 +126,23 @@ class RetrievalController extends Controller
         }
 
         if ($chunks->isEmpty()) {
-            return response()->json(['gatekeeper_match' => false, 'sufficient' => false, 'chunks' => []]);
+            return response()->json(['gatekeeper_match' => false, 'chunks' => []]);
         }
 
-        $threshold = auth()->user()->organization->systemSetting?->retrieval_similarity_threshold
-            ?? self::DEFAULT_SUFFICIENCY_THRESHOLD;
-
-        // docs/adr.md ADR-036 #1 — topSimilarity is now the true nearest
-        // match (ranked by distance alone, without content_type bias).
-        $topSimilarity = 1 - $chunks->first()->distance;
-        $sufficient = $topSimilarity >= $threshold;
-
+        // ADR-038 — sufficiency is no longer computed here; callers (Next.js
+        // re-ranker for chat, or roleplay grounding) decide what to do with
+        // the chunks. Chunks are always returned when retrieval succeeds.
+        // KNOW-12 ordering: official facts first for prompt priority.
         return response()->json([
             'gatekeeper_match' => false,
-            'sufficient' => $sufficient,
-            // KNOW-12 — for display/prompt ordering, product_fact chunks
-            // still appear first so the LLM can prioritize official product
-            // facts when they conflict with sales guidance. This re-sort
-            // happens AFTER the sufficiency decision, not before it.
-            'chunks' => $sufficient ? $chunks->sortBy(fn (KnowledgeChunk $chunk) => $chunk->is_official_fact ? 0 : 1)->values()->map(fn (KnowledgeChunk $chunk) => [
+            'chunks' => $chunks->sortBy(fn (KnowledgeChunk $chunk) => $chunk->is_official_fact ? 0 : 1)->values()->map(fn (KnowledgeChunk $chunk) => [
                 'knowledge_version_id' => $chunk->knowledge_version_id,
                 'chunk_source_field' => $chunk->chunk_source_field,
                 'chunk_index' => $chunk->chunk_index,
                 'content' => $chunk->content,
                 'is_official_fact' => $chunk->is_official_fact,
                 'similarity_score' => 1 - $chunk->distance,
-            ])->values() : [],
+            ])->values(),
         ]);
     }
 

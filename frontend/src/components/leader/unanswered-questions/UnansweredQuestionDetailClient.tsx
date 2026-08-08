@@ -200,6 +200,13 @@ export default function UnansweredQuestionDetailClient({ questionId }: { questio
               </div>
             )}
 
+          {!isDecided && question.missing_context && (
+            <div className="mx-5 mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-500/20 dark:bg-amber-500/10">
+              <p className="text-theme-xs font-medium text-amber-700 dark:text-amber-400">Why the assistant couldn&apos;t answer</p>
+              <p className="mt-1 text-sm text-amber-600 dark:text-amber-300">{question.missing_context}</p>
+            </div>
+          )}
+
           {question.merged_questions.length > 0 && (
             <div className="mx-5 mt-4 space-y-1 rounded-lg border border-gray-200 px-4 py-3 dark:border-gray-800">
               <p className="text-theme-xs font-medium text-gray-500 dark:text-gray-400">

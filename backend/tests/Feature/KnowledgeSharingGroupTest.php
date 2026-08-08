@@ -244,7 +244,6 @@ class KnowledgeSharingGroupTest extends TestCase
 
         $response->assertJson([
             'gatekeeper_match' => true,
-            'sufficient' => true,
             'customer_response_example' => 'Claims are settled within 14 working days.',
         ]);
     }
