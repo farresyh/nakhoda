@@ -8,7 +8,15 @@ interface ModalProps {
   children: React.ReactNode;
   showCloseButton?: boolean; // New prop to control close button visibility
   isFullscreen?: boolean; // Default to false for backwards compatibility
+  /** Semantic width: sm=400px (confirm dialogs), md=560px (forms), lg=720px (preview/content-heavy). Ignored if className sets its own max-w-. */
+  size?: "sm" | "md" | "lg";
 }
+
+const sizeClasses = {
+  sm: "max-w-[400px]",
+  md: "max-w-[560px]",
+  lg: "max-w-[720px]",
+};
 
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
@@ -17,6 +25,7 @@ export const Modal: React.FC<ModalProps> = ({
   className,
   showCloseButton = true, // Default to true for backwards compatibility
   isFullscreen = false,
+  size,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -52,7 +61,9 @@ export const Modal: React.FC<ModalProps> = ({
 
   const contentClasses = isFullscreen
     ? "w-full h-full"
-    : "relative w-full rounded-3xl bg-white  dark:bg-gray-900";
+    : `relative w-full rounded-2xl bg-white dark:bg-gray-900 ${
+        size ? sizeClasses[size] : ""
+      }`;
 
   return (
     <div className="fixed inset-0 flex items-center justify-center overflow-y-auto modal z-99999">

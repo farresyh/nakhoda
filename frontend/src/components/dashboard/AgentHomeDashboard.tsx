@@ -91,7 +91,7 @@ export default function AgentHomeDashboard() {
       )}
 
       {/* Start-chat CTA + HOME-3 quick-start prompts */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
         <div className="mb-4 flex items-center justify-between">
           <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">Knowledge Assistant</h4>
           <Link href="/chat">
@@ -115,7 +115,7 @@ export default function AgentHomeDashboard() {
 
       {/* ADR-039 #1 — On-the-Spot coach, one-click: the AI coach asks the
           situation, no scenario/form selection. */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">On-the-Spot Coaching</h4>
@@ -139,7 +139,7 @@ export default function AgentHomeDashboard() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6">
         <Link
           href="/chat/history"
-          className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 hover:bg-gray-50 dark:border-white/[0.05] dark:bg-white/[0.03] dark:hover:bg-white/[0.05] md:p-6"
+          className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 hover:bg-gray-50 dark:border-white/[0.05] dark:bg-white/[0.03] dark:hover:bg-white/[0.05] md:p-6"
         >
           <div className="flex items-center justify-center w-12 h-12 bg-gray-100 rounded-xl dark:bg-gray-800">
             <AlertIcon className="size-6 text-gray-800 dark:text-white/90" />
@@ -152,7 +152,7 @@ export default function AgentHomeDashboard() {
           </div>
         </Link>
 
-        <div className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="flex items-center justify-center w-12 h-12 bg-gray-100 rounded-xl dark:bg-gray-800">
             <BellIcon className="size-6 text-gray-800 dark:text-white/90" />
           </div>
@@ -167,7 +167,7 @@ export default function AgentHomeDashboard() {
 
       {/* HOME-4 recent activity */}
       <div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">Recent Conversations</h4>
             <Link href="/chat/history" className="text-theme-xs font-medium text-brand-500 hover:underline">
@@ -195,7 +195,7 @@ export default function AgentHomeDashboard() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">Recent Role-plays</h4>
             <Link href="/roleplay/history" className="text-theme-xs font-medium text-brand-500 hover:underline">

@@ -43,7 +43,7 @@ export default function ResolvedQuestionView({ questionId }: { questionId: numbe
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
         <p className="mb-2 text-theme-xs font-medium text-gray-500 dark:text-gray-400">Your question</p>
         <h2 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">{question.question_text}</h2>
 

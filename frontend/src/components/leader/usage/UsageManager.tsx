@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/table";
 import Badge from "@/components/ui/badge/Badge";
 import AvatarText from "@/components/ui/avatar/AvatarText";
+import DataTableContainer from "@/components/common/DataTableContainer";
 import { ApiError, getLeaderUsage, LeaderUsage, UsagePool, UsagePoolStatus } from "@/lib/api";
 
 // docs/adr.md ADR-032 #2/#7 — fair-use is tracked independently per pool
@@ -43,7 +44,7 @@ function PoolCard({ title, pool, bypassed }: { title: string; pool: UsagePool; b
   const pct = bypassed ? 0 : Math.min(100, pool.limit > 0 ? Math.round((pool.used / pool.limit) * 100) : 100);
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
       <div className="flex items-center justify-between">
         <h4 className="font-semibold text-gray-800 dark:text-white/90">{title}</h4>
         {bypassed ? (
@@ -120,8 +121,8 @@ export default function UsageManager() {
 
       {isLoading && !usage && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="h-32 animate-pulse rounded-2xl bg-gray-100 dark:bg-gray-800" />
-          <div className="h-32 animate-pulse rounded-2xl bg-gray-100 dark:bg-gray-800" />
+          <div className="h-32 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
+          <div className="h-32 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
         </div>
       )}
 
@@ -139,7 +140,7 @@ export default function UsageManager() {
             <PoolCard title="Sales Role-play" pool={usage.pools.roleplay} bypassed={usage.bypassed} />
           </div>
 
-          <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+          <div className="rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
             <div className="border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Usage by team member this month</h3>
               <p className="text-theme-sm text-gray-500 dark:text-gray-400">
@@ -147,7 +148,7 @@ export default function UsageManager() {
                 {FAIR_USE_ALERT_RATIO * 100}% of the team&apos;s pool by themselves.
               </p>
             </div>
-            <div className="max-w-full overflow-x-auto">
+            <DataTableContainer bordered={false}>
               <Table>
                 <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
                   <TableRow>
@@ -204,7 +205,7 @@ export default function UsageManager() {
                   })}
                 </TableBody>
               </Table>
-            </div>
+            </DataTableContainer>
           </div>
         </>
       )}

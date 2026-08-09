@@ -1,4 +1,3 @@
-import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import RoleplayTrainingTypesManager from "@/components/leader/roleplay-training-types/RoleplayTrainingTypesManager";
 import { Metadata } from "next";
@@ -12,15 +11,11 @@ export const metadata: Metadata = {
 export default function RoleplayTrainingTypesPage() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Role-play Training Types" />
-      <div className="space-y-6">
-        <ComponentCard
-          title="Training Types"
-          desc="Labels agents choose from when starting a role-play (Objection Handling, Closing, etc). Deactivating one never deletes past sessions that used it."
-        >
-          <RoleplayTrainingTypesManager />
-        </ComponentCard>
-      </div>
+      <PageBreadcrumb
+        pageTitle="Role-play Training Types"
+        description="Labels agents choose from when starting a role-play (Objection Handling, Closing, etc). Deactivating one never deletes past sessions that used it."
+      />
+      <RoleplayTrainingTypesManager />
     </div>
   );
 }

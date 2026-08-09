@@ -43,7 +43,7 @@ export default function VersionHistoryModal({
   }, [isOpen, itemId]);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-[640px] p-6">
+    <Modal isOpen={isOpen} onClose={onClose} size="lg" className="p-6">
       <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">Version History</h4>
 
       {error && (

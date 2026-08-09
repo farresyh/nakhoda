@@ -3,18 +3,21 @@ import React from "react";
 
 interface BreadcrumbProps {
   pageTitle: string;
+  /** Optional one-line description under the title — replaces the title-duplicating ComponentCard wrap some pages used to add just to get a desc line. See design-system/MASTER.md §7. */
+  description?: string;
 }
 
-const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
+const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle, description }) => {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-      <h2
-        className="text-xl font-semibold text-gray-800 dark:text-white/90"
-        x-text="pageName"
-      >
-        {pageTitle}
-      </h2>
-      <nav>
+    <div className="mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2
+          className="text-xl font-semibold text-gray-800 dark:text-white/90"
+          x-text="pageName"
+        >
+          {pageTitle}
+        </h2>
+        <nav>
         <ol className="flex items-center gap-1.5">
           <li>
             <Link
@@ -43,8 +46,12 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
           <li className="text-sm text-gray-800 dark:text-white/90">
             {pageTitle}
           </li>
-        </ol>
-      </nav>
+          </ol>
+        </nav>
+      </div>
+      {description && (
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{description}</p>
+      )}
     </div>
   );
 };

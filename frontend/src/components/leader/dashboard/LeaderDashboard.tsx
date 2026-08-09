@@ -5,6 +5,7 @@ import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import BarChartOne from "@/components/charts/bar/BarChartOne";
 import Badge from "@/components/ui/badge/Badge";
+import StatCard from "@/components/common/StatCard";
 import {
   AlertIcon,
   ChatIcon,
@@ -76,7 +77,7 @@ export default function LeaderDashboard() {
       </div>
 
       {/* DASH-3 activity chart */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
         <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">
           Conversations — last 14 days
         </h4>
@@ -92,7 +93,7 @@ export default function LeaderDashboard() {
 
       <div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2">
         {/* DASH-2 recent unanswered questions */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">
               Pending Unanswered Questions
@@ -123,7 +124,7 @@ export default function LeaderDashboard() {
         </div>
 
         {/* DASH-2 recent knowledge items */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">
               Recently Updated Knowledge
@@ -155,7 +156,7 @@ export default function LeaderDashboard() {
       </div>
 
       {/* DASH-3 category breakdown — list, not a chart (categorical, not a trend) */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
         <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">
           Unanswered Questions by Category
         </h4>
@@ -170,32 +171,6 @@ export default function LeaderDashboard() {
             </div>
           ))}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  loading,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number | undefined;
-  loading: boolean;
-}) {
-  return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
-      <div className="flex items-center justify-center w-12 h-12 bg-gray-100 rounded-xl dark:bg-gray-800">
-        <span className="text-gray-800 dark:text-white/90">{icon}</span>
-      </div>
-      <div className="mt-5">
-        <span className="text-sm text-gray-500 dark:text-gray-400">{label}</span>
-        <h4 className="mt-2 font-bold text-gray-800 text-title-sm dark:text-white/90">
-          {loading ? "—" : (value ?? 0)}
-        </h4>
       </div>
     </div>
   );

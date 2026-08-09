@@ -1,4 +1,3 @@
-import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import ProductsManager from "@/components/leader/products/ProductsManager";
 import { Metadata } from "next";
@@ -12,15 +11,11 @@ export const metadata: Metadata = {
 export default function ProductsPage() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Products" />
-      <div className="space-y-6">
-        <ComponentCard
-          title="Products"
-          desc="Products a knowledge item can be scoped to. Deactivating a product never deletes historical knowledge or conversation links."
-        >
-          <ProductsManager />
-        </ComponentCard>
-      </div>
+      <PageBreadcrumb
+        pageTitle="Products"
+        description="Products a knowledge item can be scoped to. Deactivating a product never deletes historical knowledge or conversation links."
+      />
+      <ProductsManager />
     </div>
   );
 }

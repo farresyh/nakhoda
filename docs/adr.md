@@ -952,3 +952,38 @@ Dua use-case ni kongsi mekanik transcription yang sama (rakam/upload → Groq �
 5. Usage-quota wiring (roleplay pool) + verify + docs.
 
 **Belum dibina** — ADR ni kunci keputusan sahaja, ikut disiplin project (setiap fasa/feature besar grilling dulu sebelum kod, ADR-021 hingga ADR-039's pattern). Status build: 0/6 slice, mula sesi akan datang.
+
+---
+
+## ADR-041: UI/UX consistency audit + responsive refactor — skop app-wide dibenarkan sebagai lanjutan ADR-025, bukan pelanggaran ADR-019
+
+**Status:** Accepted — dikunci semasa sesi grilling ringkas (chat-based, `AskUserQuestion`-style) 2026-08-09, sebelum sebarang kod diubah.
+
+### Konteks
+
+Founder minta audit UI/UX menyeluruh + refactor responsif merentasi **kesemua ~30 halaman** admin panel (desktop/tablet/mobile) — masalahnya proportion/spacing/grid/typography tak konsisten antara halaman yang serupa fungsi, buat app rasa macam beberapa halaman berasingan bukan satu produk. Ini berbeza skala dari **ADR-025** (audit UX sebelum Phase 6, 2026-08-06) yang sengaja dihadkan kepada 6 halaman produk sebenar + shared infra, dan **ADR-019** secara eksplisit tangguh "rebuild UI/UX yang lebih menyeluruh" sampai lepas pilot sebenar disahkan — belum ada pilot committed (`docs/progress.md`, semasa ADR ni ditulis).
+
+### Decision
+
+1. **Skop app-wide ni DIBENARKAN teruskan sekarang, bukan ditangguh.** Diuji dengan kayu ukur yang sama ADR-025 guna untuk kekal dalam ADR-019's boundary: adakah kerja ni **fix konkrit/boleh disahkan objektif** (broken/tidak, contrast lulus/gagal, proportion konsisten/tidak) atau **redesign estetik spekulatif** (citarasa, palette baharu, direction baharu)? Skop founder minta eksplisit "CONSISTENCY > VISUAL REDESIGN" — tiada warna/font/jenama baharu, TailAdmin free tetap satu-satunya asas (ADR-011/019 tak berubah). Ni lulus ujian yang sama macam ADR-025, cuma skala lebih besar (semua halaman, bukan 6) — bukan kategori kerja baharu.
+2. **Design system didokumentasikan di `design-system/MASTER.md`** — source of truth tunggal untuk layout shell, breakpoints, spacing, typography, radius, komponen (Button/Card/Modal/StatCard/DataTableContainer baharu; `PageBreadcrumb` sedia ada extend dengan `description` prop, bukan komponen `PageHeader` baharu — audit asal silap anggap tiada shared page-title component wujud), grid pattern. Setiap keputusan dalam fail tu di-trace balik ke inconsistency konkrit yang audit jumpa (file:line), bukan best-practice generik diimport membuta tuli.
+3. **Mobile/iPad ialah device utama client sebenar, bukan edge-case** — founder sahkan agent guna mobile/iPad sebagai cara utama akses sistem ni (konsisten dengan ADR-040 #15's fakta sedia ada untuk On-the-Spot Coach, tapi founder luaskan kenyataan ni kepada keseluruhan sistem semasa sesi ni). Ini terus ubah dua keputusan design-system:
+   - Strategi table mobile (§9 `MASTER.md`) naik dari "terima horizontal-scroll apa adanya" kepada **touch-hardened scroll** (sticky first/action column, row tap-target lebih besar, affordance scroll jelas) — bukan rebuild table jadi stacked-card penuh (11 table × keputusan priority-column berasingan tiap satu = feature build berasingan, bukan consistency pass). Stacked-card table ditandakan sebagai follow-up item bernama, bukan dibina sekarang.
+   - Keutamaan verifikasi (Phase F) naik: 6 halaman representative (dashboard/form-heavy/table-heavy/detail/settings/modal) disahkan penuh click-through di SETIAP breakpoint (320 hingga 1920px); baki 24 halaman disahkan visual di 375px + 768px sahaja (dua viewport paling berisiko pecah akibat perubahan shell/sidebar/grid) — bukan diskip, tapi lebih ringan dari 6 halaman utama.
+4. **Radius dikumpul jadi 3 tier bernama** (control 8px, surface 12px, overlay 16px) — Card turun dari `2xl`(16px) ke `xl`(12px), Modal turun dari `3xl`(24px) ke `2xl`(16px), Alert/table-wrapper kekal `xl` sebab dah betul. Hierarki correlate dengan saiz permukaan (lagi besar permukaan, lagi besar radius), bukan pilihan sewenang-wenangnya.
+5. **Double-card root cause diselesaikan dengan buang wrap luar** pada 7 halaman (`products`, `agents`, `knowledge-items`, `knowledge-categories`, `roleplay-training-types`, `source-documents`, `usage`) yang bungkus `ComponentCard` di sekeliling manager yang dah ada card sendiri — ikut pattern majoriti (5 halaman lain dah self-card, pattern lebih baharu).
+6. **Button height dijadikan eksplisit** (`sm` 36px, `md` 44px — padan `Input`/`Select` punya `h-11`) — bukan emergent dari padding macam sekarang, walaupun ini perubahan visual paling ketara (setiap butang dalam app).
+7. **Tiada perubahan fungsi/logic/API/schema** — murni CSS/markup/component-structure. Ikut AGENTS.md §9 disiplin sedia ada.
+
+### Rationale
+
+- Keputusan #1 penting direkod eksplisit sebab sesi akan datang boleh salah anggap kerja app-wide ni melanggar ADR-019 tanpa baca ADR ni dulu — ujian "boleh disahkan objektif vs citarasa" yang ADR-025 dah tetapkan kekal sah kayu ukur, bukan digantikan.
+- #3 timbul terus dari founder punya koreksi semasa grilling — draf awal assistant (Q7's cadangan asal) andaikan table ni "leader-facing, desktop-heavy" berdasarkan siapa yang guna (leader/admin), tapi fakta sebenar peranti yang dipakai (bukan siapa) yang patut tentukan strategi responsif; direkod sebab keputusan awal tersasar dari fakta sebenar, sama kelas isu macam ADR-040 #16's revision.
+- #4/#5/#6 masing-masing traced kepada bukti konkrit audit (file:line dalam `design-system/MASTER.md`), bukan preference tanpa asas — kayu ukur "boleh disahkan objektif" (#1) dikuatkuasakan dalam setiap keputusan komponen sendiri.
+
+### Consequence
+
+- `design-system/MASTER.md` jadi source of truth UI untuk app ni bermula sekarang — sebarang halaman/komponen baharu akan datang patut rujuk fail ni dulu sebelum pilih spacing/radius/typography sendiri.
+- Diffs merentasi hampir semua fail `frontend/src/app/(admin)/**` dan `frontend/src/components/**` dijangka — bukan satu commit kecil. Tiada perubahan `backend/`, tiada migration, tiada perubahan route/API.
+- Follow-up bernama, **bukan** skop sesi ni: table stacked-card mobile alternative (§3 di atas) — perlu grilling/scoping session sendiri bila benar-benar nak dibina, terutama sekarang mobile/iPad disahkan sebagai device utama (justifikasi lebih kuat dari sebelum ni untuk melabur dalam ni kemudian).
+- Keputusan "bila nak buat rebuild UI/UX yang lebih radikal" (warna/font/direction baharu) — ADR-019's deferral untuk itu **tidak berubah**, ADR ni cuma meluaskan skop kerja *consistency* (bukan *redesign*) yang ADR-025 dah mulakan.

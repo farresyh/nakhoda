@@ -16,6 +16,9 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
 
+  --sidebar-width-expanded: 290px;
+  --sidebar-width-collapsed: 90px;
+
   --text-title-2xl: 72px;
   --text-title-2xl--line-height: 90px;
   --text-title-xl: 60px;

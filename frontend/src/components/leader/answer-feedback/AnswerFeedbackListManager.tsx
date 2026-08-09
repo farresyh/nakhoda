@@ -12,6 +12,8 @@ import {
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import Badge from "@/components/ui/badge/Badge";
 import AvatarText from "@/components/ui/avatar/AvatarText";
+import StatCard from "@/components/common/StatCard";
+import DataTableContainer from "@/components/common/DataTableContainer";
 import { AlertIcon, CheckCircleIcon, TimeIcon } from "@/icons";
 import {
   AnswerFeedbackCounts,
@@ -57,7 +59,7 @@ export default function AnswerFeedbackListManager() {
         <StatCard icon={<CheckCircleIcon className="text-success-500 size-6" />} label="Reviewed" value={counts.reviewed} />
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
           <div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Reported Answers</h3>
@@ -88,7 +90,7 @@ export default function AnswerFeedbackListManager() {
           </div>
         )}
 
-        <div className="max-w-full overflow-x-auto">
+        <DataTableContainer bordered={false}>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
@@ -151,20 +153,9 @@ export default function AnswerFeedbackListManager() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </DataTableContainer>
       </div>
     </div>
   );
 }
 
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
-  return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
-      <div className="flex items-center justify-center w-12 h-12 bg-gray-100 rounded-xl dark:bg-gray-800">{icon}</div>
-      <div className="mt-5">
-        <span className="text-sm text-gray-500 dark:text-gray-400">{label}</span>
-        <h4 className="mt-2 font-bold text-gray-800 text-title-sm dark:text-white/90">{value.toLocaleString()}</h4>
-      </div>
-    </div>
-  );
-}

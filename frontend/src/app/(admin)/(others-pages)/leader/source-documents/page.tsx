@@ -1,4 +1,3 @@
-import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import SourceDocumentsManager from "@/components/leader/source-documents/SourceDocumentsManager";
 import { Metadata } from "next";
@@ -12,15 +11,11 @@ export const metadata: Metadata = {
 export default function SourceDocumentsPage() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Document Ingestion" />
-      <div className="space-y-6">
-        <ComponentCard
-          title="Document Ingestion"
-          desc="Upload a file or paste text — it's turned into a draft knowledge item automatically. AI suggestions fill in the details, but every draft still needs your review before it publishes."
-        >
-          <SourceDocumentsManager />
-        </ComponentCard>
-      </div>
+      <PageBreadcrumb
+        pageTitle="Document Ingestion"
+        description="Upload a file or paste text — it's turned into a draft knowledge item automatically. AI suggestions fill in the details, but every draft still needs your review before it publishes."
+      />
+      <SourceDocumentsManager />
     </div>
   );
 }

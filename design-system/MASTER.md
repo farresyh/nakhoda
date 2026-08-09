@@ -1,0 +1,192 @@
+# Nakhoda Admin Panel — Design System (MASTER)
+
+Source of truth for UI consistency across the whole app (Agent Portal + Leader/Admin Portal, one Next.js app per ADR-002). Built on TailAdmin free (ADR-011/ADR-019) — this document **names and locks the existing visual language**, it does not introduce a new one. No new colors, fonts, or icon style. Scope ruling: this is the "consistency, not redesign" pass ADR-025 already established a precedent for — see `docs/adr.md` ADR-041 for why this instance goes app-wide instead of the original 6-page scope.
+
+Audit basis: full read-only pass over `frontend/src/` (2026-08-09) — every rule below traces to a concrete inconsistency found in that audit, not a generic best-practice import.
+
+---
+
+## 1. Layout shell
+
+| Element | Value | Source |
+|---|---|---|
+| Page wrapper | `p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6` | `src/app/(admin)/layout.tsx:35` — already centralized, every page goes through it. **No change needed here.** |
+| Sidebar width (expanded) | `290px` | `src/layout/AppSidebar.tsx` |
+| Sidebar width (collapsed) | `90px` | same |
+| Content offset | `lg:ml-[290px]` / `lg:ml-[90px]` | `layout.tsx` — **currently a duplicate magic number of the sidebar's own width, in a different file.** Fix: define `--sidebar-width-expanded`/`--sidebar-width-collapsed` once in `globals.css` `@theme`, consume from both files. |
+| Header height | emergent (`py-3`/`py-4` + `h-10/h-11` icon buttons) | `src/layout/AppHeader.tsx` | Leave emergent — a hard height token isn't worth the churn; just stop introducing new one-off paddings here. |
+
+Every page renders inside the shell — never add a second outer max-width/padding wrapper inside a page body. If a page needs to be narrower than the shell (e.g. a single settings form), constrain the *content*, not the shell (e.g. `max-w-2xl` on the form itself, shell padding stays as-is).
+
+---
+
+## 2. Breakpoints
+
+Canonical set (already defined, `globals.css` `@theme`, keep as-is — do not add a competing scale):
+
+`(base) → 2xsm:375px → xsm:425px → sm:640px → md:768px → lg:1024px → xl:1280px → 2xl:1536px → 3xl:2000px`
+
+Mapping to the verification matrix:
+
+| Test viewport | Governing tier |
+|---|---|
+| 320, 375 | base / `2xsm` |
+| 390, 430 | `xsm` |
+| 768 | `md` |
+| 1024 | `lg` |
+| 1280 | `xl` |
+| 1440 | `xl` (no dedicated tier between 1280–1536, `xl` rules must not look starved at 1440) |
+| 1920 | `2xl`/`3xl` boundary — content must not look lost inside the `max-w-(--breakpoint-2xl)` (1536px) shell cap; this is by design (line-length control), not a bug |
+
+Mobile-first always: unprefixed classes are the 320px+ baseline. Never write a desktop-first override that has to be undone at `2xsm`.
+
+---
+
+## 3. Spacing
+
+No new spacing tokens — Tailwind's default 4px-step scale is already systematic enough. What's missing is a **named convention per role**, so pages stop free-hand-picking values. Lock these:
+
+| Role | Value |
+|---|---|
+| Page-level padding | handled by the shell (`p-4 md:p-6`) — never repeat inside a page |
+| Section gap (stacked cards/blocks within a page) | `space-y-6` (24px) |
+| Grid gutter (stat grids, form grids) | `gap-4 md:gap-6` |
+| Card padding (header) | `px-6 py-5` |
+| Card padding (body) | `p-4 sm:p-6` |
+| Form field vertical gap | `space-y-5` (20px) within a `FormSection`/fieldset |
+| Form grid column gap | `gap-x-6 gap-y-5` |
+| Table row cell padding | whatever `ui/table/*` already sets — don't override per-page |
+
+---
+
+## 4. Typography
+
+`globals.css` already defines a display scale (`title-2xl` down to `title-sm`, 30–72px) and `theme-xl/sm/xs` (20/14/12px) but **nothing named for the 24px page-title / 18px card-title / 16px body range that's actually used everywhere** — every component currently free-hands `text-2xl`, `text-lg`, `text-base` with no semantic name, which is how `ComponentCard`'s `text-base font-medium` header and every self-carding manager's `text-lg font-semibold` header drifted apart for the same job. Lock the roles (using existing raw Tailwind sizes, no new tokens needed):
+
+| Role | Class | Used for |
+|---|---|---|
+| Page title | `text-2xl font-semibold text-gray-800 dark:text-white/90` | One per page, inside `PageHeader` (§8) |
+| Card / section title | `text-lg font-semibold text-gray-800 dark:text-white/90` | `ComponentCard` header, every self-carding manager's own header — **must match**, this is the #1 drift found in the audit |
+| Body | `text-sm text-gray-700 dark:text-gray-300` | Default paragraph/table text |
+| Label | `text-sm font-medium text-gray-700 dark:text-gray-400` | Form field labels |
+| Helper / metadata | `text-xs text-gray-500 dark:text-gray-400` | Timestamps, counts, helper text under inputs |
+| Table header | `text-xs font-medium uppercase text-gray-500` | Already `ui/table`'s convention — keep |
+
+---
+
+## 5. Radius — three tiers, not five
+
+Audit found Alert (`rounded-xl`, 12px), Card (`rounded-2xl`, 16px), Modal (`rounded-3xl`, 24px), and table-wrapper divs (`rounded-xl`, inconsistent vs. Card) all filling the same "elevated surface" role with no naming logic. Lock a size-correlated hierarchy — bigger surface, bigger radius:
+
+| Tier | Radius | Applies to |
+|---|---|---|
+| `radius-control` | `rounded-lg` (8px) | Button, Input, Select, TextArea, Badge-square variants, dropdown panels |
+| `radius-surface` | `rounded-xl` (12px) | Card (**was `2xl`, downgrade**), StatCard, Alert (already correct), table-wrapper container (already correct) |
+| `radius-overlay` | `rounded-2xl` (16px) | Modal (**was `3xl`, downgrade**) — stays the largest since it's the most prominent surface |
+
+Badge keeps `rounded-full` (pill), that's a distinct shape family, not part of this scale.
+
+---
+
+## 6. Components
+
+### Button (`ui/button/Button.tsx`)
+Current: `sm` = `px-4 py-3` (~44px emergent height), `md` = `px-5 py-3.5` (~48px emergent height) — neither is a declared height, and neither cleanly lines up with Input's explicit `h-11` (44px) when a button sits next to an input in the same row.
+**Fix**: declare heights explicitly.
+- `sm` → `h-9 px-3.5 text-sm` (36px) — inline/table-row actions
+- `md` → `h-11 px-5 text-sm` (44px) — matches Input/Select exactly, the default for forms/toolbars
+- add `icon` size → `h-9 w-9` / `h-11 w-11` for icon-only buttons (touch-target minimum 44px met at `md`; `sm` icon buttons need `aria-label` + effectively ≥36px, acceptable for dense desktop toolbars but never the *only* way to trigger a mobile-critical action)
+
+### Badge
+No change — `px-2.5 py-0.5 rounded-full`, sizes via font-size only. Already consistent. **Do** re-verify the success-variant contrast live in-browser (progress.md flagged this as fixed-then-regressed before — don't trust source alone).
+
+### Input / Select / TextArea
+No change — already `h-11 px-4 py-2.5 text-sm rounded-lg` consistently. This is the one control family that was already right; button now matches it.
+
+### Card (`common/ComponentCard.tsx`)
+- Radius `2xl` → `xl` (§5)
+- Header: `px-6 py-5`, title `text-lg font-semibold` (§4, was `text-base font-medium`)
+- Body: `p-4 sm:p-6` (keep)
+
+### Modal (`ui/modal/index.tsx`)
+- Radius `3xl` → `2xl` (§5)
+- Add a `size` prop, replacing every call-site's own `max-w-[Npx]`:
+  - `sm` → `max-w-[400px]` (confirm/delete dialogs)
+  - `md` → `max-w-[560px]` (forms — covers the current 480/507/520/584 cluster)
+  - `lg` → `max-w-[720px]` (preview/content-heavy — covers the current 600/640/700 cluster)
+- Every existing call site migrates to one of these three; no new arbitrary widths added going forward.
+
+### StatCard — **new shared component**, `src/components/common/StatCard.tsx`
+Currently reimplemented near-identically 3x (`AnswerFeedbackListManager.tsx`, `UnansweredQuestionsListManager.tsx`, `LeaderDashboard.tsx`). Extract once: `rounded-xl border p-5 md:p-6`, `w-12 h-12` icon tile, value at `text-title-sm`, label at helper-text role (§4), optional `loading` prop (from the Dashboard variant, the most complete of the three).
+
+### DataTableContainer — **new shared component**, `src/components/common/DataTableContainer.tsx`
+`<div className="max-w-full overflow-x-auto">` + the `rounded-xl border` wrapper is copy-pasted into 11+ manager files. Extract once so a future fix (sticky header, min-width safeguard, empty-state slot) is a single-file change.
+
+### PageHeader — **correction, not a new component**
+The original audit claimed no shared page-title component exists — that was wrong. `src/components/common/PageBreadCrumb.tsx` (`PageBreadcrumb`) already fills this role and was already used consistently on all 24 `page.tsx` files (title + breadcrumb trail, same `text-xl font-semibold` size everywhere — no drift found there). The real bug was narrower: 7 pages *also* wrapped a `ComponentCard` around their manager purely to get a description line under the title, which duplicated the title a second time (§7). Fix: `PageBreadcrumb` gained an optional `description` prop instead of building a parallel `PageHeader` component — avoids a second component doing the same job as an already-consistent one.
+
+---
+
+## 7. The double-card root cause — resolution
+
+7 pages wrap a `ComponentCard` shell around a manager component that *also* renders its own card internally (`leader/products`, `leader/agents`, `leader/knowledge-items`, `leader/knowledge-categories`, `leader/roleplay-training-types`, `leader/source-documents`, `leader/usage`) — card-inside-card, double border/padding, and (in some) the title rendered twice. 5 other pages don't do this (`unanswered-questions`, `answer-feedback`, `audit-log`, `settings`, `knowledge-builder`) and already self-card correctly.
+
+**Resolution: drop the outer `ComponentCard` wrap on all 7** — the manager keeps its own single card, matching the majority/more-recent pattern. `page.tsx` becomes just `<PageBreadcrumb pageTitle="..." description="..." /> <XManager />`, no `ComponentCard` in the page file at all for these list/CRUD pages. `ComponentCard` remains available for pages that genuinely need a bare content box with no manager-owned chrome (e.g. a single settings section) — it's not being deleted, just stopped being double-applied.
+
+---
+
+## 8. Grid patterns
+
+| Pattern | Classes | Use for |
+|---|---|---|
+| Single column | `max-w-2xl` (content-width constraint, not shell) | Settings forms, single-focus pages |
+| Two-column form grid | `grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5` | Create/edit forms with paired fields |
+| Primary + secondary (2/3 + 1/3) | `grid grid-cols-1 lg:grid-cols-3 gap-6` with `lg:col-span-2` on primary | Detail/review pages (e.g. Unanswered Question detail, Recording Analysis detail) |
+| Stat row (up to 4) | `grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6` | Dashboard/list-page stat cards |
+| Three-column card grid | `grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6` | Scenario/product-style card browsing |
+
+Never shrink a desktop N-column grid to the same N columns at mobile with just smaller gutters — always step down through the responsive prefixes above (stack at base, 2-col at `sm`/`md`, full N at `lg`).
+
+---
+
+## 9. Tables (responsive strategy)
+
+**Amended after grilling (2026-08-09, see ADR-041 §3)** — the original "leader-facing = desktop-heavy" assumption was wrong: the founder confirmed mobile/iPad is the *primary* device for real client usage across the app, not an edge case (consistent with ADR-040 #15's existing note for On-the-Spot Coach specifically, now confirmed system-wide). Full stacked-card rebuild (11 tables, each needing its own field-priority decision) is real net-new feature work, not a consistency fix — out of scope for this pass, tracked as a named follow-up (§11).
+
+What **is** in scope: keep horizontal-scroll inside `DataTableContainer` (§6) as the mechanism, but **touch-harden** it —
+- Sticky first column (row identity) and sticky action column (last column) so a scrolled-right row still shows what row it is / what you can do to it.
+- Row height/tap targets sized for touch (≥44px effective row action tap area), not just desktop mouse precision.
+- Visible scroll affordance (e.g. a subtle right-edge fade/shadow while more columns exist off-screen) so the scrollability itself isn't a mobile discoverability trap.
+
+Still bounded-container scroll, never page-level scroll — the "no accidental horizontal page scroll" requirement holds either way.
+
+---
+
+## 10. Icons
+
+Two systems coexist by design (ADR-025): `src/icons/` (hand-rolled SVG, TailAdmin-original) stays primary; `lucide-react` fills gaps TailAdmin's set doesn't cover (currently: `ThumbsUp`/`ThumbsDown`, `Drama`, `Tags`). **Do not migrate existing correct icons to Lucide** — this consistency pass adds no new icon-system churn. New icons needed during this refactor: prefer `src/icons/` if a visually-matching one exists, else Lucide.
+
+---
+
+## 11. Intentionally retained exceptions
+
+- **Tables stay horizontal-scroll (touch-hardened), not stacked-card, on mobile** (§9) — scope/effort tradeoff, not an oversight. **Named follow-up**: a full stacked-card mobile table alternative is real feature work (11 tables × individual field-priority decisions) — worth its own scoped/grilled session later, especially now that mobile/iPad is confirmed the primary device (ADR-041).
+- **Dropdown panel widths** (`NotificationDropdown` 350/361px, `UserDropdown` 260px) — left as-is. Low risk, cosmetic-only, not part of the page-layout consistency problem the founder flagged.
+- **`content_type`/domain-specific business fields** — untouched, this is a UI pass only (AGENTS.md §9).
+- **Sign-in page marketing copy + demo dashboard chart pages** (`(chart)/bar-chart`, `(chart)/line-chart`) — same boundary ADR-025 already drew; not real product pages, left alone unless they cause a broken build.
+
+---
+
+## 12b. Verification plan (locked after grilling, ADR-041)
+
+Mobile/iPad is the primary real-world device — verification weights mobile/tablet accordingly, not desktop-first:
+
+- **6 representative pages** (dashboard, form-heavy, table-heavy, detail/view, settings, modal-interaction) — full click-through at every breakpoint in §2's matrix (320/375/390/430/768/1024/1280/1440/1920).
+- **Remaining ~24 pages** — visual pass at 375px + 768px only (the two viewports most likely to break from shell/sidebar/grid changes), desktop spot-check, not full interaction testing.
+- Badge success-variant contrast re-verified live in-browser regardless of source-level fix (progress.md precedent: fixed-in-source-then-regressed once already).
+
+## 12. Accessibility carry-overs (already-locked, don't regress)
+
+- Badge success-variant contrast must stay ≥4.5:1 (re-verify live, see §6).
+- Existing `aria-label`s on icon-only buttons (AppHeader mobile toggle, chat textareas) — preserve through any markup changes.
+- Every new/changed interactive element: visible focus ring, ≥44px touch target at `md` button size, keyboard-reachable.

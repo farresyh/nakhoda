@@ -23,6 +23,7 @@ This one Next.js app serves **both** the Agent Portal and the Leader/Admin Porta
 
 ## Conventions
 
+- **UI consistency**: `design-system/MASTER.md` (repo root) is the source of truth for layout shell, breakpoints, spacing/typography roles, radius tiers, and shared component specs (`Button`, `ComponentCard`, `Modal`, `StatCard`, `DataTableContainer`, `PageBreadcrumb`) — read it before adding a new page or picking spacing/radius/typography values ad hoc. Locked via ADR-041 in `docs/adr.md`.
 - **Auth**: Laravel Sanctum SPA (httponly cookie + CSRF), reached through `src/proxy.ts`'s rewrite so every browser call is same-origin. Never call the Laravel URL directly from client code — always relative `/api/*` paths (ADR-003).
 - **Auth state bugs are already documented** — before touching login/logout/session logic, read ADR-020 in `docs/adr.md`: the optimistic auth check reads the `nakhoda_authed` indicator cookie, not Laravel's session cookie (which exists for every visitor, logged in or not), and redirects after login/logout use hard navigation (`window.location.href`), not `router.push`, because of Next.js Router Cache.
 - **UI base**: TailAdmin free components (ADR-011) for layout/table/form/modal/etc. Chat and AI-settings screens are custom-built from those primitives, not copied from the TailAdmin Pro demo — see ADR-011 for the two places the demo's design actively conflicts with Nakhoda's requirements (no LLM-model selector, no "creativity" sliders).

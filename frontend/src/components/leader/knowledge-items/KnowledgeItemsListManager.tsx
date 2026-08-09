@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
+import DataTableContainer from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
@@ -95,7 +96,7 @@ export default function KnowledgeItemsListManager() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <div className="w-full max-w-[180px]">
+          <div className="w-full max-w-44">
             <Select
               options={STATUS_OPTIONS}
               placeholder="All statuses"
@@ -117,8 +118,7 @@ export default function KnowledgeItemsListManager() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <div className="max-w-full overflow-x-auto">
+      <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
@@ -215,8 +215,7 @@ export default function KnowledgeItemsListManager() {
               })}
             </TableBody>
           </Table>
-        </div>
-      </div>
+      </DataTableContainer>
     </div>
   );
 }

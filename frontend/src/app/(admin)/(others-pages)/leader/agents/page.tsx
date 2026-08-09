@@ -1,4 +1,3 @@
-import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import TeamManager from "@/components/leader/agents/TeamManager";
 import { Metadata } from "next";
@@ -12,15 +11,11 @@ export const metadata: Metadata = {
 export default function TeamPage() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Team" />
-      <div className="space-y-6">
-        <ComponentCard
-          title="Team"
-          desc="Agent accounts for this organization. Deactivating an agent revokes access without deleting their history."
-        >
-          <TeamManager />
-        </ComponentCard>
-      </div>
+      <PageBreadcrumb
+        pageTitle="Team"
+        description="Agent accounts for this organization. Deactivating an agent revokes access without deleting their history."
+      />
+      <TeamManager />
     </div>
   );
 }

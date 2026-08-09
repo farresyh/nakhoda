@@ -1,4 +1,3 @@
-import ComponentCard from "@/components/common/ComponentCard";
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import UsageManager from "@/components/leader/usage/UsageManager";
 import { Metadata } from "next";
@@ -12,15 +11,11 @@ export const metadata: Metadata = {
 export default function UsagePage() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Usage" />
-      <div className="space-y-6">
-        <ComponentCard
-          title="Usage"
-          desc="Your organization's monthly chat and role-play pools. Resets on the 1st of each month."
-        >
-          <UsageManager />
-        </ComponentCard>
-      </div>
+      <PageBreadcrumb
+        pageTitle="Usage"
+        description="Your organization's monthly chat and role-play pools. Resets on the 1st of each month."
+      />
+      <UsageManager />
     </div>
   );
 }

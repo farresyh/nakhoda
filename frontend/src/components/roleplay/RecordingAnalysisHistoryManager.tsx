@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
+import DataTableContainer from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Plus, Trash2 } from "lucide-react";
@@ -91,8 +92,7 @@ export default function RecordingAnalysisHistoryManager() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <div className="max-w-full overflow-x-auto">
+      <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
@@ -161,8 +161,7 @@ export default function RecordingAnalysisHistoryManager() {
               ))}
             </TableBody>
           </Table>
-        </div>
-      </div>
+      </DataTableContainer>
     </div>
   );
 }

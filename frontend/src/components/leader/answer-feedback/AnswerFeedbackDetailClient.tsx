@@ -62,7 +62,7 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
-        <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
             <div>
               <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">Reported Answer</h3>
@@ -143,7 +143,7 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
       </div>
 
       <div className="space-y-4">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
           <h3 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">Report Details</h3>
           <dl className="space-y-3 text-theme-sm">
             <div className="flex items-center justify-between gap-2">
@@ -179,7 +179,7 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
 
         {/* ADR-028 #6 — cited knowledge, or a graceful empty-state when the
             outcome (blocked/canned/insufficient) never cited anything. */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
           <h3 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">Cited Knowledge</h3>
           {report.message.sources.length === 0 ? (
             <p className="text-theme-sm text-gray-500 dark:text-gray-400">

@@ -184,7 +184,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   if (isLoading) {
     return (
-      <div className="flex h-[calc(100vh-180px)] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-500">
+      <div className="flex h-[calc(100vh-180px)] items-center justify-center rounded-xl border border-gray-200 bg-white text-sm text-gray-400 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-500">
         Loading session…
       </div>
     );
@@ -204,7 +204,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   return (
     <div className="space-y-6">
-    <div className="flex h-[calc(100vh-180px)] flex-col rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
       <div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -330,7 +330,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
     </div>
 
     {isEnded && session.mode === "full_scenario" && (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
         <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Coaching Report</h3>
         {isGeneratingReport && (
           <div className="mt-4 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">

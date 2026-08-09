@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
+import DataTableContainer from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Select from "@/components/form/Select";
@@ -91,7 +92,7 @@ export default function AuditLogManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
         <div className="min-w-[160px]">
           <Select
             options={[{ value: "", label: "All actions" }, ...filters.actions.map((a) => ({ value: a, label: a }))]}
@@ -122,7 +123,7 @@ export default function AuditLogManager() {
       )}
 
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <div className="max-w-full overflow-x-auto">
+        <DataTableContainer bordered={false}>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
@@ -162,7 +163,7 @@ export default function AuditLogManager() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </DataTableContainer>
         {lastPage > 1 && (
           <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3 dark:border-white/[0.05]">
             <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>

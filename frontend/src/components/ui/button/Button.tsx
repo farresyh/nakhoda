@@ -2,13 +2,15 @@ import React, { ReactNode } from "react";
 
 interface ButtonProps {
   children: ReactNode; // Button text or content
-  size?: "sm" | "md"; // Button size
+  size?: "sm" | "md" | "icon-sm" | "icon-md"; // Button size
   variant?: "primary" | "outline"; // Button variant
   startIcon?: ReactNode; // Icon before the text
   endIcon?: ReactNode; // Icon after the text
   onClick?: () => void; // Click handler
   disabled?: boolean; // Disabled state
   className?: string; // Disabled state
+  type?: "button" | "submit" | "reset";
+  "aria-label"?: string;
 }
 
 const Button: React.FC<ButtonProps> = ({
@@ -20,11 +22,14 @@ const Button: React.FC<ButtonProps> = ({
   onClick,
   className = "",
   disabled = false,
+  ...rest
 }) => {
-  // Size Classes
+  // Size Classes — sm/md heights are explicit (36px/44px), md matches Input/Select's h-11
   const sizeClasses = {
-    sm: "px-4 py-3 text-sm",
-    md: "px-5 py-3.5 text-sm",
+    sm: "h-9 px-3.5 text-sm",
+    md: "h-11 px-5 text-sm",
+    "icon-sm": "h-9 w-9",
+    "icon-md": "h-11 w-11",
   };
 
   // Variant Classes
@@ -37,13 +42,14 @@ const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
-      className={`inline-flex items-center justify-center font-medium gap-2 rounded-lg transition ${className} ${
+      className={`inline-flex items-center justify-center font-medium gap-2 rounded-lg transition cursor-pointer ${className} ${
         sizeClasses[size]
       } ${variantClasses[variant]} ${
         disabled ? "cursor-not-allowed opacity-50" : ""
       }`}
       onClick={onClick}
       disabled={disabled}
+      {...rest}
     >
       {startIcon && <span className="flex items-center">{startIcon}</span>}
       {children}

@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
+import DataTableContainer from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -140,8 +141,7 @@ export default function KnowledgeCategoriesManager() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <div className="max-w-full overflow-x-auto">
+      <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
               <TableRow>
@@ -247,10 +247,9 @@ export default function KnowledgeCategoriesManager() {
               })}
             </TableBody>
           </Table>
-        </div>
-      </div>
+      </DataTableContainer>
 
-      <Modal isOpen={isOpen} onClose={closeModal} className="max-w-[520px] p-6">
+      <Modal isOpen={isOpen} onClose={closeModal} size="md" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">
           {isViewOnly ? "View Category" : editingCategory ? "Edit Category" : "Add Category"}
         </h4>
