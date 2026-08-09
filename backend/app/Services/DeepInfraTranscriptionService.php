@@ -9,17 +9,21 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * docs/adr.md ADR-040 #2/#6 — long-recording transcription only (the
- * short-clip path is frontend/src/lib/ai/transcription.ts, a single call).
- * Splits the source audio into fixed-length segments via ffmpeg (stream-copy,
- * no re-encode) before sending each to Groq, since Groq's own request-size
- * ceiling (25MB) can't reliably fit a 30-90 minute recording in one call.
- * 10-minute segments stay comfortably under that limit for any bitrate a
- * voice-memo app realistically produces.
+ * docs/adr.md ADR-042 — supersedes ADR-040 #2/#6's Groq pick (PAYG blocked,
+ * enterprise-contact-only as of 2026-08). Same model (whisper-large-v3-turbo)
+ * and same chunking strategy, different host: DeepInfra's endpoint is a
+ * custom REST shape (`/v1/inference/...`), not OpenAI-compatible, so the
+ * request/response handling below differs from the old GroqTranscriptionService
+ * even though the public API is unchanged. The short-clip path is
+ * frontend/src/lib/ai/transcription.ts, a single call.
+ *
+ * Chunking is kept even though a live 30-minute single-request test (ADR-042
+ * #3) succeeded with no size/duration error — the real upper bound was never
+ * confirmed, so this stays the safety net for longer recordings.
  */
-class GroqTranscriptionService
+class DeepInfraTranscriptionService
 {
-    private const MODEL = 'whisper-large-v3-turbo';
+    private const ENDPOINT = 'https://api.deepinfra.com/v1/inference/openai/whisper-large-v3-turbo';
 
     private const SEGMENT_SECONDS = 600;
 
@@ -45,11 +49,11 @@ class GroqTranscriptionService
     private function resolveKey(?Organization $organization): string
     {
         $key = ($organization && $organization->llm_mode === 'byok')
-            ? $organization->byok_groq_api_key_encrypted
-            : config('services.groq.key');
+            ? $organization->byok_deepinfra_api_key_encrypted
+            : config('services.deepinfra.key');
 
         if (blank($key)) {
-            throw new RuntimeException('Groq API key is not configured — cannot transcribe.');
+            throw new RuntimeException('DeepInfra API key is not configured — cannot transcribe.');
         }
 
         return $key;
@@ -89,11 +93,8 @@ class GroqTranscriptionService
     private function transcribeChunk(string $chunkPath, string $key): string
     {
         $response = Http::withToken($key)
-            ->attach('file', file_get_contents($chunkPath), basename($chunkPath))
-            ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
-                'model' => self::MODEL,
-                'response_format' => 'json',
-            ])
+            ->attach('audio', file_get_contents($chunkPath), basename($chunkPath))
+            ->post(self::ENDPOINT)
             ->throw();
 
         return (string) $response->json('text');

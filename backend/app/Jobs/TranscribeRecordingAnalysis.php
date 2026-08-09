@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\RecordingAnalysis;
-use App\Services\GroqTranscriptionService;
+use App\Services\DeepInfraTranscriptionService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * docs/adr.md ADR-040 #6/#7/#9 — fetches the uploaded audio from R2, splits
- * and transcribes it (GroqTranscriptionService), stitches the transcript,
+ * docs/adr.md ADR-040 #6/#7/#9, provider per ADR-042 — fetches the uploaded
+ * audio from R2, splits and transcribes it (DeepInfraTranscriptionService), stitches the transcript,
  * then lands on ready_for_review for the agent to check before analysis runs
  * (never auto-advances to analyzing — that's a separate agent-triggered step,
  * Slice 4). The R2 object is deleted once transcription succeeds OR once
@@ -28,13 +28,13 @@ class TranscribeRecordingAnalysis implements ShouldQueue
 
     public int $tries = 2;
 
-    // A 90-minute recording chunked into ~9 segments, each a real Groq call
-    // plus the ffmpeg split itself, needs real headroom over the default 60s.
+    // A 90-minute recording chunked into ~9 segments, each a real transcription
+    // call plus the ffmpeg split itself, needs real headroom over the default 60s.
     public int $timeout = 1800;
 
     public function __construct(private readonly RecordingAnalysis $recordingAnalysis) {}
 
-    public function handle(GroqTranscriptionService $transcription): void
+    public function handle(DeepInfraTranscriptionService $transcription): void
     {
         $recording = $this->recordingAnalysis;
         $recording->update(['status' => 'transcribing']);

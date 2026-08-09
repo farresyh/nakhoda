@@ -25,10 +25,10 @@ export default function SettingsManager() {
   const [llmMode, setLlmMode] = useState<LlmMode>("platform");
   const [deepseekKeyInput, setDeepseekKeyInput] = useState("");
   const [openaiKeyInput, setOpenaiKeyInput] = useState("");
-  const [groqKeyInput, setGroqKeyInput] = useState("");
+  const [deepinfraKeyInput, setDeepinfraKeyInput] = useState("");
   const [clearDeepseekKey, setClearDeepseekKey] = useState(false);
   const [clearOpenaiKey, setClearOpenaiKey] = useState(false);
-  const [clearGroqKey, setClearGroqKey] = useState(false);
+  const [clearDeepinfraKey, setClearDeepinfraKey] = useState(false);
   const [complianceReminderText, setComplianceReminderText] = useState("");
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [fallbackMessage, setFallbackMessage] = useState("");
@@ -40,10 +40,10 @@ export default function SettingsManager() {
     setLlmMode(data.organization.llm_mode);
     setDeepseekKeyInput("");
     setOpenaiKeyInput("");
-    setGroqKeyInput("");
+    setDeepinfraKeyInput("");
     setClearDeepseekKey(false);
     setClearOpenaiKey(false);
-    setClearGroqKey(false);
+    setClearDeepinfraKey(false);
     setComplianceReminderText(data.system_settings.compliance_reminder_text ?? "");
     setWelcomeMessage(data.system_settings.welcome_message ?? "");
     setFallbackMessage(data.system_settings.fallback_message ?? "");
@@ -84,8 +84,8 @@ export default function SettingsManager() {
     else if (clearDeepseekKey) payload.byok_deepseek_api_key = null;
     if (openaiKeyInput.trim() !== "") payload.byok_openai_api_key = openaiKeyInput.trim();
     else if (clearOpenaiKey) payload.byok_openai_api_key = null;
-    if (groqKeyInput.trim() !== "") payload.byok_groq_api_key = groqKeyInput.trim();
-    else if (clearGroqKey) payload.byok_groq_api_key = null;
+    if (deepinfraKeyInput.trim() !== "") payload.byok_deepinfra_api_key = deepinfraKeyInput.trim();
+    else if (clearDeepinfraKey) payload.byok_deepinfra_api_key = null;
 
     try {
       applySettings(await updateLeaderSettings(payload));
@@ -136,7 +136,7 @@ export default function SettingsManager() {
         <h3 className="mb-1 text-lg font-semibold text-gray-800 dark:text-white/90">AI cost mode (BYOK)</h3>
         <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">
           Platform mode: Nakhoda pays for chat/role-play/embedding/voice-transcription calls, bundled in your
-          subscription. BYOK: every call routes through your own DeepSeek, OpenAI, and Groq accounts instead — you
+          subscription. BYOK: every call routes through your own DeepSeek, OpenAI, and DeepInfra accounts instead — you
           pay those providers directly.
         </p>
 
@@ -225,30 +225,30 @@ export default function SettingsManager() {
             </p>
 
             <div>
-              <Label htmlFor="groq-key">
-                Groq API key{" "}
-                {settings.organization.byok_groq_key_configured ? (
+              <Label htmlFor="deepinfra-key">
+                DeepInfra API key{" "}
+                {settings.organization.byok_deepinfra_key_configured ? (
                   <Badge size="sm" color="success">Configured</Badge>
                 ) : (
                   <Badge size="sm" color="warning">Not set</Badge>
                 )}
               </Label>
               <Input
-                id="groq-key"
+                id="deepinfra-key"
                 type="password"
-                placeholder={settings.organization.byok_groq_key_configured ? "Leave blank to keep existing key" : "gsk_..."}
-                value={groqKeyInput}
+                placeholder={settings.organization.byok_deepinfra_key_configured ? "Leave blank to keep existing key" : "your DeepInfra API key"}
+                value={deepinfraKeyInput}
                 onChange={(e) => {
-                  setGroqKeyInput(e.target.value);
-                  if (e.target.value !== "") setClearGroqKey(false);
+                  setDeepinfraKeyInput(e.target.value);
+                  if (e.target.value !== "") setClearDeepinfraKey(false);
                 }}
               />
-              {settings.organization.byok_groq_key_configured && groqKeyInput === "" && (
+              {settings.organization.byok_deepinfra_key_configured && deepinfraKeyInput === "" && (
                 <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
                   <input
                     type="checkbox"
-                    checked={clearGroqKey}
-                    onChange={(e) => setClearGroqKey(e.target.checked)}
+                    checked={clearDeepinfraKey}
+                    onChange={(e) => setClearDeepinfraKey(e.target.checked)}
                   />
                   Remove stored key instead
                 </label>

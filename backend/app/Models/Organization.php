@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id',
     'tier', 'agent_limit', 'monthly_message_quota', 'monthly_roleplay_quota', 'per_agent_fair_use_pct',
     'llm_mode', 'byok_deepseek_api_key_encrypted', 'byok_openai_api_key_encrypted',
-    'byok_groq_api_key_encrypted',
+    'byok_groq_api_key_encrypted', 'byok_deepinfra_api_key_encrypted',
 ])]
 class Organization extends Model
 {
@@ -33,6 +33,7 @@ class Organization extends Model
      */
     protected $hidden = [
         'byok_deepseek_api_key_encrypted', 'byok_openai_api_key_encrypted', 'byok_groq_api_key_encrypted',
+        'byok_deepinfra_api_key_encrypted',
     ];
 
     protected function casts(): array
@@ -44,6 +45,8 @@ class Organization extends Model
             'byok_openai_api_key_encrypted' => 'encrypted',
             // docs/adr.md ADR-040 #13 — same encrypted-at-rest treatment.
             'byok_groq_api_key_encrypted' => 'encrypted',
+            // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick.
+            'byok_deepinfra_api_key_encrypted' => 'encrypted',
         ];
     }
 

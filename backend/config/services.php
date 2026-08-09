@@ -34,6 +34,11 @@ return [
         'key' => env('GROQ_API_KEY'),
     ],
 
+    // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick (PAYG blocked).
+    'deepinfra' => [
+        'key' => env('DEEPINFRA_API_KEY'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

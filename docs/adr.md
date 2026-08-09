@@ -987,3 +987,41 @@ Founder minta audit UI/UX menyeluruh + refactor responsif merentasi **kesemua ~3
 - Diffs merentasi hampir semua fail `frontend/src/app/(admin)/**` dan `frontend/src/components/**` dijangka — bukan satu commit kecil. Tiada perubahan `backend/`, tiada migration, tiada perubahan route/API.
 - Follow-up bernama, **bukan** skop sesi ni: table stacked-card mobile alternative (§3 di atas) — perlu grilling/scoping session sendiri bila benar-benar nak dibina, terutama sekarang mobile/iPad disahkan sebagai device utama (justifikasi lebih kuat dari sebelum ni untuk melabur dalam ni kemudian).
 - Keputusan "bila nak buat rebuild UI/UX yang lebih radikal" (warna/font/direction baharu) — ADR-019's deferral untuk itu **tidak berubah**, ADR ni cuma meluaskan skop kerja *consistency* (bukan *redesign*) yang ADR-025 dah mulakan.
+
+---
+
+## ADR-042: Voice Transcription provider swap — Groq → DeepInfra (whisper-large-v3-turbo, hosted alternative), supersedes ADR-040 #2
+
+**Status:** Accepted — dikunci selepas live API testing terus (curl, bukan dokumentasi sahaja) 2026-08-10.
+
+### Konteks
+
+Groq (dipilih ADR-040 #2 sebagai provider transcription) tutup pay-as-you-go untuk akaun baharu/kecil — "high demand", cuma tinggal free tier (20 req/min, 7200 saat-audio/jam) atau enterprise tier yang kena contact sales, tiada laluan self-serve topup wallet. Founder dah register DeepInfra sebagai calon ganti, dibandingkan terhadap Fireworks AI dan Together AI (kedua-dua host model whisper-v3 yang sama). Keputusan disahkan melalui ujian API sebenar (curl terus ke endpoint, bukan sekadar baca dokumentasi), termasuk satu insiden salah-baca cost yang direkodkan di bawah sebagai amaran untuk sesi akan datang.
+
+### Decision
+
+1. **Provider: DeepInfra (`openai/whisper-large-v3-turbo`) menggantikan Groq.** Model asas kekal sama (whisper-large-v3-turbo — ADR-040 #2's pilihan model asal tidak berubah, cuma host berbeza). Dua sebab asal ADR-040 #2 pilih Groq (kos rendah, rate-limit bucket berasingan dari akaun OpenAI) kedua-duanya lebih kuat kat DeepInfra: (a) kos **$0.0002/min, confirmed dashboard billing sebenar** (`deepinfra.com/dash/usage`, bukan anggaran) — ~3.5x lagi murah dari Groq punya $0.0007/min; (b) naik concurrency limit (default 200 concurrent/model) **self-serve** — dashboard → Account → form isi konteks use-case, **tiada** keperluan contact sales/enterprise macam Groq sekarang.
+2. **Dua provider lain ditolak, direkod sebab supaya tak diulang tanya:**
+   - **Fireworks AI** — harga $0.0009/min (4.5x DeepInfra), dokumentasi endpoint format/rate-limit-increase tak surface langsung semasa research, extra due-diligence diperlukan sebelum boleh pertimbang.
+   - **Together AI** — harga $0.0015/min (7.5x DeepInfra), tapi endpoint **OpenAI-compatible** (`/v1/audio/transcriptions`) dan sokongan fail >1GB/30+ minit dalam satu request tanpa chunking client-side. Ditolak buat masa ni sebab kos, **bukan** sebab teknikal — worth revisit kalau buang chunking pipeline (ADR-040 #6) jadi keutamaan lain hari.
+3. **Verified langsung (curl, kunci silent-audio + kunci speech nanti) sebelum kunci keputusan ni** — bukan andaian dari dokumentasi:
+   - **WebM/opus (output default browser `MediaRecorder`) diterima terus**, `200 OK` — walaupun dokumentasi DeepInfra cuma nyatakan mp3/wav secara eksplisit. **Tiada keperluan transcode client-side** sebelum upload, kontra dengan risiko yang dibangkitkan semasa research awal.
+   - **`language=ms` hint berfungsi** (response balik `"language":"ms"` bila dihantar) — konsisten dengan reka bentuk sedia ada ADR-040 #14 (hint eksplisit bila org cuma enable satu bahasa).
+   - **Fail 30 minit (27MB, CBR 128kbps, simulasi saiz rakaman sebenar) berjaya dalam satu request**, ~16.5 saat response time, tiada duration-cap error. Upper bound sebenar (60 minit+) **tidak** diuji — fail ujian sengaja dibuang sebelum spend tambahan tanpa confirm founder dulu. ADR-040 #6's chunking pipeline (`TranscribeRecordingAnalysis` job) **kekal**, tidak dibuang — 30 minit jalan lancar tak bermakna tiada upper bound wujud, chunking terus jadi safety net untuk fail lebih besar.
+4. **Amaran teknikal untuk sesi akan datang: field `cost` dalam response JSON DeepInfra ("$0.5994" untuk 30 minit dalam satu ujian) BUKAN cost sebenar yang dicaj** — dashboard billing sebenar tunjuk $0.01 untuk usage yang sama (match tepat dengan rate $0.0002/min advertised). Field tu punca amaran-palsu "100x lebih mahal dari advertised" semasa proses research ni sebelum dibetulkan check dashboard. **Guna `deepinfra.com/dash/usage` sebagai source kebenaran kos, bukan field `cost` dalam response API.**
+5. **Endpoint format DeepInfra BUKAN OpenAI-compatible** — `POST https://api.deepinfra.com/v1/inference/openai/whisper-large-v3-turbo`, `Authorization: Bearer` header, body multipart (`audio` field). Beza struktur request/response dari Groq/OpenAI's `/v1/audio/transcriptions` — call-site code (`/llm/transcribe` route, `src/lib/ai/transcription.ts`) perlu tulis parsing baharu, bukan sekadar tukar base-URL.
+6. **Env var baharu `DEEPINFRA_API_KEY`** (backend `.env` + frontend `.env.local`, pattern sama `GROQ_API_KEY`, dua lokasi berasingan sebab tiap app baca `.env` sendiri — sila rujuk ADR-040 #2's nota asal). `GROQ_API_KEY` **kekal** dalam kedua-dua `.env` (tidak dibuang) sebagai rollback path sehingga swap production disahkan stabil.
+7. **BYOK column baharu diperlukan: `byok_deepinfra_api_key_encrypted`** pada `organizations`, menggantikan `byok_groq_api_key_encrypted` (ADR-040 #13) dalam toggle `llm_mode` sedia ada. Butiran migration ditentukan semasa build, ikut pattern encrypted cast + `$hidden` sedia ada (rujuk amaran docblock `Organization.php` dari ADR-035 slice 3).
+
+### Rationale
+
+- #1's DeepInfra bukan trade-off — kos DAN concurrency dua-dua lebih baik dari Groq, model asas (whisper-large-v3-turbo) tidak berubah jadi tiada risiko regresi kualiti transcribe yang perlu divalidasi semula dari awal.
+- #3 penting direkod sebab dua risiko konkrit yang dibangkitkan semasa research (webm rejected, upper-bound duration tak jelas) diuji terus dengan curl sebelum kunci keputusan — bukan diterima berdasarkan dokumentasi vendor sahaja, yang terbukti tak lengkap (mp3/wav sahaja disebut, webm sebenarnya diterima).
+- #4 direkod eksplisit sebab insiden sebenar berlaku semasa sesi ni (alert-palsu "100x mahal" disebar sebelum dibetulkan) — risiko sama boleh berulang untuk provider lain kalau field serupa wujud, jadi amaran ni patut jadi tabiat: verify cost claim terhadap dashboard/invoice, bukan field response API.
+
+### Consequence
+
+- Code diperlukan (belum dibina, sesi build akan datang): `config/services.php` tambah entry DeepInfra, `LlmCredentialsController`/`getLlmCredentials()`-equivalent extend untuk route DeepInfra key (platform atau BYOK), `/llm/transcribe` route (backend) + `src/lib/ai/transcription.ts` (frontend) tulis parsing request/response baharu (format tak compatible terus dengan Groq's).
+- Migration baharu: `byok_deepinfra_api_key_encrypted` column pada `organizations`.
+- ADR-040's keputusan lain (#1 batch UX, #3 component reusable 4-titik, #5 audio dibuang lepas transcribe, #9/#10 privacy/storage split, #12 usage metering, #14 bahasa, #16 consent) **semua kekal tidak berubah** — ADR ni cuma supersede #2's pilihan provider spesifik, bukan reka bentuk feature keseluruhan.
+- `GROQ_API_KEY` dan `byok_groq_api_key_encrypted` boleh dibuang dalam cleanup lepas swap disahkan stabil di production — **belum** dibuang sekarang, kekal sebagai rollback path.

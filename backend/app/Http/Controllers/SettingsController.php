@@ -26,8 +26,8 @@ class SettingsController extends Controller
                 'llm_mode' => $organization->llm_mode,
                 'byok_deepseek_key_configured' => filled($organization->byok_deepseek_api_key_encrypted),
                 'byok_openai_key_configured' => filled($organization->byok_openai_api_key_encrypted),
-                // docs/adr.md ADR-040 #13
-                'byok_groq_key_configured' => filled($organization->byok_groq_api_key_encrypted),
+                // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick, same toggle.
+                'byok_deepinfra_key_configured' => filled($organization->byok_deepinfra_api_key_encrypted),
             ],
             'system_settings' => [
                 'compliance_reminder_text' => $settings?->compliance_reminder_text,
@@ -49,8 +49,8 @@ class SettingsController extends Controller
             // headroom without allowing an arbitrarily large payload.
             'byok_deepseek_api_key' => ['sometimes', 'nullable', 'string', 'max:500'],
             'byok_openai_api_key' => ['sometimes', 'nullable', 'string', 'max:500'],
-            // docs/adr.md ADR-040 #13
-            'byok_groq_api_key' => ['sometimes', 'nullable', 'string', 'max:500'],
+            // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick.
+            'byok_deepinfra_api_key' => ['sometimes', 'nullable', 'string', 'max:500'],
             'compliance_reminder_text' => ['sometimes', 'nullable', 'string'],
             'welcome_message' => ['sometimes', 'nullable', 'string'],
             'fallback_message' => ['sometimes', 'nullable', 'string'],
@@ -70,15 +70,15 @@ class SettingsController extends Controller
         if ($request->has('byok_openai_api_key')) {
             $organizationUpdates['byok_openai_api_key_encrypted'] = $data['byok_openai_api_key'];
         }
-        if ($request->has('byok_groq_api_key')) {
-            $organizationUpdates['byok_groq_api_key_encrypted'] = $data['byok_groq_api_key'];
+        if ($request->has('byok_deepinfra_api_key')) {
+            $organizationUpdates['byok_deepinfra_api_key_encrypted'] = $data['byok_deepinfra_api_key'];
         }
 
-        // docs/adr.md ADR-035 #1 (extended by ADR-040 #13 to include Groq) —
-        // fail closed: byok can't be turned on unless all three keys are
-        // non-blank once this request's own changes are applied, so a call
-        // site can never silently fall back to the platform key at
-        // completion-time because the org "forgot" one.
+        // docs/adr.md ADR-035 #1 (extended by ADR-040 #13, provider swapped
+        // per ADR-042) — fail closed: byok can't be turned on unless all
+        // three keys are non-blank once this request's own changes are
+        // applied, so a call site can never silently fall back to the
+        // platform key at completion-time because the org "forgot" one.
         $resolvedMode = $organizationUpdates['llm_mode'] ?? $organization->llm_mode;
         if ($resolvedMode === 'byok') {
             $resolvedDeepseekKey = array_key_exists('byok_deepseek_api_key_encrypted', $organizationUpdates)
@@ -87,14 +87,14 @@ class SettingsController extends Controller
             $resolvedOpenaiKey = array_key_exists('byok_openai_api_key_encrypted', $organizationUpdates)
                 ? $organizationUpdates['byok_openai_api_key_encrypted']
                 : $organization->byok_openai_api_key_encrypted;
-            $resolvedGroqKey = array_key_exists('byok_groq_api_key_encrypted', $organizationUpdates)
-                ? $organizationUpdates['byok_groq_api_key_encrypted']
-                : $organization->byok_groq_api_key_encrypted;
+            $resolvedDeepinfraKey = array_key_exists('byok_deepinfra_api_key_encrypted', $organizationUpdates)
+                ? $organizationUpdates['byok_deepinfra_api_key_encrypted']
+                : $organization->byok_deepinfra_api_key_encrypted;
 
             abort_if(
-                blank($resolvedDeepseekKey) || blank($resolvedOpenaiKey) || blank($resolvedGroqKey),
+                blank($resolvedDeepseekKey) || blank($resolvedOpenaiKey) || blank($resolvedDeepinfraKey),
                 422,
-                'Enabling BYOK requires a DeepSeek, an OpenAI, and a Groq API key to be set.'
+                'Enabling BYOK requires a DeepSeek, an OpenAI, and a DeepInfra API key to be set.'
             );
         }
 

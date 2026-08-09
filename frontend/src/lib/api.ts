@@ -1154,8 +1154,8 @@ export type LeaderSettings = {
     llm_mode: LlmMode;
     byok_deepseek_key_configured: boolean;
     byok_openai_key_configured: boolean;
-    // docs/adr.md ADR-040 #13
-    byok_groq_key_configured: boolean;
+    // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick, same toggle.
+    byok_deepinfra_key_configured: boolean;
   };
   system_settings: {
     compliance_reminder_text: string | null;
@@ -1170,8 +1170,8 @@ export type LeaderSettingsInput = Partial<{
   llm_mode: LlmMode;
   byok_deepseek_api_key: string | null;
   byok_openai_api_key: string | null;
-  // docs/adr.md ADR-040 #13
-  byok_groq_api_key: string | null;
+  // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick, same toggle.
+  byok_deepinfra_api_key: string | null;
   compliance_reminder_text: string | null;
   welcome_message: string | null;
   fallback_message: string | null;

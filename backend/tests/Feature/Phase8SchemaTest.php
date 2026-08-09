@@ -42,6 +42,7 @@ class Phase8SchemaTest extends TestCase
         $this->assertNull($organization->byok_deepseek_api_key_encrypted);
         $this->assertNull($organization->byok_openai_api_key_encrypted);
         $this->assertNull($organization->byok_groq_api_key_encrypted);
+        $this->assertNull($organization->byok_deepinfra_api_key_encrypted);
     }
 
     public function test_byok_keys_are_encrypted_at_rest_and_transparently_decrypted_via_the_model(): void

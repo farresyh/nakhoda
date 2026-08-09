@@ -15,6 +15,8 @@ export type LlmCredentials = {
   openai_api_key: string | null;
   // docs/adr.md ADR-040 #13 — same llm_mode toggle, no separate Groq flag.
   groq_api_key: string | null;
+  // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick, same toggle.
+  deepinfra_api_key: string | null;
 };
 
 const PLATFORM_CREDENTIALS: LlmCredentials = {
@@ -22,6 +24,7 @@ const PLATFORM_CREDENTIALS: LlmCredentials = {
   deepseek_api_key: null,
   openai_api_key: null,
   groq_api_key: null,
+  deepinfra_api_key: null,
 };
 
 export async function getLlmCredentials(request: NextRequest): Promise<LlmCredentials> {

@@ -8,16 +8,27 @@ import FileInput from "@/components/form/input/FileInput";
 import Button from "@/components/ui/button/Button";
 import { ApiError, confirmRecordingUpload, presignRecordingUpload, uploadRecordingToR2 } from "@/lib/api";
 
+// duration_seconds is display-only (Recording Analysis History's duration
+// column) — the transcription job reads the R2 object directly and never
+// looks at this field, so a timed-out/failed read is safe to fall back to
+// null rather than block the upload. Without this timeout, a browser that
+// never fires loadedmetadata (observed during ADR-042 testing) would hang
+// this step forever with no recovery short of a page refresh.
 function readAudioDurationSeconds(file: File): Promise<number | null> {
   return new Promise((resolve) => {
+    let settled = false;
     const audio = document.createElement("audio");
-    audio.preload = "metadata";
-    audio.onloadedmetadata = () => {
+    const finish = (value: number | null) => {
+      if (settled) return;
+      settled = true;
       URL.revokeObjectURL(audio.src);
-      resolve(Number.isFinite(audio.duration) ? Math.round(audio.duration) : null);
+      resolve(value);
     };
-    audio.onerror = () => resolve(null);
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => finish(Number.isFinite(audio.duration) ? Math.round(audio.duration) : null);
+    audio.onerror = () => finish(null);
     audio.src = URL.createObjectURL(file);
+    setTimeout(() => finish(null), 8000);
   });
 }
 
