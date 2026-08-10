@@ -12,6 +12,7 @@ use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlatformOrganizationController;
+use App\Http\Controllers\PlatformSharingGroupController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RecordingAnalysisController;
 use App\Http\Controllers\RetrievalController;
@@ -238,5 +239,15 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/organizations/{organization}/subscription-payments/presign-receipt', [SubscriptionPaymentController::class, 'presignReceiptUpload']);
         Route::post('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'store']);
         Route::get('/organizations/{organization}/subscription-payments/{subscriptionPayment}/download-receipt', [SubscriptionPaymentController::class, 'downloadReceipt']);
+
+        // docs/adr.md ADR-045 — the one actual-assign call site (#1).
+        Route::post('/organizations/{organization}/assign-sharing-group', [PlatformOrganizationController::class, 'assignSharingGroup']);
+
+        // docs/adr.md ADR-045 Consequence — group entity CRUD only, never
+        // the org-to-group assignment itself (that's the route above).
+        Route::get('/sharing-groups', [PlatformSharingGroupController::class, 'index']);
+        Route::post('/sharing-groups', [PlatformSharingGroupController::class, 'store']);
+        Route::put('/sharing-groups/{sharingGroup}', [PlatformSharingGroupController::class, 'update']);
+        Route::delete('/sharing-groups/{sharingGroup}', [PlatformSharingGroupController::class, 'destroy']);
     });
 });

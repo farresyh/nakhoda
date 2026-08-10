@@ -7,11 +7,15 @@ import { usePathname } from "next/navigation";
 // AppSidebar reused with a different nav list: AppSidebar is tightly
 // coupled to leader/agent concerns (leaderOnly filtering, collapse/hover
 // state via SidebarContext, dropdown groups). The founder flagged more
-// platform pages coming (analytics, a dedicated payment view, cross-org
-// sharing-group management — ADR-030 #8's still-PM-manual group
-// membership would live here) — real sidebar shell now, kept simple
-// (always-expanded, no collapse) since there's exactly one nav item today.
-const NAV_ITEMS = [{ href: "/platform/organizations", label: "Organizations" }];
+// platform pages coming (analytics, a dedicated payment view) — real
+// sidebar shell now, kept simple (always-expanded, no collapse).
+// docs/adr.md ADR-045 #1 — "Sharing Groups" second, right after
+// "Organizations" (assigning an org still happens on that page's detail
+// view, this page only manages the group entity itself).
+const NAV_ITEMS = [
+  { href: "/platform/organizations", label: "Organizations" },
+  { href: "/platform/sharing-groups", label: "Sharing Groups" },
+];
 
 export default function PlatformSidebar() {
   const pathname = usePathname();

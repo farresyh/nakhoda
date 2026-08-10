@@ -1412,6 +1412,7 @@ export type PlatformOrganization = {
   tier: "1" | "2" | "3" | "custom";
   subscription_status: "trial" | "active" | "overdue" | "cancelled";
   trial_ends_at: string | null;
+  knowledge_sharing_group_id: number | null;
   created_at: string;
 };
 
@@ -1517,4 +1518,53 @@ export async function recordSubscriptionPayment(
     { method: "POST", body: JSON.stringify(input) }
   );
   return data.subscription_payment;
+}
+
+// docs/adr.md ADR-045 — group entity CRUD; PlatformOrganizationDetailClient
+// calls assignSharingGroup separately (the one actual-assign call site, #1).
+export type PlatformSharingGroupOrganization = { id: number; name: string; code: string };
+
+export type PlatformSharingGroup = {
+  id: number;
+  name: string;
+  organizations: PlatformSharingGroupOrganization[];
+  created_at: string;
+};
+
+export async function listSharingGroups(): Promise<PlatformSharingGroup[]> {
+  const data = await leaderFetch<{ sharing_groups: PlatformSharingGroup[] }>("/api/platform/sharing-groups");
+  return data.sharing_groups;
+}
+
+export async function createSharingGroup(name: string): Promise<PlatformSharingGroup> {
+  const data = await leaderFetch<{ sharing_group: PlatformSharingGroup }>("/api/platform/sharing-groups", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  return data.sharing_group;
+}
+
+export async function renameSharingGroup(id: number, name: string): Promise<PlatformSharingGroup> {
+  const data = await leaderFetch<{ sharing_group: PlatformSharingGroup }>(`/api/platform/sharing-groups/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ name }),
+  });
+  return data.sharing_group;
+}
+
+export async function deleteSharingGroup(
+  id: number
+): Promise<{ detached_organizations: PlatformSharingGroupOrganization[] }> {
+  return leaderFetch(`/api/platform/sharing-groups/${id}`, { method: "DELETE" });
+}
+
+export async function assignSharingGroup(
+  organizationId: number,
+  knowledgeSharingGroupId: number | null
+): Promise<PlatformOrganization> {
+  const data = await leaderFetch<{ organization: PlatformOrganization }>(
+    `/api/platform/organizations/${organizationId}/assign-sharing-group`,
+    { method: "POST", body: JSON.stringify({ knowledge_sharing_group_id: knowledgeSharingGroupId }) }
+  );
+  return data.organization;
 }

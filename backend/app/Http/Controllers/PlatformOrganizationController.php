@@ -25,7 +25,7 @@ class PlatformOrganizationController extends Controller
     public function index()
     {
         $organizations = Organization::query()
-            ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'created_at'])
+            ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'knowledge_sharing_group_id', 'created_at'])
             ->orderBy('name')
             ->get();
 
@@ -102,6 +102,23 @@ class PlatformOrganizationController extends Controller
     public function reactivate(Organization $organization)
     {
         $organization->update(['status' => 'active']);
+
+        return response()->json(['organization' => $organization]);
+    }
+
+    /**
+     * docs/adr.md ADR-045 #1 — the one actual-assign call site; the
+     * Sharing Groups page (PlatformSharingGroupController) only manages the
+     * group entity itself (create/rename/delete/roster-view), never assigns
+     * an org to one directly.
+     */
+    public function assignSharingGroup(Request $request, Organization $organization)
+    {
+        $data = $request->validate([
+            'knowledge_sharing_group_id' => ['nullable', 'integer', 'exists:knowledge_sharing_groups,id'],
+        ]);
+
+        $organization->update(['knowledge_sharing_group_id' => $data['knowledge_sharing_group_id'] ?? null]);
 
         return response()->json(['organization' => $organization]);
     }

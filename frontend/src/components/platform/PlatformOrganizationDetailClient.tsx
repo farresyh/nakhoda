@@ -19,10 +19,13 @@ import Select from "@/components/form/Select";
 import {
   ApiError,
   PlatformOrganization,
+  PlatformSharingGroup,
   RecordSubscriptionPaymentInput,
   SubscriptionPayment,
+  assignSharingGroup,
   getPlatformOrganization,
   getReceiptDownloadUrl,
+  listSharingGroups,
   listSubscriptionPayments,
   presignReceiptUpload,
   reactivatePlatformOrganization,
@@ -48,6 +51,10 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
+  const [sharingGroups, setSharingGroups] = useState<PlatformSharingGroup[]>([]);
+  const [isAssigningGroup, setIsAssigningGroup] = useState(false);
+  const [assignGroupError, setAssignGroupError] = useState<string | null>(null);
+
   const [paymentForm, setPaymentForm] = useState(emptyPaymentForm);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -58,12 +65,14 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [orgData, paymentsData] = await Promise.all([
+      const [orgData, paymentsData, sharingGroupsData] = await Promise.all([
         getPlatformOrganization(organizationId),
         listSubscriptionPayments(organizationId),
+        listSharingGroups(),
       ]);
       setOrg(orgData);
       setPayments(paymentsData);
+      setSharingGroups(sharingGroupsData);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "Unable to load this organization.");
     } finally {
@@ -89,6 +98,22 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
       // list still shows the pre-toggle status; a retry is one click away.
     } finally {
       setIsTogglingStatus(false);
+    }
+  }
+
+  // docs/adr.md ADR-045 #1 — the one actual-assign call site; the Sharing
+  // Groups page only manages the group entity itself, never assigns here.
+  async function handleAssignGroup(value: string) {
+    if (!org) return;
+    setAssignGroupError(null);
+    setIsAssigningGroup(true);
+    try {
+      const updated = await assignSharingGroup(org.id, value === "none" ? null : Number(value));
+      setOrg(updated);
+    } catch (err) {
+      setAssignGroupError(err instanceof ApiError ? err.message : "Unable to update the sharing group.");
+    } finally {
+      setIsAssigningGroup(false);
     }
   }
 
@@ -179,6 +204,19 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
             label="Trial ends"
             value={org.trial_ends_at ? new Date(org.trial_ends_at).toLocaleDateString() : "—"}
           />
+        </div>
+        <div className="mt-5 max-w-xs">
+          <Label htmlFor="sharing-group">Sharing Group</Label>
+          <Select
+            options={[
+              { value: "none", label: "Ungrouped" },
+              ...sharingGroups.map((group) => ({ value: String(group.id), label: group.name })),
+            ]}
+            defaultValue={org.knowledge_sharing_group_id ? String(org.knowledge_sharing_group_id) : "none"}
+            onChange={handleAssignGroup}
+          />
+          {isAssigningGroup && <p className="mt-1 text-theme-xs text-gray-400 dark:text-gray-500">Saving…</p>}
+          {assignGroupError && <p className="mt-1 text-theme-xs text-error-500">{assignGroupError}</p>}
         </div>
       </div>
 
