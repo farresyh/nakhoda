@@ -31,8 +31,10 @@ trait VisibleAcrossSharingGroup
 
             if (! empty($siblingIds)) {
                 $q->orWhere(function (Builder $shared) use ($siblingIds) {
-                    $shared->whereIn('organization_id', $siblingIds)
-                        ->whereIn('status', static::sharedVisibilityStatuses());
+                    static::applySharedConstraints(
+                        $shared->whereIn('organization_id', $siblingIds)
+                            ->whereIn('status', static::sharedVisibilityStatuses())
+                    );
                 });
             }
         });
@@ -41,5 +43,19 @@ trait VisibleAcrossSharingGroup
     protected static function sharedVisibilityStatuses(): array
     {
         return ['published'];
+    }
+
+    /**
+     * docs/adr.md ADR-044 #14 — hook for a table whose "meant to be seen by
+     * others" rule needs more than a status check. Applied ONLY to the
+     * sibling-org branch, never to own-org rows (own org always sees
+     * everything regardless, per this trait's own docblock above).
+     * Overridden by RoleplayScenario to also exclude agent-private rows
+     * (created_by set) — a sibling org must never see another org's
+     * agent's private scenario, even if status=active.
+     */
+    protected static function applySharedConstraints(Builder $query): Builder
+    {
+        return $query;
     }
 }

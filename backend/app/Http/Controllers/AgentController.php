@@ -65,8 +65,11 @@ class AgentController extends Controller
             ->where('role', 'agent')
             ->where('status', 'active')
             ->count();
+        // docs/adr.md ADR-044 #11 — null agent_limit (tier=custom,
+        // "Unlimited") means never blocked; a bare >= comparison would
+        // treat null as 0 and block every org on this tier immediately.
         abort_if(
-            $activeAgentCount >= $organization->agent_limit,
+            $organization->agent_limit !== null && $activeAgentCount >= $organization->agent_limit,
             422,
             "Your team's agent limit for your current plan has been reached. Contact your leader or account manager to increase it."
         );

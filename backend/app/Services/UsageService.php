@@ -112,7 +112,9 @@ class UsageService
             $this->notifyOrgThresholdOnce($organization, $pool);
         }
 
-        if ($status['limit'] > 0) {
+        // docs/adr.md ADR-044 #11 — a null limit (tier=custom, "Unlimited")
+        // has no meaningful ratio to alert on.
+        if ($status['limit'] !== null && $status['limit'] > 0) {
             $agentUsed = $this->agentUsageThisMonth($organization, $pool, $actingAgent->id);
             if ($agentUsed / $status['limit'] >= self::FAIR_USE_ALERT_RATIO) {
                 $this->notifyFairUseOnce($organization, $pool, $actingAgent);
@@ -191,13 +193,20 @@ class UsageService
         return Carbon::now()->startOfMonth()->addMonthNoOverflow();
     }
 
-    private function limitFor(Organization $organization, string $pool): int
+    private function limitFor(Organization $organization, string $pool): ?int
     {
         return $pool === 'chat' ? $organization->monthly_message_quota : $organization->monthly_roleplay_quota;
     }
 
-    private function statusFor(int $used, int $limit): string
+    // docs/adr.md ADR-044 #11 — null (tier=custom, "Unlimited") always
+    // reads 'ok', never blocked/warning; a numeric limit keeps the
+    // pre-existing 80%/100% math unchanged.
+    private function statusFor(int $used, ?int $limit): string
     {
+        if ($limit === null) {
+            return 'ok';
+        }
+
         if ($limit <= 0 || $used >= $limit) {
             return 'blocked';
         }

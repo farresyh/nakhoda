@@ -47,19 +47,21 @@ async function parseErrorResponse(res: Response): Promise<never> {
   throw new ApiError(firstFieldError ?? data.message ?? "Something went wrong.", res.status, data.errors);
 }
 
+// organization_id/organization are null for role="platform_admin" only
+// (docs/adr.md ADR-044 #1) — every leader/agent always has both.
 export type AuthUser = {
   id: number;
-  organization_id: number;
+  organization_id: number | null;
   name: string;
   email: string;
-  role: "leader" | "agent";
+  role: "leader" | "agent" | "platform_admin";
   status: "active" | "inactive";
   organization: {
     id: number;
     name: string;
     display_name: string;
     vertical: string;
-  };
+  } | null;
 };
 
 export async function login(email: string, password: string): Promise<AuthUser> {

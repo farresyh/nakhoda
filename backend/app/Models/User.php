@@ -44,6 +44,12 @@ class User extends Authenticatable
         return $this->role === 'agent';
     }
 
+    // docs/adr.md ADR-044 #1 — org_id is null for this role only.
+    public function isPlatformAdmin(): bool
+    {
+        return $this->role === 'platform_admin';
+    }
+
     // Deliberately not named notifications() — this class already has
     // Laravel's Notifiable trait (unused so far), whose own notifications()
     // relation points at the framework's polymorphic DatabaseNotification

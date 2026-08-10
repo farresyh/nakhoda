@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Organization;
+use App\Models\User;
+use App\Support\SubscriptionTierDefaults;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+/**
+ * docs/adr.md ADR-044 #2. Every method here runs behind /api/platform/*'s
+ * `platform_admin` middleware only — never mounted under /api/leader/* or
+ * bare /api/*, so a leader/agent session can never reach this class.
+ *
+ * `Organization` itself never uses BelongsToOrganization/OrganizationScope
+ * (it IS the tenant boundary, not a tenant-owned row), so listing every
+ * organization needs no scope bypass here. A future platform route that
+ * reaches into an org-scoped model (e.g. that org's users/knowledge/roleplay
+ * data) would need the explicit ::withoutGlobalScope(OrganizationScope::class)
+ * pattern ADR-044 #2 describes — none of that exists yet.
+ */
+class PlatformOrganizationController extends Controller
+{
+    public function index()
+    {
+        $organizations = Organization::query()
+            ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'created_at'])
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['organizations' => $organizations]);
+    }
+
+    /**
+     * docs/adr.md ADR-044 #12/#13/#19/#21 — creates the org AND its first
+     * leader account together (this panel is the only way an org comes into
+     * existence at all, there's no self-serve signup). Trial always starts
+     * on Tier 2 numbers (fixed, ADR-044 #21) regardless of what tier a
+     * later real payment ends up on — same generated-temp-password pattern
+     * AgentController::store() already uses for USER-1 invites, not a
+     * password the platform admin types on the org's behalf.
+     */
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'code' => ['required', 'alpha_dash', 'max:255', 'unique:organizations,code'],
+            'vertical' => ['nullable', 'string', 'max:255'],
+            'leader_name' => ['required', 'string', 'max:255'],
+            'leader_email' => ['required', 'email', 'unique:users,email'],
+            'trial_duration_days' => ['required', 'integer', 'in:7,14'],
+        ]);
+
+        $organization = Organization::create([
+            'name' => $data['name'],
+            'code' => $data['code'],
+            'display_name' => $data['name'],
+            'vertical' => $data['vertical'] ?? 'insurance',
+            'status' => 'active',
+            'tier' => '2',
+            'subscription_status' => 'trial',
+            'trial_ends_at' => now()->addDays($data['trial_duration_days']),
+            ...SubscriptionTierDefaults::quotaFor('2'),
+        ]);
+
+        $temporaryPassword = Str::password(12);
+
+        $leader = User::create([
+            'organization_id' => $organization->id,
+            'name' => $data['leader_name'],
+            'email' => $data['leader_email'],
+            'password' => $temporaryPassword,
+            'role' => 'leader',
+            'status' => 'active',
+        ]);
+
+        return response()->json([
+            'organization' => $organization,
+            'leader' => $leader,
+            'temporary_password' => $temporaryPassword,
+        ], 201);
+    }
+
+    // docs/adr.md ADR-044 #6/#8 — independent of subscription_status; a
+    // platform admin can suspend for any reason, not only non-payment.
+    public function suspend(Organization $organization)
+    {
+        $organization->update(['status' => 'inactive']);
+
+        return response()->json(['organization' => $organization]);
+    }
+
+    public function reactivate(Organization $organization)
+    {
+        $organization->update(['status' => 'active']);
+
+        return response()->json(['organization' => $organization]);
+    }
+}

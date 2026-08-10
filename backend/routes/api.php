@@ -11,6 +11,7 @@ use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RecordingAnalysisController;
 use App\Http\Controllers\RetrievalController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\RoleplaySessionController;
 use App\Http\Controllers\RoleplayTrainingTypeController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourceDocumentController;
+use App\Http\Controllers\SubscriptionPaymentController;
 use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UnansweredQuestionController;
 use App\Http\Controllers\UsageController;
@@ -216,5 +218,23 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
 
         // AUDIT-8 (docs/prd.md §8.14, docs/adr.md ADR-035 #6).
         Route::get('/audit-log', [AuditLogController::class, 'index']);
+    });
+
+    // docs/adr.md ADR-044 #2 — a platform_admin (organization_id=null) is
+    // still authenticated via the same auth:sanctum/account.active guard
+    // above, but is neither a leader nor an agent of any org, so this group
+    // sits beside (not inside) the 'leader' group. Build-order #1: index
+    // only, proves the role/middleware wiring — org creation, subscription
+    // recording, and suspend land in later slices (ADR-044 Consequence).
+    Route::middleware('platform_admin')->prefix('platform')->group(function () {
+        Route::get('/organizations', [PlatformOrganizationController::class, 'index']);
+        Route::post('/organizations', [PlatformOrganizationController::class, 'store']);
+        Route::post('/organizations/{organization}/suspend', [PlatformOrganizationController::class, 'suspend']);
+        Route::post('/organizations/{organization}/reactivate', [PlatformOrganizationController::class, 'reactivate']);
+
+        // docs/adr.md ADR-044 #4/#5/#6.
+        Route::get('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'index']);
+        Route::post('/organizations/{organization}/subscription-payments/presign-receipt', [SubscriptionPaymentController::class, 'presignReceiptUpload']);
+        Route::post('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'store']);
     });
 });

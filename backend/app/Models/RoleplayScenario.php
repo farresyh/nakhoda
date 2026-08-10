@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\VisibleAcrossSharingGroup;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,6 +15,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * created_by=null is a shared/leader-authored scenario visible to every
  * agent in the org; created_by=<agent> is private to that agent only — see
  * visibleTo() for the exact visibility rule a listing endpoint must apply.
+ *
+ * docs/adr.md ADR-044 #14 — also cross-org shared via the SAME
+ * knowledge_sharing_group_id as Knowledge (bundled, not a separate toggle).
+ * status=active is this table's "meant to be seen by others" state (no
+ * draft/publish concept, same as Product/KnowledgeCategory); AND
+ * created_by must be null (applySharedConstraints() below) — a sibling
+ * org must never see another org's agent-private scenario.
  */
 #[Fillable([
     'organization_id', 'created_by', 'training_type_id', 'product_id',
@@ -21,7 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class RoleplayScenario extends Model
 {
-    use BelongsToOrganization, HasFactory;
+    use BelongsToOrganization, HasFactory, VisibleAcrossSharingGroup;
 
     /**
      * Named creator(), not createdBy() — Eloquent's array/JSON serializer
@@ -56,5 +64,15 @@ class RoleplayScenario extends Model
         return $query->where(function (Builder $q) use ($agent) {
             $q->whereNull('created_by')->orWhere('created_by', $agent->id);
         });
+    }
+
+    protected static function sharedVisibilityStatuses(): array
+    {
+        return ['active'];
+    }
+
+    protected static function applySharedConstraints(Builder $query): Builder
+    {
+        return $query->whereNull('created_by');
     }
 }

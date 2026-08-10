@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ExpireTrials;
 use App\Console\Commands\SweepStuckMessages;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -13,3 +14,8 @@ Artisan::command('inspire', function () {
 // message doesn't sit unflagged for long, cheap enough (a single indexed
 // UPDATE, usually touching zero rows) not to matter running that often.
 Schedule::command(SweepStuckMessages::class)->everyFiveMinutes();
+
+// docs/adr.md ADR-044 #9 — daily is enough; a trial doesn't need
+// hour-granularity enforcement, and this keeps it out of the same
+// every-five-minutes cadence as the message-sweep above.
+Schedule::command(ExpireTrials::class)->daily();

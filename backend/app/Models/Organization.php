@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id',
     'tier', 'agent_limit', 'monthly_message_quota', 'monthly_roleplay_quota', 'per_agent_fair_use_pct',
+    'subscription_status', 'trial_ends_at',
     'llm_mode', 'byok_deepseek_api_key_encrypted', 'byok_openai_api_key_encrypted',
     'byok_groq_api_key_encrypted', 'byok_deepinfra_api_key_encrypted',
 ])]
@@ -47,12 +48,20 @@ class Organization extends Model
             'byok_groq_api_key_encrypted' => 'encrypted',
             // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick.
             'byok_deepinfra_api_key_encrypted' => 'encrypted',
+            // docs/adr.md ADR-044 #12/#19 — per-org trial window.
+            'trial_ends_at' => 'datetime',
         ];
     }
 
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    // docs/adr.md ADR-044 #4 — history, newest period first.
+    public function subscriptionPayments(): HasMany
+    {
+        return $this->hasMany(SubscriptionPayment::class)->latest('period_start');
     }
 
     // docs/adr.md ADR-030 — PM-manual membership only (ADR-030 #8).

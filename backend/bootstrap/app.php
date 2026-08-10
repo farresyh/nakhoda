@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Http\Middleware\EnsureRequestIsInternal;
+use App\Http\Middleware\EnsureUserIsLeader;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,9 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
 
         $middleware->alias([
-            'leader' => \App\Http\Middleware\EnsureUserIsLeader::class,
-            'account.active' => \App\Http\Middleware\EnsureAccountIsActive::class,
-            'internal' => \App\Http\Middleware\EnsureRequestIsInternal::class,
+            'leader' => EnsureUserIsLeader::class,
+            'account.active' => EnsureAccountIsActive::class,
+            'internal' => EnsureRequestIsInternal::class,
+            // docs/adr.md ADR-044 #2.
+            'platform_admin' => EnsurePlatformAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

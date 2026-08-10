@@ -17,7 +17,11 @@ use Illuminate\Validation\Rule;
  *   training situation, not a governed fact).
  * - index(): a leader sees every scenario in the org (including every
  *   agent's private ones, for audit — ADR-026 #7); an agent sees only shared
- *   ones plus their own (RoleplayScenario::visibleTo()).
+ *   ones plus their own (RoleplayScenario::visibleTo()). Both also see
+ *   active/shared scenarios from sibling orgs in the same sharing group
+ *   (ADR-044 #14, visibleToOrganization() — a sibling's private scenarios
+ *   never appear here regardless of role, applySharedConstraints() on the
+ *   model already excludes them at the query level).
  * - update()/activate()/deactivate(): a leader may only touch shared
  *   (created_by=null) scenarios; an agent may only touch their own. Neither
  *   may touch another agent's private scenario — a leader's visibility into
@@ -28,7 +32,8 @@ class RoleplayScenarioController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $query = RoleplayScenario::with(['trainingType', 'product', 'creator']);
+        $query = RoleplayScenario::visibleToOrganization($user->organization_id)
+            ->with(['trainingType', 'product', 'creator']);
 
         if (! $user->isLeader()) {
             $query->visibleTo($user);
