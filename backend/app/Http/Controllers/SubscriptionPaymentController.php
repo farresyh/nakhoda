@@ -20,7 +20,7 @@ class SubscriptionPaymentController extends Controller
     public function index(Organization $organization)
     {
         return response()->json([
-            'subscription_payments' => $organization->subscriptionPayments()->with('recordedBy:id,name')->get(),
+            'subscription_payments' => $organization->subscriptionPayments()->with('recordedByUser:id,name')->get(),
         ]);
     }
 
@@ -87,5 +87,19 @@ class SubscriptionPaymentController extends Controller
         ]);
 
         return response()->json(['subscription_payment' => $payment], 201);
+    }
+
+    // Receipts persist (unlike recording audio, ADR-040 #9 — nothing here
+    // deletes them), so a platform admin needs to view one again later, not
+    // just upload it once. Same presigned-URL approach as the upload side,
+    // GET instead of PUT.
+    public function downloadReceipt(Organization $organization, SubscriptionPayment $subscriptionPayment)
+    {
+        abort_if($subscriptionPayment->organization_id !== $organization->id, 404);
+        abort_if(! $subscriptionPayment->receipt_path, 404);
+
+        $url = Storage::disk('r2')->temporaryUrl($subscriptionPayment->receipt_path, now()->addMinutes(10));
+
+        return response()->json(['url' => $url]);
     }
 }

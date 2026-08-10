@@ -1398,3 +1398,123 @@ export async function runRecordingAnalysis(id: number): Promise<{ recording_anal
     body: JSON.stringify({ recordingAnalysisId: id }),
   });
 }
+
+// docs/adr.md ADR-044 — /api/platform/* (EnsurePlatformAdmin, backend).
+// leaderFetch is just a generic authenticated-JSON-fetch helper despite the
+// name (nothing leader-specific in its implementation) — reused as-is
+// rather than adding an identical platformFetch wrapper.
+export type PlatformOrganization = {
+  id: number;
+  name: string;
+  code: string;
+  vertical: string;
+  status: "active" | "inactive";
+  tier: "1" | "2" | "3" | "custom";
+  subscription_status: "trial" | "active" | "overdue" | "cancelled";
+  trial_ends_at: string | null;
+  created_at: string;
+};
+
+export type CreatePlatformOrganizationInput = {
+  name: string;
+  code: string;
+  leader_name: string;
+  leader_email: string;
+  trial_duration_days: 7 | 14;
+};
+
+export type SubscriptionPayment = {
+  id: number;
+  period_start: string;
+  period_end: string;
+  amount: string | null;
+  receipt_path: string | null;
+  tier_at_payment: "1" | "2" | "3" | "custom";
+  recorded_by: number | null;
+  recorded_by_user?: { id: number; name: string } | null;
+  created_at: string;
+};
+
+export type RecordSubscriptionPaymentInput = {
+  period_start: string;
+  period_end: string;
+  amount?: number | null;
+  receipt_path?: string | null;
+  tier_at_payment: "1" | "2" | "3" | "custom";
+};
+
+export async function listPlatformOrganizations(): Promise<PlatformOrganization[]> {
+  const data = await leaderFetch<{ organizations: PlatformOrganization[] }>("/api/platform/organizations");
+  return data.organizations;
+}
+
+export async function createPlatformOrganization(
+  input: CreatePlatformOrganizationInput
+): Promise<{ organization: PlatformOrganization; leader: { id: number; name: string; email: string }; temporary_password: string }> {
+  return leaderFetch("/api/platform/organizations", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getPlatformOrganization(id: number): Promise<PlatformOrganization> {
+  const data = await leaderFetch<{ organization: PlatformOrganization }>(`/api/platform/organizations/${id}`);
+  return data.organization;
+}
+
+export async function suspendPlatformOrganization(id: number): Promise<PlatformOrganization> {
+  const data = await leaderFetch<{ organization: PlatformOrganization }>(`/api/platform/organizations/${id}/suspend`, {
+    method: "POST",
+  });
+  return data.organization;
+}
+
+export async function reactivatePlatformOrganization(id: number): Promise<PlatformOrganization> {
+  const data = await leaderFetch<{ organization: PlatformOrganization }>(
+    `/api/platform/organizations/${id}/reactivate`,
+    { method: "POST" }
+  );
+  return data.organization;
+}
+
+export async function listSubscriptionPayments(organizationId: number): Promise<SubscriptionPayment[]> {
+  const data = await leaderFetch<{ subscription_payments: SubscriptionPayment[] }>(
+    `/api/platform/organizations/${organizationId}/subscription-payments`
+  );
+  return data.subscription_payments;
+}
+
+export async function presignReceiptUpload(
+  organizationId: number,
+  extension: string
+): Promise<{ upload_url: string; headers: Record<string, string>; receipt_path: string }> {
+  return leaderFetch(`/api/platform/organizations/${organizationId}/subscription-payments/presign-receipt`, {
+    method: "POST",
+    body: JSON.stringify({ extension }),
+  });
+}
+
+// Browser PUTs straight to R2 — same reasoning as uploadRecordingToR2
+// (ADR-040 #5): no Sanctum session, no XSRF token, a plain signed request.
+export async function uploadReceiptToR2(uploadUrl: string, headers: Record<string, string>, file: Blob): Promise<void> {
+  const res = await fetch(uploadUrl, { method: "PUT", headers, body: file });
+  if (!res.ok) throw new ApiError("The receipt upload failed. Please try again.", res.status);
+}
+
+export async function getReceiptDownloadUrl(organizationId: number, paymentId: number): Promise<string> {
+  const data = await leaderFetch<{ url: string }>(
+    `/api/platform/organizations/${organizationId}/subscription-payments/${paymentId}/download-receipt`
+  );
+  return data.url;
+}
+
+export async function recordSubscriptionPayment(
+  organizationId: number,
+  input: RecordSubscriptionPaymentInput
+): Promise<SubscriptionPayment> {
+  const data = await leaderFetch<{ subscription_payment: SubscriptionPayment }>(
+    `/api/platform/organizations/${organizationId}/subscription-payments`,
+    { method: "POST", body: JSON.stringify(input) }
+  );
+  return data.subscription_payment;
+}

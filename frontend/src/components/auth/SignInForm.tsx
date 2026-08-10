@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api";
 import React, { useState } from "react";
 
 export default function SignInForm() {
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,7 +20,20 @@ export default function SignInForm() {
     setError(null);
     setIsSubmitting(true);
     try {
-      await login(email, password);
+      const loggedInUser = await login(email, password);
+      // docs/adr.md ADR-044 #3/#6 — this login form is the product portal
+      // only; a platform_admin credential works here too (the backend
+      // doesn't restrict /api/login by role), but the session it just
+      // created gets undone immediately rather than left dangling on the
+      // wrong side. Different from a leader/agent's session later landing
+      // on a /platform/* URL by mistake (handled by (guarded)/layout.tsx
+      // with a plain redirect, no logout) — this is a fresh session THIS
+      // action just created, so undoing it is clean, not destructive.
+      if (loggedInUser.role === "platform_admin") {
+        await logout();
+        setError("This account uses the admin console — sign in at /platform/login instead.");
+        return;
+      }
       // Hard navigation, not router.push: proxy.ts's optimistic auth check
       // reads the just-set cookie, and Next's client-side Router Cache can
       // otherwise serve a stale pre-login redirect decision for "/".

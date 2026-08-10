@@ -1,10 +1,12 @@
 "use client";
 
 import { useSidebar } from "@/context/SidebarContext";
+import { useAuth } from "@/context/AuthContext";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
-import React from "react";
+import { useRouter } from "next/navigation";
+import React, { useEffect } from "react";
 
 export default function AdminLayout({
   children,
@@ -12,6 +14,24 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const { isExpanded, isHovered, isMobileOpen } = useSidebar();
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+
+  // docs/adr.md ADR-044 #3 — a platform_admin has no organization, so
+  // every leader/agent page here would either crash or render nonsense for
+  // that role. Their own session is still valid, just on the wrong side —
+  // redirect only, no logout (compare SignInForm.tsx's stricter reject,
+  // which undoes a session it JUST created rather than one already valid
+  // elsewhere).
+  useEffect(() => {
+    if (!isLoading && user?.role === "platform_admin") {
+      router.replace("/platform/organizations");
+    }
+  }, [isLoading, user, router]);
+
+  if (!isLoading && user?.role === "platform_admin") {
+    return null;
+  }
 
   // Dynamic class for main content margin based on sidebar state
   const mainContentMargin = isMobileOpen

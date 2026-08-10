@@ -1,0 +1,45 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+// docs/adr.md ADR-044 #3 — deliberately its own small component, not
+// AppSidebar reused with a different nav list: AppSidebar is tightly
+// coupled to leader/agent concerns (leaderOnly filtering, collapse/hover
+// state via SidebarContext, dropdown groups). The founder flagged more
+// platform pages coming (analytics, a dedicated payment view, cross-org
+// sharing-group management — ADR-030 #8's still-PM-manual group
+// membership would live here) — real sidebar shell now, kept simple
+// (always-expanded, no collapse) since there's exactly one nav item today.
+const NAV_ITEMS = [{ href: "/platform/organizations", label: "Organizations" }];
+
+export default function PlatformSidebar() {
+  const pathname = usePathname();
+
+  return (
+    <aside className="fixed left-0 top-0 z-40 hidden h-screen w-[var(--sidebar-width-expanded)] flex-col border-r border-gray-200 bg-white px-5 py-6 lg:flex dark:border-white/[0.05] dark:bg-gray-900">
+      <div className="mb-8">
+        <span className="text-lg font-semibold text-gray-800 dark:text-white/90">Nakhoda</span>
+        <span className="ml-2 text-theme-xs text-gray-400 dark:text-gray-500">Platform Console</span>
+      </div>
+      <nav className="flex flex-col gap-1">
+        {NAV_ITEMS.map((item) => {
+          const active = pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`rounded-lg px-3 py-2 text-theme-sm font-medium ${
+                active
+                  ? "bg-brand-50 text-brand-500 dark:bg-brand-500/10"
+                  : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-white/[0.03]"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </aside>
+  );
+}

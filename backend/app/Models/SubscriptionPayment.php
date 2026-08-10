@@ -34,7 +34,14 @@ class SubscriptionPayment extends Model
         return $this->belongsTo(Organization::class);
     }
 
-    public function recordedBy(): BelongsTo
+    // Named recordedByUser(), not recordedBy() — Eloquent's array/JSON
+    // serializer snake_cases a relation's method name, which would
+    // otherwise collide with (and silently overwrite) the raw recorded_by
+    // FK column in API responses. Same reasoning as RoleplayScenario's
+    // creator() vs createdBy() — confirmed live during this build's own
+    // browser testing (the frontend's "Recorded By" column read undefined
+    // until this rename), not just reasoned about in the abstract.
+    public function recordedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
     }

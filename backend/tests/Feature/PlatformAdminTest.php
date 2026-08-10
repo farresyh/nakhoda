@@ -56,6 +56,17 @@ class PlatformAdminTest extends TestCase
         $this->assertCount(3, $response->json('organizations'));
     }
 
+    public function test_platform_admin_can_view_a_single_organization(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+
+        $response = $this->actingAs($admin)->getJson("/api/platform/organizations/{$organization->id}");
+
+        $response->assertOk();
+        $response->assertJsonPath('organization.id', $organization->id);
+    }
+
     public function test_leader_cannot_access_platform_routes(): void
     {
         $organization = Organization::factory()->create();

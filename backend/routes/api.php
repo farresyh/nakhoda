@@ -229,6 +229,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::middleware('platform_admin')->prefix('platform')->group(function () {
         Route::get('/organizations', [PlatformOrganizationController::class, 'index']);
         Route::post('/organizations', [PlatformOrganizationController::class, 'store']);
+        Route::get('/organizations/{organization}', [PlatformOrganizationController::class, 'show']);
         Route::post('/organizations/{organization}/suspend', [PlatformOrganizationController::class, 'suspend']);
         Route::post('/organizations/{organization}/reactivate', [PlatformOrganizationController::class, 'reactivate']);
 
@@ -236,5 +237,6 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'index']);
         Route::post('/organizations/{organization}/subscription-payments/presign-receipt', [SubscriptionPaymentController::class, 'presignReceiptUpload']);
         Route::post('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'store']);
+        Route::get('/organizations/{organization}/subscription-payments/{subscriptionPayment}/download-receipt', [SubscriptionPaymentController::class, 'downloadReceipt']);
     });
 });

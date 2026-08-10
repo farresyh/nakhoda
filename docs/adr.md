@@ -1084,3 +1084,30 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 - **`RoleplayScenario` model**: dapat trait `VisibleAcrossSharingGroup`; `RoleplayScenarioController::index` consume query helper sama pattern `KnowledgeItemController::index`.
 - **Seeder/Artisan command baharu**: bootstrap satu akaun `platform_admin` (founder), one-time, dijalankan manual selepas migration.
 - Kerja ni **belum ada slot dalam Phase 1-9** — dicadangkan jadi slice tersendiri (sama kelas dengan ADR-029/030), build order disyorkan: schema+role+middleware dulu (#1-#2), subscription_payments+R2 resit (#4-#6), trial/tier logic (#9-#13), scenario-sharing extension terakhir (#14, paling isolated, tak bergantung pada mana-mana bahagian lain).
+
+---
+
+## ADR-045: Sharing Group management — pindah dari PM-manual (`tinker`) ke Platform Admin UI, satu group setiap org kekal
+
+**Status:** Accepted — dikunci semasa sesi grilling ringkas (3 soklan, AskUserQuestion) dengan founder, 2026-08-11, terus lepas ADR-044's frontend disiapkan. **Design-lock sahaja sesi ni — build ditangguh ke sesi akan datang** (founder punya arahan eksplisit: "kita grill, setup ADR kalau perlu, kita akan build di next sesi").
+
+**Konteks:** ADR-030 #8 kunci keputusan "membership PM-manual sahaja untuk MVP, tiada self-serve UI" — sengaja, sebab masa tu tiada bukti keperluan self-serve **leader-facing**. ADR-045 ni **tidak** membatalkan keputusan tu — leader tetap tiada capability self-serve, ADR-030 #8 kekal. Apa yang berubah: proses PM-manual founder SENDIRI (buat group, assign org) berpindah dari `tinker`/seeder terus ke UI dalam Platform Admin Panel (ADR-044) yang baru siap dibina — sebab founder sekarang dah ada panel sebenar untuk uruskan org, jadi letak sharing-group management situ juga lebih koheren dari terus tinker manual setiap kali ada client baharu macam JW.
+
+**Decision:**
+
+1. **Dua tempat interaksi, satu tempat actual-assign** — page baharu "Sharing Groups" (`/platform/sharing-groups`) untuk create/rename/delete group + tengok roster (senarai ahli, read-only dari page ni), **dan** dropdown "Sharing Group" pada Organization detail page (ADR-044) untuk assign/unassign/tukar group org tu — assign sebenar cuma berlaku SATU tempat (org detail), elak logic berulang.
+2. **Delete group guna type-to-confirm** (taip nama group tepat untuk sahkan) — bukan confirm ringkas biasa, sebab delete detach SEMUA ahli group serentak (`knowledge_sharing_group_id` FK `nullOnDelete` — DB dah handle auto-null, tapi kesan dia besar/tak boleh undo mudah, jadi UI patut lebih berhati-hati dari delete biasa).
+3. **Roster papar nama+code org sahaja**, TIADA count content shared (bilangan knowledge item/scenario) — founder boleh semak Knowledge Library/Scenario list terus kalau nak detail, elak query/join tambahan yang tiada keperluan konkrit lagi (YAGNI, sama semangat ADR-044 #3's "Nama org sahaja" roster keputusan).
+4. **Satu org = satu group** kekal (schema sedia ada, FK tunggal `organizations.knowledge_sharing_group_id`) — bukan many-to-many. Tiada keperluan sebenar untuk org masuk >1 group ditemui, tak reka kapasiti tu sekarang.
+5. **Group `name` validated unique** pada `store()` — belum ada constraint DB (`knowledge_sharing_groups` cuma `id, name`), tapi sekarang founder sendiri create group berulang kali via UI (bukan sekali sahaja via seeder terkawal), risiko nama pertindihan/typo naik — validation-level check cukup, tak perlu migration tambah unique index (boleh tambah lain kali kalau collision sebenar jadi masalah).
+6. **Route/UI baharu platform_admin-only** (`EnsurePlatformAdmin` middleware sedia ada, ADR-044 #2) — tiada laluan leader-facing baharu, ADR-030 #8's larangan self-serve leader kekal utuh.
+
+**Rationale:** #1's pemisahan (CRUD group vs assign org) elak duplicate-build assign-flow di dua tempat — org detail dah jadi tempat founder urus SATU org, jadi assign group dia situ natural; page Sharing Groups fokus kat entiti group itu sendiri (create/rename/delete/roster-view). #2's type-to-confirm (lebih strict dari cadangan asal saya, "confirm ringkas") founder pilih sendiri sebab kesan delete besar — walau DB dah `nullOnDelete` (tiada data hilang secara teknikal), UX kena defensif kerana ini operasi yang boleh confuse founder bila banyak org disebabkan (contoh: 10 leader JW tiba-tiba semua "ungrouped" tanpa disedari). #4/#6 sengaja tak buka skop baharu (many-to-many, self-serve) — kekal ketat kepada apa yang betul-betul diminta (pindahkan proses tinker ke UI), bukan reka keupayaan baharu tanpa bukti keperluan.
+
+**Consequence (untuk build sesi akan datang, TIADA kod ditulis sesi ni):**
+
+- **Backend baharu**: `PlatformSharingGroupController` (`index`/`store`/`update` [rename]/`destroy`) di bawah `/api/platform/sharing-groups`, guna `EnsurePlatformAdmin` middleware sama macam route platform lain. `store()`/`update()` validate `name` unique (`Rule::unique('knowledge_sharing_groups', 'name')`, ignore self bila update). `destroy()` — tiada logic tambahan diperlukan (FK `nullOnDelete` dah handle unassign automatik), controller cuma perlu return senarai org yang terjejas SEBELUM delete (untuk frontend papar dalam confirm modal type-to-confirm).
+- **`PlatformOrganizationController`**: kaedah baharu (contoh `assignSharingGroup`) terima `knowledge_sharing_group_id: int|null`, update terus — dropdown org detail page panggil endpoint ni.
+- **Frontend baharu**: page `/platform/(guarded)/sharing-groups` (list + create modal + roster per group + delete dengan type-to-confirm), dropdown "Sharing Group" ditambah pada `PlatformOrganizationDetailClient.tsx` sedia ada, nav item "Sharing Groups" ditambah pada `PlatformSidebar.tsx` (item kedua, lepas "Organizations").
+- **Tiada migration/schema baharu** — semua column/table (`knowledge_sharing_groups`, `organizations.knowledge_sharing_group_id`) dah wujud sejak ADR-030.
+- Kerja ni build order lanjutan ADR-044 (bukan slot Phase 1-9), dijalankan sesi berasingan lepas ni.

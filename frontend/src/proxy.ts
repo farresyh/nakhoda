@@ -19,19 +19,31 @@ import { NextRequest, NextResponse } from "next/server";
  * gets issued immediately after and this check couldn't tell the difference.
  */
 const AUTH_INDICATOR_COOKIE = "nakhoda_authed";
-const PUBLIC_ROUTES = ["/signin"];
+const PUBLIC_ROUTES = ["/signin", "/platform/login"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isAuthed = request.cookies.has(AUTH_INDICATOR_COOKIE);
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
 
+  // docs/adr.md ADR-044 #3/#5 — this still can't tell WHICH role the
+  // authed cookie belongs to (no DB lookup here, same constraint as
+  // above), only which "side" a URL belongs to, so it sends an unauthed
+  // /platform/* visitor to the admin console's own login instead of the
+  // product's. The precise role check (does this authed user actually
+  // have role=platform_admin, and the reverse) happens client-side in
+  // (guarded)/layout.tsx and (admin)/layout.tsx — this is coarse routing,
+  // not the real gate.
+  const isPlatformRoute = pathname.startsWith("/platform");
+  const signInPath = isPlatformRoute ? "/platform/login" : "/signin";
+  const authedHomePath = isPlatformRoute ? "/platform/organizations" : "/";
+
   if (!isAuthed && !isPublicRoute) {
-    return NextResponse.redirect(new URL("/signin", request.url));
+    return NextResponse.redirect(new URL(signInPath, request.url));
   }
 
   if (isAuthed && isPublicRoute) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL(authedHomePath, request.url));
   }
 
   return NextResponse.next();

@@ -84,13 +84,71 @@ class SubscriptionPaymentTest extends TestCase
             'period_start' => '2026-06-01', 'period_end' => '2026-06-30', 'tier_at_payment' => '1',
         ]);
         $organization->subscriptionPayments()->create([
-            'period_start' => '2026-07-01', 'period_end' => '2026-07-31', 'tier_at_payment' => '1',
+            'period_start' => '2026-07-01', 'period_end' => '2026-07-31', 'tier_at_payment' => '1', 'recorded_by' => $admin->id,
         ]);
 
         $response = $this->actingAs($admin)->getJson("/api/platform/organizations/{$organization->id}/subscription-payments");
 
         $response->assertOk();
         $this->assertSame('2026-07-01', substr($response->json('subscription_payments.0.period_start'), 0, 10));
+        // Regression check — SubscriptionPayment::recordedByUser() must NOT
+        // be named recordedBy(): Eloquent snake_cases a relation method name
+        // on serialization, which would silently collide with (and
+        // overwrite) the raw recorded_by FK integer in the JSON response.
+        // Caught live during this feature's own browser testing, not just
+        // reasoned about — the frontend's "Recorded By" column read
+        // undefined until this was fixed.
+        $this->assertSame($admin->id, $response->json('subscription_payments.0.recorded_by'));
+        $this->assertSame($admin->name, $response->json('subscription_payments.0.recorded_by_user.name'));
+    }
+
+    public function test_download_receipt_returns_a_url_for_a_stored_receipt(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $payment = $organization->subscriptionPayments()->create([
+            'period_start' => '2026-08-01', 'period_end' => '2026-08-31', 'tier_at_payment' => '1',
+            'receipt_path' => "receipts/{$organization->id}/some-receipt.pdf",
+        ]);
+
+        $response = $this->actingAs($admin)->getJson(
+            "/api/platform/organizations/{$organization->id}/subscription-payments/{$payment->id}/download-receipt"
+        );
+
+        $response->assertOk();
+        $this->assertNotEmpty($response->json('url'));
+    }
+
+    public function test_download_receipt_404s_when_no_receipt_was_uploaded(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $payment = $organization->subscriptionPayments()->create([
+            'period_start' => '2026-08-01', 'period_end' => '2026-08-31', 'tier_at_payment' => '1',
+        ]);
+
+        $response = $this->actingAs($admin)->getJson(
+            "/api/platform/organizations/{$organization->id}/subscription-payments/{$payment->id}/download-receipt"
+        );
+
+        $response->assertNotFound();
+    }
+
+    public function test_download_receipt_404s_for_a_payment_belonging_to_another_organization(): void
+    {
+        $admin = $this->platformAdmin();
+        $organizationA = Organization::factory()->create();
+        $organizationB = Organization::factory()->create();
+        $payment = $organizationB->subscriptionPayments()->create([
+            'period_start' => '2026-08-01', 'period_end' => '2026-08-31', 'tier_at_payment' => '1',
+            'receipt_path' => "receipts/{$organizationB->id}/receipt.pdf",
+        ]);
+
+        $response = $this->actingAs($admin)->getJson(
+            "/api/platform/organizations/{$organizationA->id}/subscription-payments/{$payment->id}/download-receipt"
+        );
+
+        $response->assertNotFound();
     }
 
     public function test_suspend_sets_organization_status_inactive(): void

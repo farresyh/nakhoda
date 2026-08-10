@@ -32,6 +32,14 @@ class PlatformOrganizationController extends Controller
         return response()->json(['organizations' => $organizations]);
     }
 
+    // Frontend org-detail page (payment history + record-payment +
+    // suspend/reactivate all on one screen) — added alongside that build,
+    // index() alone forced re-fetching the whole list to find one row.
+    public function show(Organization $organization)
+    {
+        return response()->json(['organization' => $organization]);
+    }
+
     /**
      * docs/adr.md ADR-044 #12/#13/#19/#21 — creates the org AND its first
      * leader account together (this panel is the only way an org comes into

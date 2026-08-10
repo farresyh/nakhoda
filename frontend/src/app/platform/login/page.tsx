@@ -1,0 +1,11 @@
+import PlatformLoginForm from "@/components/auth/PlatformLoginForm";
+import { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Platform Console Sign In | Nakhoda",
+  description: "Internal admin sign in",
+};
+
+export default function PlatformLoginPage() {
+  return <PlatformLoginForm />;
+}
