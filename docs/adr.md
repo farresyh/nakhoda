@@ -1025,3 +1025,28 @@ Groq (dipilih ADR-040 #2 sebagai provider transcription) tutup pay-as-you-go unt
 - Migration baharu: `byok_deepinfra_api_key_encrypted` column pada `organizations`.
 - ADR-040's keputusan lain (#1 batch UX, #3 component reusable 4-titik, #5 audio dibuang lepas transcribe, #9/#10 privacy/storage split, #12 usage metering, #14 bahasa, #16 consent) **semua kekal tidak berubah** — ADR ni cuma supersede #2's pilihan provider spesifik, bukan reka bentuk feature keseluruhan.
 - `GROQ_API_KEY` dan `byok_groq_api_key_encrypted` boleh dibuang dalam cleanup lepas swap disahkan stabil di production — **belum** dibuang sekarang, kekal sebagai rollback path.
+
+## ADR-043: Auth indicator cookie expiry mismatch — `nakhoda_authed` diselaraskan dengan session lifetime, `/logout` dikeluarkan dari `auth:sanctum`
+
+**Status:** Accepted — dikunci selepas live debugging terus (iOS Simulator, Web Inspector Network/Storage tab) 2026-08-10.
+
+### Konteks
+
+Ditemui semasa test app di iOS Simulator (VS Code): dashboard render (shell nampak logged-in) tapi semua panggilan API pulang 401 "Unauthenticated", dan cuba logout sekadar refresh/loop kat page yang sama tanpa apa-apa berubah. Live inspection (Safari Web Inspector disambung ke simulator, Storage > Cookies + Network > Request/Response headers) confirm punca: `nakhoda_authed` (indicator cookie untuk `proxy.ts`'s optimistic check, ADR-020) di-set guna `Cookie::forever()` (~5 tahun) di `AuthController::login()`, manakala session Laravel sebenar (`nakhoda-session`) cuma hidup 2 jam (`SESSION_LIFETIME=120`). Bila session sebenar invalid/expired di server (Laravel senyap-senyap issue session baharu bila session ID lama tak match rekod DB — bukan error terang), `nakhoda_authed` yang jauh lebih tahan lama terus wujud, jadi `proxy.ts` sentiasa fikir user log masuk walaupun server dah tak recognize session tu. `/logout` (`routes/api.php`) pula diletak dalam group `auth:sanctum` — bila session dah invalid, request logout sendiri kena block 401 oleh middleware **sebelum** sempat sampai `AuthController::logout()`, jadi `Cookie::forget('nakhoda_authed')` tak pernah execute. Kombinasi dua ni cipta stuck-state yang tak boleh self-recover melalui UI — bukan setakat isu simulator/dev-testing, akan kena real user juga bila session mati secara semula jadi (idle >2 jam) sambil tab/app kekal terbuka.
+
+### Decision
+
+1. **`nakhoda_authed` expiry ditukar dari `Cookie::forever()` kepada `config('session.lifetime')`** (`AuthController::login()`) — selaras terus dengan tempoh session sebenar, elak indicator cookie survive lama lepas session mati.
+2. **`/logout` dikeluarkan dari group `auth:sanctum`/`account.active`** (`routes/api.php`), jadi route public macam `/login` — supaya sentiasa boleh clear `nakhoda_authed` walaupun session server dah invalid. `AuthController::logout()` selamat dipanggil unauthenticated (`Auth::guard('web')->logout()` + `session()->invalidate()` no-op yang selamat untuk guest). CSRF protection kekal terpakai melalui `statefulApi()` (`bootstrap/app.php`), tidak bergantung pada `auth:sanctum` guard.
+3. **`SESSION_LIFETIME` kekal 2 jam** — bukan skop fix ni, keputusan berasingan kalau nak dilanjutkan kemudian (belum ada keperluan konkrit yang bangkit).
+
+### Rationale
+
+Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja) — Web Inspector Network tab tunjuk Laravel issue `Set-Cookie` session **baharu** dalam response 401, confirm session lama silently rejected (bukan CSRF/CORS/cookie-transport issue macam disyak awal). Fix diarah kepada punca sebenar (expiry mismatch + logout route tersekat), bukan symptom (contoh: force-clear cookie client-side setiap 401, yang akan menyembunyikan masalah tanpa membetulkan punca).
+
+### Consequence
+
+- `backend/app/Http/Controllers/Auth/AuthController.php` — `login()`'s `Cookie::queue()` call.
+- `backend/routes/api.php` — `/logout` dipindah keluar dari `Route::middleware(['auth:sanctum', 'account.active'])->group()`, jadi route public sebaris dengan `/login`.
+- Diuji end-to-end di iOS Simulator: logout dari stuck-state berjaya (bukan 401 lagi), login semula issue `nakhoda_authed` dengan expiry ~2 jam (bukan 2027), dashboard load normal lepas tu.
+- Tiada migration/schema berubah — auth flow logic sahaja.

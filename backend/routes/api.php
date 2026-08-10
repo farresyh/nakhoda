@@ -27,8 +27,17 @@ use Illuminate\Support\Facades\Route;
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
 Route::post('/login', [AuthController::class, 'login']);
 
+// Deliberately NOT behind auth:sanctum (ADR-043): logout must always be able
+// to clear the nakhoda_authed indicator cookie even when the underlying
+// session has already expired/is invalid server-side — otherwise a stale
+// session leaves the indicator cookie stuck (it long-outlives the session)
+// with no way for the user to escape the resulting stuck-logged-in state.
+// AuthController::logout() itself is safe to call unauthenticated (guard
+// logout + session invalidate are no-ops on a guest). CSRF protection still
+// applies via statefulApi() in bootstrap/app.php, independent of this guard.
+Route::post('/logout', [AuthController::class, 'logout']);
+
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
     // Phase 7 (docs/prd.md HOME-3..6, docs/adr.md ADR-028 #3) — Agent Home

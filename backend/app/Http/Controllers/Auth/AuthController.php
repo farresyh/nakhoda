@@ -55,7 +55,11 @@ class AuthController extends Controller
 
         $user->forceFill(['last_login_at' => now()])->save();
 
-        Cookie::queue(Cookie::forever(self::AUTH_INDICATOR_COOKIE, '1'));
+        // ADR-043: match the underlying session lifetime, not forever() — a
+        // longer-lived indicator cookie survives past real session expiry and
+        // leaves proxy.ts's optimistic check believing the user is still
+        // logged in while every API call 401s server-side.
+        Cookie::queue(self::AUTH_INDICATOR_COOKIE, '1', config('session.lifetime'));
 
         return response()->json([
             'user' => $user->load('organization'),
