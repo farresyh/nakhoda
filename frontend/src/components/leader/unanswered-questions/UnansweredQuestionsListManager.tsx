@@ -83,7 +83,7 @@ export default function UnansweredQuestionsListManager() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StatCard icon={<AlertIcon className="size-6" />} label="Total questions" value={counts.total} />
         <StatCard icon={<TimeIcon className="text-warning-500 size-6" />} label="Pending review" value={counts.pending} />
         <StatCard icon={<CheckCircleIcon className="text-success-500 size-6" />} label="Resolved" value={counts.resolved} />
