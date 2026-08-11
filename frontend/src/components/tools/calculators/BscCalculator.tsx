@@ -130,7 +130,7 @@ export default function BscCalculator() {
               onClick={() => setQuarter(q)}
               className={`rounded-lg border-2 px-4 py-2 text-theme-sm font-bold ${
                 quarter === q
-                  ? "border-brand-500 bg-brand-500 text-white"
+                  ? "border-brand-500 bg-brand-500 text-brand-950"
                   : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
               }`}
             >

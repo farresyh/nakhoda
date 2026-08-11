@@ -40,11 +40,11 @@ export default function LeaderDashboard() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Dashboard</h3>
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Dashboard</h3>
         <button
           onClick={refresh}
           disabled={isLoading}
-          className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-theme-xs font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 dark:border-white/[0.05] dark:text-gray-400 dark:hover:bg-white/[0.03]"
+          className="flex items-center gap-1.5 rounded-md border border-gray-200 px-3 py-2 text-theme-xs font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
           aria-label="Refresh dashboard"
         >
           <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -77,8 +77,8 @@ export default function LeaderDashboard() {
       </div>
 
       {/* DASH-3 activity chart */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
-        <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">
+      <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
+        <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">
           Conversations — last 14 days
         </h4>
         {data && (
@@ -93,9 +93,9 @@ export default function LeaderDashboard() {
 
       <div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2">
         {/* DASH-2 recent unanswered questions */}
-        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">
+            <h4 className="text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">
               Pending Unanswered Questions
             </h4>
             <Link href="/leader/unanswered-questions" className="text-theme-xs font-medium text-brand-500 hover:underline">
@@ -104,18 +104,18 @@ export default function LeaderDashboard() {
           </div>
           <div className="space-y-3">
             {!isLoading && data?.recent_unanswered_questions.length === 0 && (
-              <p className="text-theme-sm text-gray-500 dark:text-gray-400">No pending questions right now.</p>
+              <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No pending questions right now.</p>
             )}
             {data?.recent_unanswered_questions.map((q) => (
               <Link
                 key={q.id}
                 href={`/leader/unanswered-questions/${q.id}`}
-                className="block rounded-lg border border-gray-100 p-3 hover:bg-gray-50 dark:border-white/[0.05] dark:hover:bg-white/[0.03]"
+                className="block rounded-lg border border-gray-100 p-3 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"
               >
-                <p className="truncate text-theme-sm font-medium text-gray-800 dark:text-white/90">
+                <p className="truncate text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">
                   {q.question_text}
                 </p>
-                <p className="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                   {q.agent?.name ?? "Unknown agent"}
                 </p>
               </Link>
@@ -124,9 +124,9 @@ export default function LeaderDashboard() {
         </div>
 
         {/* DASH-2 recent knowledge items */}
-        <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
+        <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">
+            <h4 className="text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">
               Recently Updated Knowledge
             </h4>
             <Link href="/leader/knowledge-items" className="text-theme-xs font-medium text-brand-500 hover:underline">
@@ -135,15 +135,15 @@ export default function LeaderDashboard() {
           </div>
           <div className="space-y-3">
             {!isLoading && data?.recent_knowledge_items.length === 0 && (
-              <p className="text-theme-sm text-gray-500 dark:text-gray-400">No knowledge items yet.</p>
+              <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No knowledge items yet.</p>
             )}
             {data?.recent_knowledge_items.map((item) => (
               <Link
                 key={item.id}
                 href={`/leader/knowledge-items/${item.id}/edit`}
-                className="flex items-center justify-between rounded-lg border border-gray-100 p-3 hover:bg-gray-50 dark:border-white/[0.05] dark:hover:bg-white/[0.03]"
+                className="flex items-center justify-between rounded-lg border border-gray-100 p-3 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"
               >
-                <span className="truncate text-theme-sm font-medium text-gray-800 dark:text-white/90">
+                <span className="truncate text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">
                   {item.title}
                 </span>
                 <Badge size="sm" color={item.status === "published" ? "success" : item.status === "draft" ? "light" : "warning"}>
@@ -156,18 +156,18 @@ export default function LeaderDashboard() {
       </div>
 
       {/* DASH-3 category breakdown — list, not a chart (categorical, not a trend) */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
-        <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">
+      <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
+        <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">
           Unanswered Questions by Category
         </h4>
         {!isLoading && data?.category_breakdown.length === 0 && (
-          <p className="text-theme-sm text-gray-500 dark:text-gray-400">No categorized questions yet.</p>
+          <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No categorized questions yet.</p>
         )}
         <div className="space-y-2">
           {data?.category_breakdown.map((row) => (
             <div key={row.category_id} className="flex items-center justify-between text-theme-sm">
-              <span className="text-gray-700 dark:text-gray-300">{row.category_name}</span>
-              <span className="font-medium text-gray-800 dark:text-white/90">{row.count}</span>
+              <span className="text-gray-700 dark:text-obsidian-on-surface-variant">{row.category_name}</span>
+              <span className="font-medium text-gray-800 dark:text-obsidian-on-surface">{row.count}</span>
             </div>
           ))}
         </div>
@@ -188,7 +188,7 @@ function QuickAction({
   title?: string;
 }) {
   const className =
-    "inline-flex items-center rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-theme-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-gray-300 dark:hover:bg-white/[0.05]";
+    "inline-flex min-h-11 items-center rounded-md border border-gray-200 bg-white px-4 py-2.5 text-theme-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high";
 
   if (disabled || !href) {
     return (

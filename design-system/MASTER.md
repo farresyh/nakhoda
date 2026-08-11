@@ -76,15 +76,17 @@ No new spacing tokens — Tailwind's default 4px-step scale is already systemati
 
 ## 5. Radius — three tiers, not five
 
-Audit found Alert (`rounded-xl`, 12px), Card (`rounded-2xl`, 16px), Modal (`rounded-3xl`, 24px), and table-wrapper divs (`rounded-xl`, inconsistent vs. Card) all filling the same "elevated surface" role with no naming logic. Lock a size-correlated hierarchy — bigger surface, bigger radius:
+**Superseded 2026-08-11 by ADR-047** (Obsidian Gold dark-luxury redesign) — the tier *structure* below (control < surface < overlay, bigger surface = bigger radius) stays, but every value moved down a step to match the redesign's tighter "architectural, disciplined" scale. Original audit context (Alert `rounded-xl`, Card `rounded-2xl`, Modal `rounded-3xl`, table-wrapper `rounded-xl` all filling the same role with no naming logic) is unchanged — only the concrete pixel values below are new:
 
 | Tier | Radius | Applies to |
 |---|---|---|
-| `radius-control` | `rounded-lg` (8px) | Button, Input, Select, TextArea, Badge-square variants, dropdown panels |
-| `radius-surface` | `rounded-xl` (12px) | Card (**was `2xl`, downgrade**), StatCard, Alert (already correct), table-wrapper container (already correct) |
-| `radius-overlay` | `rounded-2xl` (16px) | Modal (**was `3xl`, downgrade**) — stays the largest since it's the most prominent surface |
+| `radius-control` | `rounded-md` (6px) | Button, Input, Select, TextArea, Badge-square variants, dropdown panels |
+| `radius-surface` | `rounded-lg` (8px) | Card, StatCard, DataTableContainer, Alert |
+| `radius-overlay` | `rounded-xl` (12px) | Modal — stays the largest since it's the most prominent surface |
 
 Badge keeps `rounded-full` (pill), that's a distinct shape family, not part of this scale.
+
+Rollout status: Card/StatCard/DataTableContainer/Button/Input/Modal (the shared components) are done — every page consuming them inherits the new radius automatically. Alert not yet touched (not on this redesign's proof-of-concept page); update when next touched.
 
 ---
 

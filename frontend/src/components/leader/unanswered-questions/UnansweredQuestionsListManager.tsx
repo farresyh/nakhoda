@@ -103,7 +103,7 @@ export default function UnansweredQuestionsListManager() {
                   onClick={() => setTab(value)}
                   className={`rounded-md px-3 py-1.5 text-theme-sm font-medium capitalize transition ${
                     tab === value
-                      ? "bg-brand-500 text-white"
+                      ? "bg-brand-500 text-brand-950"
                       : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white"
                   }`}
                 >

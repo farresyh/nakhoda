@@ -41,18 +41,38 @@
   --color-white: #ffffff;
   --color-black: #101828;
 
-  --color-brand-25: #f2f7ff;
-  --color-brand-50: #ecf3ff;
-  --color-brand-100: #dde9ff;
-  --color-brand-200: #c2d6ff;
-  --color-brand-300: #9cb9ff;
-  --color-brand-400: #7592ff;
-  --color-brand-500: #465fff;
-  --color-brand-600: #3641f5;
-  --color-brand-700: #2a31d8;
-  --color-brand-800: #252dae;
-  --color-brand-900: #262e89;
-  --color-brand-950: #161950;
+  /* Obsidian Gold — ADR-047. brand-500 = DESIGN.md's "hero" gold verbatim; 600/800/900/950 pinned
+     to DESIGN.md's own primary-container/inverse-primary/on-primary-fixed-variant/on-primary
+     anchors. brand-950 is the required dark "ink" text color for anything sitting on a
+     brand-500/600 solid fill — gold is too light for white text (1.7:1, fails AA). */
+  --color-brand-25: #fffdf8;
+  --color-brand-50: #fff8ec;
+  --color-brand-100: #fceed1;
+  --color-brand-200: #ffdea5;
+  --color-brand-300: #f2cd8c;
+  --color-brand-400: #eec176;
+  --color-brand-500: #e9c176;
+  --color-brand-600: #c9a35b;
+  --color-brand-700: #a8843f;
+  --color-brand-800: #785918;
+  --color-brand-900: #5d4200;
+  --color-brand-950: #412d00;
+
+  /* Obsidian dark-mode surfaces — ADR-047. Not a light/dark pair: only ever used behind a
+     `dark:` prefix, paired with the existing gray/white classes for light mode (Stitch's
+     export was dark-only, so light mode intentionally keeps the current TailAdmin neutrals). */
+  --color-obsidian-surface: #16130e;
+  --color-obsidian-surface-dim: #16130e;
+  --color-obsidian-surface-bright: #3d3933;
+  --color-obsidian-surface-container-lowest: #110e09;
+  --color-obsidian-surface-container-low: #1e1b16;
+  --color-obsidian-surface-container: #231f1a;
+  --color-obsidian-surface-container-high: #2d2924;
+  --color-obsidian-surface-container-highest: #38342e;
+  --color-obsidian-on-surface: #e9e1d8;
+  --color-obsidian-on-surface-variant: #d1c5b4;
+  --color-obsidian-outline: #9a8f80;
+  --color-obsidian-outline-variant: #4e4639;
 
   --color-blue-light-25: #f5fbff;
   --color-blue-light-50: #f0f9ff;
@@ -151,7 +171,7 @@
     0px 20px 24px -4px rgba(16, 24, 40, 0.08),
     0px 8px 8px -4px rgba(16, 24, 40, 0.03);
   --shadow-datepicker: -5px 0 0 #262d3c, 5px 0 0 #262d3c;
-  --shadow-focus-ring: 0px 0px 0px 4px rgba(70, 95, 255, 0.12);
+  --shadow-focus-ring: 0px 0px 0px 4px rgba(233, 193, 118, 0.24);
   --shadow-slider-navigation:
     0px 1px 2px 0px rgba(16, 24, 40, 0.1), 0px 1px 3px 0px rgba(16, 24, 40, 0.1);
   --shadow-tooltip:

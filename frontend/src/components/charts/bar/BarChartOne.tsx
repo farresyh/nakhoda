@@ -38,7 +38,7 @@ const defaultSeries = [
 
 export default function BarChartOne({ categories, series }: BarChartOneProps = {}) {
   const options: ApexOptions = {
-    colors: ["#465fff"],
+    colors: ["#e9c176"],
     chart: {
       fontFamily: "Outfit, sans-serif",
       type: "bar",

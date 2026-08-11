@@ -96,7 +96,7 @@ export default function RoleplayHistoryManager() {
             onClick={() => setModeFilter(option.value)}
             className={`rounded-lg px-3 py-1.5 text-theme-xs font-medium ${
               modeFilter === option.value
-                ? "bg-brand-500 text-white"
+                ? "bg-brand-500 text-brand-950"
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/[0.05] dark:text-gray-400 dark:hover:bg-white/[0.08]"
             }`}
           >

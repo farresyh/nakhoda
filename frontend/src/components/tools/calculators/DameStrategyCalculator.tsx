@@ -354,7 +354,7 @@ function Step1Client({ S, setS, onNext }: { S: DameState; setS: (s: DameState) =
                 type="button"
                 onClick={() => setS({ ...S, client: { ...S.client, marital: m } })}
                 className={`rounded-xl border-2 px-4 py-2 text-theme-sm font-bold ${
-                  S.client.marital === m ? "border-brand-500 bg-brand-500 text-white" : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
+                  S.client.marital === m ? "border-brand-500 bg-brand-500 text-brand-950" : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
                 }`}
               >
                 {m === "single" ? "Bujang" : m === "married" ? "Berkahwin" : "Balu/Duda"}
