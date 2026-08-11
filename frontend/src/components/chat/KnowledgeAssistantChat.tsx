@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Button from "@/components/ui/button/Button";
 import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
-import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
 import { getComplianceReminder } from "@/lib/api";
@@ -36,7 +36,7 @@ function MessageFeedbackControls({ message, onFeedback }: { message: ChatMessage
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="What's wrong with this answer? (optional)"
-          className="h-8 w-64 rounded-md border border-gray-300 bg-transparent px-2 text-xs text-gray-800 focus:border-brand-300 focus:outline-hidden dark:border-gray-700 dark:text-white/90"
+          className="h-8 w-64 rounded-md border border-gray-300 bg-transparent px-2 text-xs text-gray-800 focus:border-brand-300 focus:outline-hidden dark:border-obsidian-outline-variant dark:text-obsidian-on-surface"
         />
         <button
           onClick={() => {
@@ -145,16 +145,16 @@ export default function KnowledgeAssistantChat() {
   const showFollowUps = lastMessage?.role === "assistant" && lastMessage.status === "done" && !isSending;
 
   return (
-    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 dark:border-obsidian-outline-variant sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <ChatIcon className="h-5 w-5 shrink-0 text-brand-500" />
-          <h2 className="text-lg font-semibold whitespace-nowrap text-gray-800 dark:text-white/90">Knowledge Assistant</h2>
+          <h2 className="text-lg font-semibold whitespace-nowrap text-gray-800 dark:text-obsidian-on-surface">Knowledge Assistant</h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/chat/history"
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-obsidian-on-surface-variant dark:ring-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"
           >
             <ListIcon className="h-4 w-4" />
             History
@@ -177,17 +177,22 @@ export default function KnowledgeAssistantChat() {
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {messages.length === 0 && (
-          <div className="flex h-full items-center justify-center text-center text-sm text-gray-400 dark:text-gray-500">
+          <div className="flex h-full items-center justify-center text-center text-sm text-gray-400 dark:text-obsidian-on-surface-variant">
             Ask me anything about your products, policies, or how to handle a customer scenario.
           </div>
         )}
         {messages.map((message) => (
-          <div key={message.id} className={`flex ${message.role === "agent" ? "justify-end" : "justify-start"}`}>
+          <div key={message.id} className={`flex items-end gap-2 ${message.role === "agent" ? "justify-end" : "justify-start"}`}>
+            {message.role === "assistant" && (
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500">
+                <Sparkles className="h-3.5 w-3.5 text-brand-950" />
+              </div>
+            )}
             <div
               className={`group relative max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
                 message.role === "agent"
                   ? "bg-brand-500 text-brand-950"
-                  : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-white/90"
+                  : "bg-gray-100 text-gray-800 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface"
               }`}
             >
               {message.role === "assistant" && message.status === "streaming" && message.content === "" ? (
@@ -196,11 +201,11 @@ export default function KnowledgeAssistantChat() {
                 <p className="whitespace-pre-wrap">{message.content}</p>
               )}
               {message.role === "assistant" && message.status === "done" && message.content && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-gray-400">
+                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-gray-400 dark:text-obsidian-on-surface-variant">
                   <button
                     onClick={() => handleCopy(message.id, message.content)}
                     aria-label="Copy answer to clipboard"
-                    className="flex items-center gap-1 transition hover:text-gray-600 dark:hover:text-gray-300"
+                    className="flex items-center gap-1 transition hover:text-gray-600 dark:hover:text-obsidian-on-surface"
                   >
                     <CopyIcon className="h-3.5 w-3.5" />
                     {copiedId === message.id ? "Copied" : "Copy"}
@@ -221,7 +226,7 @@ export default function KnowledgeAssistantChat() {
               <button
                 key={suggestion}
                 onClick={() => handleSend(suggestion)}
-                className="rounded-full border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                className="rounded-full border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:border-brand-500/30 dark:text-brand-300 dark:hover:bg-obsidian-surface-container-high"
               >
                 {suggestion}
               </button>
@@ -229,10 +234,10 @@ export default function KnowledgeAssistantChat() {
           </div>
         )}
 
-        {error && <p className="text-sm text-error-500">{error}</p>}
+        {error && <p className="text-sm text-error-500 dark:text-error-400">{error}</p>}
       </div>
 
-      <div className="border-t border-gray-200 p-4 dark:border-gray-800">
+      <div className="border-t border-gray-200 p-4 dark:border-obsidian-outline-variant">
         <div className="flex items-end gap-3">
           <textarea
             aria-label="Type a question"
@@ -247,7 +252,7 @@ export default function KnowledgeAssistantChat() {
             placeholder="Type a question…"
             rows={2}
             disabled={isSending}
-            className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-gray-700 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+            className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
           />
           <VoiceRecordButton
             disabled={isSending}
@@ -259,7 +264,7 @@ export default function KnowledgeAssistantChat() {
         </div>
         {/* CHAT-14 — org-configurable (docs/adr.md ADR-023 #11), falls back
             to a platform-default string when not customized. */}
-        <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">{complianceReminder}</p>
+        <p className="mt-2 text-xs text-gray-400 dark:text-obsidian-on-surface-variant">{complianceReminder}</p>
       </div>
     </div>
   );
