@@ -184,7 +184,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   if (isLoading) {
     return (
-      <div className="flex h-[calc(100vh-180px)] items-center justify-center rounded-xl border border-gray-200 bg-white text-sm text-gray-400 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-500">
+      <div className="flex h-[calc(100vh-180px)] items-center justify-center rounded-xl border border-gray-200 bg-white text-sm text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
         Loading session…
       </div>
     );
@@ -204,8 +204,8 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   return (
     <div className="space-y-6">
-    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-obsidian-outline-variant sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
             {isOnTheSpot ? (
@@ -213,7 +213,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
             ) : (
               <Drama className="h-5 w-5 shrink-0 text-brand-500" />
             )}
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
               {isOnTheSpot ? "On-the-Spot Coaching" : session.scenario_title}
             </h2>
           </div>
@@ -239,7 +239,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/roleplay/history"
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-obsidian-on-surface-variant dark:ring-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"
           >
             <List className="h-4 w-4" />
             History
@@ -259,25 +259,38 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {messages.length === 0 && isOpeningTurn && !openingError && (
-          <div className="flex h-full items-center justify-center text-center text-sm text-gray-400 dark:text-gray-500">
+          <div className="flex h-full items-center justify-center text-center text-sm text-gray-400 dark:text-obsidian-on-surface-variant">
             <TypingIndicator />
           </div>
         )}
         {messages.length === 0 && openingError && (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm">
-            <p className="text-error-500">{openingError}</p>
+            <p className="text-error-500 dark:text-error-400">{openingError}</p>
             <Button size="sm" variant="outline" onClick={requestOpening}>Try again</Button>
           </div>
         )}
         {messages.map((message) => (
-          <div key={message.id} className={`flex flex-col ${message.role === "agent" ? "items-end" : "items-start"}`}>
+          <div key={message.id} className={`flex items-end gap-2 ${message.role === "agent" ? "justify-end" : "justify-start"}`}>
+            {message.role !== "agent" && (
+              <div
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                  message.role === "coach" ? "bg-amber-500/20" : "bg-brand-500"
+                }`}
+              >
+                {message.role === "coach" ? (
+                  <UserRound className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <Drama className="h-3.5 w-3.5 text-brand-950" />
+                )}
+              </div>
+            )}
             <div
               className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
                 message.role === "agent"
                   ? "bg-brand-500 text-brand-950"
                   : message.role === "coach"
-                    ? "bg-amber-50 text-gray-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-white/90 dark:ring-amber-500/30"
-                    : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-white/90"
+                    ? "bg-amber-50 text-gray-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-obsidian-on-surface dark:ring-amber-500/30"
+                    : "bg-gray-100 text-gray-800 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface"
               }`}
             >
               <p className="whitespace-pre-wrap">{message.content}</p>
@@ -286,17 +299,17 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
         ))}
         {isSending && (
           <div className="flex justify-start">
-            <div className="rounded-2xl bg-gray-100 px-2 dark:bg-gray-800">
+            <div className="rounded-2xl bg-gray-100 px-2 dark:bg-obsidian-surface-container-high">
               <TypingIndicator />
             </div>
           </div>
         )}
-        {error && <p className="text-sm text-error-500">{error}</p>}
+        {error && <p className="text-sm text-error-500 dark:text-error-400">{error}</p>}
       </div>
 
-      <div className="border-t border-gray-200 p-4 dark:border-gray-800">
+      <div className="border-t border-gray-200 p-4 dark:border-obsidian-outline-variant">
         {isEnded ? (
-          <div className="flex items-center justify-center gap-2 py-2 text-sm text-gray-400 dark:text-gray-500">
+          <div className="flex items-center justify-center gap-2 py-2 text-sm text-gray-400 dark:text-obsidian-on-surface-variant">
             <PhoneOff className="h-4 w-4" />
             This session has {session.status === "ended" ? "ended" : "been abandoned"} — no more messages can be sent.
           </div>
@@ -315,7 +328,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
               placeholder={isOpeningTurn ? "Waiting for the customer to speak first…" : isOnTheSpot ? "Type what you'd say to the customer…" : "Type what you'd say to the customer…"}
               rows={2}
               disabled={isSending || isOpeningTurn}
-              className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-gray-700 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+              className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
             />
             <VoiceRecordButton
               disabled={isSending || isOpeningTurn}
@@ -330,17 +343,17 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
     </div>
 
     {isEnded && session.mode === "full_scenario" && (
-      <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Coaching Report</h3>
+      <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Coaching Report</h3>
         {isGeneratingReport && (
-          <div className="mt-4 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+          <div className="mt-4 flex items-center gap-2 text-sm text-gray-500 dark:text-obsidian-on-surface-variant">
             <TypingIndicator />
             Generating your coaching report…
           </div>
         )}
         {!isGeneratingReport && reportError && (
           <div className="mt-4 space-y-3">
-            <p className="text-sm text-error-500">{reportError}</p>
+            <p className="text-sm text-error-500 dark:text-error-400">{reportError}</p>
             <Button size="sm" variant="outline" onClick={generateReport}>Try again</Button>
           </div>
         )}
@@ -348,39 +361,39 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
           <div className="mt-4 space-y-5">
             <div className="flex items-center gap-3">
               <span className="text-3xl font-bold text-brand-500">{session.coaching_score}</span>
-              <span className="text-sm text-gray-500 dark:text-gray-400">
+              <span className="text-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                 Indicative score out of 100 — a training aid, not an official employee assessment.
               </span>
             </div>
             <div>
-              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Strengths</h4>
-              <ul className="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-gray-400">
+              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-obsidian-on-surface">Strengths</h4>
+              <ul className="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-obsidian-on-surface-variant">
                 {(session.coaching_strengths ?? []).map((item, i) => <li key={i}>{item}</li>)}
               </ul>
             </div>
             <div>
-              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Areas to Improve</h4>
-              <ul className="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-gray-400">
+              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-obsidian-on-surface">Areas to Improve</h4>
+              <ul className="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-obsidian-on-surface-variant">
                 {(session.coaching_improvement_areas ?? []).map((item, i) => <li key={i}>{item}</li>)}
               </ul>
             </div>
             {(session.coaching_missed_concerns ?? []).length > 0 && (
               <div>
-                <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Missed Concerns</h4>
-                <ul className="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-gray-400">
+                <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-obsidian-on-surface">Missed Concerns</h4>
+                <ul className="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-obsidian-on-surface-variant">
                   {(session.coaching_missed_concerns ?? []).map((item, i) => <li key={i}>{item}</li>)}
                 </ul>
               </div>
             )}
             <div>
-              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300">A Better Response Example</h4>
-              <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-white/[0.03] dark:text-gray-400">
+              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-obsidian-on-surface">A Better Response Example</h4>
+              <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface-variant">
                 {session.coaching_better_response_example}
               </p>
             </div>
             <div>
-              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300">Recommended Next Step</h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400">{session.coaching_recommended_next_step}</p>
+              <h4 className="mb-1.5 text-sm font-semibold text-gray-700 dark:text-obsidian-on-surface">Recommended Next Step</h4>
+              <p className="text-sm text-gray-600 dark:text-obsidian-on-surface-variant">{session.coaching_recommended_next_step}</p>
             </div>
           </div>
         )}
