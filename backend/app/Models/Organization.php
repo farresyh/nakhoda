@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'name', 'code', 'vertical', 'provider_reference', 'display_name', 'status', 'knowledge_sharing_group_id',
     'tier', 'agent_limit', 'monthly_message_quota', 'monthly_roleplay_quota', 'per_agent_fair_use_pct',
-    'subscription_status', 'trial_ends_at',
+    'subscription_status', 'trial_ends_at', 'enabled_modules',
     'llm_mode', 'byok_deepseek_api_key_encrypted', 'byok_openai_api_key_encrypted',
     'byok_groq_api_key_encrypted', 'byok_deepinfra_api_key_encrypted',
 ])]
@@ -50,6 +50,8 @@ class Organization extends Model
             'byok_deepinfra_api_key_encrypted' => 'encrypted',
             // docs/adr.md ADR-044 #12/#19 — per-org trial window.
             'trial_ends_at' => 'datetime',
+            // docs/adr.md ADR-046 #1 — array of App\Support\FeatureModules keys.
+            'enabled_modules' => 'array',
         ];
     }
 

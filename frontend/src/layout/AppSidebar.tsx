@@ -13,7 +13,7 @@ import {
   HorizontaLDots,
   UserCircleIcon,
 } from "../icons/index";
-import { Drama, Gauge, Settings, Users } from "lucide-react";
+import { Calculator, Drama, Gauge, Settings, Users } from "lucide-react";
 
 type SubNavItem = {
   name: string;
@@ -31,6 +31,9 @@ type NavItem = {
   subItems?: SubNavItem[];
   // Only rendered for this role; omitted entirely means visible to everyone.
   leaderOnly?: boolean;
+  // docs/adr.md ADR-046 #6 — only rendered when the user's organization has
+  // this key in enabled_modules; omitted entirely means visible to everyone.
+  requiresModule?: string;
 };
 
 const navItems: NavItem[] = [
@@ -73,6 +76,12 @@ const navItems: NavItem[] = [
     ],
   },
   {
+    icon: <Calculator size={20} />,
+    name: "Calculators",
+    path: "/tools",
+    requiresModule: "jw_calculators",
+  },
+  {
     icon: <Users size={20} />,
     name: "Team",
     path: "/leader/agents",
@@ -102,6 +111,7 @@ const AppSidebar: React.FC = () => {
   const { user } = useAuth();
   const pathname = usePathname();
   const isLeader = user?.role === "leader";
+  const enabledModules = user?.organization?.enabled_modules ?? [];
 
   const renderMenuItems = (navItems: NavItem[]) => (
     <ul className="flex flex-col gap-4">
@@ -337,7 +347,11 @@ const AppSidebar: React.FC = () => {
                 )}
               </h2>
               {renderMenuItems(
-                navItems.filter((nav) => !nav.leaderOnly || isLeader)
+                navItems.filter(
+                  (nav) =>
+                    (!nav.leaderOnly || isLeader) &&
+                    (!nav.requiresModule || enabledModules.includes(nav.requiresModule))
+                )
               )}
             </div>
           </div>

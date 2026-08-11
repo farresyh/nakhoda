@@ -61,6 +61,9 @@ export type AuthUser = {
     name: string;
     display_name: string;
     vertical: string;
+    // docs/adr.md ADR-046 #6 — sidebar/page gating for org-specific feature
+    // modules (e.g. JW Agency's calculator suite), null for platform_admin.
+    enabled_modules: string[] | null;
   } | null;
 };
 
@@ -1413,6 +1416,7 @@ export type PlatformOrganization = {
   subscription_status: "trial" | "active" | "overdue" | "cancelled";
   trial_ends_at: string | null;
   knowledge_sharing_group_id: number | null;
+  enabled_modules: string[] | null;
   created_at: string;
 };
 
@@ -1565,6 +1569,23 @@ export async function assignSharingGroup(
   const data = await leaderFetch<{ organization: PlatformOrganization }>(
     `/api/platform/organizations/${organizationId}/assign-sharing-group`,
     { method: "POST", body: JSON.stringify({ knowledge_sharing_group_id: knowledgeSharingGroupId }) }
+  );
+  return data.organization;
+}
+
+// docs/adr.md ADR-046 #1 — mirrors backend App\Support\FeatureModules; keep
+// the two lists in sync by hand (small, rarely-changing set).
+export const FEATURE_MODULES: { key: string; label: string }[] = [
+  { key: "jw_calculators", label: "JW Agency — Calculator Suite" },
+];
+
+export async function assignModules(
+  organizationId: number,
+  enabledModules: string[]
+): Promise<PlatformOrganization> {
+  const data = await leaderFetch<{ organization: PlatformOrganization }>(
+    `/api/platform/organizations/${organizationId}/assign-modules`,
+    { method: "POST", body: JSON.stringify({ enabled_modules: enabledModules }) }
   );
   return data.organization;
 }

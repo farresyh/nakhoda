@@ -243,6 +243,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         // docs/adr.md ADR-045 — the one actual-assign call site (#1).
         Route::post('/organizations/{organization}/assign-sharing-group', [PlatformOrganizationController::class, 'assignSharingGroup']);
 
+        // docs/adr.md ADR-046 #7 — org-specific custom feature module toggle.
+        Route::post('/organizations/{organization}/assign-modules', [PlatformOrganizationController::class, 'assignModules']);
+
         // docs/adr.md ADR-045 Consequence — group entity CRUD only, never
         // the org-to-group assignment itself (that's the route above).
         Route::get('/sharing-groups', [PlatformSharingGroupController::class, 'index']);

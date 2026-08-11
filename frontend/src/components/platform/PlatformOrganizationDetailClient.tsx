@@ -18,10 +18,12 @@ import FileInput from "@/components/form/input/FileInput";
 import Select from "@/components/form/Select";
 import {
   ApiError,
+  FEATURE_MODULES,
   PlatformOrganization,
   PlatformSharingGroup,
   RecordSubscriptionPaymentInput,
   SubscriptionPayment,
+  assignModules,
   assignSharingGroup,
   getPlatformOrganization,
   getReceiptDownloadUrl,
@@ -54,6 +56,9 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
   const [sharingGroups, setSharingGroups] = useState<PlatformSharingGroup[]>([]);
   const [isAssigningGroup, setIsAssigningGroup] = useState(false);
   const [assignGroupError, setAssignGroupError] = useState<string | null>(null);
+
+  const [isAssigningModules, setIsAssigningModules] = useState(false);
+  const [assignModulesError, setAssignModulesError] = useState<string | null>(null);
 
   const [paymentForm, setPaymentForm] = useState(emptyPaymentForm);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -114,6 +119,24 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
       setAssignGroupError(err instanceof ApiError ? err.message : "Unable to update the sharing group.");
     } finally {
       setIsAssigningGroup(false);
+    }
+  }
+
+  // docs/adr.md ADR-046 #7 — org-specific feature module toggle, same
+  // detail-page-checkbox pattern as the Sharing Group dropdown above.
+  async function handleToggleModule(key: string, checked: boolean) {
+    if (!org) return;
+    const current = org.enabled_modules ?? [];
+    const next = checked ? [...current, key] : current.filter((m) => m !== key);
+    setAssignModulesError(null);
+    setIsAssigningModules(true);
+    try {
+      const updated = await assignModules(org.id, next);
+      setOrg(updated);
+    } catch (err) {
+      setAssignModulesError(err instanceof ApiError ? err.message : "Unable to update feature modules.");
+    } finally {
+      setIsAssigningModules(false);
     }
   }
 
@@ -217,6 +240,25 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
           />
           {isAssigningGroup && <p className="mt-1 text-theme-xs text-gray-400 dark:text-gray-500">Saving…</p>}
           {assignGroupError && <p className="mt-1 text-theme-xs text-error-500">{assignGroupError}</p>}
+        </div>
+        <div className="mt-5">
+          <Label>Feature Modules</Label>
+          <div className="space-y-2">
+            {FEATURE_MODULES.map((module) => (
+              <label key={module.key} className="flex items-center gap-2 text-theme-sm text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={(org.enabled_modules ?? []).includes(module.key)}
+                  onChange={(e) => handleToggleModule(module.key, e.target.checked)}
+                  disabled={isAssigningModules}
+                  className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                />
+                {module.label}
+              </label>
+            ))}
+          </div>
+          {isAssigningModules && <p className="mt-1 text-theme-xs text-gray-400 dark:text-gray-500">Saving…</p>}
+          {assignModulesError && <p className="mt-1 text-theme-xs text-error-500">{assignModulesError}</p>}
         </div>
       </div>
 

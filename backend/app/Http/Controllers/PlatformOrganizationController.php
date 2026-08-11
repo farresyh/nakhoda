@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\FeatureModules;
 use App\Support\SubscriptionTierDefaults;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -25,7 +26,7 @@ class PlatformOrganizationController extends Controller
     public function index()
     {
         $organizations = Organization::query()
-            ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'knowledge_sharing_group_id', 'created_at'])
+            ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'knowledge_sharing_group_id', 'enabled_modules', 'created_at'])
             ->orderBy('name')
             ->get();
 
@@ -119,6 +120,22 @@ class PlatformOrganizationController extends Controller
         ]);
 
         $organization->update(['knowledge_sharing_group_id' => $data['knowledge_sharing_group_id'] ?? null]);
+
+        return response()->json(['organization' => $organization]);
+    }
+
+    /**
+     * docs/adr.md ADR-046 #1/#7 — org-specific custom feature toggle (e.g.
+     * JW Agency's calculator suite), replaces the whole array each call.
+     */
+    public function assignModules(Request $request, Organization $organization)
+    {
+        $data = $request->validate([
+            'enabled_modules' => ['array'],
+            'enabled_modules.*' => ['string', 'in:'.implode(',', FeatureModules::keys())],
+        ]);
+
+        $organization->update(['enabled_modules' => $data['enabled_modules'] ?? []]);
 
         return response()->json(['organization' => $organization]);
     }
