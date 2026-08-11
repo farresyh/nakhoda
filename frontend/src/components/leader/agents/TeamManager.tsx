@@ -127,29 +127,30 @@ export default function TeamManager() {
         </div>
       )}
 
-      <DataTableContainer>
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Name
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Email
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={4} />}
               {!isLoading && agents.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No agents yet — add the first one to give them access.
                   </TableCell>
                 </TableRow>
@@ -158,11 +159,11 @@ export default function TeamManager() {
                 <React.Fragment key={agent.id}>
                   <TableRow>
                     <TableCell className="px-5 py-4 text-start">
-                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                         {agent.name}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                       {agent.email}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -174,7 +175,7 @@ export default function TeamManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => setExpandedId(expandedId === agent.id ? null : agent.id)}
-                          className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-gray-400"
+                          className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                         >
                           Details
                           {expandedId === agent.id ? (
@@ -185,7 +186,7 @@ export default function TeamManager() {
                         </button>
                         <button
                           onClick={() => openEditModal(agent)}
-                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-gray-400"
+                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                         >
                           <PencilIcon />
@@ -202,7 +203,7 @@ export default function TeamManager() {
                   </TableRow>
                   {expandedId === agent.id && (
                     <TableRow>
-                      <TableCell className="bg-gray-50 px-5 py-4 dark:bg-white/[0.02]" colSpan={4}>
+                      <TableCell className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high" colSpan={4}>
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                           <SummaryStat label="Conversations" value={agent.conversations_count} />
                           <SummaryStat label="Role-plays completed" value={agent.ended_roleplay_sessions_count} />
@@ -223,7 +224,70 @@ export default function TeamManager() {
               ))}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && agents.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No agents yet — add the first one to give them access.
+          </p>
+        )}
+        {agents.map((agent) => (
+          <div
+            key={agent.id}
+            className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{agent.name}</p>
+                <p className="truncate text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{agent.email}</p>
+              </div>
+              <Badge size="sm" color={agent.status === "active" ? "success" : "light"}>
+                {agent.status === "active" ? "Active" : "Inactive"}
+              </Badge>
+            </div>
+            <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+              <button
+                onClick={() => setExpandedId(expandedId === agent.id ? null : agent.id)}
+                className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+              >
+                Details
+                {expandedId === agent.id ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+              </button>
+              <button
+                onClick={() => openEditModal(agent)}
+                className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant text-theme-xs"
+              >
+                <PencilIcon className="size-4" /> Edit
+              </button>
+              <button
+                onClick={() => toggleStatus(agent)}
+                disabled={pendingStatusId === agent.id}
+                className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
+              >
+                {agent.status === "active" ? "Deactivate" : "Activate"}
+              </button>
+            </div>
+            {expandedId === agent.id && (
+              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+                <SummaryStat label="Conversations" value={agent.conversations_count} />
+                <SummaryStat label="Role-plays completed" value={agent.ended_roleplay_sessions_count} />
+                <SummaryStat
+                  label="Avg. role-play score"
+                  value={agent.roleplay_avg_score !== null ? Math.round(Number(agent.roleplay_avg_score)).toString() : "—"}
+                />
+                <SummaryStat label="Questions submitted" value={agent.unanswered_questions_submitted_count} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
 
       <Modal isOpen={isOpen} onClose={closeModal} size="md" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">
@@ -297,8 +361,8 @@ export default function TeamManager() {
 function SummaryStat({ label, value }: { label: string; value: number | string }) {
   return (
     <div>
-      <div className="text-theme-xs text-gray-500 dark:text-gray-400">{label}</div>
-      <div className="text-lg font-semibold text-gray-800 dark:text-white/90">{value}</div>
+      <div className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{label}</div>
+      <div className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">{value}</div>
     </div>
   );
 }
