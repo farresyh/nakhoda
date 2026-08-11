@@ -210,10 +210,10 @@ export default function RoleplayScenariosManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Link
           href="/roleplay/history"
-          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
+          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-obsidian-on-surface-variant dark:ring-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"
         >
           History
         </Link>
@@ -231,7 +231,7 @@ export default function RoleplayScenariosManager() {
             Assistant/Knowledge Builder). */}
         <Link
           href="/roleplay/recording-analysis"
-          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03]"
+          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-obsidian-on-surface-variant dark:ring-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"
         >
           <Mic className="h-4 w-4" />
           Analyze a Recording
@@ -247,35 +247,36 @@ export default function RoleplayScenariosManager() {
         </div>
       )}
 
-      <DataTableContainer>
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Title
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Training Type
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Difficulty
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Owner
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={6} />}
               {!isLoading && scenarios.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No scenarios yet — add one to start a role-play against it.
                   </TableCell>
                 </TableRow>
@@ -283,17 +284,17 @@ export default function RoleplayScenariosManager() {
               {scenarios.map((scenario) => (
                 <TableRow key={scenario.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {scenario.title}
                     </span>
-                    <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-gray-400">
+                    <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-obsidian-on-surface-variant">
                       {scenario.customer_personality}
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                     {scenario.training_type?.name ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {scenario.difficulty}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -323,7 +324,7 @@ export default function RoleplayScenariosManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => openEditModal(scenario)}
-                          className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                           aria-label={`Edit ${scenario.title}`}
                         >
@@ -338,7 +339,7 @@ export default function RoleplayScenariosManager() {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-gray-400 text-theme-xs dark:text-gray-500">
+                      <span className="text-gray-400 text-theme-xs dark:text-obsidian-on-surface-variant">
                         Read-only
                       </span>
                     )}
@@ -348,7 +349,79 @@ export default function RoleplayScenariosManager() {
               ))}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-28 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && scenarios.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No scenarios yet — add one to start a role-play against it.
+          </p>
+        )}
+        {scenarios.map((scenario) => (
+          <div
+            key={scenario.id}
+            className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{scenario.title}</p>
+                <p className="truncate text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{scenario.customer_personality}</p>
+              </div>
+              <Badge size="sm" color={scenario.status === "active" ? "success" : "light"}>
+                {scenario.status === "active" ? "Active" : "Inactive"}
+              </Badge>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Badge size="sm" color={scenario.created_by === null ? "primary" : "light"}>
+                {ownerLabel(scenario)}
+              </Badge>
+              <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                {scenario.training_type?.name ?? "—"} · <span className="capitalize">{scenario.difficulty}</span>
+              </span>
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+              {scenario.status === "active" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  startIcon={<Play className="h-3.5 w-3.5" />}
+                  onClick={() => handleStart(scenario)}
+                  disabled={startingId === scenario.id}
+                >
+                  {startingId === scenario.id ? "Starting…" : "Start"}
+                </Button>
+              ) : (
+                <span />
+              )}
+              {canEdit(scenario) ? (
+                <div className="flex items-center gap-4">
+                  <button
+                    onClick={() => openEditModal(scenario)}
+                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                  >
+                    <PencilIcon className="size-4" /> Edit
+                  </button>
+                  <button
+                    onClick={() => toggleStatus(scenario)}
+                    disabled={pendingStatusId === scenario.id}
+                    className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                  >
+                    {scenario.status === "active" ? "Deactivate" : "Activate"}
+                  </button>
+                </div>
+              ) : (
+                <span className="text-gray-400 text-theme-xs dark:text-obsidian-on-surface-variant">Read-only</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
 
       <Modal isOpen={isOpen} onClose={closeModal} size="lg" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">

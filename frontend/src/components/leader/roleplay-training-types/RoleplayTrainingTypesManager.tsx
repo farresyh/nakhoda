@@ -117,26 +117,27 @@ export default function RoleplayTrainingTypesManager() {
         </div>
       )}
 
-      <DataTableContainer>
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Name
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={3} />}
               {!isLoading && trainingTypes.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No training types yet.
                   </TableCell>
                 </TableRow>
@@ -144,7 +145,7 @@ export default function RoleplayTrainingTypesManager() {
               {trainingTypes.map((trainingType) => (
                 <TableRow key={trainingType.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {trainingType.name}
                     </span>
                   </TableCell>
@@ -157,7 +158,7 @@ export default function RoleplayTrainingTypesManager() {
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => openEditModal(trainingType)}
-                        className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                        className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                         title="Edit"
                         aria-label={`Edit ${trainingType.name}`}
                       >
@@ -176,7 +177,51 @@ export default function RoleplayTrainingTypesManager() {
               ))}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-16 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && trainingTypes.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No training types yet.
+          </p>
+        )}
+        {trainingTypes.map((trainingType) => (
+          <div
+            key={trainingType.id}
+            className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{trainingType.name}</span>
+              <Badge size="sm" color={trainingType.status === "active" ? "success" : "light"}>
+                {trainingType.status === "active" ? "Active" : "Inactive"}
+              </Badge>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <button
+                onClick={() => openEditModal(trainingType)}
+                className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                title="Edit"
+                aria-label={`Edit ${trainingType.name}`}
+              >
+                <PencilIcon className="size-4" />
+              </button>
+              <button
+                onClick={() => toggleStatus(trainingType)}
+                disabled={pendingStatusId === trainingType.id}
+                className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+              >
+                {trainingType.status === "active" ? "Deactivate" : "Activate"}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
 
       <Modal isOpen={isOpen} onClose={closeModal} size="md" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">
