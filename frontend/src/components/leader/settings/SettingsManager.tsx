@@ -98,7 +98,7 @@ export default function SettingsManager() {
   }
 
   if (isLoading) {
-    return <div className="h-64 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />;
+    return <div className="h-64 animate-pulse rounded-lg bg-gray-100 dark:bg-obsidian-surface-container" />;
   }
 
   if (loadError || !settings) {
@@ -122,8 +122,8 @@ export default function SettingsManager() {
         </div>
       )}
 
-      <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
-        <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">Organisation</h3>
+      <section className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
+        <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Organisation</h3>
         <div className="space-y-4">
           <div>
             <Label htmlFor="display-name">Display name</Label>
@@ -132,15 +132,15 @@ export default function SettingsManager() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
-        <h3 className="mb-1 text-lg font-semibold text-gray-800 dark:text-white/90">AI cost mode (BYOK)</h3>
-        <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">
+      <section className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
+        <h3 className="mb-1 text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">AI cost mode (BYOK)</h3>
+        <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
           Platform mode: Nakhoda pays for chat/role-play/embedding/voice-transcription calls, bundled in your
           subscription. BYOK: every call routes through your own DeepSeek, OpenAI, and DeepInfra accounts instead — you
           pay those providers directly.
         </p>
 
-        <div className="mb-4 flex w-fit rounded-lg border border-gray-200 p-0.5 dark:border-gray-800">
+        <div className="mb-4 flex w-fit rounded-lg border border-gray-200 p-0.5 dark:border-obsidian-outline-variant">
           {(["platform", "byok"] as LlmMode[]).map((mode) => (
             <button
               key={mode}
@@ -148,7 +148,7 @@ export default function SettingsManager() {
               className={`rounded-md px-3 py-1.5 text-theme-sm font-medium transition ${
                 llmMode === mode
                   ? "bg-brand-500 text-brand-950"
-                  : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white"
+                  : "text-gray-500 hover:text-gray-800 dark:text-obsidian-on-surface-variant dark:hover:text-obsidian-on-surface"
               }`}
             >
               {mode === "platform" ? "Platform (default)" : "Bring your own key"}
@@ -178,7 +178,7 @@ export default function SettingsManager() {
                 }}
               />
               {settings.organization.byok_deepseek_key_configured && deepseekKeyInput === "" && (
-                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
+                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                   <input
                     type="checkbox"
                     checked={clearDeepseekKey}
@@ -209,7 +209,7 @@ export default function SettingsManager() {
                 }}
               />
               {settings.organization.byok_openai_key_configured && openaiKeyInput === "" && (
-                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
+                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                   <input
                     type="checkbox"
                     checked={clearOpenaiKey}
@@ -219,7 +219,7 @@ export default function SettingsManager() {
                 </label>
               )}
             </div>
-            <p className="text-theme-xs text-gray-500 dark:text-gray-400">
+            <p className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
               Covers embeddings and Sales Role-play too — one OpenAI key for both, unlike the platform&apos;s own
               internal cost-tracking split.
             </p>
@@ -244,7 +244,7 @@ export default function SettingsManager() {
                 }}
               />
               {settings.organization.byok_deepinfra_key_configured && deepinfraKeyInput === "" && (
-                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
+                <label className="mt-1.5 flex items-center gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                   <input
                     type="checkbox"
                     checked={clearDeepinfraKey}
@@ -253,7 +253,7 @@ export default function SettingsManager() {
                   Remove stored key instead
                 </label>
               )}
-              <p className="mt-1.5 text-theme-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-1.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                 Used for voice-to-text and &quot;Analyze a Recording&quot; transcription.
               </p>
             </div>
@@ -261,8 +261,8 @@ export default function SettingsManager() {
         )}
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
-        <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">Agent-facing text</h3>
+      <section className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
+        <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Agent-facing text</h3>
         <div className="space-y-4">
           <div>
             <Label htmlFor="welcome-message">Welcome message (agent home dashboard)</Label>
@@ -293,13 +293,13 @@ export default function SettingsManager() {
           </div>
           <div>
             <Label>Language</Label>
-            <p className="mb-2 text-theme-xs text-gray-500 dark:text-gray-400">
+            <p className="mb-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
               The assistant and all role-play sessions will always respond in this language
               regardless of what an agent writes. Defaults to Bahasa Melayu if unset.
             </p>
             <div className="flex gap-4">
               {LANGUAGE_OPTIONS.map((lang) => (
-                <label key={lang.code} className="flex items-center gap-2 text-theme-sm text-gray-700 dark:text-gray-300">
+                <label key={lang.code} className="flex items-center gap-2 text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                   <input
                     type="radio"
                     name="enabled_languages"
