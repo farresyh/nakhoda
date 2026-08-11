@@ -92,29 +92,30 @@ export default function RecordingAnalysisHistoryManager() {
         </div>
       )}
 
-      <DataTableContainer>
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Recording
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Duration
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={4} />}
               {!isLoading && recordings.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No recordings yet — upload a real client-meeting recording to get a coaching breakdown.
                   </TableCell>
                 </TableRow>
@@ -122,16 +123,16 @@ export default function RecordingAnalysisHistoryManager() {
               {recordings.map((recording) => (
                 <TableRow key={recording.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {recording.label ?? `Recording #${recording.id}`}
                     </span>
                     {recording.status === "completed" && recording.analysis_summary && (
-                      <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-gray-400">
+                      <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-obsidian-on-surface-variant">
                         {recording.analysis_summary}
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {formatDuration(recording.duration_seconds)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -161,7 +162,62 @@ export default function RecordingAnalysisHistoryManager() {
               ))}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && recordings.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No recordings yet — upload a real client-meeting recording to get a coaching breakdown.
+          </p>
+        )}
+        {recordings.map((recording) => (
+          <div
+            key={recording.id}
+            className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                  {recording.label ?? `Recording #${recording.id}`}
+                </p>
+                <p className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                  {formatDuration(recording.duration_seconds)}
+                </p>
+              </div>
+              <Badge size="sm" color={STATUS_COLOR[recording.status]}>
+                {STATUS_LABEL[recording.status]}
+              </Badge>
+            </div>
+            {recording.status === "completed" && recording.analysis_summary && (
+              <p className="mt-2 line-clamp-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                {recording.analysis_summary}
+              </p>
+            )}
+            <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+              <Link
+                href={`/roleplay/recording-analysis/${recording.id}`}
+                className="text-theme-xs font-medium text-brand-500 hover:underline"
+              >
+                View
+              </Link>
+              <button
+                onClick={() => handleDelete(recording.id)}
+                disabled={deletingId === recording.id}
+                aria-label="Delete recording"
+                className="inline-flex items-center gap-1 text-theme-xs text-error-500 hover:text-error-600 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

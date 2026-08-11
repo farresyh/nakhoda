@@ -87,7 +87,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
   }
 
   if (isLoading) {
-    return <div className="h-64 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />;
+    return <div className="h-64 animate-pulse rounded-xl bg-gray-100 dark:bg-obsidian-surface-container" />;
   }
 
   if (loadError || !recording) {
@@ -130,8 +130,8 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
       )}
 
       {(recording.status === "uploaded" || recording.status === "transcribing") && (
-        <div className="rounded-xl border border-gray-200 bg-white p-6 text-center dark:border-white/[0.05] dark:bg-white/[0.03]">
-          <p className="text-theme-sm text-gray-500 dark:text-gray-400">
+        <div className="rounded-lg border border-gray-200 bg-white p-6 text-center dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+          <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
             Transcribing your recording — this can take a few minutes for longer recordings.
           </p>
         </div>
@@ -149,8 +149,8 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
       )}
 
       {(recording.status === "ready_for_review" || recording.status === "analyzing") && (
-        <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
-          <h4 className="font-medium text-gray-800 text-theme-sm dark:text-white/90">
+        <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+          <h4 className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
             Transcript — review and correct before analysis
           </h4>
           <TextArea
@@ -178,35 +178,35 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
       {recording.status === "completed" && (
         <div className="space-y-4">
           {recording.analysis_summary && (
-            <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
-              <h4 className="mb-2 font-medium text-gray-800 text-theme-sm dark:text-white/90">Summary</h4>
-              <p className="text-theme-sm text-gray-600 dark:text-gray-300">{recording.analysis_summary}</p>
+            <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+              <h4 className="mb-2 font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">Summary</h4>
+              <p className="text-theme-sm text-gray-600 dark:text-obsidian-on-surface-variant">{recording.analysis_summary}</p>
             </div>
           )}
 
           {(recording.analysis_moments ?? []).map((moment, index) => (
-            <div key={index} className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
-              <blockquote className="border-l-2 border-brand-300 pl-3 text-theme-sm text-gray-600 italic dark:border-brand-500/50 dark:text-gray-300">
+            <div key={index} className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+              <blockquote className="border-l-2 border-brand-300 pl-3 text-theme-sm text-gray-600 italic dark:border-brand-500/50 dark:text-obsidian-on-surface-variant">
                 &ldquo;{moment.quote}&rdquo;
               </blockquote>
-              <p className="mt-3 text-theme-sm text-gray-800 dark:text-white/90">
+              <p className="mt-3 text-theme-sm text-gray-800 dark:text-obsidian-on-surface">
                 <span className="font-medium">Issue: </span>
                 {moment.issue}
               </p>
-              <p className="mt-1 text-theme-sm text-gray-800 dark:text-white/90">
+              <p className="mt-1 text-theme-sm text-gray-800 dark:text-obsidian-on-surface">
                 <span className="font-medium">Try instead: </span>
                 {moment.suggestion}
               </p>
-              <p className="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">{moment.why}</p>
+              <p className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{moment.why}</p>
             </div>
           ))}
 
           {recording.transcript && (
-            <details className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
-              <summary className="cursor-pointer font-medium text-gray-800 text-theme-sm dark:text-white/90">
+            <details className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+              <summary className="cursor-pointer font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                 Full transcript
               </summary>
-              <p className="mt-3 whitespace-pre-wrap text-theme-sm text-gray-600 dark:text-gray-300">{recording.transcript}</p>
+              <p className="mt-3 whitespace-pre-wrap text-theme-sm text-gray-600 dark:text-obsidian-on-surface-variant">{recording.transcript}</p>
             </details>
           )}
         </div>

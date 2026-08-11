@@ -79,8 +79,8 @@ export default function RecordingAnalysisUploadClient() {
   }
 
   return (
-    <div className="max-w-xl space-y-5 rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
-      <p className="text-theme-sm text-gray-500 dark:text-gray-400">
+    <div className="max-w-xl space-y-5 rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
         Upload a recording of a real client meeting (up to 90 minutes) to get a moment-by-moment coaching breakdown
         against your sales methodology. The audio is deleted after transcription — only the transcript and report are
         kept, and only you can see them.
@@ -102,7 +102,7 @@ export default function RecordingAnalysisUploadClient() {
           className={isUploading ? "pointer-events-none opacity-50" : ""}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
-        <p className="mt-2 text-theme-xs text-gray-500 dark:text-gray-400">
+        <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
           Any common audio format (m4a, mp3, wav, ogg, webm) — whatever your phone&apos;s voice recorder produces.
         </p>
       </div>
