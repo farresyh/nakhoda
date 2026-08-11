@@ -134,32 +134,36 @@ export default function ProductsManager() {
         </div>
       )}
 
-      <DataTableContainer>
+      {/* Desktop/tablet: table. MASTER.md §11 — mobile gets its own stacked-card
+          layout below instead of horizontal-scroll, per ADR-047's locked decision
+          (Products was the named proof-of-concept for this pattern). */}
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Name
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Product Code
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Provider Reference
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={5} />}
               {!isLoading && products.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No products yet — add the first one to make it available for knowledge items.
                   </TableCell>
                 </TableRow>
@@ -169,11 +173,11 @@ export default function ProductsManager() {
                 return (
                 <TableRow key={product.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {product.name}
                     </span>
                     {product.description && (
-                      <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-gray-400">
+                      <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-obsidian-on-surface-variant">
                         {product.description}
                       </span>
                     )}
@@ -183,10 +187,10 @@ export default function ProductsManager() {
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                     {product.product_code ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                     {product.provider_reference ?? "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -198,7 +202,7 @@ export default function ProductsManager() {
                     {isShared ? (
                       <button
                         onClick={() => openEditModal(product, true)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-gray-400"
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                         title="View (read-only — owned by another organization in your sharing group)"
                       >
                         <EyeIcon className="size-4" /> View
@@ -207,7 +211,7 @@ export default function ProductsManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => openEditModal(product)}
-                          className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                         >
                           <PencilIcon />
@@ -227,7 +231,81 @@ export default function ProductsManager() {
               })}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards instead of a horizontally-scrolled table. */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && products.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No products yet — add the first one to make it available for knowledge items.
+          </p>
+        )}
+        {products.map((product) => {
+          const isShared = product.organization_id !== user?.organization_id;
+          return (
+            <div
+              key={product.id}
+              className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{product.name}</p>
+                  {product.product_code && (
+                    <p className="mt-0.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">Code: {product.product_code}</p>
+                  )}
+                </div>
+                <Badge size="sm" color={product.status === "active" ? "success" : "light"}>
+                  {product.status === "active" ? "Active" : "Inactive"}
+                </Badge>
+              </div>
+              {product.provider_reference && (
+                <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                  Provider ref: {product.provider_reference}
+                </p>
+              )}
+              {isShared && (
+                <div className="mt-2">
+                  <Badge size="sm" color="info">
+                    {`Shared — ${product.organization?.display_name ?? "another org"}'s library`}
+                  </Badge>
+                </div>
+              )}
+              <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+                {isShared ? (
+                  <button
+                    onClick={() => openEditModal(product, true)}
+                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                    title="View (read-only — owned by another organization in your sharing group)"
+                  >
+                    <EyeIcon className="size-4" /> View
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => openEditModal(product)}
+                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                    >
+                      <PencilIcon className="size-4" /> Edit
+                    </button>
+                    <button
+                      onClick={() => toggleStatus(product)}
+                      disabled={pendingStatusId === product.id}
+                      className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                    >
+                      {product.status === "active" ? "Deactivate" : "Activate"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       <Modal isOpen={isOpen} onClose={closeModal} size="md" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">

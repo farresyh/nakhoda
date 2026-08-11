@@ -46,7 +46,7 @@ const DataTableContainer: React.FC<DataTableContainerProps> = ({
     <div
       className={`relative ${
         bordered
-          ? "overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]"
+          ? "overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
           : ""
       } ${className}`}
     >
@@ -55,7 +55,7 @@ const DataTableContainer: React.FC<DataTableContainerProps> = ({
       </div>
       {canScrollRight && (
         <div
-          className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent dark:from-gray-900"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent dark:from-obsidian-surface-container"
           aria-hidden="true"
         />
       )}
