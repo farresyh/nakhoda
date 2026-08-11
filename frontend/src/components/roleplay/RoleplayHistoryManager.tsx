@@ -97,7 +97,7 @@ export default function RoleplayHistoryManager() {
             className={`rounded-lg px-3 py-1.5 text-theme-xs font-medium ${
               modeFilter === option.value
                 ? "bg-brand-500 text-brand-950"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/[0.05] dark:text-gray-400 dark:hover:bg-white/[0.08]"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
             }`}
           >
             {option.label}
@@ -105,35 +105,36 @@ export default function RoleplayHistoryManager() {
         ))}
       </div>
 
-      <DataTableContainer>
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Scenario
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Mode
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Difficulty
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Score
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={6} />}
               {!isLoading && filteredSessions.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {sessions.length === 0
                       ? "No role-play sessions yet — start one from Sales Role-play."
                       : "No sessions match this mode filter."}
@@ -143,10 +144,10 @@ export default function RoleplayHistoryManager() {
               {filteredSessions.map((session) => (
                 <TableRow key={session.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {session.scenario_title ?? "On-the-Spot coaching"}
                     </span>
-                    <span className="block text-gray-500 text-theme-xs dark:text-gray-400">
+                    <span className="block text-gray-500 text-theme-xs dark:text-obsidian-on-surface-variant">
                       {session.training_type_name ?? "Coach session"}
                     </span>
                   </TableCell>
@@ -160,7 +161,7 @@ export default function RoleplayHistoryManager() {
                       <Badge size="sm" color="light">Full Scenario</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {session.difficulty ? session.difficulty : "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -171,7 +172,7 @@ export default function RoleplayHistoryManager() {
                       {session.status === "active" ? "In Progress" : session.status === "ended" ? "Ended" : "Abandoned"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {session.coaching_score !== null ? `${session.coaching_score}/100` : "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -201,7 +202,7 @@ export default function RoleplayHistoryManager() {
                             )}
                           </>
                         ) : (
-                          <span className="text-gray-400 text-theme-xs dark:text-gray-500">Scenario removed</span>
+                          <span className="text-gray-400 text-theme-xs dark:text-obsidian-on-surface-variant">Scenario removed</span>
                         )
                       )}
                     </div>
@@ -210,7 +211,90 @@ export default function RoleplayHistoryManager() {
               ))}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-28 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && filteredSessions.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            {sessions.length === 0
+              ? "No role-play sessions yet — start one from Sales Role-play."
+              : "No sessions match this mode filter."}
+          </p>
+        )}
+        {filteredSessions.map((session) => (
+          <div
+            key={session.id}
+            className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                  {session.scenario_title ?? "On-the-Spot coaching"}
+                </p>
+                <p className="truncate text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                  {session.training_type_name ?? "Coach session"}
+                </p>
+              </div>
+              <Badge
+                size="sm"
+                color={session.status === "active" ? "warning" : session.status === "ended" ? "success" : "light"}
+              >
+                {session.status === "active" ? "In Progress" : session.status === "ended" ? "Ended" : "Abandoned"}
+              </Badge>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {session.mode === "on_the_spot" ? (
+                <Badge size="sm" color="warning">
+                  <UserRound className="mr-1 inline h-3 w-3" />
+                  On-the-Spot
+                </Badge>
+              ) : (
+                <Badge size="sm" color="light">Full Scenario</Badge>
+              )}
+              <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                {session.difficulty && <span className="capitalize">{session.difficulty}</span>}
+                {session.coaching_score !== null && ` · ${session.coaching_score}/100`}
+              </span>
+            </div>
+            <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+              <Link href={`/roleplay/${session.id}`} className="text-theme-xs font-medium text-brand-500 hover:underline">
+                View
+              </Link>
+              {session.status !== "active" && session.mode === "full_scenario" && (
+                session.roleplay_scenario_id && session.difficulty ? (
+                  <>
+                    <button
+                      onClick={() => handleRepeat(session, session.difficulty as Difficulty)}
+                      disabled={repeatingId === session.id}
+                      className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                    >
+                      Repeat
+                    </button>
+                    {session.difficulty !== "hard" && (
+                      <button
+                        onClick={() => handleRepeat(session, NEXT_DIFFICULTY[session.difficulty as Difficulty])}
+                        disabled={repeatingId === session.id}
+                        className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                      >
+                        <TrendingUp className="h-3 w-3" />
+                        Harder
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-gray-400 text-theme-xs dark:text-obsidian-on-surface-variant">Scenario removed</span>
+                )
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
