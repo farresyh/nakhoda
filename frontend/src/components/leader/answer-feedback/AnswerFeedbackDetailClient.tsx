@@ -192,7 +192,7 @@ export default function AnswerFeedbackDetailClient({ feedbackId }: { feedbackId:
                   {source.knowledge_version?.knowledge_item ? (
                     <Link
                       href={`/leader/knowledge-items/${source.knowledge_version.knowledge_item.id}/edit`}
-                      className="block rounded-lg border border-gray-100 px-3 py-2 text-theme-sm font-medium text-brand-500 hover:underline dark:border-white/[0.05]"
+                      className="block rounded-lg border border-gray-100 px-3 py-2 text-theme-sm font-medium text-brand-800 dark:text-brand-500 hover:underline dark:border-white/[0.05]"
                     >
                       {source.knowledge_version.knowledge_item.title}
                     </Link>

@@ -209,9 +209,9 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
         <div>
           <div className="flex items-center gap-2">
             {isOnTheSpot ? (
-              <UserRound className="h-5 w-5 shrink-0 text-brand-500" />
+              <UserRound className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />
             ) : (
-              <Drama className="h-5 w-5 shrink-0 text-brand-500" />
+              <Drama className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />
             )}
             <h2 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
               {isOnTheSpot ? "On-the-Spot Coaching" : session.scenario_title}
@@ -360,7 +360,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
         {!isGeneratingReport && !reportError && hasReport && (
           <div className="mt-4 space-y-5">
             <div className="flex items-center gap-3">
-              <span className="text-3xl font-bold text-brand-500">{session.coaching_score}</span>
+              <span className="text-3xl font-bold text-brand-800 dark:text-brand-500">{session.coaching_score}</span>
               <span className="text-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                 Indicative score out of 100 — a training aid, not an official employee assessment.
               </span>

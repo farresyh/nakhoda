@@ -118,7 +118,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
           {recording.status === "completed" && "Completed"}
           {recording.status === "failed" && "Failed"}
         </Badge>
-        <Link href="/roleplay/recording-analysis" className="text-theme-xs font-medium text-brand-500 hover:underline">
+        <Link href="/roleplay/recording-analysis" className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
           Back to history
         </Link>
       </div>

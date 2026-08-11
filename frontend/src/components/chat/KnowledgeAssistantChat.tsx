@@ -43,7 +43,7 @@ function MessageFeedbackControls({ message, onFeedback }: { message: ChatMessage
             onFeedback("incorrect", reason || undefined);
             setShowReasonInput(false);
           }}
-          className="text-xs font-medium text-brand-500 hover:underline"
+          className="text-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
         >
           Submit
         </button>
@@ -148,7 +148,7 @@ export default function KnowledgeAssistantChat() {
     <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 dark:border-obsidian-outline-variant sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <ChatIcon className="h-5 w-5 shrink-0 text-brand-500" />
+          <ChatIcon className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />
           <h2 className="text-lg font-semibold whitespace-nowrap text-gray-800 dark:text-obsidian-on-surface">Knowledge Assistant</h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">

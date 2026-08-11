@@ -162,7 +162,7 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
           {displayVersion?.source_conversation_id && (
             <Link
               href={`/leader/knowledge-builder?conversation=${displayVersion.source_conversation_id}`}
-              className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline"
+              className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
             >
               <Sparkles className="h-3 w-3" />
               View originating AI Knowledge Builder chat

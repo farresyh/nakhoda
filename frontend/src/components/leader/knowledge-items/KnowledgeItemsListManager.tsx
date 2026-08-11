@@ -184,7 +184,7 @@ export default function KnowledgeItemsListManager() {
                     {isShared ? (
                       <Link
                         href={`/leader/knowledge-items/${item.id}/edit`}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                         title="View (read-only — owned by another organization in your sharing group)"
                       >
                         <EyeIcon className="size-4" /> View
@@ -193,7 +193,7 @@ export default function KnowledgeItemsListManager() {
                       <div className="flex items-center gap-3">
                         <Link
                           href={`/leader/knowledge-items/${item.id}/edit`}
-                          className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                         >
                           <PencilIcon />
@@ -257,7 +257,7 @@ export default function KnowledgeItemsListManager() {
                 {isShared ? (
                   <Link
                     href={`/leader/knowledge-items/${item.id}/edit`}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                     title="View (read-only — owned by another organization in your sharing group)"
                   >
                     <EyeIcon className="size-4" /> View
@@ -266,7 +266,7 @@ export default function KnowledgeItemsListManager() {
                   <>
                     <Link
                       href={`/leader/knowledge-items/${item.id}/edit`}
-                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                     >
                       <PencilIcon className="size-4" /> Edit
                     </Link>

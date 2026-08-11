@@ -324,7 +324,7 @@ export default function RoleplayScenariosManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => openEditModal(scenario)}
-                          className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                           aria-label={`Edit ${scenario.title}`}
                         >
@@ -333,7 +333,7 @@ export default function RoleplayScenariosManager() {
                         <button
                           onClick={() => toggleStatus(scenario)}
                           disabled={pendingStatusId === scenario.id}
-                          className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                         >
                           {scenario.status === "active" ? "Deactivate" : "Activate"}
                         </button>
@@ -403,14 +403,14 @@ export default function RoleplayScenariosManager() {
                 <div className="flex items-center gap-4">
                   <button
                     onClick={() => openEditModal(scenario)}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                   >
                     <PencilIcon className="size-4" /> Edit
                   </button>
                   <button
                     onClick={() => toggleStatus(scenario)}
                     disabled={pendingStatusId === scenario.id}
-                    className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                    className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                   >
                     {scenario.status === "active" ? "Deactivate" : "Activate"}
                   </button>

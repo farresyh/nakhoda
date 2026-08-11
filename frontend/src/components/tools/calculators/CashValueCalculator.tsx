@@ -94,7 +94,7 @@ export default function CashValueCalculator() {
         <div ref={resultRef}>
           <ResultCard>
             <div className="text-center text-theme-sm text-gray-500 dark:text-gray-400">Estimated Cash Value</div>
-            <div className="text-center text-4xl font-black text-brand-500">{formatRM(result.cashValue)}</div>
+            <div className="text-center text-4xl font-black text-brand-800 dark:text-brand-500">{formatRM(result.cashValue)}</div>
             <div className="mb-5 text-center text-theme-xs text-gray-400">BNM regulation — 40% of total contributions</div>
             <div className="divide-y divide-gray-100 dark:divide-gray-800">
               <ResultRow label="Monthly contribution" value={formatRM(result.monthly)} />

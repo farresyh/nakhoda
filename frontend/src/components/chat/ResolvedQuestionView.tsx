@@ -80,7 +80,7 @@ export default function ResolvedQuestionView({ questionId }: { questionId: numbe
         )}
       </div>
 
-      <Link href="/chat/history" className="text-theme-sm text-brand-500 hover:underline">
+      <Link href="/chat/history" className="text-theme-sm text-brand-800 dark:text-brand-500 hover:underline">
         ← Back to conversation history
       </Link>
     </div>

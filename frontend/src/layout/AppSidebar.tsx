@@ -145,7 +145,7 @@ const AppSidebar: React.FC = () => {
               {(isExpanded || isHovered || isMobileOpen) && (
                 <ChevronDownIcon
                   className={`ml-auto w-5 h-5 transition-transform duration-200  ${
-                    openSubmenu === nav.name ? "rotate-180 text-brand-500" : ""
+                    openSubmenu === nav.name ? "rotate-180 text-brand-800 dark:text-brand-500" : ""
                   }`}
                 />
               )}

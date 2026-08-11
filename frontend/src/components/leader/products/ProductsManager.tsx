@@ -202,7 +202,7 @@ export default function ProductsManager() {
                     {isShared ? (
                       <button
                         onClick={() => openEditModal(product, true)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                         title="View (read-only — owned by another organization in your sharing group)"
                       >
                         <EyeIcon className="size-4" /> View
@@ -211,7 +211,7 @@ export default function ProductsManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => openEditModal(product)}
-                          className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                         >
                           <PencilIcon />
@@ -219,7 +219,7 @@ export default function ProductsManager() {
                         <button
                           onClick={() => toggleStatus(product)}
                           disabled={pendingStatusId === product.id}
-                          className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                         >
                           {product.status === "active" ? "Deactivate" : "Activate"}
                         </button>
@@ -279,7 +279,7 @@ export default function ProductsManager() {
                 {isShared ? (
                   <button
                     onClick={() => openEditModal(product, true)}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                     title="View (read-only — owned by another organization in your sharing group)"
                   >
                     <EyeIcon className="size-4" /> View
@@ -288,14 +288,14 @@ export default function ProductsManager() {
                   <>
                     <button
                       onClick={() => openEditModal(product)}
-                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                     >
                       <PencilIcon className="size-4" /> Edit
                     </button>
                     <button
                       onClick={() => toggleStatus(product)}
                       disabled={pendingStatusId === product.id}
-                      className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                      className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                     >
                       {product.status === "active" ? "Deactivate" : "Activate"}
                     </button>

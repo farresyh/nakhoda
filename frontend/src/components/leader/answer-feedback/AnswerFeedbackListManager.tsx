@@ -133,7 +133,7 @@ export default function AnswerFeedbackListManager() {
                     <TableCell className="px-5 py-4 text-start max-w-md">
                       <Link
                         href={`/leader/answer-feedback/${report.id}`}
-                        className="block truncate font-medium text-gray-800 text-theme-sm hover:text-brand-500 dark:text-obsidian-on-surface"
+                        className="block truncate font-medium text-gray-800 text-theme-sm hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface"
                       >
                         {report.message?.content ?? "(no content)"}
                       </Link>

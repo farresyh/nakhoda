@@ -174,7 +174,7 @@ export default function TeamManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => setExpandedId(expandedId === agent.id ? null : agent.id)}
-                          className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-gray-400"
                         >
                           Details
                           {expandedId === agent.id ? (
@@ -185,7 +185,7 @@ export default function TeamManager() {
                         </button>
                         <button
                           onClick={() => openEditModal(agent)}
-                          className="text-gray-500 hover:text-brand-500 dark:text-gray-400"
+                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-gray-400"
                           title="Edit"
                         >
                           <PencilIcon />
@@ -193,7 +193,7 @@ export default function TeamManager() {
                         <button
                           onClick={() => toggleStatus(agent)}
                           disabled={pendingStatusId === agent.id}
-                          className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                         >
                           {agent.status === "active" ? "Deactivate" : "Activate"}
                         </button>

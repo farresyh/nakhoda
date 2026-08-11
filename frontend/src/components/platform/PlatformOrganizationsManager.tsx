@@ -162,7 +162,7 @@ export default function PlatformOrganizationsManager() {
                   </Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                  <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-500 hover:underline">
+                  <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
                     View
                   </Link>
                 </TableCell>

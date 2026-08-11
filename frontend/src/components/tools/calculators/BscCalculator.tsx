@@ -233,7 +233,7 @@ export default function BscCalculator() {
                   <span className="min-w-[52px] font-black">{t.label}</span>
                   <span className="flex-1 font-bold">{formatRM(tp)}</span>
                   {isCurrent ? (
-                    <span className="font-bold text-brand-500">now</span>
+                    <span className="font-bold text-brand-800 dark:text-brand-500">now</span>
                   ) : delta > 0 ? (
                     <span className="font-bold text-success-600 dark:text-success-500">+{formatRM(delta)}</span>
                   ) : (

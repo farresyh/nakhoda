@@ -170,14 +170,14 @@ export default function AgentHomeDashboard() {
         <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">Recent Conversations</h4>
-            <Link href="/chat/history" className="text-theme-xs font-medium text-brand-500 hover:underline">
+            <Link href="/chat/history" className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
               View all
             </Link>
           </div>
           <div className="space-y-3">
             {!isLoading && data?.recent_conversations.length === 0 && (
               <p className="text-theme-sm text-gray-500 dark:text-gray-400">
-                No conversations yet — <Link href="/chat" className="text-brand-500 hover:underline">start one</Link>.
+                No conversations yet — <Link href="/chat" className="text-brand-800 dark:text-brand-500 hover:underline">start one</Link>.
               </p>
             )}
             {data?.recent_conversations.map((c) => (
@@ -198,14 +198,14 @@ export default function AgentHomeDashboard() {
         <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03] md:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="text-base font-semibold text-gray-800 dark:text-white/90">Recent Role-plays</h4>
-            <Link href="/roleplay/history" className="text-theme-xs font-medium text-brand-500 hover:underline">
+            <Link href="/roleplay/history" className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
               View all
             </Link>
           </div>
           <div className="space-y-3">
             {!isLoading && data?.recent_roleplay_sessions.length === 0 && (
               <p className="text-theme-sm text-gray-500 dark:text-gray-400">
-                No role-play sessions yet — <Link href="/roleplay-scenarios" className="text-brand-500 hover:underline">pick a scenario</Link>.
+                No role-play sessions yet — <Link href="/roleplay-scenarios" className="text-brand-800 dark:text-brand-500 hover:underline">pick a scenario</Link>.
               </p>
             )}
             {data?.recent_roleplay_sessions.map((s) => (

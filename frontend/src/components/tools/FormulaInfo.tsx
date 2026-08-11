@@ -16,7 +16,7 @@ export default function FormulaInfo({ title, children }: { title: string; childr
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label={`Lihat formula ${title}`}
-        className="inline-flex items-center gap-1 rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-500 dark:hover:bg-white/[0.05]"
+        className="inline-flex items-center gap-1 rounded-full p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-800 dark:hover:text-brand-500 dark:hover:bg-white/[0.05]"
       >
         <Info size={18} />
       </button>

@@ -43,7 +43,7 @@ export function ResultRow({
         : tone === "warning"
           ? "text-warning-600 dark:text-orange-400"
           : tone === "brand"
-            ? "text-brand-500 dark:text-brand-400"
+            ? "text-brand-800 dark:text-brand-500 dark:text-brand-400"
             : "";
 
   return (
@@ -51,7 +51,7 @@ export function ResultRow({
       <span className="text-gray-500 dark:text-gray-400">
         {label}
         {tag && (
-          <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-500 dark:bg-brand-500/15 dark:text-brand-400">
+          <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800 dark:text-brand-500 dark:bg-brand-500/15 dark:text-brand-400">
             {tag}
           </span>
         )}

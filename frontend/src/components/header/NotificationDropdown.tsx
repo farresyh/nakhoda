@@ -116,7 +116,7 @@ export default function NotificationDropdown() {
             {unreadCount > 0 && (
               <button
                 onClick={handleMarkAllRead}
-                className="text-theme-xs font-medium text-brand-500 hover:underline"
+                className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
               >
                 Mark all read
               </button>

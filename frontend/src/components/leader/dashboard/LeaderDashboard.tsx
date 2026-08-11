@@ -98,7 +98,7 @@ export default function LeaderDashboard() {
             <h4 className="text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">
               Pending Unanswered Questions
             </h4>
-            <Link href="/leader/unanswered-questions" className="text-theme-xs font-medium text-brand-500 hover:underline">
+            <Link href="/leader/unanswered-questions" className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
               View all
             </Link>
           </div>
@@ -129,7 +129,7 @@ export default function LeaderDashboard() {
             <h4 className="text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">
               Recently Updated Knowledge
             </h4>
-            <Link href="/leader/knowledge-items" className="text-theme-xs font-medium text-brand-500 hover:underline">
+            <Link href="/leader/knowledge-items" className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
               View all
             </Link>
           </div>

@@ -261,7 +261,7 @@ export default function SourceDocumentsManager() {
                       {doc.knowledge_item && (
                         <Link
                           href={`/leader/knowledge-items/${doc.knowledge_item.id}/edit`}
-                          className="text-theme-xs font-medium text-brand-500 hover:underline"
+                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
                         >
                           Review draft
                         </Link>
@@ -270,7 +270,7 @@ export default function SourceDocumentsManager() {
                         <button
                           onClick={() => handleRetry(doc.id)}
                           disabled={pendingRetryId === doc.id}
-                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-500 disabled:opacity-50 dark:text-gray-400"
+                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-50 dark:text-gray-400"
                         >
                           Retry
                         </button>

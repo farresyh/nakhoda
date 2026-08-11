@@ -158,7 +158,7 @@ export default function RoleplayTrainingTypesManager() {
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => openEditModal(trainingType)}
-                        className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                        className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                         title="Edit"
                         aria-label={`Edit ${trainingType.name}`}
                       >
@@ -167,7 +167,7 @@ export default function RoleplayTrainingTypesManager() {
                       <button
                         onClick={() => toggleStatus(trainingType)}
                         disabled={pendingStatusId === trainingType.id}
-                        className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                       >
                         {trainingType.status === "active" ? "Deactivate" : "Activate"}
                       </button>
@@ -205,7 +205,7 @@ export default function RoleplayTrainingTypesManager() {
             <div className="flex shrink-0 items-center gap-3">
               <button
                 onClick={() => openEditModal(trainingType)}
-                className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                 title="Edit"
                 aria-label={`Edit ${trainingType.name}`}
               >
@@ -214,7 +214,7 @@ export default function RoleplayTrainingTypesManager() {
               <button
                 onClick={() => toggleStatus(trainingType)}
                 disabled={pendingStatusId === trainingType.id}
-                className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
               >
                 {trainingType.status === "active" ? "Deactivate" : "Activate"}
               </button>

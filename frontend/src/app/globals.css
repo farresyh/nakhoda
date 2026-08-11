@@ -230,7 +230,11 @@
 }
 
 @utility menu-item-active {
-  @apply bg-brand-50 text-brand-500 dark:bg-brand-500/[0.12] dark:text-brand-400;
+  /* ADR-047 follow-up: text-brand-500 (gold) on bg-brand-50 (near-white) was
+     ~1.3:1 contrast — gold is inherently light-value, unlike the old blue,
+     so the light/dark pairing that worked for blue fails here. brand-800
+     (~6.5:1 on white) keeps the gold family readable. */
+  @apply bg-brand-50 text-brand-800 dark:bg-brand-500/[0.12] dark:text-brand-400;
 }
 
 @utility menu-item-inactive {
@@ -242,7 +246,7 @@
 }
 
 @utility menu-item-icon-active {
-  @apply text-brand-500 dark:text-brand-400;
+  @apply text-brand-800 dark:text-brand-400;
 }
 
 @utility menu-item-icon-inactive {
@@ -254,7 +258,7 @@
 }
 
 @utility menu-item-arrow-active {
-  @apply rotate-180 text-brand-500 dark:text-brand-400;
+  @apply rotate-180 text-brand-800 dark:text-brand-400;
 }
 
 @utility menu-item-arrow-inactive {
@@ -266,7 +270,7 @@
 }
 
 @utility menu-dropdown-item-active {
-  @apply bg-brand-50 text-brand-500 dark:bg-brand-500/[0.12] dark:text-brand-400;
+  @apply bg-brand-50 text-brand-800 dark:bg-brand-500/[0.12] dark:text-brand-400;
 }
 
 @utility menu-dropdown-item-inactive {
@@ -274,7 +278,7 @@
 }
 
 @utility menu-dropdown-badge {
-  @apply block rounded-full px-2.5 py-0.5 text-xs font-medium uppercase text-brand-500 dark:text-brand-400;
+  @apply block rounded-full px-2.5 py-0.5 text-xs font-medium uppercase text-brand-800 dark:text-brand-400;
 }
 
 @utility menu-dropdown-badge-active {

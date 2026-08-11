@@ -142,7 +142,7 @@ export default function KnowledgeItemForm({
         type="button"
         onClick={() => handleRegenerate(field)}
         disabled={regeneratingField !== null}
-        className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+        className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
       >
         <Sparkles className="h-3 w-3" />
         {regeneratingField === field ? "Regenerating…" : "Regenerate with AI"}
@@ -220,7 +220,7 @@ export default function KnowledgeItemForm({
               type="button"
               onClick={handleSuggestCategory}
               disabled={isSuggestingCategory || !form.title.trim() || !form.approved_content.trim()}
-              className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+              className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
             >
               <Sparkles className="h-3 w-3" />
               {isSuggestingCategory ? "Suggesting…" : "Suggest category"}
@@ -253,7 +253,7 @@ export default function KnowledgeItemForm({
               id="is_official_fact"
               checked={form.is_official_fact}
               onChange={(e) => setForm({ ...form, is_official_fact: e.target.checked })}
-              className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500/20"
+              className="h-4 w-4 rounded border-gray-300 text-brand-800 dark:text-brand-500 focus:ring-brand-500/20"
             />
             <label htmlFor="is_official_fact" className="text-sm text-gray-700 dark:text-gray-300">
               Official product fact (prioritised over sales guidance)

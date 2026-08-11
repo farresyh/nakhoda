@@ -70,11 +70,11 @@ export default function GajiCalculator() {
         <h4 className="mb-4 text-theme-sm font-semibold text-gray-800 dark:text-white/90">Keputusan</h4>
         <div className="mb-4 rounded-2xl bg-brand-50 p-5 dark:bg-brand-500/10">
           <div className="text-theme-xs text-gray-500 dark:text-gray-400">Gaji Bersih</div>
-          <div className="text-2xl font-black text-brand-500">{formatRM(bersih)}</div>
+          <div className="text-2xl font-black text-brand-800 dark:text-brand-500">{formatRM(bersih)}</div>
         </div>
         <div className="rounded-2xl bg-brand-50 p-5 dark:bg-brand-500/10">
           <div className="text-theme-xs text-gray-500 dark:text-gray-400">Peratus Pendapatan</div>
-          <div className="mt-1 text-3xl font-black text-brand-500">{pct.toFixed(2)}%</div>
+          <div className="mt-1 text-3xl font-black text-brand-800 dark:text-brand-500">{pct.toFixed(2)}%</div>
           <div className="mt-3">
             <Badge color={status.color}>{status.label}</Badge>
           </div>

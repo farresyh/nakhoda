@@ -169,7 +169,7 @@ export default function UnansweredQuestionsListManager() {
                     <TableCell className="px-5 py-4 text-start max-w-md">
                       <Link
                         href={`/leader/unanswered-questions/${question.id}`}
-                        className="block font-medium text-gray-800 text-theme-sm hover:text-brand-500 dark:text-obsidian-on-surface"
+                        className="block font-medium text-gray-800 text-theme-sm hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface"
                       >
                         {question.question_text}
                       </Link>

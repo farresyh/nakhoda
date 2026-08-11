@@ -35,7 +35,7 @@ export default function PlatformSidebar() {
               href={item.href}
               className={`rounded-lg px-3 py-2 text-theme-sm font-medium ${
                 active
-                  ? "bg-brand-50 text-brand-500 dark:bg-brand-500/10"
+                  ? "bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10"
                   : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-white/[0.03]"
               }`}
             >

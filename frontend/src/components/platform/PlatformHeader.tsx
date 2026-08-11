@@ -40,7 +40,7 @@ function HeaderActions({
   return (
     <div className="flex items-center gap-3 text-theme-xs">
       <span className="text-gray-500 dark:text-gray-400">{user?.name}</span>
-      <button onClick={onSignOut} className="font-medium text-brand-500 hover:underline">
+      <button onClick={onSignOut} className="font-medium text-brand-800 dark:text-brand-500 hover:underline">
         Sign out
       </button>
     </div>

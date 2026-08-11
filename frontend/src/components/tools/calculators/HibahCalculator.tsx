@@ -158,7 +158,7 @@ export default function HibahCalculator() {
         <div ref={resultRef}>
           <ResultCard>
             <div className="text-center text-theme-sm text-gray-500 dark:text-gray-400">Estimated Hibah Needed</div>
-            <div className="text-center text-4xl font-black text-brand-500">{formatRM(result.hibah)}</div>
+            <div className="text-center text-4xl font-black text-brand-800 dark:text-brand-500">{formatRM(result.hibah)}</div>
             <div className="mb-5 text-center text-theme-xs text-gray-400">
               {result.capped ? `Years capped at ${result.years} (retirement at 60)` : `Based on ${result.years}-year income replacement`}
             </div>

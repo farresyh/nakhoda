@@ -177,7 +177,7 @@ export default function RoleplayHistoryManager() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     <div className="flex items-center gap-3">
-                      <Link href={`/roleplay/${session.id}`} className="text-theme-xs font-medium text-brand-500 hover:underline">
+                      <Link href={`/roleplay/${session.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
                         View
                       </Link>
                       {session.status !== "active" && session.mode === "full_scenario" && (
@@ -186,7 +186,7 @@ export default function RoleplayHistoryManager() {
                             <button
                               onClick={() => handleRepeat(session, session.difficulty as Difficulty)}
                               disabled={repeatingId === session.id}
-                              className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                              className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                             >
                               Repeat
                             </button>
@@ -194,7 +194,7 @@ export default function RoleplayHistoryManager() {
                               <button
                                 onClick={() => handleRepeat(session, NEXT_DIFFICULTY[session.difficulty as Difficulty])}
                                 disabled={repeatingId === session.id}
-                                className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                                className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                               >
                                 <TrendingUp className="h-3 w-3" />
                                 Harder
@@ -263,7 +263,7 @@ export default function RoleplayHistoryManager() {
               </span>
             </div>
             <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
-              <Link href={`/roleplay/${session.id}`} className="text-theme-xs font-medium text-brand-500 hover:underline">
+              <Link href={`/roleplay/${session.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
                 View
               </Link>
               {session.status !== "active" && session.mode === "full_scenario" && (
@@ -272,7 +272,7 @@ export default function RoleplayHistoryManager() {
                     <button
                       onClick={() => handleRepeat(session, session.difficulty as Difficulty)}
                       disabled={repeatingId === session.id}
-                      className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                      className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                     >
                       Repeat
                     </button>
@@ -280,7 +280,7 @@ export default function RoleplayHistoryManager() {
                       <button
                         onClick={() => handleRepeat(session, NEXT_DIFFICULTY[session.difficulty as Difficulty])}
                         disabled={repeatingId === session.id}
-                        className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                        className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                       >
                         <TrendingUp className="h-3 w-3" />
                         Harder

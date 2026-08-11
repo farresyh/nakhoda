@@ -119,7 +119,7 @@ export default function ConversationHistoryManager() {
                         className="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:text-white/90"
                       />
                     ) : (
-                      <Link href={`/chat?conversation=${conversation.id}`} className="text-brand-500 hover:underline">
+                      <Link href={`/chat?conversation=${conversation.id}`} className="text-brand-800 dark:text-brand-500 hover:underline">
                         {conversation.title ?? "Untitled conversation"}
                       </Link>
                     )}
@@ -150,7 +150,7 @@ export default function ConversationHistoryManager() {
                   </TableCell>
                   <TableCell className="px-5 py-4 text-start">
                     <div className="flex items-center gap-3">
-                      <button onClick={() => startRename(conversation)} className="text-gray-500 hover:text-brand-500" title="Rename">
+                      <button onClick={() => startRename(conversation)} className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500" title="Rename">
                         <PencilIcon />
                       </button>
                       <button onClick={() => handleDelete(conversation)} className="text-gray-500 hover:text-error-500" title="Delete">

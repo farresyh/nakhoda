@@ -179,7 +179,7 @@ export default function KnowledgeCategoriesManager() {
                         <button
                           onClick={() => move(index, -1)}
                           disabled={index === 0 || pendingId === category.id}
-                          className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
+                          className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
                           title="Move up"
                         >
                           <ArrowUpIcon />
@@ -187,7 +187,7 @@ export default function KnowledgeCategoriesManager() {
                         <button
                           onClick={() => move(index, 1)}
                           disabled={index === categories.length - 1 || pendingId === category.id}
-                          className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
+                          className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
                           title="Move down"
                         >
                           <ArrowDownIcon />
@@ -219,7 +219,7 @@ export default function KnowledgeCategoriesManager() {
                     {isShared ? (
                       <button
                         onClick={() => openEditModal(category, true)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                         title="View (read-only — owned by another organization in your sharing group)"
                       >
                         <EyeIcon className="size-4" /> View
@@ -228,7 +228,7 @@ export default function KnowledgeCategoriesManager() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => openEditModal(category)}
-                          className="text-gray-500 hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
                           title="Edit"
                         >
                           <PencilIcon />
@@ -236,7 +236,7 @@ export default function KnowledgeCategoriesManager() {
                         <button
                           onClick={() => toggleStatus(category)}
                           disabled={pendingId === category.id}
-                          className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                         >
                           {category.status === "active" ? "Deactivate" : "Activate"}
                         </button>
@@ -291,7 +291,7 @@ export default function KnowledgeCategoriesManager() {
                 {isShared ? (
                   <button
                     onClick={() => openEditModal(category, true)}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                     title="View (read-only — owned by another organization in your sharing group)"
                   >
                     <EyeIcon className="size-4" /> View
@@ -302,7 +302,7 @@ export default function KnowledgeCategoriesManager() {
                       <button
                         onClick={() => move(index, -1)}
                         disabled={index === 0 || pendingId === category.id}
-                        className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
+                        className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
                         title="Move up"
                       >
                         <ArrowUpIcon />
@@ -310,7 +310,7 @@ export default function KnowledgeCategoriesManager() {
                       <button
                         onClick={() => move(index, 1)}
                         disabled={index === categories.length - 1 || pendingId === category.id}
-                        className="text-gray-400 hover:text-brand-500 disabled:opacity-30"
+                        className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
                         title="Move down"
                       >
                         <ArrowDownIcon />
@@ -319,14 +319,14 @@ export default function KnowledgeCategoriesManager() {
                     <div className="flex items-center gap-4">
                       <button
                         onClick={() => openEditModal(category)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
+                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
                       >
                         <PencilIcon className="size-4" /> Edit
                       </button>
                       <button
                         onClick={() => toggleStatus(category)}
                         disabled={pendingId === category.id}
-                        className="text-theme-xs font-medium text-brand-500 hover:underline disabled:opacity-50"
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
                       >
                         {category.status === "active" ? "Deactivate" : "Activate"}
                       </button>

@@ -64,10 +64,10 @@ export default function LifeFirstCalculator() {
                     <Shield size={14} /> Hibah
                   </div>
                   <div className="mt-1 text-2xl font-black text-gray-800 dark:text-white/90">{hibah}</div>
-                  <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-brand-50 p-3 font-bold text-brand-500 dark:bg-brand-500/10">
+                  <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-brand-50 p-3 font-bold text-brand-800 dark:text-brand-500 dark:bg-brand-500/10">
                     <Wallet size={16} /> Cash Benefit {benefit}
                   </div>
-                  <div className="mt-4 text-2xl font-black text-brand-500">{price}</div>
+                  <div className="mt-4 text-2xl font-black text-brand-800 dark:text-brand-500">{price}</div>
                   <div className="text-theme-sm text-gray-500 dark:text-gray-400">Sebulan</div>
                   <button
                     type="button"

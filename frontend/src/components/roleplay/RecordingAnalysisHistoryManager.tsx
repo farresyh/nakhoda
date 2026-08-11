@@ -144,7 +144,7 @@ export default function RecordingAnalysisHistoryManager() {
                     <div className="flex items-center gap-3">
                       <Link
                         href={`/roleplay/recording-analysis/${recording.id}`}
-                        className="text-theme-xs font-medium text-brand-500 hover:underline"
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
                       >
                         View
                       </Link>
@@ -202,7 +202,7 @@ export default function RecordingAnalysisHistoryManager() {
             <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
               <Link
                 href={`/roleplay/recording-analysis/${recording.id}`}
-                className="text-theme-xs font-medium text-brand-500 hover:underline"
+                className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
               >
                 View
               </Link>

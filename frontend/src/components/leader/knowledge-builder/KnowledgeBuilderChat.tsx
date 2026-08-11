@@ -115,7 +115,7 @@ export default function KnowledgeBuilderChat() {
     <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
       <div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 shrink-0 text-brand-500" />
+          <Sparkles className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />
           <div>
             <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">AI Knowledge Builder</h2>
             <p className="text-theme-xs text-gray-500 dark:text-gray-400">

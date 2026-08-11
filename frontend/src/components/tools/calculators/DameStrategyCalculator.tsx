@@ -193,7 +193,7 @@ function PrevScreen({
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <button onClick={onBack} className="mb-4 flex items-center gap-1 text-theme-sm font-bold text-brand-500">
+      <button onClick={onBack} className="mb-4 flex items-center gap-1 text-theme-sm font-bold text-brand-800 dark:text-brand-500">
         <ArrowLeft size={16} /> Balik
       </button>
       {list.length === 0 ? (
@@ -242,7 +242,7 @@ function Bar({ label, value, ratio, tone }: { label: string; value: number; rati
   const pct = Math.round(Math.min(Math.max(ratio, 0), 1) * 100);
   const toneClasses = {
     success: { text: "text-success-600 dark:text-success-500", bg: "bg-success-500" },
-    brand: { text: "text-brand-500", bg: "bg-brand-500" },
+    brand: { text: "text-brand-800 dark:text-brand-500", bg: "bg-brand-500" },
     error: { text: "text-error-600 dark:text-error-500", bg: "bg-error-500" },
     warning: { text: "text-warning-600 dark:text-orange-400", bg: "bg-warning-500" },
   }[tone];
@@ -286,7 +286,7 @@ function WizardScreen({
     <div className="space-y-5">
       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
         <div className="mb-3 flex items-center justify-between">
-          <button onClick={onBack} className="flex items-center gap-1 text-theme-sm font-bold text-brand-500">
+          <button onClick={onBack} className="flex items-center gap-1 text-theme-sm font-bold text-brand-800 dark:text-brand-500">
             <ArrowLeft size={16} /> Balik
           </button>
           <DameFormula />
@@ -297,7 +297,7 @@ function WizardScreen({
               key={label}
               className={
                 i === progressIndexForStep(step)
-                  ? "text-brand-500"
+                  ? "text-brand-800 dark:text-brand-500"
                   : i < progressIndexForStep(step)
                     ? "text-success-600 dark:text-success-500"
                     : ""
@@ -426,9 +426,9 @@ function Step2Protection({
           <div className="mt-4 flex items-center justify-between rounded-2xl bg-gray-50 p-4 dark:bg-white/[0.03]">
             <div>
               <div className="text-theme-xs font-bold text-gray-500">Keperluan Komitmen 12 Bulan</div>
-              <div className="text-theme-xs text-brand-500">RM {S.protection.monthly.toLocaleString("en-MY")} × 12 bulan</div>
+              <div className="text-theme-xs text-brand-800 dark:text-brand-500">RM {S.protection.monthly.toLocaleString("en-MY")} × 12 bulan</div>
             </div>
-            <div className="text-xl font-black text-brand-500">{formatRM(annual)}</div>
+            <div className="text-xl font-black text-brand-800 dark:text-brand-500">{formatRM(annual)}</div>
           </div>
           <Consult text={'"Berapakah jumlah aset atau simpanan yang anda miliki sekarang?"'} className="mt-4" />
           <div className="mt-3">
@@ -493,7 +493,7 @@ function Step3Assets({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Dame
             onClick={() => toggleType(type)}
             className={`rounded-xl border-2 px-4 py-2 text-theme-sm font-bold ${
               S.assets.some((a) => a.type === type)
-                ? "border-brand-500 bg-brand-50 text-brand-500 dark:bg-brand-500/10"
+                ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10"
                 : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
             }`}
           >
@@ -615,7 +615,7 @@ function Step4Education({
                 </div>
               </div>
               {yrs > 0 && (
-                <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1 text-theme-xs font-bold text-brand-500 dark:bg-brand-500/10">
+                <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1 text-theme-xs font-bold text-brand-800 dark:text-brand-500 dark:bg-brand-500/10">
                   <Clock size={12} /> {yrs} tahun lagi
                 </div>
               )}
@@ -628,7 +628,7 @@ function Step4Education({
                     onClick={() => updateChild(i, { target: t })}
                     className={`rounded-xl border-2 px-3 py-2 text-theme-xs font-bold ${
                       c.target === t
-                        ? "border-brand-500 bg-brand-50 text-brand-500 dark:bg-brand-500/10"
+                        ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10"
                         : "border-gray-200 text-gray-500 dark:border-gray-700"
                     }`}
                   >
@@ -639,7 +639,7 @@ function Step4Education({
                   type="button"
                   onClick={() => updateChild(i, { target: 0 })}
                   className={`rounded-xl border-2 px-3 py-2 text-theme-xs font-bold ${
-                    isCustom ? "border-brand-500 bg-brand-50 text-brand-500 dark:bg-brand-500/10" : "border-gray-200 text-gray-500 dark:border-gray-700"
+                    isCustom ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10" : "border-gray-200 text-gray-500 dark:border-gray-700"
                   }`}
                 >
                   Lain
@@ -650,7 +650,7 @@ function Step4Education({
                   <Input type="number" placeholder="Jumlah lain" value={c.target || ""} onChange={(e) => updateChild(i, { target: Math.max(0, +e.target.value || 0) })} />
                 </div>
               )}
-              {c.target > 0 && <div className="mt-2 text-theme-sm font-black text-brand-500">Sasaran: {formatRM(c.target)}</div>}
+              {c.target > 0 && <div className="mt-2 text-theme-sm font-black text-brand-800 dark:text-brand-500">Sasaran: {formatRM(c.target)}</div>}
             </div>
           );
         })}
@@ -840,7 +840,7 @@ const SUM_CARD_TONE = {
   success: "text-success-600 dark:text-success-500",
   error: "text-error-600 dark:text-error-500",
   warning: "text-warning-600 dark:text-orange-400",
-  brand: "text-brand-500",
+  brand: "text-brand-800 dark:text-brand-500",
 };
 
 function SumCard({

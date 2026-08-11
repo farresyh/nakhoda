@@ -251,7 +251,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                   checked={(org.enabled_modules ?? []).includes(module.key)}
                   onChange={(e) => handleToggleModule(module.key, e.target.checked)}
                   disabled={isAssigningModules}
-                  className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                  className="h-4 w-4 rounded border-gray-300 text-brand-800 dark:text-brand-500 focus:ring-brand-500"
                 />
                 {module.label}
               </label>
@@ -385,7 +385,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                     {payment.receipt_path ? (
                       <button
                         onClick={() => handleDownloadReceipt(payment.id)}
-                        className="text-theme-xs font-medium text-brand-500 hover:underline"
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
                       >
                         View
                       </button>
