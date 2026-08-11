@@ -2,7 +2,11 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-11, same-day follow-up #18: ADR-047 extended to Knowledge Builder ("Teach the Assistant")** — same chat shape as Knowledge Assistant/Roleplay Chat, same treatment: container/header/message-bubbles (assistant bubble gained a Sparkles avatar, matching the header icon)/input/error text → obsidian tokens. `npx tsc --noEmit` clean, `npm run lint` unchanged (3 pre-existing, none new). Live-verified with a real turn (BM message, real DeepSeek reply) — agent bubble gold, assistant bubble dark tonal + avatar, "Generate Draft" button enabled correctly once a conversation exists.
+## Status: **2026-08-11, same-day follow-up #19: ADR-047 extended to Usage** — 2 `PoolCard`s (Knowledge Assistant/Sales Role-play progress bars, BYOK/unlimited variants) + the team-member breakdown table (3 columns: Team member/Chat/Role-play, amber fair-use highlight) → obsidian tokens; `md:hidden` stacked-card mobile view for the breakdown (name+avatar, "Chat: N   Role-play: N" line, same amber highlight logic). `npx tsc --noEmit` clean, `npm run lint` unchanged (3 pre-existing, none new). Live-verified with real data: Sales Role-play pool correctly showed "Blocked" (10/10, 100%) — matches the quota exhaustion hit earlier this session when trying to start a fresh roleplay — and Leader Demo's role-play count (7) correctly amber-highlighted as over the 40% fair-use threshold, both desktop and mobile.
+
+**Scope tally**: 15 of ~17 main-app pages/views reskinned. Dev servers still running (`:8000`/`:3000`).
+
+## Status (previous): **2026-08-11, same-day follow-up #18: ADR-047 extended to Knowledge Builder ("Teach the Assistant")** — same chat shape as Knowledge Assistant/Roleplay Chat, same treatment: container/header/message-bubbles (assistant bubble gained a Sparkles avatar, matching the header icon)/input/error text → obsidian tokens. `npx tsc --noEmit` clean, `npm run lint` unchanged (3 pre-existing, none new). Live-verified with a real turn (BM message, real DeepSeek reply) — agent bubble gold, assistant bubble dark tonal + avatar, "Generate Draft" button enabled correctly once a conversation exists.
 
 **Scope tally**: 14 of ~17 main-app pages/views reskinned. Dev servers still running (`:8000`/`:3000`).
 

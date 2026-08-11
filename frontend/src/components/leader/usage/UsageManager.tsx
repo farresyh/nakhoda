@@ -44,9 +44,9 @@ function PoolCard({ title, pool, bypassed }: { title: string; pool: UsagePool; b
   const pct = bypassed ? 0 : Math.min(100, pool.limit > 0 ? Math.round((pool.used / pool.limit) * 100) : 100);
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
+    <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
       <div className="flex items-center justify-between">
-        <h4 className="font-semibold text-gray-800 dark:text-white/90">{title}</h4>
+        <h4 className="font-semibold text-gray-800 dark:text-obsidian-on-surface">{title}</h4>
         {bypassed ? (
           <Badge color="info">BYOK — unmetered</Badge>
         ) : isUnlimited ? (
@@ -57,21 +57,21 @@ function PoolCard({ title, pool, bypassed }: { title: string; pool: UsagePool; b
       </div>
       {!bypassed && !isUnlimited && (
         <>
-          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-obsidian-surface-container-high">
             <div className={`h-full rounded-full ${barColor(pool.status)}`} style={{ width: `${pct}%` }} />
           </div>
-          <p className="mt-2 text-theme-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
             {pool.used.toLocaleString()} / {pool.limit.toLocaleString()} used this month ({pct}%)
           </p>
         </>
       )}
       {!bypassed && isUnlimited && (
-        <p className="mt-4 text-theme-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
           {pool.used.toLocaleString()} used this month — no pool limit set.
         </p>
       )}
       {bypassed && (
-        <p className="mt-4 text-theme-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
           This organization brings its own API key — usage isn&apos;t metered against a pool.
         </p>
       )}
@@ -121,17 +121,17 @@ export default function UsageManager() {
 
       {isLoading && !usage && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="h-32 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
-          <div className="h-32 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
+          <div className="h-32 animate-pulse rounded-lg bg-gray-100 dark:bg-obsidian-surface-container" />
+          <div className="h-32 animate-pulse rounded-lg bg-gray-100 dark:bg-obsidian-surface-container" />
         </div>
       )}
 
       {usage && (
         <>
           <div className="flex items-center justify-between">
-            <p className="text-theme-sm text-gray-500 dark:text-gray-400">
-              Tier <span className="font-medium text-gray-700 dark:text-gray-300 capitalize">{usage.tier}</span> — resets{" "}
-              <span className="font-medium text-gray-700 dark:text-gray-300">{resetLabel}</span>
+            <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+              Tier <span className="font-medium text-gray-700 dark:text-obsidian-on-surface capitalize">{usage.tier}</span> — resets{" "}
+              <span className="font-medium text-gray-700 dark:text-obsidian-on-surface">{resetLabel}</span>
             </p>
           </div>
 
@@ -140,72 +140,113 @@ export default function UsageManager() {
             <PoolCard title="Sales Role-play" pool={usage.pools.roleplay} bypassed={usage.bypassed} />
           </div>
 
-          <div className="rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-            <div className="border-b border-gray-100 px-5 py-4 dark:border-white/[0.05]">
-              <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Usage by team member this month</h3>
-              <p className="text-theme-sm text-gray-500 dark:text-gray-400">
+          <div className="rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+            <div className="border-b border-gray-100 px-5 py-4 dark:border-obsidian-outline-variant">
+              <h3 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Usage by team member this month</h3>
+              <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                 Includes your own usage as leader, not just agents&apos;. Highlighted in amber: used over{" "}
                 {FAIR_USE_ALERT_RATIO * 100}% of the team&apos;s pool by themselves.
               </p>
             </div>
-            <DataTableContainer bordered={false}>
-              <Table>
-                <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-                  <TableRow>
-                    <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                      Team member
-                    </TableCell>
-                    <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                      Chat
-                    </TableCell>
-                    <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                      Role-play
-                    </TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-                  {userIds.length === 0 && (
+
+            {/* Desktop/tablet: table. */}
+            <div className="hidden md:block">
+              <DataTableContainer bordered={false}>
+                <Table>
+                  <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
                     <TableRow>
-                      <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
-                        No active team members yet.
+                      <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                        Team member
+                      </TableCell>
+                      <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                        Chat
+                      </TableCell>
+                      <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                        Role-play
                       </TableCell>
                     </TableRow>
-                  )}
-                  {usage.pools.chat.users.map((user) => {
-                    const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
-                    const chatFairUse = usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
-                    const roleplayFairUse =
-                      usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
-
-                    return (
-                      <TableRow key={user.agent_id}>
-                        <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                          <div className="flex items-center gap-3">
-                            <AvatarText name={user.name} className="h-8 w-8" />
-                            <span className="text-theme-sm text-gray-700 dark:text-gray-300">{user.name}</span>
-                            {user.role === "leader" && (
-                              <Badge size="sm" color="primary">
-                                Leader
-                              </Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell
-                          className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-gray-300"}`}
-                        >
-                          {user.used.toLocaleString()}
-                        </TableCell>
-                        <TableCell
-                          className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-gray-300"}`}
-                        >
-                          {roleplayUsed.toLocaleString()}
+                  </TableHeader>
+                  <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+                    {userIds.length === 0 && (
+                      <TableRow>
+                        <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                          No active team members yet.
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </DataTableContainer>
+                    )}
+                    {usage.pools.chat.users.map((user) => {
+                      const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
+                      const chatFairUse = usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+                      const roleplayFairUse =
+                        usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
+
+                      return (
+                        <TableRow key={user.agent_id}>
+                          <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                            <div className="flex items-center gap-3">
+                              <AvatarText name={user.name} className="h-8 w-8" />
+                              <span className="text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{user.name}</span>
+                              {user.role === "leader" && (
+                                <Badge size="sm" color="primary">
+                                  Leader
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell
+                            className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}`}
+                          >
+                            {user.used.toLocaleString()}
+                          </TableCell>
+                          <TableCell
+                            className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}`}
+                          >
+                            {roleplayUsed.toLocaleString()}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </DataTableContainer>
+            </div>
+
+            {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+            <div className="space-y-3 p-4 md:hidden">
+              {userIds.length === 0 && (
+                <p className="rounded-lg border border-gray-200 px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant">
+                  No active team members yet.
+                </p>
+              )}
+              {usage.pools.chat.users.map((user) => {
+                const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
+                const chatFairUse = usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+                const roleplayFairUse =
+                  usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
+
+                return (
+                  <div key={user.agent_id} className="rounded-lg border border-gray-200 p-4 dark:border-obsidian-outline-variant">
+                    <div className="flex items-center gap-3">
+                      <AvatarText name={user.name} className="h-8 w-8" />
+                      <span className="text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">{user.name}</span>
+                      {user.role === "leader" && (
+                        <Badge size="sm" color="primary">
+                          Leader
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="mt-3 flex items-center gap-6 text-theme-sm">
+                      <span className={chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}>
+                        Chat: {user.used.toLocaleString()}
+                      </span>
+                      <span className={roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}>
+                        Role-play: {roleplayUsed.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </>
       )}
