@@ -213,6 +213,16 @@
   body {
     @apply relative font-normal font-outfit z-1 bg-gray-50;
   }
+  /* iOS Safari auto-zooms on focus into any text field under 16px — every
+     text-sm (14px) input/textarea/select app-wide triggers it. Mobile-only
+     override so desktop's smaller form-field type scale is untouched. */
+  @media (max-width: 640px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
 }
 
 @utility menu-item {
