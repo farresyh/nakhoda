@@ -92,7 +92,7 @@ export default function AuditLogManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="min-w-[160px]">
           <Select
             options={[{ value: "", label: "All actions" }, ...filters.actions.map((a) => ({ value: a, label: a }))]}
@@ -122,54 +122,88 @@ export default function AuditLogManager() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <DataTableContainer bordered={false}>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-              <TableRow>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">When</TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">Team member</TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">Action</TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">Entity</TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-              {isLoading && <TableSkeletonRows columns={4} />}
-              {!isLoading && logs.length === 0 && (
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+        {/* Desktop/tablet: table. */}
+        <div className="hidden md:block">
+          <DataTableContainer bordered={false}>
+            <Table>
+              <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
-                    No audit log entries match these filters.
-                  </TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">When</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Team member</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Action</TableCell>
+                  <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Entity</TableCell>
                 </TableRow>
-              )}
-              {logs.map((entry) => (
-                <TableRow key={entry.id}>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-gray-400">
-                    {new Date(entry.created_at).toLocaleString()}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-gray-300">
-                    {entry.user?.name ?? "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={actionColor(entry.action)}>{entry.action.replace(/_/g, " ")}</Badge>
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-gray-300">
-                    <span className="text-theme-xs text-gray-400 dark:text-gray-500">
-                      {entry.auditable_type.split("\\").pop()}
-                    </span>{" "}
-                    {auditableLabel(entry)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </DataTableContainer>
+              </TableHeader>
+              <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+                {isLoading && <TableSkeletonRows columns={4} />}
+                {!isLoading && logs.length === 0 && (
+                  <TableRow>
+                    <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                      No audit log entries match these filters.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {logs.map((entry) => (
+                  <TableRow key={entry.id}>
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                      {new Date(entry.created_at).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                      {entry.user?.name ?? "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                      <Badge size="sm" color={actionColor(entry.action)}>{entry.action.replace(/_/g, " ")}</Badge>
+                    </TableCell>
+                    <TableCell className="px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                      <span className="text-theme-xs text-gray-400 dark:text-obsidian-on-surface-variant">
+                        {entry.auditable_type.split("\\").pop()}
+                      </span>{" "}
+                      {auditableLabel(entry)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </DataTableContainer>
+        </div>
+
+        {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+        <div className="space-y-3 p-4 md:hidden">
+          {isLoading &&
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 dark:border-obsidian-outline-variant" />
+            ))}
+          {!isLoading && logs.length === 0 && (
+            <p className="rounded-lg border border-gray-200 px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant">
+              No audit log entries match these filters.
+            </p>
+          )}
+          {logs.map((entry) => (
+            <div key={entry.id} className="rounded-lg border border-gray-200 p-4 dark:border-obsidian-outline-variant">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{entry.user?.name ?? "—"}</span>
+                <Badge size="sm" color={actionColor(entry.action)}>{entry.action.replace(/_/g, " ")}</Badge>
+              </div>
+              <p className="mt-1 text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                <span className="text-theme-xs text-gray-400 dark:text-obsidian-on-surface-variant">
+                  {entry.auditable_type.split("\\").pop()}
+                </span>{" "}
+                {auditableLabel(entry)}
+              </p>
+              <p className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                {new Date(entry.created_at).toLocaleString()}
+              </p>
+            </div>
+          ))}
+        </div>
+
         {lastPage > 1 && (
-          <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3 dark:border-white/[0.05]">
+          <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3 dark:border-obsidian-outline-variant">
             <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
               Previous
             </Button>
-            <span className="text-theme-xs text-gray-500 dark:text-gray-400">Page {page} of {lastPage}</span>
+            <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">Page {page} of {lastPage}</span>
             <Button size="sm" variant="outline" onClick={() => setPage((p) => Math.min(lastPage, p + 1))} disabled={page >= lastPage}>
               Next
             </Button>
