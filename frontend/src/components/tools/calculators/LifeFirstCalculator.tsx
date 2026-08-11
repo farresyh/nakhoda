@@ -29,10 +29,11 @@ export default function LifeFirstCalculator() {
             <p>
               <strong>Cash Benefit</strong> = faktor dalam kurungan (contoh &quot;1.5&quot;) × RM1,000.
             </p>
+            <p className="text-theme-xs text-gray-400">Jadual rate hanya cover tahun lahir 1967–1994.</p>
           </FormulaInfo>
         </div>
         <Label htmlFor="lf-year">Cari Tahun Lahir</Label>
-        <Input id="lf-year" type="number" placeholder="Cari Tahun Lahir" value={year} onChange={(e) => setYear(e.target.value)} />
+        <Input id="lf-year" type="number" placeholder="Cari tahun lahir dari 1967 - 1994" value={year} onChange={(e) => setYear(e.target.value)} />
         <div className="mt-3">
           <Badge color="primary">Female Quotation Lookup</Badge>
         </div>
