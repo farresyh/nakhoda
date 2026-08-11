@@ -71,8 +71,15 @@ class KnowledgeCategoryController extends Controller
             KnowledgeCategory::where('id', $id)->update(['sort_order' => $index]);
         }
 
+        // Must match index()'s query exactly — a plain ::orderBy()->get() here
+        // (fixed OrganizationScope-only) dropped every sibling-org shared
+        // category from the response, so the frontend's setCategories(updated)
+        // wiped them from the list until a manual refresh re-fetched via index().
         return response()->json([
-            'knowledge_categories' => KnowledgeCategory::orderBy('sort_order')->get(),
+            'knowledge_categories' => KnowledgeCategory::visibleToOrganization(auth()->user()->organization_id)
+                ->with('organization')
+                ->orderBy('sort_order')
+                ->get(),
         ]);
     }
 

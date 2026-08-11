@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\KnowledgeCategory;
+use App\Models\KnowledgeSharingGroup;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -108,5 +109,34 @@ class KnowledgeCategoryManagementTest extends TestCase
         ])->assertOk();
 
         $this->assertSame(0, $categoryB->fresh()->sort_order);
+    }
+
+    /**
+     * Regression — reorder()'s response query used to be a plain
+     * ::orderBy()->get() (OrganizationScope-only), which dropped every
+     * sibling-org shared category from the response. The frontend's
+     * setCategories(updated) then wiped them from the list until a manual
+     * refresh re-fetched via index(). Found live via a real iOS Simulator
+     * session, 2026-08-11.
+     */
+    public function test_reorder_response_still_includes_shared_categories_from_sibling_org(): void
+    {
+        $group = KnowledgeSharingGroup::factory()->create();
+        $orgA = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
+        $orgB = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
+        $leaderA = $this->leader($orgA);
+
+        $ownFirst = KnowledgeCategory::factory()->create(['organization_id' => $orgA->id, 'sort_order' => 0, 'status' => 'active']);
+        $ownSecond = KnowledgeCategory::factory()->create(['organization_id' => $orgA->id, 'sort_order' => 1, 'status' => 'active']);
+        $shared = KnowledgeCategory::factory()->create(['organization_id' => $orgB->id, 'sort_order' => 0, 'status' => 'active']);
+
+        $response = $this->actingAs($leaderA)->postJson('/api/leader/knowledge-categories/reorder', [
+            'ordered_ids' => [$ownSecond->id, $ownFirst->id],
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonCount(3, 'knowledge_categories');
+        $ids = collect($response->json('knowledge_categories'))->pluck('id');
+        $this->assertTrue($ids->contains($shared->id));
     }
 }
