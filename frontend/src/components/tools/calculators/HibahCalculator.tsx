@@ -87,9 +87,9 @@ export default function HibahCalculator() {
 
   return (
     <CalculatorGrid>
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">Hibah Calculator</h4>
+          <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Hibah Calculator</h4>
           <FormulaInfo title="Hibah Calculator">
             <p>
               <strong>Tahun Perlindungan</strong> = min(3 tahun bujang / 10 tahun berkahwin, 60 − umur)
@@ -100,7 +100,7 @@ export default function HibahCalculator() {
             </p>
           </FormulaInfo>
         </div>
-        <p className="mb-5 text-theme-sm text-gray-500 dark:text-gray-400">Estimate the takaful coverage your client needs</p>
+        <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Estimate the takaful coverage your client needs</p>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -157,12 +157,12 @@ export default function HibahCalculator() {
       {result && (
         <div ref={resultRef}>
           <ResultCard>
-            <div className="text-center text-theme-sm text-gray-500 dark:text-gray-400">Estimated Hibah Needed</div>
+            <div className="text-center text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Estimated Hibah Needed</div>
             <div className="text-center text-4xl font-black text-brand-800 dark:text-brand-500">{formatRM(result.hibah)}</div>
-            <div className="mb-5 text-center text-theme-xs text-gray-400">
+            <div className="mb-5 text-center text-theme-xs text-gray-400 dark:text-obsidian-outline">
               {result.capped ? `Years capped at ${result.years} (retirement at 60)` : `Based on ${result.years}-year income replacement`}
             </div>
-            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               <ResultRow
                 label="Income replacement"
                 tag={`RM ${result.income.toLocaleString()} × 12 × ${result.years} yrs`}

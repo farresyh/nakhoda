@@ -100,9 +100,9 @@ export default function BscCalculator() {
 
   return (
     <CalculatorGrid>
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">BSC Calculator</h4>
+          <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">BSC Calculator</h4>
           <FormulaInfo title="BSC Calculator">
             <p>
               <strong>BSC Score</strong> = CFF×20% + KPI2A×25% + KPI2B×30% + Complaints×10% + CPD×15%
@@ -113,13 +113,13 @@ export default function BscCalculator() {
             <p>
               <strong>Komisen Diselaraskan</strong> = Komisen Asas × BSC Score
             </p>
-            <p className="text-theme-xs text-gray-400">
+            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
               CFF: 0 case=0% · 1–2=100% · 3=125% · 4+=150%. KPI2A (1st Yr PR): ≥95%=150% · ≥92.5%=125% · ≥90%=100% ·
               ≥85%=75% · else 0%. KPI2B (2nd Yr PR): ≥90%=150% · ≥85%=125% · ≥80%=100% · ≥75%=75% · else 0%.
             </p>
           </FormulaInfo>
         </div>
-        <p className="mb-5 text-theme-sm text-gray-500 dark:text-gray-400">FWD Balanced Scorecard Quarterly Payout Estimator</p>
+        <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">FWD Balanced Scorecard Quarterly Payout Estimator</p>
 
         <Label>Quarter</Label>
         <div className="mb-4 flex flex-wrap gap-2">
@@ -131,7 +131,7 @@ export default function BscCalculator() {
               className={`rounded-lg border-2 px-4 py-2 text-theme-sm font-bold ${
                 quarter === q
                   ? "border-brand-500 bg-brand-500 text-brand-950"
-                  : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
+                  : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
               }`}
             >
               Q{q}
@@ -170,23 +170,23 @@ export default function BscCalculator() {
 
       {showResult && (
         <ResultCard>
-          <div className="text-center text-theme-sm text-gray-500 dark:text-gray-400">BSC Score</div>
+          <div className="text-center text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">BSC Score</div>
           <div className={`text-center text-5xl font-black ${TONE_TEXT[scoreTone]}`}>{(bscScore * 100).toFixed(1)}%</div>
-          <div className="mb-4 text-center text-theme-sm text-gray-500 dark:text-gray-400">
+          <div className="mb-4 text-center text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
             Base Commission × {(bscScore * 100).toFixed(1)}%
           </div>
 
           <div className={`mb-4 rounded-2xl border p-4 ${isSurplus ? "border-success-200 bg-success-50 dark:border-success-500/20 dark:bg-success-500/10" : "border-error-200 bg-error-50 dark:border-error-500/20 dark:bg-error-500/10"}`}>
             <div className="flex items-center justify-between py-1 text-theme-sm">
-              <span className="font-bold text-gray-600 dark:text-gray-300">Base Commission (ACE × 32%)</span>
-              <span className="font-bold">{formatRM(baseComm)}</span>
+              <span className="font-bold text-gray-600 dark:text-obsidian-on-surface-variant">Base Commission (ACE × 32%)</span>
+              <span className="font-bold text-gray-800 dark:text-obsidian-on-surface">{formatRM(baseComm)}</span>
             </div>
             <div className="flex items-center justify-between py-1 text-theme-sm">
-              <span className="font-bold text-gray-600 dark:text-gray-300">BSC Adjusted ({(bscScore * 100).toFixed(1)}%)</span>
-              <span className="font-bold">{formatRM(adjComm)}</span>
+              <span className="font-bold text-gray-600 dark:text-obsidian-on-surface-variant">BSC Adjusted ({(bscScore * 100).toFixed(1)}%)</span>
+              <span className="font-bold text-gray-800 dark:text-obsidian-on-surface">{formatRM(adjComm)}</span>
             </div>
             <div className="mt-2 flex items-center justify-between border-t border-black/10 pt-2 dark:border-white/10">
-              <span className="flex items-center gap-1.5 font-black">
+              <span className="flex items-center gap-1.5 font-black text-gray-800 dark:text-obsidian-on-surface">
                 {isSurplus ? <TrendingUp size={18} className="text-success-600" /> : <TrendingDown size={18} className="text-error-600" />}
                 {isSurplus ? "Surplus" : "Shortfall"}
               </span>
@@ -196,25 +196,25 @@ export default function BscCalculator() {
             </div>
           </div>
 
-          <div className="mb-4 divide-y divide-gray-100 dark:divide-gray-800">
+          <div className="mb-4 divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
             {rows.map((r) => (
               <div key={r.name} className="flex items-center gap-2 py-2 text-theme-xs">
-                <span className="flex-1 text-gray-600 dark:text-gray-300">
+                <span className="flex-1 text-gray-600 dark:text-obsidian-on-surface-variant">
                   {r.name}
-                  {r.tag && <span className="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-white/10">{r.tag}</span>}
+                  {r.tag && <span className="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface-variant">{r.tag}</span>}
                 </span>
-                <span className="w-10 text-right text-gray-400">{r.weight}</span>
+                <span className="w-10 text-right text-gray-400 dark:text-obsidian-outline">{r.weight}</span>
                 <span className={`w-14 text-right font-bold ${TONE_TEXT[r.tone]}`}>{r.label}</span>
                 <span className={`w-14 text-right font-bold ${TONE_TEXT[r.tone]}`}>{(r.score * r.wt * 100).toFixed(1)}%</span>
               </div>
             ))}
             <div className="flex items-center justify-between py-2 text-theme-sm font-black">
-              <span>BSC Score</span>
+              <span className="text-gray-800 dark:text-obsidian-on-surface">BSC Score</span>
               <span className={TONE_TEXT[scoreTone]}>{(bscScore * 100).toFixed(1)}%</span>
             </div>
           </div>
 
-          <div className="mb-2 border-t border-gray-100 pt-4 text-theme-sm font-bold text-gray-800 dark:border-gray-800 dark:text-white/90">
+          <div className="mb-2 border-t border-gray-100 pt-4 text-theme-sm font-bold text-gray-800 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface">
             Case Impact
           </div>
           <div className="space-y-2">
@@ -227,11 +227,11 @@ export default function BscCalculator() {
                 <div
                   key={t.label}
                   className={`flex items-center gap-3 rounded-xl px-3 py-2 text-theme-sm ${
-                    isCurrent ? "border-2 border-brand-500 bg-brand-50 dark:bg-brand-500/10" : "bg-gray-50 dark:bg-white/[0.03]"
+                    isCurrent ? "border-2 border-brand-500 bg-brand-50 dark:bg-brand-500/10" : "bg-gray-50 dark:bg-obsidian-surface-container-high"
                   }`}
                 >
-                  <span className="min-w-[52px] font-black">{t.label}</span>
-                  <span className="flex-1 font-bold">{formatRM(tp)}</span>
+                  <span className="min-w-[52px] font-black text-gray-800 dark:text-obsidian-on-surface">{t.label}</span>
+                  <span className="flex-1 font-bold text-gray-800 dark:text-obsidian-on-surface">{formatRM(tp)}</span>
                   {isCurrent ? (
                     <span className="font-bold text-brand-800 dark:text-brand-500">now</span>
                   ) : delta > 0 ? (
@@ -268,7 +268,7 @@ function ToggleRow({
         className={`flex-1 rounded-xl border-2 px-3 py-3 text-theme-sm font-bold ${
           value
             ? "border-success-500 bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-500"
-            : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
+            : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
         }`}
       >
         {labelOn}
@@ -279,7 +279,7 @@ function ToggleRow({
         className={`flex-1 rounded-xl border-2 px-3 py-3 text-theme-sm font-bold ${
           !value
             ? "border-error-500 bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-500"
-            : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
+            : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
         }`}
       >
         {labelOff}

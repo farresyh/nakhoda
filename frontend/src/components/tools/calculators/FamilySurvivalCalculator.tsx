@@ -97,9 +97,9 @@ export default function FamilySurvivalCalculator() {
 
   return (
     <CalculatorGrid>
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">Tempoh Survival Keluarga</h4>
+          <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Tempoh Survival Keluarga</h4>
           <FormulaInfo title="Tempoh Survival Keluarga">
             <p>
               <strong>Shortfall Bulanan</strong> = max(0, Jumlah Perbelanjaan − Pendapatan Pasangan)
@@ -107,10 +107,10 @@ export default function FamilySurvivalCalculator() {
             <p>
               <strong>Tempoh (bulan)</strong> = (Simpanan + EPF − Jumlah Hutang) ÷ Shortfall Bulanan
             </p>
-            <p className="text-theme-xs text-gray-400">Jika shortfall = 0 dan baki simpanan positif, tempoh dianggap tanpa had (∞).</p>
+            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">Jika shortfall = 0 dan baki simpanan positif, tempoh dianggap tanpa had (∞).</p>
           </FormulaInfo>
         </div>
-        <p className="mb-5 text-theme-sm text-gray-500 dark:text-gray-400">
+        <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
           Berapa lama keluarga boleh bertahan jika ketua keluarga tiada?
         </p>
 

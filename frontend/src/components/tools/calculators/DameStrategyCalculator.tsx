@@ -155,18 +155,18 @@ export default function DameStrategyCalculator() {
 
 function HomeScreen({ onStart, onPrev }: { onStart: () => void; onPrev: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-gray-200 bg-white p-12 text-center dark:border-gray-800 dark:bg-white/[0.03]">
+    <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-gray-200 bg-white p-12 text-center dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <div className="flex items-center gap-2">
-        <div className="text-2xl font-black text-gray-800 dark:text-white/90">DAME Strategy</div>
+        <div className="text-2xl font-black text-gray-800 dark:text-obsidian-on-surface">DAME Strategy</div>
         <DameFormula />
       </div>
-      <div className="text-theme-sm font-semibold uppercase tracking-wide text-gray-400">Kenal Pasti · Lindungi · Rancang</div>
+      <div className="text-theme-sm font-semibold uppercase tracking-wide text-gray-400 dark:text-obsidian-outline">Kenal Pasti · Lindungi · Rancang</div>
       <Button className="mt-4 w-full max-w-xs" onClick={onStart}>
         Mula Analisis
       </Button>
       <button
         onClick={onPrev}
-        className="flex items-center gap-1.5 text-theme-sm font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400"
+        className="flex items-center gap-1.5 text-theme-sm font-bold text-gray-500 hover:text-gray-700 dark:text-obsidian-on-surface-variant"
       >
         <FolderOpen size={16} /> Analisis Terdahulu
       </button>
@@ -192,12 +192,12 @@ function PrevScreen({
   });
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <button onClick={onBack} className="mb-4 flex items-center gap-1 text-theme-sm font-bold text-brand-800 dark:text-brand-500">
         <ArrowLeft size={16} /> Balik
       </button>
       {list.length === 0 ? (
-        <div className="py-12 text-center text-gray-400">
+        <div className="py-12 text-center text-gray-400 dark:text-obsidian-outline">
           <FolderOpen size={40} className="mx-auto mb-3" />
           <div>Tiada analisis disimpan.</div>
           <div className="mt-2 text-theme-xs">Simpan analisis pertama anda dari skrin Ringkasan.</div>
@@ -205,10 +205,10 @@ function PrevScreen({
       ) : (
         <div className="space-y-3">
           {list.map((a) => (
-            <div key={a.id} className="flex items-center gap-3 rounded-2xl border border-gray-100 p-4 dark:border-gray-800">
+            <div key={a.id} className="flex items-center gap-3 rounded-2xl border border-gray-100 p-4 dark:border-obsidian-outline-variant">
               <button className="flex-1 text-left" onClick={() => onLoad(a)}>
-                <div className="font-bold text-gray-800 dark:text-white/90">{a.client?.name || "Klien"}</div>
-                <div className="text-theme-xs text-gray-400">
+                <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">{a.client?.name || "Klien"}</div>
+                <div className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
                   {a.client?.age ? `${a.client.age} thn · ` : ""}
                   {new Date(a.savedAt).toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" })}
                 </div>
@@ -221,7 +221,7 @@ function PrevScreen({
                   onDelete(a.id);
                   setList((prev) => prev.filter((x) => x.id !== a.id));
                 }}
-                className="p-2 text-gray-400"
+                className="p-2 text-gray-400 dark:text-obsidian-outline"
               >
                 <Trash2 size={18} />
               </button>
@@ -249,10 +249,10 @@ function Bar({ label, value, ratio, tone }: { label: string; value: number; rati
   return (
     <div className="mb-3">
       <div className="mb-1 flex justify-between text-theme-xs font-bold">
-        <span>{label}</span>
+        <span className="text-gray-800 dark:text-obsidian-on-surface">{label}</span>
         <span className={toneClasses.text}>{formatRM(value)}</span>
       </div>
-      <div className="h-2.5 rounded-full bg-gray-100 dark:bg-gray-800">
+      <div className="h-2.5 rounded-full bg-gray-100 dark:bg-obsidian-surface-container-high">
         <div className={`h-full rounded-full transition-all ${toneClasses.bg}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -284,14 +284,14 @@ function WizardScreen({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-3 flex items-center justify-between">
           <button onClick={onBack} className="flex items-center gap-1 text-theme-sm font-bold text-brand-800 dark:text-brand-500">
             <ArrowLeft size={16} /> Balik
           </button>
           <DameFormula />
         </div>
-        <div className="flex gap-4 overflow-x-auto text-theme-xs font-bold text-gray-400">
+        <div className="flex gap-4 overflow-x-auto text-theme-xs font-bold text-gray-400 dark:text-obsidian-outline">
           {PROGRESS.map((label, i) => (
             <span
               key={label}
@@ -326,11 +326,11 @@ function WizardScreen({
 
 function Step1Client({ S, setS, onNext }: { S: DameState; setS: (s: DameState) => void; onNext: () => void }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white/90">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">
         <User size={20} /> Maklumat Klien
       </div>
-      <p className="mb-5 text-theme-sm text-gray-500 dark:text-gray-400">Masukkan maklumat asas klien untuk memulakan analisis kewangan.</p>
+      <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Masukkan maklumat asas klien untuk memulakan analisis kewangan.</p>
       <div className="space-y-4">
         <div>
           <Label>Nama Penuh</Label>
@@ -354,7 +354,7 @@ function Step1Client({ S, setS, onNext }: { S: DameState; setS: (s: DameState) =
                 type="button"
                 onClick={() => setS({ ...S, client: { ...S.client, marital: m } })}
                 className={`rounded-xl border-2 px-4 py-2 text-theme-sm font-bold ${
-                  S.client.marital === m ? "border-brand-500 bg-brand-500 text-brand-950" : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
+                  S.client.marital === m ? "border-brand-500 bg-brand-500 text-brand-950" : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
                 }`}
               >
                 {m === "single" ? "Bujang" : m === "married" ? "Berkahwin" : "Balu/Duda"}
@@ -364,19 +364,19 @@ function Step1Client({ S, setS, onNext }: { S: DameState; setS: (s: DameState) =
         </div>
         <div>
           <Label>Bilangan Anak</Label>
-          <div className="inline-flex items-center overflow-hidden rounded-xl border-2 border-gray-200 dark:border-gray-700">
+          <div className="inline-flex items-center overflow-hidden rounded-xl border-2 border-gray-200 dark:border-obsidian-outline-variant">
             <button
               type="button"
               onClick={() => setS({ ...S, client: { ...S.client, children: Math.max(0, S.client.children - 1) } })}
-              className="px-5 py-3 text-xl font-bold"
+              className="px-5 py-3 text-xl font-bold text-gray-800 dark:text-obsidian-on-surface"
             >
               −
             </button>
-            <div className="px-6 py-3 text-lg font-black">{S.client.children}</div>
+            <div className="px-6 py-3 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">{S.client.children}</div>
             <button
               type="button"
               onClick={() => setS({ ...S, client: { ...S.client, children: S.client.children + 1 } })}
-              className="px-5 py-3 text-xl font-bold"
+              className="px-5 py-3 text-xl font-bold text-gray-800 dark:text-obsidian-on-surface"
             >
               +
             </button>
@@ -405,11 +405,11 @@ function Step2Protection({
   const rem = S.protection.asset - annual;
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white/90">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">
         <Shield size={20} /> Perlindungan Keluarga
       </div>
-      <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">Langkah pertama — fahami komitmen kewangan semasa.</p>
+      <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Langkah pertama — fahami komitmen kewangan semasa.</p>
       <Consult text={'"Berapakah jumlah komitmen bulanan anda dari sekarang sehingga setahun akan datang?"'} />
       <div className="mt-4">
         <Label>Komitmen Bulanan (RM)</Label>
@@ -423,9 +423,9 @@ function Step2Protection({
 
       {S.protection.monthly > 0 && (
         <>
-          <div className="mt-4 flex items-center justify-between rounded-2xl bg-gray-50 p-4 dark:bg-white/[0.03]">
+          <div className="mt-4 flex items-center justify-between rounded-2xl bg-gray-50 p-4 dark:bg-obsidian-surface-container-high">
             <div>
-              <div className="text-theme-xs font-bold text-gray-500">Keperluan Komitmen 12 Bulan</div>
+              <div className="text-theme-xs font-bold text-gray-500 dark:text-obsidian-on-surface-variant">Keperluan Komitmen 12 Bulan</div>
               <div className="text-theme-xs text-brand-800 dark:text-brand-500">RM {S.protection.monthly.toLocaleString("en-MY")} × 12 bulan</div>
             </div>
             <div className="text-xl font-black text-brand-800 dark:text-brand-500">{formatRM(annual)}</div>
@@ -448,7 +448,7 @@ function Step2Protection({
           <Bar label="Aset Semasa" value={S.protection.asset} ratio={S.protection.asset / Math.max(S.protection.asset, annual, 1)} tone="success" />
           <Bar label="12-Bln Komitmen" value={annual} ratio={annual / Math.max(S.protection.asset, annual, 1)} tone="brand" />
           <div className="flex justify-between text-theme-sm font-bold">
-            <span>{rem >= 0 ? "Baki Aset" : "Defisit"}</span>
+            <span className="text-gray-800 dark:text-obsidian-on-surface">{rem >= 0 ? "Baki Aset" : "Defisit"}</span>
             <span className={rem >= 0 ? "text-success-600 dark:text-success-500" : "text-error-600 dark:text-error-500"}>{formatRM(rem)}</span>
           </div>
           <Consult
@@ -479,12 +479,12 @@ function Step3Assets({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Dame
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white/90">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">
         <Wallet size={20} /> Aset & Simpanan
       </div>
-      <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">Pilih jenis aset yang dimiliki dan masukkan nilai anggaran semasa.</p>
-      <div className="mb-3 text-theme-xs font-bold uppercase tracking-wide text-gray-400">Jenis Aset</div>
+      <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Pilih jenis aset yang dimiliki dan masukkan nilai anggaran semasa.</p>
+      <div className="mb-3 text-theme-xs font-bold uppercase tracking-wide text-gray-400 dark:text-obsidian-outline">Jenis Aset</div>
       <div className="mb-4 flex flex-wrap gap-2">
         {ASSET_TYPES.map((type) => (
           <button
@@ -494,7 +494,7 @@ function Step3Assets({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Dame
             className={`rounded-xl border-2 px-4 py-2 text-theme-sm font-bold ${
               S.assets.some((a) => a.type === type)
                 ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10"
-                : "border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400"
+                : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
             }`}
           >
             {type}
@@ -503,16 +503,16 @@ function Step3Assets({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Dame
       </div>
       <div className="space-y-2">
         {S.assets.map((a) => (
-          <div key={a.type} className="flex items-center justify-between gap-3 border-b border-gray-100 py-2 dark:border-gray-800">
-            <span className="flex-1 font-bold text-theme-sm">{a.type}</span>
-            <div className="flex items-center gap-1 rounded-xl border-2 border-gray-200 px-2 dark:border-gray-700">
-              <span className="text-theme-xs font-bold text-gray-400">RM</span>
+          <div key={a.type} className="flex items-center justify-between gap-3 border-b border-gray-100 py-2 dark:border-obsidian-outline-variant">
+            <span className="flex-1 font-bold text-theme-sm text-gray-800 dark:text-obsidian-on-surface">{a.type}</span>
+            <div className="flex items-center gap-1 rounded-xl border-2 border-gray-200 px-2 dark:border-obsidian-outline-variant">
+              <span className="text-theme-xs font-bold text-gray-400 dark:text-obsidian-outline">RM</span>
               <input
                 type="number"
                 placeholder="0"
                 value={a.value || ""}
                 onChange={(e) => setValue(a.type, Math.max(0, parseFloat(e.target.value) || 0))}
-                className="w-28 bg-transparent py-2 text-theme-sm font-bold outline-none"
+                className="w-28 bg-transparent py-2 text-theme-sm font-bold text-gray-800 outline-none dark:text-obsidian-on-surface"
               />
             </div>
           </div>
@@ -520,10 +520,10 @@ function Step3Assets({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Dame
       </div>
 
       {showSummary && (
-        <div className="mt-4 rounded-2xl bg-gray-50 p-4 dark:bg-white/[0.03]">
+        <div className="mt-4 rounded-2xl bg-gray-50 p-4 dark:bg-obsidian-surface-container-high">
           <Consult text={'"Tahniah! Anda telah berjaya membina aset yang bernilai:"'} />
           <div className="py-3 text-center">
-            <div className="text-theme-xs font-bold text-gray-400">Jumlah Keseluruhan Aset</div>
+            <div className="text-theme-xs font-bold text-gray-400 dark:text-obsidian-outline">Jumlah Keseluruhan Aset</div>
             <div className="text-3xl font-black text-success-600 dark:text-success-500">{formatRM(total)}</div>
           </div>
           <Bar label="Jumlah Aset" value={total} ratio={total / Math.max(total, annual, 1)} tone="success" />
@@ -579,11 +579,11 @@ function Step4Education({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white/90">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">
         <GraduationCap size={20} /> Perancangan Pendidikan Anak
       </div>
-      <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">
+      <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
         Rancang kos pendidikan setiap anak untuk memastikan masa depan mereka terjamin.
       </p>
       <Consult text={"Pengajian Dalam Negara — sasaran dari RM 50,000. Pengajian Luar Negara — potensi sehingga RM 500,000."} />
@@ -593,10 +593,10 @@ function Step4Education({
           const yrs = Math.max(0, (c.uniAge || 18) - (c.age || 0));
           const isCustom = ![0, ...EDU_TARGETS].includes(c.target) && c.target > 0;
           return (
-            <div key={i} className="rounded-2xl border-2 border-gray-100 p-4 dark:border-gray-800">
+            <div key={i} className="rounded-2xl border-2 border-gray-100 p-4 dark:border-obsidian-outline-variant">
               <div className="mb-3 flex items-center justify-between">
-                <span className="font-bold">Anak {i + 1}</span>
-                <button className="flex items-center gap-1 text-theme-xs text-gray-400" onClick={() => setChildren(children.filter((_, idx) => idx !== i))}>
+                <span className="font-bold text-gray-800 dark:text-obsidian-on-surface">Anak {i + 1}</span>
+                <button className="flex items-center gap-1 text-theme-xs text-gray-400 dark:text-obsidian-outline" onClick={() => setChildren(children.filter((_, idx) => idx !== i))}>
                   <X size={14} /> Buang
                 </button>
               </div>
@@ -629,7 +629,7 @@ function Step4Education({
                     className={`rounded-xl border-2 px-3 py-2 text-theme-xs font-bold ${
                       c.target === t
                         ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10"
-                        : "border-gray-200 text-gray-500 dark:border-gray-700"
+                        : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant"
                     }`}
                   >
                     {t >= 1000000 ? `${t / 1000000}jt` : `RM ${t / 1000}k`}
@@ -639,7 +639,7 @@ function Step4Education({
                   type="button"
                   onClick={() => updateChild(i, { target: 0 })}
                   className={`rounded-xl border-2 px-3 py-2 text-theme-xs font-bold ${
-                    isCustom ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10" : "border-gray-200 text-gray-500 dark:border-gray-700"
+                    isCustom ? "border-brand-500 bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10" : "border-gray-200 text-gray-500 dark:border-obsidian-outline-variant"
                   }`}
                 >
                   Lain
@@ -657,21 +657,21 @@ function Step4Education({
       </div>
 
       {children.length < 8 && (
-        <button className="mt-3 w-full rounded-2xl border-2 border-gray-200 py-3 text-theme-sm font-bold text-gray-600 dark:border-gray-700 dark:text-gray-300" onClick={() => setChildren([...children, { name: "", age: 0, uniAge: 18, target: 0 }])}>
+        <button className="mt-3 w-full rounded-2xl border-2 border-gray-200 py-3 text-theme-sm font-bold text-gray-600 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant" onClick={() => setChildren([...children, { name: "", age: 0, uniAge: 18, target: 0 }])}>
           + Tambah Anak
         </button>
       )}
 
       {need > 0 && (
-        <div className="mt-5 rounded-2xl bg-gray-50 p-4 dark:bg-white/[0.03]">
-          <div className="mb-3 text-theme-xs font-bold uppercase tracking-wide text-gray-400">Jumlah Keperluan Kewangan</div>
+        <div className="mt-5 rounded-2xl bg-gray-50 p-4 dark:bg-obsidian-surface-container-high">
+          <div className="mb-3 text-theme-xs font-bold uppercase tracking-wide text-gray-400 dark:text-obsidian-outline">Jumlah Keperluan Kewangan</div>
           <Bar label="Jumlah Aset" value={ta} ratio={ta / Math.max(ta, need, 1)} tone="success" />
           {annual > 0 && <Bar label="− Komitmen 12 Bulan" value={annual} ratio={annual / Math.max(ta, need, 1)} tone="brand" />}
           {edu > 0 && <Bar label="− Sasaran Pendidikan" value={edu} ratio={edu / Math.max(ta, need, 1)} tone="warning" />}
           <div className="mt-3 rounded-2xl bg-error-50 p-5 text-center dark:bg-error-500/10">
-            <div className="text-theme-xs font-bold uppercase tracking-wide text-gray-500">Jurang Perlindungan</div>
+            <div className="text-theme-xs font-bold uppercase tracking-wide text-gray-500 dark:text-obsidian-on-surface-variant">Jurang Perlindungan</div>
             <div className="text-4xl font-black text-error-600 dark:text-error-500">{formatRM(gap)}</div>
-            <div className="mt-1 flex items-center justify-center gap-1 text-theme-xs text-gray-500">
+            <div className="mt-1 flex items-center justify-center gap-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
               {gap <= 0 && <CheckCircle2 size={14} className="text-success-500" />}
               {gap <= 0 ? "Aset anda mencukupi!" : "Jumlah tambahan perlindungan yang diperlukan"}
             </div>
@@ -704,35 +704,35 @@ function Step5Strategy({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Da
   const total = S.strategy.taps.reduce((s, t) => s + t.tap, 0);
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white/90">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">
         <Sparkles size={20} /> Strategi myPusaka
       </div>
-      <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">
+      <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
         Pilih aset yang ingin dialihkan ke akaun myPusaka untuk mendapatkan perlindungan RM 500,000.
       </p>
       <Consult text={'"Bagaimana jika wang simpanan anda boleh bekerja dengan lebih keras — memberikan perlindungan RM 500,000 kepada keluarga tanpa nilai aset berkurangan?"'} />
 
       {assets.length === 0 ? (
-        <p className="mt-4 text-theme-sm text-gray-400">Tiada aset dimasukkan. Kembali ke Langkah 3 untuk tambah aset.</p>
+        <p className="mt-4 text-theme-sm text-gray-400 dark:text-obsidian-outline">Tiada aset dimasukkan. Kembali ke Langkah 3 untuk tambah aset.</p>
       ) : (
         <div className="mt-4 space-y-2">
           {assets.map((a) => {
             const tap = S.strategy.taps.find((t) => t.type === a.type)?.tap ?? 0;
             return (
-              <div key={a.type} className="flex items-center justify-between gap-3 border-b border-gray-100 py-2 dark:border-gray-800">
+              <div key={a.type} className="flex items-center justify-between gap-3 border-b border-gray-100 py-2 dark:border-obsidian-outline-variant">
                 <div className="flex-1">
-                  <div className="font-bold text-theme-sm">{a.type}</div>
-                  <div className="text-theme-xs text-gray-400">{formatRM(a.value)}</div>
+                  <div className="font-bold text-theme-sm text-gray-800 dark:text-obsidian-on-surface">{a.type}</div>
+                  <div className="text-theme-xs text-gray-400 dark:text-obsidian-outline">{formatRM(a.value)}</div>
                 </div>
-                <div className="flex items-center gap-1 rounded-xl border-2 border-gray-200 px-2 dark:border-gray-700">
-                  <span className="text-theme-xs font-bold text-gray-400">RM</span>
+                <div className="flex items-center gap-1 rounded-xl border-2 border-gray-200 px-2 dark:border-obsidian-outline-variant">
+                  <span className="text-theme-xs font-bold text-gray-400 dark:text-obsidian-outline">RM</span>
                   <input
                     type="number"
                     placeholder="0"
                     value={tap || ""}
                     onChange={(e) => setTap(a.type, parseFloat(e.target.value) || 0, a.value)}
-                    className="w-24 bg-transparent py-2 text-theme-sm font-bold outline-none"
+                    className="w-24 bg-transparent py-2 text-theme-sm font-bold text-gray-800 outline-none dark:text-obsidian-on-surface"
                   />
                 </div>
               </div>
@@ -748,19 +748,19 @@ function Step5Strategy({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Da
           </div>
           {S.strategy.taps.map((t) => (
             <div key={t.type} className="flex justify-between border-b border-success-500/15 py-1 text-theme-sm">
-              <span className="font-bold">{t.type}</span>
+              <span className="font-bold text-gray-800 dark:text-obsidian-on-surface">{t.type}</span>
               <span className="font-bold text-success-600 dark:text-success-500">{formatRM(t.tap)}</span>
             </div>
           ))}
           <div className="mt-2 flex justify-between border-t-2 border-success-500/20 pt-2 font-black">
-            <span>Jumlah Dialihkan</span>
+            <span className="text-gray-800 dark:text-obsidian-on-surface">Jumlah Dialihkan</span>
             <span className="text-success-600 dark:text-success-500">{formatRM(total)}</span>
           </div>
           <div className="mt-4 rounded-2xl bg-success-500 p-5 text-center">
             <div className="text-theme-xs font-bold uppercase tracking-wide text-white/80">Perlindungan myPusaka</div>
             <div className="text-4xl font-black text-white">RM 500,000</div>
           </div>
-          <p className="mt-4 text-center text-theme-xs text-gray-500">
+          <p className="mt-4 text-center text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
             &quot;Nilai aset tidak berkurangan — ia hanya berpindah ke akaun myPusaka yang memberikan perlindungan RM 500,000 kepada keluarga
             anda.&quot;
           </p>
@@ -794,11 +794,11 @@ function Step6Summary({
   onReset: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white/90">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+      <div className="mb-1 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-obsidian-on-surface">
         Ringkasan — {S.client.name || "Klien"}
       </div>
-      <p className="mb-4 text-theme-sm text-gray-500 dark:text-gray-400">
+      <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
         {new Date().toLocaleDateString("ms-MY", { day: "numeric", month: "long", year: "numeric" })}
       </p>
 
@@ -812,20 +812,20 @@ function Step6Summary({
         {S.strategy.takaful > 0 && <SumCard label="myPusaka — Perlindungan" value={formatRM(S.strategy.takaful)} tone="success" full />}
       </div>
 
-      <p className="my-6 text-center text-theme-sm italic text-gray-500">
+      <p className="my-6 text-center text-theme-sm italic text-gray-500 dark:text-obsidian-on-surface-variant">
         &quot;Matlamat perancangan bukan sekadar mengumpul aset.&quot;
         <br />
         &quot;Ia adalah memastikan keluarga mempunyai perlindungan dan sumber kewangan apabila mereka paling memerlukannya.&quot;
       </p>
 
       <div className="space-y-2">
-        <button className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-gray-200 py-3 font-bold text-gray-700 dark:border-gray-700 dark:text-gray-300" onClick={onEdit}>
+        <button className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-gray-200 py-3 font-bold text-gray-700 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant" onClick={onEdit}>
           <Pencil size={16} /> Ubah Analisis
         </button>
         <Button className="flex w-full items-center justify-center gap-2" onClick={onSave}>
           <Save size={16} /> Simpan Analisis
         </Button>
-        <button className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-gray-200 py-3 font-bold text-gray-700 dark:border-gray-700 dark:text-gray-300" onClick={() => window.print()}>
+        <button className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-gray-200 py-3 font-bold text-gray-700 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant" onClick={() => window.print()}>
           <Printer size={16} /> Generate PDF Report
         </button>
         <button className="w-full rounded-xl bg-error-50 py-3 font-bold text-error-600 dark:bg-error-500/10 dark:text-error-500" onClick={onReset}>
@@ -857,18 +857,18 @@ function SumCard({
   note?: string;
 }) {
   return (
-    <div className={`rounded-2xl bg-gray-50 p-4 dark:bg-white/[0.03] ${full ? "col-span-2" : ""}`}>
-      <div className="text-theme-xs font-bold uppercase tracking-wide text-gray-400">{label}</div>
-      <div className={`text-xl font-black ${tone ? SUM_CARD_TONE[tone] : ""}`}>{value}</div>
-      {note && <div className="mt-1 text-theme-xs text-gray-400">{note}</div>}
+    <div className={`rounded-2xl bg-gray-50 p-4 dark:bg-obsidian-surface-container-high ${full ? "col-span-2" : ""}`}>
+      <div className="text-theme-xs font-bold uppercase tracking-wide text-gray-400 dark:text-obsidian-outline">{label}</div>
+      <div className={`text-xl font-black ${tone ? SUM_CARD_TONE[tone] : "text-gray-800 dark:text-obsidian-on-surface"}`}>{value}</div>
+      {note && <div className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">{note}</div>}
     </div>
   );
 }
 
 function CalcRow({ label, value, tone, prefix }: { label: string; value: number; tone: keyof typeof SUM_CARD_TONE; prefix?: string }) {
   return (
-    <div className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-theme-sm dark:bg-white/[0.02]">
-      <span className="font-bold text-gray-500">{prefix ? `${prefix} ${label}` : label}</span>
+    <div className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-theme-sm dark:bg-obsidian-surface-container-high">
+      <span className="font-bold text-gray-500 dark:text-obsidian-on-surface-variant">{prefix ? `${prefix} ${label}` : label}</span>
       <span className={`font-black ${SUM_CARD_TONE[tone]}`}>{formatRM(value)}</span>
     </div>
   );
@@ -876,7 +876,7 @@ function CalcRow({ label, value, tone, prefix }: { label: string; value: number;
 
 function Consult({ text, className = "" }: { text: string; className?: string }) {
   return (
-    <div className={`rounded-r-2xl border-l-4 border-brand-500 bg-brand-50 px-4 py-3 text-theme-sm leading-relaxed dark:bg-brand-500/10 ${className}`}>
+    <div className={`rounded-r-2xl border-l-4 border-brand-500 bg-brand-50 px-4 py-3 text-theme-sm leading-relaxed text-gray-800 dark:bg-brand-500/10 dark:text-obsidian-on-surface ${className}`}>
       {text}
     </div>
   );
@@ -885,7 +885,7 @@ function Consult({ text, className = "" }: { text: string; className?: string })
 function StepNav({ onBack, onNext, nextLabel }: { onBack: () => void; onNext: () => void; nextLabel: string }) {
   return (
     <div className="mt-5 flex gap-3">
-      <button className="flex items-center gap-1.5 rounded-xl border-2 border-gray-200 px-5 py-3 font-bold text-gray-600 dark:border-gray-700 dark:text-gray-300" onClick={onBack}>
+      <button className="flex items-center gap-1.5 rounded-xl border-2 border-gray-200 px-5 py-3 font-bold text-gray-600 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant" onClick={onBack}>
         <ArrowLeft size={16} /> Balik
       </button>
       <Button className="flex flex-1 items-center justify-center gap-2" onClick={onNext}>

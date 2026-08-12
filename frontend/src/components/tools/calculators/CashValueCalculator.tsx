@@ -55,9 +55,9 @@ export default function CashValueCalculator() {
 
   return (
     <CalculatorGrid>
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">Cash Value Calculator</h4>
+          <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Cash Value Calculator</h4>
           <FormulaInfo title="Cash Value Calculator">
             <p>
               <strong>Jumlah Sumbangan</strong> = Sumbangan Bulanan × 12 × Bilangan Tahun
@@ -67,7 +67,7 @@ export default function CashValueCalculator() {
             </p>
           </FormulaInfo>
         </div>
-        <p className="mb-5 text-theme-sm text-gray-500 dark:text-gray-400">
+        <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
           Estimate policy cash value based on BNM 40% regulation
         </p>
         <div className="space-y-4">
@@ -93,10 +93,10 @@ export default function CashValueCalculator() {
       {result && (
         <div ref={resultRef}>
           <ResultCard>
-            <div className="text-center text-theme-sm text-gray-500 dark:text-gray-400">Estimated Cash Value</div>
+            <div className="text-center text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Estimated Cash Value</div>
             <div className="text-center text-4xl font-black text-brand-800 dark:text-brand-500">{formatRM(result.cashValue)}</div>
-            <div className="mb-5 text-center text-theme-xs text-gray-400">BNM regulation — 40% of total contributions</div>
-            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+            <div className="mb-5 text-center text-theme-xs text-gray-400 dark:text-obsidian-outline">BNM regulation — 40% of total contributions</div>
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               <ResultRow label="Monthly contribution" value={formatRM(result.monthly)} />
               <ResultRow label="Years of payment" value={`${result.years} yrs (${result.startYear} – ${result.endYear})`} />
               <ResultRow label="Annual contribution" value={formatRM(result.monthly * 12)} />

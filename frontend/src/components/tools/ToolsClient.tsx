@@ -80,7 +80,7 @@ function ToolsClientInner() {
             className={`rounded-lg px-4 py-2 text-theme-sm font-bold transition ${
               c.key === categoryKey
                 ? "bg-brand-500 text-brand-950"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-900 dark:text-gray-400"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
             }`}
           >
             {c.label}
@@ -88,7 +88,7 @@ function ToolsClientInner() {
         ))}
       </div>
       <select
-        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-theme-sm sm:hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-theme-sm sm:hidden dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
         value={categoryKey}
         onChange={(e) => selectCategory(e.target.value)}
       >
@@ -108,8 +108,8 @@ function ToolsClientInner() {
             onClick={() => selectCalc(i.key)}
             className={`rounded-lg px-3.5 py-2 text-theme-sm font-medium transition ${
               i.key === calcKey
-                ? "bg-gray-800 text-white dark:bg-white/[0.15]"
-                : "bg-gray-50 text-gray-600 hover:bg-gray-100 dark:bg-white/[0.03] dark:text-gray-400"
+                ? "bg-gray-800 text-white dark:bg-obsidian-surface-container-highest dark:text-obsidian-on-surface"
+                : "bg-gray-50 text-gray-600 hover:bg-gray-100 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
             }`}
           >
             {i.label}
@@ -117,7 +117,7 @@ function ToolsClientInner() {
         ))}
       </div>
       <select
-        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-theme-sm sm:hidden dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-theme-sm sm:hidden dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
         value={calcKey}
         onChange={(e) => selectCalc(e.target.value)}
       >
