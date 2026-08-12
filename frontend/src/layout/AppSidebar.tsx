@@ -306,26 +306,36 @@ const AppSidebar: React.FC = () => {
             <>
               <Image
                 className="dark:hidden"
-                src="/images/logo/logo.svg"
-                alt="Logo"
+                src="/images/logo/logo.png"
+                alt="Nakhoda"
                 width={150}
-                height={40}
+                height={50}
               />
               <Image
                 className="hidden dark:block"
-                src="/images/logo/logo-dark.svg"
-                alt="Logo"
+                src="/images/logo/logo-dark.png"
+                alt="Nakhoda"
                 width={150}
-                height={40}
+                height={50}
               />
             </>
           ) : (
-            <Image
-              src="/images/logo/logo-icon.svg"
-              alt="Logo"
-              width={32}
-              height={32}
-            />
+            <>
+              <Image
+                className="dark:hidden"
+                src="/images/logo/logo-icon.png"
+                alt="Nakhoda"
+                width={32}
+                height={39}
+              />
+              <Image
+                className="hidden dark:block"
+                src="/images/logo/logo-icon-dark.png"
+                alt="Nakhoda"
+                width={32}
+                height={39}
+              />
+            </>
           )}
         </Link>
       </div>
