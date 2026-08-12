@@ -42,6 +42,7 @@ Route::post('/logout', [AuthController::class, 'logout']);
 
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me', [AuthController::class, 'update']);
 
     // Phase 7 (docs/prd.md HOME-3..6, docs/adr.md ADR-028 #3) — Agent Home
     // Dashboard. Bare path, not /agent/* — no such prefix exists anywhere

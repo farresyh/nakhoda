@@ -89,6 +89,16 @@ export async function getMe(): Promise<AuthUser | null> {
   return data.user;
 }
 
+export async function updateMe(name: string): Promise<AuthUser> {
+  const res = await apiFetch("/api/me", {
+    method: "PUT",
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) await parseErrorResponse(res);
+  const data = await res.json();
+  return data.user;
+}
+
 async function leaderFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await apiFetch(path, options);
   if (!res.ok) await parseErrorResponse(res);

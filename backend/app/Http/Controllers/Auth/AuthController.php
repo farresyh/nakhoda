@@ -84,4 +84,22 @@ class AuthController extends Controller
             'user' => $request->user()->load('organization'),
         ]);
     }
+
+    // ADR-048 companion piece — real save for /profile, replacing the old
+    // TailAdmin scaffold's console.log stub. Name only: email/role/org are
+    // account-level (email doubles as login identity under Sanctum, role/org
+    // are admin-managed), not user-self-editable here.
+    public function update(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $user = $request->user();
+        $user->forceFill($validated)->save();
+
+        return response()->json([
+            'user' => $user->load('organization'),
+        ]);
+    }
 }

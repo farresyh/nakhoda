@@ -112,7 +112,9 @@ export default function KnowledgeBuilderChat() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+    // ADR-048 — see KnowledgeAssistantChat.tsx's identical comment for the
+    // 96px/4rem derivation (real measured mobile header+padding / tab-bar).
+    <div className="flex h-[calc(100vh-180px)] max-sm:h-[calc(100vh-96px-4rem-var(--safe-bottom))] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-obsidian-outline-variant sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Sparkles className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />

@@ -145,7 +145,14 @@ export default function KnowledgeAssistantChat() {
   const showFollowUps = lastMessage?.role === "assistant" && lastMessage.status === "done" && !isSending;
 
   return (
-    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+    // ADR-048 — below `sm` this box needs its own budget, not the desktop
+    // "180px" one (that assumes a taller desktop header + md:p-6). Real
+    // measured mobile numbers: AppHeader's mobile row ~72px + this page's
+    // own p-4 top padding 16px + 8px breathing room = 96px above the box;
+    // 4rem + --safe-bottom (globals.css) is the same bottom-tab-bar
+    // reservation used by (admin)/layout.tsx's own pb-[...], kept identical
+    // here so the box's bottom edge and the tab bar's top edge line up.
+    <div className="flex h-[calc(100vh-180px)] max-sm:h-[calc(100vh-96px-4rem-var(--safe-bottom))] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 dark:border-obsidian-outline-variant sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <ChatIcon className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />

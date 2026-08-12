@@ -12,6 +12,12 @@ type SidebarContextType = {
   setIsHovered: (isHovered: boolean) => void;
   setActiveItem: (item: string | null) => void;
   toggleSubmenu: (item: string) => void;
+  // docs/adr.md ADR-048 — the "More" bottom-sheet's own open state, separate
+  // from isMobileOpen (which is the old drawer's state and, per ADR-048 #3,
+  // no longer coexists with the bottom-tab-bar below the `sm` breakpoint).
+  isMoreSheetOpen: boolean;
+  openMoreSheet: () => void;
+  closeMoreSheet: () => void;
 };
 
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
@@ -33,6 +39,7 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isHovered, setIsHovered] = useState(false);
   const [activeItem, setActiveItem] = useState<string | null>(null);
   const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
+  const [isMoreSheetOpen, setIsMoreSheetOpen] = useState(false);
 
   useEffect(() => {
     const handleResize = () => {
@@ -63,6 +70,9 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
     setOpenSubmenu((prev) => (prev === item ? null : item));
   };
 
+  const openMoreSheet = () => setIsMoreSheetOpen(true);
+  const closeMoreSheet = () => setIsMoreSheetOpen(false);
+
   return (
     <SidebarContext.Provider
       value={{
@@ -76,6 +86,9 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
         setIsHovered,
         setActiveItem,
         toggleSubmenu,
+        isMoreSheetOpen,
+        openMoreSheet,
+        closeMoreSheet,
       }}
     >
       {children}

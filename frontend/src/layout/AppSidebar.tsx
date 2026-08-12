@@ -5,106 +5,11 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import { useAuth } from "../context/AuthContext";
-import {
-  ChatIcon,
-  ChevronDownIcon,
-  DocsIcon,
-  GridIcon,
-  HorizontaLDots,
-  UserCircleIcon,
-} from "../icons/index";
-import { Calculator, Drama, Gauge, Settings, Users } from "lucide-react";
+import { ChevronDownIcon, HorizontaLDots } from "../icons/index";
+import { navItems, type NavItem } from "./navItems";
 
-type SubNavItem = {
-  name: string;
-  path: string;
-  pro?: boolean;
-  new?: boolean;
-  // Only rendered for this role; omitted entirely means visible to everyone.
-  leaderOnly?: boolean;
-};
-
-type NavItem = {
-  name: string;
-  icon: React.ReactNode;
-  path?: string;
-  subItems?: SubNavItem[];
-  // Only rendered for this role; omitted entirely means visible to everyone.
-  leaderOnly?: boolean;
-  // docs/adr.md ADR-046 #6 — only rendered when the user's organization has
-  // this key in enabled_modules; omitted entirely means visible to everyone.
-  requiresModule?: string;
-};
-
-const navItems: NavItem[] = [
-  {
-    icon: <GridIcon />,
-    name: "Dashboard",
-    subItems: [{ name: "Overview", path: "/", pro: false }],
-  },
-  {
-    icon: <ChatIcon />,
-    name: "Knowledge Assistant",
-    path: "/chat",
-  },
-  {
-    icon: <DocsIcon />,
-    name: "Knowledge Management",
-    leaderOnly: true,
-    subItems: [
-      { name: "Unanswered Questions", path: "/leader/unanswered-questions" },
-      { name: "Knowledge Library", path: "/leader/knowledge-items" },
-      { name: "Teach the Assistant", path: "/leader/knowledge-builder" },
-      { name: "Document Ingestion", path: "/leader/source-documents" },
-      { name: "Products", path: "/leader/products" },
-      { name: "Knowledge Categories", path: "/leader/knowledge-categories" },
-      { name: "Reported Answers", path: "/leader/answer-feedback" },
-      { name: "Audit Log", path: "/leader/audit-log" },
-    ],
-  },
-  {
-    icon: <Drama size={20} />,
-    name: "Sales Role-play",
-    subItems: [
-      { name: "Scenarios", path: "/roleplay-scenarios" },
-      { name: "History", path: "/roleplay/history" },
-      {
-        name: "Training Types",
-        path: "/leader/roleplay-training-types",
-        leaderOnly: true,
-      },
-    ],
-  },
-  {
-    icon: <Calculator size={20} />,
-    name: "Calculators",
-    path: "/tools",
-    requiresModule: "jw_calculators",
-  },
-  {
-    icon: <Users size={20} />,
-    name: "Team",
-    path: "/leader/agents",
-    leaderOnly: true,
-  },
-  {
-    icon: <Gauge size={20} />,
-    name: "Usage",
-    path: "/leader/usage",
-    leaderOnly: true,
-  },
-  {
-    icon: <Settings size={20} />,
-    name: "Settings",
-    path: "/leader/settings",
-    leaderOnly: true,
-  },
-  {
-    icon: <UserCircleIcon />,
-    name: "User Profile",
-    path: "/profile",
-  },
-];
+export type { NavItem, SubNavItem } from "./navItems";
+export { navItems, getMobileNavSplit, getMobileLandingPath, getMobileGroupSubItems } from "./navItems";
 
 const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
@@ -283,7 +188,10 @@ const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`fixed mt-16 flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-obsidian-surface dark:border-obsidian-outline-variant text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200
+      // docs/adr.md ADR-048 #3 — below `sm` the bottom-tab-bar fully replaces
+      // this sidebar/drawer (not coexisting), so it doesn't render there at
+      // all. `sm` and up (incl. iPad/desktop) is untouched by ADR-048.
+      className={`fixed mt-16 hidden sm:flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-obsidian-surface dark:border-obsidian-outline-variant text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200
         ${
           isExpanded || isMobileOpen
             ? "w-[var(--sidebar-width-expanded)]"

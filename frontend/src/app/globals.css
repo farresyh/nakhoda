@@ -190,6 +190,20 @@
   --z-index-999999: 999999;
 }
 
+/* ADR-048 — bottom-tab-bar mobile nav shell needs to sit above the iOS home
+   indicator. Deliberately a plain :root custom property, NOT a `@theme`
+   token: an `@theme` key whose value is a CSS function like `env()` (rather
+   than a static length) doesn't get promoted to a real runtime `:root`
+   variable by Tailwind v4 — confirmed by grepping the compiled CSS output,
+   `--spacing-safe-bottom` never appeared anywhere, silently breaking every
+   `var(--spacing-safe-bottom)` reference (invalid-at-computed-time made
+   those `height`/`padding-bottom` declarations resolve to `auto`/`0`, which
+   is what caused the bottom-tab-bar to clip real content underneath it).
+   0px fallback is a no-op on Android/desktop, where the env() var is unset. */
+:root {
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /*
   The default border color has changed to `currentColor` in Tailwind CSS v4,
   so we've added these compatibility styles to make sure everything still

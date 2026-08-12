@@ -184,7 +184,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   if (isLoading) {
     return (
-      <div className="flex h-[calc(100vh-180px)] items-center justify-center rounded-xl border border-gray-200 bg-white text-sm text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+      <div className="flex h-[calc(100vh-180px)] max-sm:h-[calc(100vh-96px-4rem-var(--safe-bottom))] items-center justify-center rounded-xl border border-gray-200 bg-white text-sm text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
         Loading session…
       </div>
     );
@@ -204,7 +204,9 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   return (
     <div className="space-y-6">
-    <div className="flex h-[calc(100vh-180px)] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+    {/* ADR-048 — see KnowledgeAssistantChat.tsx's identical comment for the
+        96px/4rem derivation (real measured mobile header+padding / tab-bar). */}
+    <div className="flex h-[calc(100vh-180px)] max-sm:h-[calc(100vh-96px-4rem-var(--safe-bottom))] flex-col rounded-xl border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-obsidian-outline-variant sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
