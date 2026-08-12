@@ -161,8 +161,8 @@ export default function SourceDocumentsManager() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03]">
-          <h4 className="mb-3 font-medium text-gray-800 text-theme-sm dark:text-white/90">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+          <h4 className="mb-3 font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
             Upload a document
           </h4>
           <FileInput
@@ -173,14 +173,14 @@ export default function SourceDocumentsManager() {
               e.target.value = "";
             }}
           />
-          <p className="mt-2 text-theme-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
             PDF, DOCX, or TXT — text-based only (max 20 MB). Scanned/image-only PDFs can&apos;t be read; paste the
             text instead.
           </p>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03]">
-          <h4 className="mb-3 font-medium text-gray-800 text-theme-sm dark:text-white/90">Paste text</h4>
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+          <h4 className="mb-3 font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">Paste text</h4>
           <div className="space-y-3">
             <div>
               <Label>Label (optional)</Label>
@@ -209,29 +209,30 @@ export default function SourceDocumentsManager() {
         </div>
       )}
 
-      <DataTableContainer>
+      <div className="hidden md:block">
+        <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Document
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Added
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Actions
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={4} />}
               {!isLoading && documents.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No documents yet — upload a file or paste text above.
                   </TableCell>
                 </TableRow>
@@ -239,7 +240,7 @@ export default function SourceDocumentsManager() {
               {documents.map((doc) => (
                 <TableRow key={doc.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {doc.original_filename ?? "Pasted text"}
                     </span>
                   </TableCell>
@@ -253,7 +254,7 @@ export default function SourceDocumentsManager() {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                     {new Date(doc.created_at).toLocaleDateString()}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -270,7 +271,7 @@ export default function SourceDocumentsManager() {
                         <button
                           onClick={() => handleRetry(doc.id)}
                           disabled={pendingRetryId === doc.id}
-                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-50 dark:text-gray-400"
+                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
                         >
                           Retry
                         </button>
@@ -281,7 +282,65 @@ export default function SourceDocumentsManager() {
               ))}
             </TableBody>
           </Table>
-      </DataTableContainer>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && documents.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No documents yet — upload a file or paste text above.
+          </p>
+        )}
+        {documents.map((doc) => (
+          <div
+            key={doc.id}
+            className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0 truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                {doc.original_filename ?? "Pasted text"}
+              </span>
+              <span className="shrink-0 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                {new Date(doc.created_at).toLocaleDateString()}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-col gap-1">
+              <Badge size="sm" color={statusBadgeColor(doc)}>
+                {statusLabel(doc)}
+              </Badge>
+              {doc.status === "failed" && doc.error_message && (
+                <span className="text-theme-xs text-error-500">{doc.error_message}</span>
+              )}
+            </div>
+            {(doc.knowledge_item || (doc.status === "failed" && doc.source_type === "upload")) && (
+              <div className="mt-3 flex items-center gap-3">
+                {doc.knowledge_item && (
+                  <Link
+                    href={`/leader/knowledge-items/${doc.knowledge_item.id}/edit`}
+                    className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                  >
+                    Review draft
+                  </Link>
+                )}
+                {doc.status === "failed" && doc.source_type === "upload" && (
+                  <button
+                    onClick={() => handleRetry(doc.id)}
+                    disabled={pendingRetryId === doc.id}
+                    className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
