@@ -185,7 +185,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
   }
 
   if (isLoading) {
-    return <div className="text-theme-sm text-gray-500 dark:text-gray-400">Loading…</div>;
+    return <div className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Loading…</div>;
   }
 
   if (loadError || !org) {
@@ -200,11 +200,11 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">{org.name}</h3>
-            <p className="text-theme-xs text-gray-400 dark:text-gray-500">
+            <h3 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">{org.name}</h3>
+            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
               {org.code} · {org.vertical}
             </p>
           </div>
@@ -238,14 +238,14 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
             defaultValue={org.knowledge_sharing_group_id ? String(org.knowledge_sharing_group_id) : "none"}
             onChange={handleAssignGroup}
           />
-          {isAssigningGroup && <p className="mt-1 text-theme-xs text-gray-400 dark:text-gray-500">Saving…</p>}
+          {isAssigningGroup && <p className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">Saving…</p>}
           {assignGroupError && <p className="mt-1 text-theme-xs text-error-500">{assignGroupError}</p>}
         </div>
         <div className="mt-5">
           <Label>Feature Modules</Label>
           <div className="space-y-2">
             {FEATURE_MODULES.map((module) => (
-              <label key={module.key} className="flex items-center gap-2 text-theme-sm text-gray-700 dark:text-gray-300">
+              <label key={module.key} className="flex items-center gap-2 text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                 <input
                   type="checkbox"
                   checked={(org.enabled_modules ?? []).includes(module.key)}
@@ -257,13 +257,13 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
               </label>
             ))}
           </div>
-          {isAssigningModules && <p className="mt-1 text-theme-xs text-gray-400 dark:text-gray-500">Saving…</p>}
+          {isAssigningModules && <p className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">Saving…</p>}
           {assignModulesError && <p className="mt-1 text-theme-xs text-error-500">{assignModulesError}</p>}
         </div>
       </div>
 
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <h4 className="mb-4 text-theme-sm font-semibold text-gray-800 dark:text-white/90">Record Payment</h4>
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+        <h4 className="mb-4 text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">Record Payment</h4>
         <form onSubmit={handleRecordPayment} className="space-y-5">
           {recordError && (
             <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
@@ -336,49 +336,50 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
       </div>
 
       <div>
-        <h4 className="mb-3 text-theme-sm font-semibold text-gray-800 dark:text-white/90">Payment History</h4>
+        <h4 className="mb-3 text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">Payment History</h4>
+        <div className="hidden md:block">
         <DataTableContainer>
           <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Period
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Amount
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Tier
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Recorded By
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Receipt
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {isLoading && <TableSkeletonRows columns={5} />}
               {!isLoading && payments.length === 0 && (
                 <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No payments recorded yet.
                   </TableCell>
                 </TableRow>
               )}
               {payments.map((payment) => (
                 <TableRow key={payment.id}>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-gray-300">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                     {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                     {payment.amount ? `RM ${payment.amount}` : "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                     {TIER_LABELS[payment.tier_at_payment] ?? payment.tier_at_payment}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-gray-400">
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                     {payment.recorded_by_user?.name ?? "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -390,7 +391,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                         View
                       </button>
                     ) : (
-                      <span className="text-theme-xs text-gray-400 dark:text-gray-500">—</span>
+                      <span className="text-theme-xs text-gray-400 dark:text-obsidian-outline">—</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -398,6 +399,50 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
             </TableBody>
           </Table>
         </DataTableContainer>
+        </div>
+
+        {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+        <div className="space-y-3 md:hidden">
+          {isLoading &&
+            Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+            ))}
+          {!isLoading && payments.length === 0 && (
+            <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+              No payments recorded yet.
+            </p>
+          )}
+          {payments.map((payment) => (
+            <div
+              key={payment.id}
+              className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                  {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
+                </span>
+                <span className="shrink-0 text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">
+                  {payment.amount ? `RM ${payment.amount}` : "—"}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center justify-between text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                <span>
+                  {TIER_LABELS[payment.tier_at_payment] ?? payment.tier_at_payment} · {payment.recorded_by_user?.name ?? "—"}
+                </span>
+                {payment.receipt_path ? (
+                  <button
+                    onClick={() => handleDownloadReceipt(payment.id)}
+                    className="font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                  >
+                    View receipt
+                  </button>
+                ) : (
+                  <span className="text-gray-400 dark:text-obsidian-outline">No receipt</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -410,8 +455,8 @@ function formatDate(value: string): string {
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <div className="text-theme-xs text-gray-500 dark:text-gray-400">{label}</div>
-      <div className="mt-1 text-theme-sm font-medium text-gray-800 dark:text-white/90">{value}</div>
+      <div className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{label}</div>
+      <div className="mt-1 text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">{value}</div>
     </div>
   );
 }

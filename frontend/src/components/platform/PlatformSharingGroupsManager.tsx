@@ -131,10 +131,10 @@ export default function PlatformSharingGroupsManager() {
         </div>
       )}
 
-      {isLoading && <div className="text-theme-sm text-gray-500 dark:text-gray-400">Loading…</div>}
+      {isLoading && <div className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Loading…</div>}
 
       {!isLoading && groups.length === 0 && (
-        <div className="rounded-xl border border-gray-200 bg-white p-5 text-theme-sm text-gray-500 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-gray-400">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
           No sharing groups yet — create one to let organizations share their knowledge library and role-play scenarios.
         </div>
       )}
@@ -143,12 +143,12 @@ export default function PlatformSharingGroupsManager() {
         {groups.map((group) => (
           <div
             key={group.id}
-            className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/[0.05] dark:bg-white/[0.03]"
+            className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h3 className="text-theme-sm font-semibold text-gray-800 dark:text-white/90">{group.name}</h3>
-                <p className="mt-1 text-theme-xs text-gray-400 dark:text-gray-500">
+                <h3 className="text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">{group.name}</h3>
+                <p className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">
                   {group.organizations.length} organization{group.organizations.length === 1 ? "" : "s"}
                 </p>
               </div>
@@ -167,9 +167,9 @@ export default function PlatformSharingGroupsManager() {
                 {group.organizations.map((org) => (
                   <li
                     key={org.id}
-                    className="rounded-full border border-gray-200 px-3 py-1 text-theme-xs text-gray-600 dark:border-white/[0.05] dark:text-gray-300"
+                    className="rounded-full border border-gray-200 px-3 py-1 text-theme-xs text-gray-600 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
                   >
-                    {org.name} <span className="text-gray-400 dark:text-gray-500">({org.code})</span>
+                    {org.name} <span className="text-gray-400 dark:text-obsidian-outline">({org.code})</span>
                   </li>
                 ))}
               </ul>

@@ -21,10 +21,10 @@ export default function PlatformSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="fixed left-0 top-0 z-40 hidden h-screen w-[var(--sidebar-width-expanded)] flex-col border-r border-gray-200 bg-white px-5 py-6 lg:flex dark:border-white/[0.05] dark:bg-gray-900">
+    <aside className="fixed left-0 top-0 z-40 hidden h-screen w-[var(--sidebar-width-expanded)] flex-col border-r border-gray-200 bg-white px-5 py-6 lg:flex dark:border-obsidian-outline-variant dark:bg-obsidian-surface">
       <div className="mb-8">
-        <span className="text-lg font-semibold text-gray-800 dark:text-white/90">Nakhoda</span>
-        <span className="ml-2 text-theme-xs text-gray-400 dark:text-gray-500">Platform Console</span>
+        <span className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Nakhoda</span>
+        <span className="ml-2 text-theme-xs text-gray-400 dark:text-obsidian-outline">Platform Console</span>
       </div>
       <nav className="flex flex-col gap-1">
         {NAV_ITEMS.map((item) => {
@@ -36,7 +36,7 @@ export default function PlatformSidebar() {
               className={`rounded-lg px-3 py-2 text-theme-sm font-medium ${
                 active
                   ? "bg-brand-50 text-brand-800 dark:text-brand-500 dark:bg-brand-500/10"
-                  : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-white/[0.03]"
+                  : "text-gray-600 hover:bg-gray-50 dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container"
               }`}
             >
               {item.label}

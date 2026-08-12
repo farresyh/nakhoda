@@ -114,63 +114,99 @@ export default function PlatformOrganizationsManager() {
         </div>
       )}
 
-      <DataTableContainer>
-        <Table>
-          <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-            <TableRow>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                Name
-              </TableCell>
-              <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                Tier
-              </TableCell>
-              <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                Subscription
-              </TableCell>
-              <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                Status
-              </TableCell>
-              <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-gray-400">
-                {""}
-              </TableCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-            {isLoading && <TableSkeletonRows columns={5} />}
-            {!isLoading && organizations.length === 0 && (
+      <div className="hidden md:block">
+        <DataTableContainer>
+          <Table>
+            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-gray-400">
-                  No organizations yet — create the first one.
+                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Name
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Tier
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Subscription
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Status
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  {""}
                 </TableCell>
               </TableRow>
-            )}
-            {organizations.map((org) => (
-              <TableRow key={org.id}>
-                <TableCell className="px-5 py-4 text-start">
-                  <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">{org.name}</span>
-                  <span className="block text-theme-xs text-gray-400 dark:text-gray-500">{org.code}</span>
-                </TableCell>
-                <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-gray-400">
-                  {TIER_LABELS[org.tier] ?? org.tier}
-                </TableCell>
-                <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                  <SubscriptionBadge status={org.subscription_status} />
-                </TableCell>
-                <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                  <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
-                    {org.status === "active" ? "Active" : "Suspended"}
-                  </Badge>
-                </TableCell>
-                <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                  <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
-                    View
-                  </Link>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </DataTableContainer>
+            </TableHeader>
+            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {isLoading && <TableSkeletonRows columns={5} />}
+              {!isLoading && organizations.length === 0 && (
+                <TableRow>
+                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                    No organizations yet — create the first one.
+                  </TableCell>
+                </TableRow>
+              )}
+              {organizations.map((org) => (
+                <TableRow key={org.id}>
+                  <TableCell className="px-5 py-4 text-start">
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{org.name}</span>
+                    <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{org.code}</span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                    {TIER_LABELS[org.tier] ?? org.tier}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    <SubscriptionBadge status={org.subscription_status} />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
+                      {org.status === "active" ? "Active" : "Suspended"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
+                      View
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </DataTableContainer>
+      </div>
+
+      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
+      <div className="space-y-3 md:hidden">
+        {isLoading &&
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
+          ))}
+        {!isLoading && organizations.length === 0 && (
+          <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
+            No organizations yet — create the first one.
+          </p>
+        )}
+        {organizations.map((org) => (
+          <Link
+            key={org.id}
+            href={`/platform/organizations/${org.id}`}
+            className="block rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="block truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{org.name}</span>
+                <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{org.code}</span>
+              </div>
+              <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
+                {org.status === "active" ? "Active" : "Suspended"}
+              </Badge>
+            </div>
+            <div className="mt-3 flex items-center gap-3 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              <span>{TIER_LABELS[org.tier] ?? org.tier}</span>
+              <SubscriptionBadge status={org.subscription_status} />
+            </div>
+          </Link>
+        ))}
+      </div>
 
       <Modal isOpen={isOpen} onClose={closeModal} size="md" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">New Organization</h4>

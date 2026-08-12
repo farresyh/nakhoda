@@ -43,11 +43,11 @@ export default function PlatformLoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-gray-50 p-6 dark:bg-gray-900">
-      <div className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-8 dark:border-white/[0.05] dark:bg-white/[0.03]">
+    <div className="flex min-h-screen w-full items-center justify-center bg-gray-50 p-6 dark:bg-obsidian-surface">
+      <div className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-8 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-6">
-          <h1 className="mb-2 font-semibold text-gray-800 text-title-sm dark:text-white/90">Platform Console</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Internal admin sign in — not for agency accounts.</p>
+          <h1 className="mb-2 font-semibold text-gray-800 text-title-sm dark:text-obsidian-on-surface">Platform Console</h1>
+          <p className="text-sm text-gray-500 dark:text-obsidian-on-surface-variant">Internal admin sign in — not for agency accounts.</p>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="space-y-6">
@@ -77,9 +77,9 @@ export default function PlatformLoginForm() {
                   className="absolute z-30 -translate-y-1/2 cursor-pointer right-4 top-1/2"
                 >
                   {showPassword ? (
-                    <EyeIcon className="fill-gray-500 dark:fill-gray-400" />
+                    <EyeIcon className="fill-gray-500 dark:fill-obsidian-on-surface-variant" />
                   ) : (
-                    <EyeCloseIcon className="fill-gray-500 dark:fill-gray-400" />
+                    <EyeCloseIcon className="fill-gray-500 dark:fill-obsidian-on-surface-variant" />
                   )}
                 </span>
               </div>
