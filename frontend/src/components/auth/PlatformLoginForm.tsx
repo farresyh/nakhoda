@@ -5,6 +5,7 @@ import Button from "@/components/ui/button/Button";
 import { EyeCloseIcon, EyeIcon } from "@/icons";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
+import Image from "next/image";
 import React, { useState } from "react";
 
 // docs/adr.md ADR-044 #3/#6 — mirrors SignInForm.tsx's shape exactly, but
@@ -46,6 +47,10 @@ export default function PlatformLoginForm() {
     <div className="flex min-h-screen w-full items-center justify-center bg-gray-50 p-6 dark:bg-obsidian-surface">
       <div className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-8 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="mb-6">
+          <div className="mb-6">
+            <Image className="dark:hidden" src="/images/logo/logo.png" alt="Nakhoda" width={160} height={54} />
+            <Image className="hidden dark:block" src="/images/logo/logo-dark.png" alt="Nakhoda" width={160} height={54} />
+          </div>
           <h1 className="mb-2 font-semibold text-gray-800 text-title-sm dark:text-obsidian-on-surface">Platform Console</h1>
           <p className="text-sm text-gray-500 dark:text-obsidian-on-surface-variant">Internal admin sign in — not for agency accounts.</p>
         </div>
