@@ -1179,3 +1179,47 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 - **`LeaderDashboard.tsx`, `AppSidebar.tsx`, `AppHeader.tsx`, `StatCard.tsx`**: reskin token/radius baharu, dark mode dapat treatment Obsidian tonal-layer penuh.
 - **Belum dibina sesi ni, direkod eksplisit supaya tak silap anggap settle**: Platform Admin console reskin; bottom-tab-bar mobile nav shell; stacked-card retrofit untuk 11 table sedia ada (selain yang disentuh secara organik lepas ni); reskin page lain selain Leader Dashboard + spot-check yang disebut #9.
 - Kerja ni build order lanjutan ADR-044 (bukan slot Phase 1-9), dijalankan sesi berasingan lepas ni.
+
+## ADR-048: Bottom-tab-bar mobile nav shell — gantikan hamburger drawer di bawah 640px, kedua-dua role
+
+**Status:** Accepted — design-lock sahaja, **belum dibina**. Dikunci semasa sesi grilling (format soalan-bernombor dalam chat, 4 pusingan, 13 soalan) dengan founder, 2026-08-12, terus lepas ADR-047's Decision #8 (yang sengaja tangguh keputusan ni berasingan).
+
+**Konteks:** ADR-047 Decision #8 dah kunci arah (ganti pattern hamburger yang tak consistent dalam Stitch export sendiri) tapi sengaja tangguh sebab ia perubahan *shell* (`AppSidebar.tsx`/`AppHeader.tsx`) merentas setiap route/role, bukan kerja "satu page" — patut jadi keputusannya sendiri yang di-grill berasingan. Founder flagged masalah sebenar mencetuskan sesi ni: hamburger di penjuru atas-kiri susah reach guna satu tangan atas phone (bukan cuma nak padan estetik Stitch, yang sendiri tak consistent — sesetengah screen guna bottom-tab, Knowledge Assistant guna hamburger je).
+
+Nav sedia ada tak simetri antara role — Agent cuma 4 kumpulan top-level (Dashboard, Knowledge Assistant, Sales Role-play, Calculators-kondisi ADR-046), Leader ada 8 (+Knowledge Management 8 sub-item, Sales Role-play 3 sub-item, Team, Usage, Settings) — jauh lebih banyak dari had biasa bottom-tab (4-5 slot). Ini punca sebenar kenapa keputusan ni tak boleh jadi side-effect senyap dari mana-mana sesi lain.
+
+**Fakta dikumpul sebelum grilling (bukan andaian):**
+- Drawer mobile sekarang: overlay slide-in (`-translate-x-full ↔ translate-x-0`, 300ms ease-in-out), backdrop `bg-gray-900/50 lg:hidden`, trigger hamburger di `AppHeader.tsx`, breakpoint `lg` (1024px). **Tak auto-close lepas navigate** — cuma backdrop-click atau re-toggle yang tutup dia (gap sedia ada, bukan sesuatu redesign ni kena warisi).
+- Header mobile sekarang: hamburger (kiri) → logo → toggle kedua (kanan, buka panel notification+theme+avatar, default hidden). **Tiada search UI di mobile langsung** (`hidden lg:block`).
+- `design-system/MASTER.md` tiada seksyen nav-shell khusus — cuma ulang fakta ADR-041's grilling finding "mobile/iPad peranti utama untuk guna client sebenar" (app-wide, bukan role-specific claim).
+- `leaderOnly` filtering: client-side `.filter()` bersih di `AppSidebar.tsx`, item tak layak tak masuk DOM langsung (bukan CSS-hidden) — pattern proven, reuse terus untuk pinned/overflow logic.
+- Tiada pattern bottom-sheet/overflow-menu/"more tab" sedia ada dalam app (grep app-wide: zero hits) — komponen baharu diperlukan, bukan reuse.
+- Tiada `env(safe-area-inset-bottom)` handling sedia ada dalam `globals.css` — perlu ditambah untuk bottom-tab duduk atas iOS home indicator dengan betul.
+- `/profile` (dari ADR-047 follow-up #21) masih scaffold TailAdmin palsu — hardcode nama "Musharof Chowdhury", save button `console.log` je, tak pernah wired ke user sebenar. Jadi isu terus sebaik Profile dicadang jadi tab bottom-nav.
+
+**Decision:**
+
+1. **Skop: dua-dua role (Agent + Leader) dapat bottom-tab-bar, satu shell component sama, isi (`navItems`) beza ikut role** — bukan agent-only, bukan pattern berlainan bentuk antara role. Baki kumpulan yang tak muat masuk "More".
+2. **Breakpoint: `sm` Tailwind (640px)** — lebih sempit dari drawer sedia ada punya `lg` (1024px). iPad (768px+ portrait/landscape) dan desktop kekal `AppSidebar.tsx`/sidebar penuh, tak sentuh langsung — cukup ruang untuk sidebar selesa di situ, masalah thumb-reach cuma wujud di phone sebenar.
+3. **Ganti penuh, bukan tambah** — bottom-tab jadi satu-satunya sistem nav di bawah 640px; hamburger drawer sedia ada tak wujud serentak di viewport tu (elak dua cara buat benda sama, punca confusion bukan penyelesaian).
+4. **Struktur tab, sama untuk dua-dua role:**
+   - Agent: Dashboard | Knowledge Assistant | **More** | Sales Role-play | **Profile**
+   - Leader: Dashboard | Knowledge Assistant | **More** | Team | **Profile**
+   - More kekal di **slot tengah** — keputusan founder eksplisit, override konvensyen iOS/Android biasa (More/menu selalu di hujung).
+   - Profile **sentiasa hujung kanan**, fixed, semua role.
+5. **Module/custom page (Calculators — ADR-046, dan apa-apa client-specific akan datang) sentiasa dalam More, tak pernah dipin sebagai tab utama** — elak kena pilih placement setiap kali client baharu dapat custom module.
+6. **Header atas (mobile) kekal tak berubah** — logo, notification bell, theme toggle, avatar dropdown terus di situ macam sekarang. Bottom-tab murni untuk page nav, tak duplicate fungsi header.
+7. **"More" tekan → bottom-sheet baharu (component belum wujud, kena bina)** — bukan reuse drawer overlay sedia ada, bukan full-screen page berasingan. Pattern standard app mobile moden (slide-up dari bawah).
+8. **Group (kumpulan dengan >1 sub-item — Sales Role-play, Knowledge Management) → landing page sendiri dengan pill/segmented switcher atas skrin, bukan mini-sheet berasingan.** Reuse **rupa/UX** `ToolsClient.tsx`'s AE Tools/AE Plan category pill pattern (ADR-046) — bukan reuse code, sebab route destinasi (`/roleplay-scenarios` vs `/roleplay/history`, dll) kekal berasingan, bukan digabung jadi satu page/component macam Calculators' 7 kalkulator. Satu mekanisme sama tak kira group tu dicapai dari tab pinned atau dari row dalam More sheet — elak bina dua cara pilih sub-destinasi.
+9. **`/profile` diwire sebenar (buang scaffold TailAdmin palsu) — prasyarat sebelum tab Profile boleh ship**, bukan bottom-sheet placeholder ringkas sebagai jalan pintas. Field/kandungan exact page `/profile` **belum direka** — kerja berasingan, cuma keperluan "real, bukan fake" yang dikunci di sini, bukan spec penuh setiap field.
+10. **Zero perubahan backend/logic.** Semua route/API/data-fetching sedia ada kekal 100% sama. Kerja ni murni frontend: shell nav baharu + satu component bottom-sheet baharu + satu component pill-nav baharu (reusable merentas group manapun).
+
+**Rationale:** #1 elak asymmetric shell (dua pattern berlainan untuk dua role = dua kali kerja maintain selama-lamanya, dan Leader tetap kadang guna phone walau kurang dari Agent — tak masuk akal bina separuh sahaja). #2's breakpoint lebih sempit dari drawer lama sebab masalah sebenar (thumb-reach) cuma wujud di phone — iPad ada ruang cukup, tak payah paksa bottom-tab di situ (ADR-041's app-wide "mobile primary" finding tak bermakna semua breakpoint kena treatment sama). #5 elak keputusan berulang setiap kali client baharu dapat module custom (ADR-046's pattern dijangka lebih dari satu client, JW Agency bukan yang terakhir). #8's reuse-rupa-bukan-reuse-code eksplisit sebab Calculators' pill switcher hidup dalam SATU page/component (semua 7 kalkulator render conditional dalam satu `ToolsClient.tsx`), manakala Sales Role-play/Knowledge Management punya sub-item ialah ROUTE berasingan dengan data-fetching sendiri — reuse code terus akan paksa gabung page yang sepatutnya kekal berasingan, kerja jauh lebih besar dan berisiko dari yang diperlukan. #9 elak founder terperangkap situasi "bottom-tab nav siap tapi destinasi hujung kanan dia hantar user ke page yang kita tahu palsu" — lebih baik satu prasyarat kecil (wire data + save sebenar, bukan spec penuh setiap field) dari ship UX yang pecah dari hari pertama.
+
+**Consequence:**
+- **Belum dibina sesi ni — design-lock sahaja.** Implementation sesi depan.
+- Fail/component yang terlibat bila dibina: `AppSidebar.tsx`/`AppHeader.tsx` (breakpoint logic + conditional render bottom-tab vs sidebar), komponen baharu untuk bottom-tab bar itu sendiri, `MoreSheet`-macam component, satu shared pill-nav component untuk group landing page, `SidebarContext.tsx` (mungkin perlu state baharu untuk sheet open/close, berasingan dari `isMobileOpen` sedia ada yang khusus drawer lama), `env(safe-area-inset-bottom)` ditambah ke `globals.css`.
+- **`/profile` wiring jadi companion piece kerja ni** — kena siap (sekurang-kurangnya real, bukan penuh setiap field) sebelum/bersama nav shell, bukan selepas. Field/UX penuh `/profile` sendiri kerja berasingan, tak dikunci di ADR ni.
+- `navItems` array (`AppSidebar.tsx`) kena refactor sikit untuk expose subset "pinned" vs "overflow" secara eksplisit per role — sekarang flat array + `leaderOnly`/`requiresModule` flags je, tiada konsep pinned/overflow lagi.
+- Radius/warna/token — reuse Obsidian Gold (ADR-047) terus, tiada keputusan token/warna baharu di ADR ni.
+- Drawer mobile's "tak auto-close lepas navigate" gap (dicatat dalam Konteks) selesai secara automatik bila bottom-tab ganti dia — tab navigate terus, tiada drawer untuk tutup.
