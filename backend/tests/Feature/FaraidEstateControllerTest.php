@@ -173,6 +173,60 @@ class FaraidEstateControllerTest extends TestCase
         $this->assertCount(1, $case->snapshots);
     }
 
+    /**
+     * PRD §33 FT-024 — cent conservation. `MoneyAllocator`'s largest-
+     * remainder logic is already exercised at the unit level
+     * (MoneyAllocatorTest), but FT-024 itself is a full-pipeline golden
+     * test: an estate that doesn't divide evenly among a real engine
+     * result's shares, asserted through the actual lock() flow (only lock()
+     * calls MoneyAllocator — 1A's calculate() still uses floor-only display
+     * amounts, ADR-049 #6, no conservation guarantee there by design).
+     *
+     * Musytarikah pattern (FT-008): husband 1/2, mother 1/6, 2 maternal
+     * sisters + 1 full brother share 1/3 of the pool equally — collectively
+     * 2/9 for the sisters (one combined heir row) and 1/9 for the brother.
+     * RM1,000.00 does not divide evenly by 6 or 9.
+     */
+    public function test_ft024_cent_conservation(): void
+    {
+        $organization = $this->orgWithEstateEnabled();
+        $user = $this->user($organization);
+        $caseId = $this->createDraftCase($user);
+
+        $this->actingAs($user)->putJson("/api/faraid/cases/{$caseId}", [
+            'deceased_gender' => 'FEMALE',
+            'heirs' => [
+                ['type' => 'HUSBAND', 'count' => 1],
+                ['type' => 'MOTHER', 'count' => 1],
+                ['type' => 'MATERNAL_SISTER', 'count' => 2],
+                ['type' => 'FULL_BROTHER', 'count' => 1],
+            ],
+            'assets' => [
+                ['type' => 'CASH', 'description' => 'Simpanan', 'estimated_value_sen' => 100_000, 'estate_status' => 'INCLUDED'],
+            ],
+            'obligations' => [],
+        ])->assertOk();
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/faraid/cases/{$caseId}/lock")
+            ->assertCreated();
+
+        $response->assertJsonPath('faraid_case.net_estate_status', 'final');
+        $response->assertJsonPath('result.net_estate_sen', 100_000);
+        $response->assertJsonPath('result.case_flags.0', 'MUSYTARIKAH');
+
+        // Floors: husband 50,000 (exact), mother 16,666 (rem 2/3), sisters
+        // 22,222 (rem 2/9), brother 11,111 (rem 1/9) — 99,999 total, 1 sen
+        // short. Mother's remainder (2/3) is the largest, so she gets it.
+        $heirs = collect($response->json('result.heirs'))->keyBy('heir_type');
+        $this->assertSame(50_000, $heirs['HUSBAND']['amount_sen']);
+        $this->assertSame(16_667, $heirs['MOTHER']['amount_sen']);
+        $this->assertSame(22_222, $heirs['MATERNAL_SISTER']['amount_sen']);
+        $this->assertSame(11_111, $heirs['FULL_BROTHER']['amount_sen']);
+
+        $this->assertSame(100_000, $heirs->sum('amount_sen'));
+    }
+
     public function test_lock_with_pending_obligation_computes_fraction_but_withholds_money(): void
     {
         $organization = $this->orgWithEstateEnabled();

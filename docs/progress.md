@@ -2,7 +2,13 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-15, same-day follow-up #2: ADR-053 — Faraid V1 approved for internal use without external Syariah sign-off; agent-double-verify disclaimer added.**
+## Status: **2026-08-15, same-day follow-up #3: FT-024 (cent conservation) named golden test added — PRD §33 golden test gate now 24/25 (only FT-025/Munasakhat, Release 2, remains).**
+
+`test_ft024_cent_conservation` added to `FaraidEstateControllerTest.php`, run through the real `lock()` flow (only path that calls `MoneyAllocator` — 1A's `calculate()` stays floor-only display by design, ADR-049 #6). Musytarikah pattern (husband 1/2, mother 1/6, 2 maternal sisters + 1 full brother sharing 1/3 of the pool) against RM1,000.00, which doesn't divide evenly by 6 or 9 — asserts the exact largest-remainder distribution (mother's 2/3 remainder wins the leftover sen over the sisters' 2/9 and brother's 1/9) and `sum(amount_sen) === net_estate_sen`. 715/715 backend tests, `pint` clean. No code/behavior change — `MoneyAllocator`'s logic was already correct and unit-tested (`MoneyAllocatorTest`), this only closes the "no test named for it explicitly" gap ADR-051/052 flagged.
+
+**Faraid V1 is now fully closed**: all applicable golden tests present (FT-001–024, minus FT-025/Munasakhat which is Release 2 by design), governance blocker resolved (ADR-053), end-to-end impediment wiring done (ADR-052). Nothing scoped or requested beyond this — see ADR-053's own note on Release 2/3 not being assumed next by default.
+
+## Status (previous): **2026-08-15, same-day follow-up #2: ADR-053 — Faraid V1 approved for internal use without external Syariah sign-off; agent-double-verify disclaimer added.**
 
 Founder decision: this calculator is internal-agent-use only, PRD-faraid.md is already fully research-verified against official Malaysian sources, and no qualified external reviewer is available right now — rather than block indefinitely on PRD §47's sign-off requirement, founder accepts the tool as-is with the human agent responsible for double-verifying every result before it reaches a client. `FaraidResultView.tsx` gained a second, more emphatic disclaimer banner (`AGENT_VERIFICATION_NOTICE`) alongside the PRD's original one — see ADR-053 for the full rationale and what this does/doesn't change (Akdariyyah stays disabled, Wasiat Wajibah stays jurisdiction-plugin — those are source-gap issues, not sign-off-process issues, so this decision doesn't touch them).
 
