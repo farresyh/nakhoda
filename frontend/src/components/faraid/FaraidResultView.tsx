@@ -10,6 +10,14 @@ import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidHeirResult } fr
 const DISCLAIMER_TEXT =
   "Kalkulator ini adalah alat bantu ANGGARAN sahaja dan BUKAN pengesahan hukum faraid rasmi. Ia belum disahkan oleh badan Syariah bertauliah. Sila rujuk Mahkamah Syariah, pegawai agama, atau peguam faraid bertauliah sebelum membuat sebarang keputusan pembahagian harta pusaka sebenar.";
 
+// docs/adr.md ADR-053 — founder-approved internal-use posture: no external
+// Syariah sign-off is expected before this tool is used internally, but
+// every result requires the agent to double-verify manually before it
+// reaches a client/family. Rendered as its own (more emphatic) banner,
+// distinct from the PRD's own general disclaimer above.
+const AGENT_VERIFICATION_NOTICE =
+  "PENGGUNAAN DALAMAN SAHAJA: Ejen WAJIB semak dan sahkan pengiraan ini secara manual sebelum digunakan bersama klien. Sistem ini belum melalui semakan badan Syariah bertauliah — tanggungjawab pengesahan akhir terletak pada ejen.";
+
 const STATUS_LABEL: Record<FaraidCalculationResult["status"], string> = {
   INPUT_ERROR: "Input Tidak Sah",
   CALCULATED: "Dikira",
@@ -120,6 +128,10 @@ export default function FaraidResultView({
 
       <div className="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-theme-xs font-medium text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
         {DISCLAIMER_TEXT}
+      </div>
+
+      <div className="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-theme-xs font-semibold text-error-700 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400">
+        {AGENT_VERIFICATION_NOTICE}
       </div>
 
       {netEstateStatus === "unresolved" && (

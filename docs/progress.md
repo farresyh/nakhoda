@@ -2,7 +2,13 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-15, same-day follow-up: ADR-052 — Faraid impediment wired end-to-end (migration + API + UI), closes ADR-051's own "domain layer only" gap.**
+## Status: **2026-08-15, same-day follow-up #2: ADR-053 — Faraid V1 approved for internal use without external Syariah sign-off; agent-double-verify disclaimer added.**
+
+Founder decision: this calculator is internal-agent-use only, PRD-faraid.md is already fully research-verified against official Malaysian sources, and no qualified external reviewer is available right now — rather than block indefinitely on PRD §47's sign-off requirement, founder accepts the tool as-is with the human agent responsible for double-verifying every result before it reaches a client. `FaraidResultView.tsx` gained a second, more emphatic disclaimer banner (`AGENT_VERIFICATION_NOTICE`) alongside the PRD's original one — see ADR-053 for the full rationale and what this does/doesn't change (Akdariyyah stays disabled, Wasiat Wajibah stays jurisdiction-plugin — those are source-gap issues, not sign-off-process issues, so this decision doesn't touch them).
+
+**Practical effect**: "close Faraid V1" no longer has an unresolvable external blocker. What's left is purely optional: FT-024 (cent-conservation) named golden test, or Release 2 (Munasakhat/Takharuj) whenever the founder asks for it — founder has pre-authorized proceeding on Release 2/3 based on this agent's own judgment when the time comes, a deliberate loosening of ADR-049/050's earlier "grill every release separately" discipline for this specific module.
+
+## Status (previous): **2026-08-15, same-day follow-up: ADR-052 — Faraid impediment wired end-to-end (migration + API + UI), closes ADR-051's own "domain layer only" gap.**
 
 ADR-051 (below) closed FT-021/FT-022 at the domain layer only and explicitly flagged that a real user couldn't declare an impediment through the app yet. This follow-up closes that: `faraid_case_heirs` migration (2 nullable columns), `FaraidController` request validation + persistence (`buildInput()`/`update()`/`lock()`/`heirsMatchExisting()` all impediment-aware now), and a new frontend component `FaraidImpedimentDeclarations` wired into both `FaraidCalculatorForm` (1A) and `FaraidEstateWizard` Step 3 (1B) — a separate add/remove-row list rather than baked into the existing `Record<HeirType,count>` grid, since a sub-count-of-a-type declaration doesn't fit that flat shape.
 

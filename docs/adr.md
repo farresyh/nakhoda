@@ -1345,3 +1345,26 @@ Founder eksplisit sebut skop ni **lebih besar dan perlu lebih berhati-hati** ber
 - **Frontend**: `FaraidImpedimentDeclarations.tsx` baharu; `api.ts` dapat `FaraidImpedimentType`/`FaraidImpedimentDetermination`/`FaraidHeirImpedimentInput`/label constants, `FaraidCaseHeirRow` dan `FaraidCalculateInput`/`FaraidDraftUpdateInput` punya `heirs` type diluaskan; `FaraidCalculatorForm`, `FaraidEstateWizard`, `FaraidResultView`, `FaraidCaseDetailClient` semua disentuh (kecil, additive).
 - **Person-level fact model penuh (§9) kekal ditangguh** — sama macam ADR-051, ADR ni tak buka named-person mode, cuma sambung access-path untuk impediment yang dah wujud di domain layer.
 - `docs/PRD-faraid.md` §13/§28 kekal reference; ADR ni authoritative untuk skop impediment end-to-end wiring.
+
+---
+
+## ADR-053: Faraid V1 diluluskan untuk kegunaan dalaman TANPA menunggu external Syariah sign-off — supersedes ADR-049 #3's "sign-off ditangguh" posture
+
+**Status:** Accepted — keputusan founder eksplisit, 2026-08-15, terus lepas ADR-052. Dibina + verified (`tsc`/`eslint` clean).
+
+**Konteks:** PRD-faraid.md §46/§47 dan ADR-049 #3 letak "qualified Syariah/practitioner sign-off" sebagai syarat sebelum sistem boleh label `production verified`. Founder eksplisit sebut: kalkulator ni untuk **kegunaan dalaman (internal) sahaja**, PRD sendiri dah research-verified sepenuhnya terhadap sumber rasmi Malaysia (MAIS/JAKIM/Mufti WP, §37/§38's source register), dan **sekarang tiada akses kepada qualified reviewer** untuk external sign-off. Founder pilih: terima kalkulator ni sebagai "approved untuk guna dalaman", gantikan external sign-off dengan keperluan **ejen sendiri double-verify** setiap keputusan sebelum guna dengan klien.
+
+**Decision:**
+
+1. **"Production verified" (PRD §47's makna asal — external qualified-reviewer sign-off) TIDAK dikejar untuk sesi/masa depan yang boleh dijangka.** Ini bukan "belum sempat", ini keputusan sedar founder — PRD §46/§47 tetap authoritative sebagai *definisi* apa itu full sign-off, tapi ADR ni eksplisit kata sistem boleh diguna dalaman tanpa capai definisi tu.
+2. **Ganti dengan disclaimer kedua yang lebih tegas, khusus untuk ejen** — `AGENT_VERIFICATION_NOTICE` baharu dalam `FaraidResultView.tsx`, dipaparkan SELALU (sama macam PRD §28.5's disclaimer sedia ada, bukan gantikan dia — dua banner berasingan). Teks: "PENGGUNAAN DALAMAN SAHAJA: Ejen WAJIB semak dan sahkan pengiraan ini secara manual sebelum digunakan bersama klien... tanggungjawab pengesahan akhir terletak pada ejen."
+3. **Akdariyyah KEKAL disabled (`AKDARIYYAH_ENABLED = false`)** — ADR ni tak buka flag tu. Sebab beza: Akdariyyah's masalah bukan "tiada sign-off untuk keseluruhan sistem", tapi PRD §3.2 sendiri kata "this research pass did not locate a dedicated current Malaysian religious-authority page that should be treated as a nationwide operational rule" — gap sumber, bukan gap proses sign-off. ADR ni tak selesaikan tu.
+4. **Wasiat Wajibah kekal jurisdiction-plugin/disabled** — sama rasional #3, PRD §3.3 punya gap ialah state-by-state gazette status, bukan proses sign-off umum.
+
+**Rationale:** Founder punya justifikasi (guna dalaman sahaja, ejen manusia tetap dalam loop untuk verify sebelum apa-apa sampai klien) ialah risk-mitigation yang munasabah untuk konteks internal tool — beza dengan produk consumer-facing yang PRD asalnya bayangkan (di mana end-user awam tiada kepakaran untuk self-verify). #3/#4 kekal berasingan sebab kedua-dua tu ialah gap SUMBER/DATA (content risk — sistem boleh kira salah kerana kekurangan fakta rasmi), bukan gap PROSES (sign-off risk — sistem kira betul tapi tiada pihak berkuasa mengesahkan). ADR ni cuma alih risk proses kepada ejen; risk sumber untuk 2 item khas tu masih perlu selesai dengan cara lain (cari sumber, bukan sekadar disclaimer) sebelum dibuka.
+
+**Consequence:**
+- **PRD §47's "Definition of done for domain sign-off" tak lagi menjadi blocker untuk guna sistem ni dalaman** — ia kekal sebagai target masa depan JIKA founder nanti nak buka kepada khalayak lebih luas/external, bukan keperluan sekarang.
+- **UI**: `FaraidResultView.tsx` — 2 banner disclaimer berasingan (PRD's asal + `AGENT_VERIFICATION_NOTICE` baharu), sentiasa dipaparkan tanpa syarat status, sama style pattern (warning vs error tint untuk beza penekanan).
+- **Tidak berubah**: Akdariyyah flag, Wasiat Wajibah jurisdiction-plugin, semua golden test/rule profile version — ADR ni murni keputusan *proses/liability*, bukan keputusan *domain/kiraan*.
+- **Roadmap ke depan**: dengan ADR ni, "tutup Faraid Calculator V1" dari sudut governance dah selesai untuk konteks dalaman — baki kerja murni engineering pilihan (FT-024 named test) atau Release 2/3 bila founder minta (lihat `docs/progress.md`).
