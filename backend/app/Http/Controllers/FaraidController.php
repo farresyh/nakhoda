@@ -10,6 +10,8 @@ use App\Faraid\Domain\FaraidEngine;
 use App\Faraid\Domain\HeirInput;
 use App\Faraid\Domain\HeirResult;
 use App\Faraid\Domain\HeirType;
+use App\Faraid\Domain\ImpedimentDetermination;
+use App\Faraid\Domain\ImpedimentType;
 use App\Faraid\Domain\Invariants;
 use App\Faraid\Domain\MoneyAllocator;
 use App\Faraid\Domain\Rational;
@@ -57,6 +59,10 @@ class FaraidController extends Controller
 
     private const HARTA_SEPENCARIAN_STATUSES = ['NONE', 'PENDING', 'CONFIRMED', 'REJECTED'];
 
+    private const IMPEDIMENT_TYPES = ['MURDER', 'DIFFERENT_RELIGION', 'APOSTASY', 'SLAVERY_LEGACY'];
+
+    private const IMPEDIMENT_DETERMINATIONS = ['CONFIRMED_BY_AUTHORITY', 'DISPUTED', 'UNKNOWN'];
+
     public function calculate(Request $request)
     {
         $input = $this->buildInput($request);
@@ -98,6 +104,7 @@ class FaraidController extends Controller
                     ]);
                 }
             }
+            $this->persistImpedimentDeclaredHeirs($case, $input);
 
             $inputJson = $this->serializeInput($input);
 
@@ -216,7 +223,7 @@ class FaraidController extends Controller
 
         $locked = $faraidCase->isLocked();
 
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'deceased_gender' => ['required', new Enum(DeceasedGender::class)],
             'heirs' => ['required', 'array'],
             'heirs.*.type' => ['required', new Enum(HeirType::class)],
@@ -241,7 +248,7 @@ class FaraidController extends Controller
             'harta_sepencarian_claim_status' => ['sometimes', Rule::in(self::HARTA_SEPENCARIAN_STATUSES)],
             'harta_sepencarian_confirmed_amount_sen' => ['nullable', 'integer', 'min:0'],
             'harta_sepencarian_reference' => ['nullable', 'string'],
-        ]);
+        ], $this->impedimentValidationRules()));
 
         if ($locked) {
             abort_if(
@@ -262,7 +269,12 @@ class FaraidController extends Controller
                 $faraidCase->heirs()->delete();
                 foreach ($data['heirs'] as $heir) {
                     if ($heir['count'] > 0) {
-                        $faraidCase->heirs()->create(['heir_type' => $heir['type'], 'count' => $heir['count']]);
+                        $faraidCase->heirs()->create([
+                            'heir_type' => $heir['type'],
+                            'count' => $heir['count'],
+                            'impediment_type' => $heir['impediment_type'] ?? null,
+                            'impediment_determination' => $heir['impediment_determination'] ?? null,
+                        ]);
                     }
                 }
             }
@@ -307,7 +319,12 @@ class FaraidController extends Controller
         $faraidCase->load('heirs', 'assets', 'obligations');
 
         $heirs = $faraidCase->heirs
-            ->map(fn (FaraidCaseHeir $heir) => new HeirInput(HeirType::from($heir->heir_type), $heir->count))
+            ->map(fn (FaraidCaseHeir $heir) => new HeirInput(
+                HeirType::from($heir->heir_type),
+                $heir->count,
+                $heir->impediment_type !== null ? ImpedimentType::from($heir->impediment_type) : null,
+                $heir->impediment_determination !== null ? ImpedimentDetermination::from($heir->impediment_determination) : null,
+            ))
             ->all();
         $input = new CalculationInput(DeceasedGender::from($faraidCase->deceased_gender), $heirs);
 
@@ -364,13 +381,41 @@ class FaraidController extends Controller
     }
 
     /**
-     * @param  array<int, array{type: string, count: int}>  $submittedHeirs
+     * PRD §13, ADR-051. Only entries carrying a declared impediment — clean
+     * (no-impediment) counts are already persisted by the caller's own
+     * heirCounts loop, same as before ADR-051.
+     */
+    private function persistImpedimentDeclaredHeirs(FaraidCase $case, CalculationInput $input): void
+    {
+        foreach ($input->heirs as $heir) {
+            if ($heir->impedimentType === null) {
+                continue;
+            }
+            FaraidCaseHeir::create([
+                'case_id' => $case->id,
+                'heir_type' => $heir->type->value,
+                'count' => $heir->count,
+                'impediment_type' => $heir->impedimentType->value,
+                'impediment_determination' => $heir->impedimentDetermination->value,
+            ]);
+        }
+    }
+
+    /**
+     * Grouped by (type, impediment_type, impediment_determination) rather
+     * than type alone — an impediment declaration is part of "the heir list"
+     * for lock-freeze purposes (ADR-050 #8), same as a plain count change.
+     *
+     * @param  array<int, array{type: string, count: int, impediment_type?: string|null, impediment_determination?: string|null}>  $submittedHeirs
      */
     private function heirsMatchExisting(array $submittedHeirs, FaraidCase $faraidCase): bool
     {
+        $key = fn (string $type, ?string $impedimentType, ?string $impedimentDetermination) => implode('|', [$type, $impedimentType ?? '', $impedimentDetermination ?? '']);
+
         $existing = $faraidCase->heirs()->get()
-            ->reduce(function (array $carry, FaraidCaseHeir $heir) {
-                $carry[$heir->heir_type] = ($carry[$heir->heir_type] ?? 0) + $heir->count;
+            ->reduce(function (array $carry, FaraidCaseHeir $heir) use ($key) {
+                $k = $key($heir->heir_type, $heir->impediment_type, $heir->impediment_determination);
+                $carry[$k] = ($carry[$k] ?? 0) + $heir->count;
 
                 return $carry;
             }, []);
@@ -378,7 +423,8 @@ class FaraidController extends Controller
         $submitted = [];
         foreach ($submittedHeirs as $heir) {
             if ($heir['count'] > 0) {
-                $submitted[$heir['type']] = ($submitted[$heir['type']] ?? 0) + $heir['count'];
+                $k = $key($heir['type'], $heir['impediment_type'] ?? null, $heir['impediment_determination'] ?? null);
+                $submitted[$k] = ($submitted[$k] ?? 0) + $heir['count'];
             }
         }
 
@@ -461,23 +507,49 @@ class FaraidController extends Controller
 
     private function buildInput(Request $request): CalculationInput
     {
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'deceased_gender' => ['required', new Enum(DeceasedGender::class)],
             'heirs' => ['required', 'array', 'min:1'],
             'heirs.*.type' => ['required', new Enum(HeirType::class)],
             'heirs.*.count' => ['required', 'integer', 'min:0'],
             'net_estate_sen' => ['nullable', 'integer', 'min:0'],
-        ]);
+        ], $this->impedimentValidationRules()));
 
-        $heirs = array_map(
-            fn (array $heir) => new HeirInput(HeirType::from($heir['type']), $heir['count']),
-            $data['heirs'],
-        );
+        $heirs = array_map(fn (array $heir) => $this->toHeirInput($heir), $data['heirs']);
 
         return new CalculationInput(
             DeceasedGender::from($data['deceased_gender']),
             $heirs,
             $data['net_estate_sen'] ?? null,
+        );
+    }
+
+    /**
+     * PRD §13, ADR-051 — shared between calculate()/validate() (buildInput())
+     * and update() (draft-then-lock's heir replace). `required_with` resolves
+     * per array index for wildcard rules, so a heir row with only one of the
+     * two impediment fields set fails validation without needing a closure.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function impedimentValidationRules(): array
+    {
+        return [
+            'heirs.*.impediment_type' => ['nullable', Rule::in(self::IMPEDIMENT_TYPES), 'required_with:heirs.*.impediment_determination'],
+            'heirs.*.impediment_determination' => ['nullable', Rule::in(self::IMPEDIMENT_DETERMINATIONS), 'required_with:heirs.*.impediment_type'],
+        ];
+    }
+
+    /**
+     * @param  array{type: string, count: int, impediment_type?: string|null, impediment_determination?: string|null}  $heir
+     */
+    private function toHeirInput(array $heir): HeirInput
+    {
+        return new HeirInput(
+            HeirType::from($heir['type']),
+            $heir['count'],
+            isset($heir['impediment_type']) ? ImpedimentType::from($heir['impediment_type']) : null,
+            isset($heir['impediment_determination']) ? ImpedimentDetermination::from($heir['impediment_determination']) : null,
         );
     }
 
@@ -493,9 +565,25 @@ class FaraidController extends Controller
      */
     private function serializeInput(CalculationInput $input): array
     {
+        $impedimentDeclarations = [];
+        foreach ($input->heirs as $heir) {
+            if ($heir->impedimentType !== null) {
+                $impedimentDeclarations[] = [
+                    'heir_type' => $heir->type->value,
+                    'count' => $heir->count,
+                    'impediment_type' => $heir->impedimentType->value,
+                    'impediment_determination' => $heir->impedimentDetermination->value,
+                ];
+            }
+        }
+
         return [
             'deceased_gender' => $input->deceasedGender->value,
             'heirs' => $input->heirCounts,
+            // PRD §26/NFR-05 auditability — kept separate from `heirs`
+            // (which stays the plain type=>count map every existing
+            // snapshot reader already expects) rather than reshaping it.
+            'heirs_with_impediment' => $impedimentDeclarations,
             'net_estate_sen' => $input->netEstateSen,
         ];
     }

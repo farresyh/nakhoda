@@ -2,7 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-15: ADR-051 — Faraid impediment engine (FT-021/FT-022) built and tested, domain layer only.**
+## Status: **2026-08-15, same-day follow-up: ADR-052 — Faraid impediment wired end-to-end (migration + API + UI), closes ADR-051's own "domain layer only" gap.**
+
+ADR-051 (below) closed FT-021/FT-022 at the domain layer only and explicitly flagged that a real user couldn't declare an impediment through the app yet. This follow-up closes that: `faraid_case_heirs` migration (2 nullable columns), `FaraidController` request validation + persistence (`buildInput()`/`update()`/`lock()`/`heirsMatchExisting()` all impediment-aware now), and a new frontend component `FaraidImpedimentDeclarations` wired into both `FaraidCalculatorForm` (1A) and `FaraidEstateWizard` Step 3 (1B) — a separate add/remove-row list rather than baked into the existing `Record<HeirType,count>` grid, since a sub-count-of-a-type declaration doesn't fit that flat shape.
+
+**Live browser QA, both paths** (not just tests): 1A `/faraid/new` — 2 sons, one declared DIFFERENT_RELIGION/CONFIRMED_BY_AUTHORITY, submitted → result showed 1 son "Layak" (100%, RM100,000.00) + 1 son "Halangan Pusaka" badge, case detail page correctly showed both rows separately (`Anak Lelaki × 2` / `Anak Lelaki × 1 (Beza Agama)`). Second case, MURDER/DISPUTED on FATHER → "Perlu Semakan Manual" with the exact engine warning text. 1B `/faraid/estate/new` — same declare-then-lock flow through the full 5-step wizard, locked correctly to DISQUALIFIED + eligible-son-gets-100%. `tsc`/`eslint` clean, 714/714 backend tests (4 new Feature tests). See ADR-052 for the full decision record (why a separate component, why `heirsMatchExisting()` now groups by impediment too, etc).
+
+**Still explicitly out of scope**: full person-level fact model (§9 — religion_status/lineage_status/alive_at_death per named person), Munasakhat/Takharuj (Release 2), other rule profiles (Release 3), Knowledge Centre, Akdariyyah production-enable. None of this session's work touched those.
+
+## Status (previous): **2026-08-15: ADR-051 — Faraid impediment engine (FT-021/FT-022) built and tested, domain layer only.**
 
 Audit of `docs/PRD-faraid.md` vs shipped ADR-049/050 code found 21/25 golden tests present (FT-001–020, FT-023) — FT-021 (confirmed different-religion disqualification) and FT-022 (disputed impediment → `REVIEW_REQUIRED`) were missing. Root cause: `HeirStatus::DISQUALIFIED` existed but no code path ever set it; PRD §13 impediment rules weren't wired at all. Unlike Akdariyyah/Wasiat Wajibah, this gap wasn't blocked on scholar sign-off — pure engineering, so closed it directly (see ADR-051 for full decision record).
 

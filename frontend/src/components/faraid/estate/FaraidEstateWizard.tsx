@@ -7,6 +7,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import FaraidHeirInputGrid, { emptyHeirCounts } from "@/components/faraid/FaraidHeirInputGrid";
+import FaraidImpedimentDeclarations from "@/components/faraid/FaraidImpedimentDeclarations";
 import FaraidResultView from "@/components/faraid/FaraidResultView";
 import {
   ApiError,
@@ -16,7 +17,9 @@ import {
   FaraidCalculationResult,
   FaraidConsentStatus,
   FaraidDeceasedGender,
+  FaraidDraftUpdateInput,
   FaraidHartaSepencarianStatus,
+  FaraidHeirImpedimentInput,
   FaraidHeirType,
   FaraidObligationStatus,
   FaraidObligationType,
@@ -89,6 +92,7 @@ export default function FaraidEstateWizard() {
 
   const [deceasedGender, setDeceasedGender] = useState<FaraidDeceasedGender>("MALE");
   const [heirCounts, setHeirCounts] = useState<Record<FaraidHeirType, number>>(emptyHeirCounts());
+  const [impedimentRows, setImpedimentRows] = useState<FaraidHeirImpedimentInput[]>([]);
   const [assets, setAssets] = useState<AssetDraftRow[]>([]);
   const [obligations, setObligations] = useState<ObligationDraftRow[]>([]);
   const [wasiatAmountRm, setWasiatAmountRm] = useState("");
@@ -129,9 +133,12 @@ export default function FaraidEstateWizard() {
     if (caseId === null) return;
     setError(null);
 
-    const heirs = FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
-      .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
-      .filter((h) => h.count > 0);
+    const heirs: FaraidDraftUpdateInput["heirs"] = [
+      ...FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
+        .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
+        .filter((h) => h.count > 0),
+      ...impedimentRows,
+    ];
 
     if (heirs.length === 0) {
       setError("Pilih sekurang-kurangnya seorang waris.");
@@ -410,6 +417,7 @@ export default function FaraidEstateWizard() {
       {step === 3 && (
         <div className="space-y-6">
           <FaraidHeirInputGrid deceasedGender={deceasedGender} heirCounts={heirCounts} onSetCount={setHeirCount} />
+          <FaraidImpedimentDeclarations deceasedGender={deceasedGender} rows={impedimentRows} onChange={setImpedimentRows} />
           <div className="flex items-center gap-3">
             <Button type="button" variant="outline" onClick={() => setStep(2)}>Kembali</Button>
             <Button type="button" onClick={saveAndGoToStep4} disabled={isSaving}>

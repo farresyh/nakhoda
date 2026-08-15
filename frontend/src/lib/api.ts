@@ -1674,6 +1674,34 @@ export type FaraidRational = {
   percentage: number;
 };
 
+// docs/adr.md ADR-051, PRD-faraid.md §13.1/§9. SLAVERY_LEGACY exists on the
+// backend enum but is deliberately not offered as a UI option (PRD §3.1/
+// §8.4 — "not a practical modern consumer input").
+export type FaraidImpedimentType = "MURDER" | "DIFFERENT_RELIGION" | "APOSTASY" | "SLAVERY_LEGACY";
+export type FaraidImpedimentDetermination = "CONFIRMED_BY_AUTHORITY" | "DISPUTED" | "UNKNOWN";
+
+// Covers all 4 backend values for display purposes — the input UI
+// (FaraidImpedimentDeclarations) only offers the first 3 (PRD §3.1/§8.4).
+export const FARAID_IMPEDIMENT_TYPE_LABELS: Record<FaraidImpedimentType, string> = {
+  MURDER: "Pembunuhan",
+  DIFFERENT_RELIGION: "Beza Agama",
+  APOSTASY: "Murtad",
+  SLAVERY_LEGACY: "Perhambaan (Sejarah)",
+};
+
+export const FARAID_IMPEDIMENT_DETERMINATION_LABELS: Record<FaraidImpedimentDetermination, string> = {
+  CONFIRMED_BY_AUTHORITY: "Disahkan oleh Pihak Berkuasa",
+  DISPUTED: "Dipertikaikan",
+  UNKNOWN: "Tidak Diketahui",
+};
+
+export type FaraidHeirImpedimentInput = {
+  type: FaraidHeirType;
+  count: number;
+  impediment_type: FaraidImpedimentType;
+  impediment_determination: FaraidImpedimentDetermination;
+};
+
 export type FaraidHeirResult = {
   heir_type: FaraidHeirType;
   status: "ELIGIBLE" | "BLOCKED" | "DISQUALIFIED" | "REVIEW_REQUIRED";
@@ -1710,7 +1738,13 @@ export type FaraidCalculationResult = {
   source_ids: string[];
 };
 
-export type FaraidCaseHeirRow = { id: number; heir_type: FaraidHeirType; count: number };
+export type FaraidCaseHeirRow = {
+  id: number;
+  heir_type: FaraidHeirType;
+  count: number;
+  impediment_type: FaraidImpedimentType | null;
+  impediment_determination: FaraidImpedimentDetermination | null;
+};
 
 // docs/adr.md ADR-050 #1/#2 — Release 1B estate workflow types. Mirrors
 // FaraidController's validation/serialization exactly.
@@ -1775,7 +1809,7 @@ export type FaraidCase = {
 
 export type FaraidCalculateInput = {
   deceased_gender: FaraidDeceasedGender;
-  heirs: Array<{ type: FaraidHeirType; count: number }>;
+  heirs: Array<{ type: FaraidHeirType; count: number } | FaraidHeirImpedimentInput>;
   net_estate_sen?: number | null;
 };
 
@@ -1820,7 +1854,7 @@ export async function createFaraidDraftCase(deceasedGender: FaraidDeceasedGender
 
 export type FaraidDraftUpdateInput = {
   deceased_gender: FaraidDeceasedGender;
-  heirs: Array<{ type: FaraidHeirType; count: number }>;
+  heirs: Array<{ type: FaraidHeirType; count: number } | FaraidHeirImpedimentInput>;
   assets?: FaraidAsset[];
   obligations?: FaraidObligation[];
   wasiat_amount_sen?: number | null;

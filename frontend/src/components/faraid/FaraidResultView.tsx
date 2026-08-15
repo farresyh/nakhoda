@@ -31,7 +31,8 @@ function formatSen(sen: number | null): string | null {
 
 function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen: number | null }) {
   const [showWhy, setShowWhy] = useState(false);
-  const blocked = heir.status === "BLOCKED" || heir.status === "DISQUALIFIED";
+  const disqualified = heir.status === "DISQUALIFIED";
+  const blocked = heir.status === "BLOCKED" || disqualified;
   const amount = heir.amount_sen !== null ? formatSen(heir.amount_sen) : null;
 
   return (
@@ -62,7 +63,7 @@ function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen:
             </>
           )}
           <Badge size="sm" color={blocked ? "error" : "success"}>
-            {blocked ? "Terdinding" : "Layak"}
+            {disqualified ? "Halangan Pusaka" : blocked ? "Terdinding" : "Layak"}
           </Badge>
         </div>
       </div>

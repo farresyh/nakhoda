@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * through its owning FaraidCase (already org/owner-scoped), same shape as
  * RoleplayMessage under RoleplaySession.
  */
-#[Fillable(['case_id', 'heir_type', 'count'])]
+#[Fillable(['case_id', 'heir_type', 'count', 'impediment_type', 'impediment_determination'])]
 class FaraidCaseHeir extends Model
 {
     use HasFactory;

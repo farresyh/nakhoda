@@ -257,6 +257,40 @@ class FaraidEstateControllerTest extends TestCase
         ])->assertStatus(422);
     }
 
+    /**
+     * PRD §13, ADR-051 — draft-then-lock's heir-freeze (ADR-050 #8) covers an
+     * impediment declaration too, not just type/count.
+     */
+    public function test_lock_with_confirmed_impediment_disqualifies_and_freezes_it(): void
+    {
+        $organization = $this->orgWithEstateEnabled();
+        $user = $this->user($organization);
+        $caseId = $this->createDraftCase($user);
+
+        $this->actingAs($user)->putJson("/api/faraid/cases/{$caseId}", [
+            'deceased_gender' => 'MALE',
+            'heirs' => [
+                ['type' => 'SON', 'count' => 1, 'impediment_type' => 'DIFFERENT_RELIGION', 'impediment_determination' => 'CONFIRMED_BY_AUTHORITY'],
+                ['type' => 'SON', 'count' => 1],
+            ],
+        ])->assertOk();
+
+        $response = $this->actingAs($user)->postJson("/api/faraid/cases/{$caseId}/lock")->assertCreated();
+
+        $response->assertJsonPath('result.status', 'CALCULATED');
+        $response->assertJsonCount(1, 'result.blocked_heirs');
+        $response->assertJsonPath('result.blocked_heirs.0.status', 'DISQUALIFIED');
+
+        // Frozen after lock — dropping the impediment on the same heir type/count is rejected.
+        $this->actingAs($user)->putJson("/api/faraid/cases/{$caseId}", [
+            'deceased_gender' => 'MALE',
+            'heirs' => [
+                ['type' => 'SON', 'count' => 1],
+                ['type' => 'SON', 'count' => 1],
+            ],
+        ])->assertStatus(422);
+    }
+
     public function test_update_after_lock_still_allows_financial_fact_changes(): void
     {
         $organization = $this->orgWithEstateEnabled();

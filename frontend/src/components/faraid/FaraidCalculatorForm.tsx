@@ -8,11 +8,14 @@ import Button from "@/components/ui/button/Button";
 import ComponentCard from "@/components/common/ComponentCard";
 import FaraidResultView from "./FaraidResultView";
 import FaraidHeirInputGrid, { emptyHeirCounts } from "./FaraidHeirInputGrid";
+import FaraidImpedimentDeclarations from "./FaraidImpedimentDeclarations";
 import {
   ApiError,
   FARAID_HEIR_TYPES,
+  FaraidCalculateInput,
   FaraidCalculationResult,
   FaraidDeceasedGender,
+  FaraidHeirImpedimentInput,
   FaraidHeirType,
   calculateFaraidCase,
 } from "@/lib/api";
@@ -28,6 +31,7 @@ export default function FaraidCalculatorForm() {
   const router = useRouter();
   const [deceasedGender, setDeceasedGender] = useState<FaraidDeceasedGender>("MALE");
   const [heirCounts, setHeirCounts] = useState<Record<FaraidHeirType, number>>(emptyHeirCounts());
+  const [impedimentRows, setImpedimentRows] = useState<FaraidHeirImpedimentInput[]>([]);
   const [netEstateRm, setNetEstateRm] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +45,7 @@ export default function FaraidCalculatorForm() {
   function reset() {
     setDeceasedGender("MALE");
     setHeirCounts(emptyHeirCounts());
+    setImpedimentRows([]);
     setNetEstateRm("");
     setResult(null);
     setCaseNumber(null);
@@ -51,9 +56,12 @@ export default function FaraidCalculatorForm() {
     e.preventDefault();
     setError(null);
 
-    const heirs = FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
-      .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
-      .filter((h) => h.count > 0);
+    const heirs: FaraidCalculateInput["heirs"] = [
+      ...FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
+        .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
+        .filter((h) => h.count > 0),
+      ...impedimentRows,
+    ];
 
     if (heirs.length === 0) {
       setError("Pilih sekurang-kurangnya seorang waris.");
@@ -103,6 +111,8 @@ export default function FaraidCalculatorForm() {
         </ComponentCard>
 
         <FaraidHeirInputGrid deceasedGender={deceasedGender} heirCounts={heirCounts} onSetCount={setCount} />
+
+        <FaraidImpedimentDeclarations deceasedGender={deceasedGender} rows={impedimentRows} onChange={setImpedimentRows} />
 
         <ComponentCard title="Harta Pusaka Bersih (Pilihan)" desc="Kosongkan jika hanya nak lihat pecahan (fraction) dan peratus sahaja, tanpa jumlah RM.">
           <div>

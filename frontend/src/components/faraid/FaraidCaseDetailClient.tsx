@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Badge from "@/components/ui/badge/Badge";
 import ComponentCard from "@/components/common/ComponentCard";
 import FaraidResultView from "./FaraidResultView";
-import { ApiError, FARAID_HEIR_TYPE_LABELS, FaraidCase, getFaraidCase } from "@/lib/api";
+import { ApiError, FARAID_HEIR_TYPE_LABELS, FARAID_IMPEDIMENT_TYPE_LABELS, FaraidCase, getFaraidCase } from "@/lib/api";
 
 const STATUS_LABEL: Record<FaraidCase["status"], string> = {
   draft: "Draf",
@@ -62,6 +62,11 @@ export default function FaraidCaseDetailClient({ caseId }: { caseId: number }) {
                 className="rounded-md bg-gray-100 px-2.5 py-1 text-theme-xs text-gray-600 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface-variant"
               >
                 {FARAID_HEIR_TYPE_LABELS[h.heir_type]} × {h.count}
+                {h.impediment_type && (
+                  <span className="ml-1 font-medium text-error-600 dark:text-error-400">
+                    ({FARAID_IMPEDIMENT_TYPE_LABELS[h.impediment_type]})
+                  </span>
+                )}
               </span>
             ))}
           </div>

@@ -119,6 +119,78 @@ class FaraidControllerTest extends TestCase
         $response->assertJsonPath('case.status', 'review_required');
     }
 
+    /**
+     * PRD §13/§13.2, ADR-051 — API-level FT-021: a confirmed impediment
+     * persists as its own `faraid_case_heirs` row and comes back
+     * DISQUALIFIED in blocked_heirs, alongside the plain clean-count row.
+     */
+    public function test_calculate_with_confirmed_impediment_disqualifies_and_persists(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', [
+                'deceased_gender' => 'MALE',
+                'heirs' => [
+                    ['type' => 'SON', 'count' => 1, 'impediment_type' => 'DIFFERENT_RELIGION', 'impediment_determination' => 'CONFIRMED_BY_AUTHORITY'],
+                    ['type' => 'SON', 'count' => 1],
+                ],
+            ])
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'CALCULATED');
+        $response->assertJsonCount(1, 'result.heirs');
+        $response->assertJsonCount(1, 'result.blocked_heirs');
+        $response->assertJsonPath('result.blocked_heirs.0.status', 'DISQUALIFIED');
+        $response->assertJsonPath('result.heirs.0.final_share.display', '1');
+
+        $response->assertJsonCount(2, 'case.heirs');
+        $disqualifiedRow = collect($response->json('case.heirs'))->firstWhere('impediment_type', 'DIFFERENT_RELIGION');
+        $this->assertNotNull($disqualifiedRow);
+        $this->assertSame('CONFIRMED_BY_AUTHORITY', $disqualifiedRow['impediment_determination']);
+    }
+
+    /**
+     * PRD §9/§13.1, ADR-051 — API-level FT-022: a disputed impediment stops
+     * the whole case at REVIEW_REQUIRED, still persisted (same pattern as
+     * every other REVIEW_REQUIRED/UNSUPPORTED_CASE outcome — only
+     * INPUT_ERROR skips persistence).
+     */
+    public function test_calculate_with_disputed_impediment_is_review_required(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', [
+                'deceased_gender' => 'MALE',
+                'heirs' => [
+                    ['type' => 'SON', 'count' => 1, 'impediment_type' => 'MURDER', 'impediment_determination' => 'DISPUTED'],
+                ],
+            ])
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'REVIEW_REQUIRED');
+        $response->assertJsonPath('case.status', 'review_required');
+    }
+
+    public function test_impediment_type_without_determination_is_422(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', [
+                'deceased_gender' => 'MALE',
+                'heirs' => [
+                    ['type' => 'SON', 'count' => 1, 'impediment_type' => 'MURDER'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['heirs.0.impediment_determination']);
+    }
+
     public function test_validate_endpoint_does_not_persist(): void
     {
         $organization = $this->orgWithModuleEnabled();
