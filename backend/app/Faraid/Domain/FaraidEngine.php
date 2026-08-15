@@ -89,7 +89,12 @@ final class FaraidEngine
 
         $result = self::calculateNormalized($input, $profile);
 
-        if ($disqualifiedHeirs === []) {
+        $blockedHeirs = [...$result->blockedHeirs, ...$disqualifiedHeirs];
+        $trace = $result->status === CalculationStatus::CALCULATED
+            ? self::buildTrace($input, $result->heirs, $blockedHeirs, $result->residueRecipient, $result->residueShare)
+            : $result->trace;
+
+        if ($disqualifiedHeirs === [] && $trace === $result->trace) {
             return $result;
         }
 
@@ -98,7 +103,7 @@ final class FaraidEngine
             profile: $result->profile,
             profileVersion: $result->profileVersion,
             heirs: $result->heirs,
-            blockedHeirs: [...$result->blockedHeirs, ...$disqualifiedHeirs],
+            blockedHeirs: $blockedHeirs,
             caseFlags: $result->caseFlags,
             assumptions: $result->assumptions,
             warnings: $result->warnings,
@@ -106,9 +111,84 @@ final class FaraidEngine
             residueShare: $result->residueShare,
             residueAmountSen: $result->residueAmountSen,
             netEstateSen: $result->netEstateSen,
-            trace: $result->trace,
+            trace: $trace,
             sourceIds: $result->sourceIds,
         );
+    }
+
+    /**
+     * PRD §27 — builds the ordered calculation trace from an already-
+     * assembled result, in ONE place regardless of which branch of
+     * calculateNormalized() produced it (same reasoning as the single
+     * disqualified-heir merge point above). Mechanical: every entry here
+     * restates a decision the engine already made (via ruleIds/status/
+     * method), it never makes a new one.
+     *
+     * @param  HeirResult[]  $heirs
+     * @param  HeirResult[]  $blockedHeirs
+     * @return TraceEntry[]
+     */
+    private static function buildTrace(CalculationInput $input, array $heirs, array $blockedHeirs, ?string $residueRecipient, ?Rational $residueShare): array
+    {
+        $trace = [];
+        $sequence = 1;
+
+        $trace[] = new TraceEntry(
+            sequence: $sequence++,
+            stage: 'INPUT',
+            messageKey: 'trace.input',
+            data: ['deceasedGender' => $input->deceasedGender->value, 'heirCounts' => $input->heirCounts],
+        );
+
+        foreach ($blockedHeirs as $heir) {
+            $isImpediment = $heir->status === HeirStatus::DISQUALIFIED;
+            $trace[] = new TraceEntry(
+                sequence: $sequence++,
+                stage: $isImpediment ? 'IMPEDIMENT' : 'HIJAB',
+                messageKey: $isImpediment ? 'trace.impediment.disqualified' : 'trace.hijab.blocked',
+                ruleId: $heir->ruleIds[0] ?? null,
+                data: array_filter([
+                    'heirType' => $heir->heirType->value,
+                    'blockedBy' => $heir->blockedBy?->value,
+                ], fn ($v) => $v !== null),
+            );
+        }
+
+        foreach ($heirs as $heir) {
+            $stage = match (true) {
+                $heir->method === ShareMethod::FARD => 'FARD',
+                $heir->method === ShareMethod::FARD_PLUS_ASABAH => 'FARD_ASABAH',
+                in_array($heir->method, [ShareMethod::ASABAH_BI_AL_NAFSI, ShareMethod::ASABAH_BI_AL_GHAIRI, ShareMethod::ASABAH_MA_AL_GHAIRI], true) => 'ASABAH',
+                default => 'SPECIAL',
+            };
+            $trace[] = new TraceEntry(
+                sequence: $sequence++,
+                stage: $stage,
+                messageKey: "trace.{$stage}.assigned",
+                ruleId: $heir->ruleIds[0] ?? null,
+                data: [
+                    'heirType' => $heir->heirType->value,
+                    'finalShare' => $heir->finalShare?->toDisplayString(),
+                ],
+            );
+        }
+
+        if ($residueRecipient !== null) {
+            $trace[] = new TraceEntry(
+                sequence: $sequence++,
+                stage: 'RESIDUE',
+                messageKey: 'trace.residue.allocated',
+                data: ['recipient' => $residueRecipient, 'share' => $residueShare?->toDisplayString()],
+            );
+        }
+
+        $trace[] = new TraceEntry(
+            sequence: $sequence,
+            stage: 'VALIDATION',
+            messageKey: 'trace.validation.conserved',
+        );
+
+        return $trace;
     }
 
     /**

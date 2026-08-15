@@ -1635,6 +1635,17 @@ export type FaraidHeirTypeMeta = {
   // (CalculationInput::validate() 422s the wrong one server-side too —
   // this is a UI convenience, not the only guard).
   onlyForDeceased?: FaraidDeceasedGender;
+  // docs/adr.md ADR-054 #1/#2. Omitted = true. false means the backend
+  // engine (FaraidEngine::SUPPORTED_TYPES) always resolves this type to
+  // UNSUPPORTED_CASE today — kept in this list (so labels/case-detail
+  // display stay complete for any pre-existing data) but filtered out of
+  // every heir-picking UI (grid + impediment declarations) so a user can't
+  // pick something the server can't compute. SONS_SON/SONS_DAUGHTER is a
+  // temporary flip pending ADR-054 #1's build (PRD §12.7 mandates V1
+  // support); the 6 remote-agnate types are a permanent UI cut per PRD
+  // §8.3's own instruction ("UI should only expose verified practical
+  // categories for V1"), not a temporary gap.
+  engineSupported?: boolean;
 };
 
 export const FARAID_HEIR_TYPES: FaraidHeirTypeMeta[] = [
@@ -1647,20 +1658,20 @@ export const FARAID_HEIR_TYPES: FaraidHeirTypeMeta[] = [
   { type: "PATERNAL_GRANDFATHER", label: "Datuk (Bapa kepada Bapa)", group: "alternate", input: "toggle" },
   { type: "PATERNAL_GRANDMOTHER", label: "Nenek (Ibu kepada Bapa)", group: "alternate", input: "toggle" },
   { type: "MATERNAL_GRANDMOTHER", label: "Nenek (Ibu kepada Ibu)", group: "alternate", input: "toggle" },
-  { type: "SONS_SON", label: "Cucu Lelaki (Anak Lelaki kepada Anak Lelaki)", group: "alternate", input: "counter" },
-  { type: "SONS_DAUGHTER", label: "Cucu Perempuan (Anak Perempuan kepada Anak Lelaki)", group: "alternate", input: "counter" },
+  { type: "SONS_SON", label: "Cucu Lelaki (Anak Lelaki kepada Anak Lelaki)", group: "alternate", input: "counter", engineSupported: false },
+  { type: "SONS_DAUGHTER", label: "Cucu Perempuan (Anak Perempuan kepada Anak Lelaki)", group: "alternate", input: "counter", engineSupported: false },
   { type: "FULL_BROTHER", label: "Saudara Lelaki Seibu Sebapa", group: "secondary", input: "counter" },
   { type: "PATERNAL_BROTHER", label: "Saudara Lelaki Sebapa", group: "secondary", input: "counter" },
   { type: "MATERNAL_BROTHER", label: "Saudara Lelaki Seibu", group: "secondary", input: "counter" },
   { type: "FULL_SISTER", label: "Saudara Perempuan Seibu Sebapa", group: "secondary", input: "counter" },
   { type: "PATERNAL_SISTER", label: "Saudara Perempuan Sebapa", group: "secondary", input: "counter" },
   { type: "MATERNAL_SISTER", label: "Saudara Perempuan Seibu", group: "secondary", input: "counter" },
-  { type: "FULL_BROTHERS_SON", label: "Anak Saudara Lelaki (anak kepada Saudara Lelaki Seibu Sebapa)", group: "secondary", input: "counter" },
-  { type: "PATERNAL_BROTHERS_SON", label: "Anak Saudara Lelaki (anak kepada Saudara Lelaki Sebapa)", group: "secondary", input: "counter" },
-  { type: "FATHERS_FULL_BROTHER", label: "Bapa Saudara (Saudara Lelaki Seibu Sebapa kepada Bapa)", group: "secondary", input: "counter" },
-  { type: "FATHERS_PATERNAL_BROTHER", label: "Bapa Saudara (Saudara Lelaki Sebapa kepada Bapa)", group: "secondary", input: "counter" },
-  { type: "FATHERS_FULL_BROTHERS_SON", label: "Sepupu (anak kepada Bapa Saudara Seibu Sebapa)", group: "secondary", input: "counter" },
-  { type: "FATHERS_PATERNAL_BROTHERS_SON", label: "Sepupu (anak kepada Bapa Saudara Sebapa)", group: "secondary", input: "counter" },
+  { type: "FULL_BROTHERS_SON", label: "Anak Saudara Lelaki (anak kepada Saudara Lelaki Seibu Sebapa)", group: "secondary", input: "counter", engineSupported: false },
+  { type: "PATERNAL_BROTHERS_SON", label: "Anak Saudara Lelaki (anak kepada Saudara Lelaki Sebapa)", group: "secondary", input: "counter", engineSupported: false },
+  { type: "FATHERS_FULL_BROTHER", label: "Bapa Saudara (Saudara Lelaki Seibu Sebapa kepada Bapa)", group: "secondary", input: "counter", engineSupported: false },
+  { type: "FATHERS_PATERNAL_BROTHER", label: "Bapa Saudara (Saudara Lelaki Sebapa kepada Bapa)", group: "secondary", input: "counter", engineSupported: false },
+  { type: "FATHERS_FULL_BROTHERS_SON", label: "Sepupu (anak kepada Bapa Saudara Seibu Sebapa)", group: "secondary", input: "counter", engineSupported: false },
+  { type: "FATHERS_PATERNAL_BROTHERS_SON", label: "Sepupu (anak kepada Bapa Saudara Sebapa)", group: "secondary", input: "counter", engineSupported: false },
 ];
 
 export const FARAID_HEIR_TYPE_LABELS: Record<FaraidHeirType, string> = Object.fromEntries(
@@ -1836,6 +1847,40 @@ export async function listFaraidCases(): Promise<Paginated<FaraidCase>> {
 export async function getFaraidCase(id: number): Promise<FaraidCase> {
   const data = await leaderFetch<{ faraid_case: FaraidCase }>(`/api/faraid/cases/${id}`);
   return data.faraid_case;
+}
+
+// docs/adr.md ADR-054 #4/#5, PRD-faraid.md §31.3/§7. Mirrors
+// FaraidController::serializeProfile()/showProfile() exactly.
+export type FaraidRuleProfileSummary = {
+  key: string;
+  version: string;
+  akdariyyah_enabled: boolean;
+  engine_version: string;
+};
+
+export type FaraidRuleSourceRow = {
+  id: number;
+  title: string;
+  authority: string;
+  domain: string;
+  jurisdiction: string;
+  source_tier: string;
+  reviewed_at: string | null;
+  notes: string | null;
+};
+
+export type FaraidRuleProfileDetail = FaraidRuleProfileSummary & {
+  sources: FaraidRuleSourceRow[];
+};
+
+export async function listFaraidProfiles(): Promise<FaraidRuleProfileSummary[]> {
+  const data = await leaderFetch<{ profiles: FaraidRuleProfileSummary[] }>("/api/faraid/profiles");
+  return data.profiles;
+}
+
+export async function getFaraidProfile(key: string): Promise<FaraidRuleProfileDetail> {
+  const data = await leaderFetch<{ profile: FaraidRuleProfileDetail }>(`/api/faraid/profiles/${key}`);
+  return data.profile;
 }
 
 export async function deleteFaraidCase(id: number): Promise<void> {

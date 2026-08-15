@@ -104,6 +104,8 @@ export const navItems: NavItem[] = [
       { name: "Cases", path: "/faraid/cases" },
       // ADR-050 #11 — only visible when the org also has faraid_estate.
       { name: "Estate Workflow", path: "/faraid/estate/new", requiresModule: "faraid_estate" },
+      // ADR-054 #5 — PRD §7 IA's "Rule / Source Information" branch.
+      { name: "Rule & Source Info", path: "/faraid/rule-source" },
     ],
     // ADR-048 #5 — module/custom pages always live in More, never pinned.
   },

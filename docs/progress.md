@@ -2,7 +2,25 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-15, same-day follow-up #4: ADR-054 — full PRD §4.1 audit found Faraid V1 was NOT fully closed; 6 in-scope-but-unbuilt items locked, corrects follow-up #3's premature "fully closed" claim below.**
+## Status: **2026-08-15, same-day follow-up #5: ADR-054's 4 small items built + verified live in browser (trace, profile/source endpoint+page, rule version display, remote-agnate UI cut). 2 big items (cucu engine, family tree) remain — to be grilled before building.**
+
+Per ADR-054's own build-order, everything classified "small" is done this session, everything "big" is deliberately left for a grilling session first (founder's explicit instruction: small bugs/gaps build straight away, big ones grill first):
+
+**Built + tested + live-verified:**
+- **#3 Calculation trace (PRD §27)**: `FaraidEngine::buildTrace()` populates `CalculationResult.trace` for every CALCULATED result, in one place (same single-merge-point pattern as the impediment-disqualified-heir merge) — INPUT → HIJAB/IMPEDIMENT → FARD/ASABAH/SPECIAL → RESIDUE → VALIDATION, ordered sequence numbers, mechanical (restates decisions the engine already made via `ruleIds`, never a new one). 3 new domain tests.
+- **#4 `GET /api/faraid/profiles` + `/api/faraid/profiles/:id`** (PRD §31.3): lists/returns the single active profile + its `FaraidRuleSource` register. 2 new Feature tests.
+- **#5 Rule/Source Information page** (PRD §7 IA): new `/faraid/rule-source` route + `FaraidRuleSourceInfo` component, wired into the Faraid nav group's pill nav (now 4 tabs). Verified live — shows profile key/version/engine-version/Akdariyyah-status badges and the full source register with authority/jurisdiction/tier/notes.
+- **#6 Rule version display**: `result.profile`/`result.profile_version` now shown next to the status badge on every result view. Verified live.
+- **#2 6 remote-agnate heir types removed from UI** (`FaraidHeirInputGrid` + `FaraidImpedimentDeclarations`, via a new `engineSupported: false` flag on `FaraidHeirTypeMeta`) — per PRD §8.3's own instruction ("UI should only expose verified practical categories for V1"), not a temporary gap. Verified live — "Waris Kedua" now shows exactly 6 types, not 12.
+- **Interim safety fix beyond #2**: SONS_SON/SONS_DAUGHTER (cucu) also temporarily hidden from UI the same way, since PRD §12.7's real engine support (#1 below) isn't built yet — closes the "user picks it, server fails to UNSUPPORTED_CASE" gap immediately rather than leaving it exposed-but-broken until #1 ships. Will flip back to visible once #1's engine work lands.
+
+720/720 backend tests, `tsc`/`eslint` clean, `pint` clean on every file touched.
+
+**Still open, deliberately not started — need grilling first (ADR-054 #1 and #7):**
+- **SONS_SON/SONS_DAUGHTER (cucu) real engine support** — PRD §12.7 explicit "V1 engine MUST support", needs new hijab/fard/asabah rules + new golden tests sourced from MAIS/Mufti WP material before enabling (PRD's own requirement: "all deeper-generation combinations must have explicit golden tests before enabled").
+- **Family/heir tree visual** (PRD §6.1/§7/§28.5) — biggest item, needs a real UI design decision (tree layout, status color/icon scheme), not just data wiring.
+
+## Status (previous): **2026-08-15, same-day follow-up #4: ADR-054 — full PRD §4.1 audit found Faraid V1 was NOT fully closed; 6 in-scope-but-unbuilt items locked, corrects follow-up #3's premature "fully closed" claim below.**
 
 Founder asked to double-check the build truly follows `docs/PRD-faraid.md` as source of truth, not just the golden test suite. A read-only audit (agent subtask) compared every PRD §4.1 "In scope — Version 1" bullet against actual code and found **6 items that PRD §4.1 scopes for V1 but no ADR ever recorded as built or deliberately cut**: (1) SONS_SON/SONS_DAUGHTER (cucu) — `FaraidEngine::SUPPORTED_TYPES` only covers 15 of 23 `HeirType` cases, and PRD §12.7 explicitly says the V1 engine "MUST support" this pattern; (2) 6 remote-agnate secondary heir types exposed in the UI but silently `UNSUPPORTED_CASE` server-side, even though PRD §8.3 says V1 UI "should only expose verified practical categories" (i.e. PRD's own instruction is to hide these, not build them); (3) calculation trace (PRD §27) never populated — `CalculationResult.trace` is always `[]`; (4) `GET /api/faraid/profiles` (PRD §31.3) never built; (5) Rule/Source Information page (PRD §7 IA) doesn't exist; (6) rule version never displayed anywhere in the UI despite being in every API response. Full decision record + build sequencing in ADR-054.
 

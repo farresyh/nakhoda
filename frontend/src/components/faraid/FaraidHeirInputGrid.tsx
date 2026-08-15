@@ -32,7 +32,10 @@ export default function FaraidHeirInputGrid({
   onSetCount: (type: FaraidHeirType, count: number) => void;
 }) {
   const visibleHeirTypes = useMemo(
-    () => FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender),
+    () =>
+      FARAID_HEIR_TYPES.filter(
+        (h) => (!h.onlyForDeceased || h.onlyForDeceased === deceasedGender) && h.engineSupported !== false
+      ),
     [deceasedGender]
   );
 

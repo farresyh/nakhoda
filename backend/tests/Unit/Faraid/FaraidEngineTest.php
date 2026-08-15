@@ -780,4 +780,64 @@ class FaraidEngineTest extends TestCase
         $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_SISTER)->equals(Rational::of(4, 27)));
         $this->assertSame([], Invariants::check($result));
     }
+
+    /**
+     * PRD §27 — every CALCULATED result carries an ordered trace, not just
+     * per-heir ruleIds. Covers a normal hijab+fard+asabah case (FT-018's
+     * composition): INPUT first, HIJAB entry for the blocked heir, FARD/
+     * ASABAH entries for the eligible heirs, VALIDATION last.
+     */
+    public function test_trace_is_populated_for_a_calculated_result(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::SON, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertNotEmpty($result->trace);
+
+        $stages = array_map(fn ($entry) => $entry->stage, $result->trace);
+        $this->assertSame('INPUT', $stages[0]);
+        $this->assertSame('VALIDATION', $stages[array_key_last($stages)]);
+        $this->assertContains('HIJAB', $stages);
+        $this->assertContains('FARD', $stages);
+        $this->assertContains('ASABAH', $stages);
+
+        // Sequence numbers are strictly ordered, no gaps or repeats.
+        $sequences = array_map(fn ($entry) => $entry->sequence, $result->trace);
+        $this->assertSame(range(1, count($sequences)), $sequences);
+    }
+
+    /**
+     * A disqualified (impediment) heir gets an IMPEDIMENT trace stage,
+     * distinct from a hijab-blocked heir's HIJAB stage.
+     */
+    public function test_trace_tags_a_disqualified_heir_as_impediment_not_hijab(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1, ImpedimentType::DIFFERENT_RELIGION, ImpedimentDetermination::CONFIRMED_BY_AUTHORITY),
+            new HeirInput(HeirType::SON, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $stages = array_map(fn ($entry) => $entry->stage, $result->trace);
+        $this->assertContains('IMPEDIMENT', $stages);
+        $this->assertNotContains('HIJAB', $stages);
+    }
+
+    /**
+     * A non-CALCULATED result (REVIEW_REQUIRED here) carries no trace —
+     * there is nothing to trace when no share was ever assigned.
+     */
+    public function test_trace_stays_empty_for_a_non_calculated_result(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1, ImpedimentType::MURDER, ImpedimentDetermination::DISPUTED),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+        $this->assertSame([], $result->trace);
+    }
 }

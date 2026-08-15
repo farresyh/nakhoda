@@ -42,7 +42,9 @@ export default function FaraidImpedimentDeclarations({
   rows: FaraidHeirImpedimentInput[];
   onChange: (rows: FaraidHeirImpedimentInput[]) => void;
 }) {
-  const visibleHeirTypes = FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender);
+  const visibleHeirTypes = FARAID_HEIR_TYPES.filter(
+    (h) => (!h.onlyForDeceased || h.onlyForDeceased === deceasedGender) && h.engineSupported !== false
+  );
 
   function addRow() {
     onChange([

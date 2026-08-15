@@ -15,10 +15,12 @@ use App\Faraid\Domain\ImpedimentType;
 use App\Faraid\Domain\Invariants;
 use App\Faraid\Domain\MoneyAllocator;
 use App\Faraid\Domain\Rational;
+use App\Faraid\Domain\RuleProfile;
 use App\Faraid\Profiles\SelangorMaisSyafiiV1;
 use App\Models\FaraidCalculationSnapshot;
 use App\Models\FaraidCase;
 use App\Models\FaraidCaseHeir;
+use App\Models\FaraidRuleSource;
 use App\Services\FaraidNetEstateCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -144,6 +146,42 @@ class FaraidController extends Controller
         }
 
         return response()->json(['result' => $this->serializeResult($result)]);
+    }
+
+    /**
+     * PRD §31.3, §7 IA "Rule / Source Information" — only one profile
+     * exists today (ADR-049 #7), but the endpoint itself must exist so the
+     * frontend never hard-codes the active rule version (§4.1's own V1
+     * scope item, unwired until now — ADR-054 #4).
+     */
+    public function profiles(Request $request)
+    {
+        return response()->json(['profiles' => [$this->serializeProfile(SelangorMaisSyafiiV1::make())]]);
+    }
+
+    public function showProfile(Request $request, string $key)
+    {
+        abort_unless($key === SelangorMaisSyafiiV1::KEY, 404);
+
+        $profile = $this->serializeProfile(SelangorMaisSyafiiV1::make());
+        $profile['sources'] = FaraidRuleSource::orderBy('title')->get(
+            ['id', 'title', 'authority', 'domain', 'jurisdiction', 'source_tier', 'reviewed_at', 'notes']
+        );
+
+        return response()->json(['profile' => $profile]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeProfile(RuleProfile $profile): array
+    {
+        return [
+            'key' => $profile->key,
+            'version' => $profile->version,
+            'akdariyyah_enabled' => $profile->akdariyyahEnabled,
+            'engine_version' => FaraidEngine::VERSION,
+        ];
     }
 
     public function index(Request $request)

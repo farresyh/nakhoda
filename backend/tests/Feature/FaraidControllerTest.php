@@ -191,6 +191,38 @@ class FaraidControllerTest extends TestCase
             ->assertJsonValidationErrors(['heirs.0.impediment_determination']);
     }
 
+    /**
+     * PRD §31.3, ADR-054 #4 — profile listing is reachable without a case,
+     * so the frontend never has to hard-code the active rule version.
+     */
+    public function test_profiles_endpoint_lists_the_active_profile(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)->getJson('/api/faraid/profiles')->assertOk();
+
+        $response->assertJsonPath('profiles.0.key', 'MY_SELANGOR_MAIS_SYAFII_V1');
+        $response->assertJsonPath('profiles.0.akdariyyah_enabled', false);
+    }
+
+    public function test_show_profile_returns_sources_and_unknown_key_is_404(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->getJson('/api/faraid/profiles/DOES_NOT_EXIST')
+            ->assertNotFound();
+
+        $response = $this->actingAs($user)
+            ->getJson('/api/faraid/profiles/MY_SELANGOR_MAIS_SYAFII_V1')
+            ->assertOk();
+
+        $response->assertJsonPath('profile.key', 'MY_SELANGOR_MAIS_SYAFII_V1');
+        $this->assertIsArray($response->json('profile.sources'));
+    }
+
     public function test_validate_endpoint_does_not_persist(): void
     {
         $organization = $this->orgWithModuleEnabled();

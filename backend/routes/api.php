@@ -140,6 +140,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::middleware('module:faraid_calculator')->group(function () {
         Route::post('/faraid/calculate', [FaraidController::class, 'calculate']);
         Route::post('/faraid/validate', [FaraidController::class, 'validateCalculation']);
+        // docs/adr.md ADR-054 #4, PRD-faraid.md §31.3 — "frontend must not
+        // hard-code active rule version".
+        Route::get('/faraid/profiles', [FaraidController::class, 'profiles']);
+        Route::get('/faraid/profiles/{key}', [FaraidController::class, 'showProfile']);
         Route::get('/faraid/cases', [FaraidController::class, 'index']);
         Route::get('/faraid/cases/{faraidCase}', [FaraidController::class, 'show']);
         Route::delete('/faraid/cases/{faraidCase}', [FaraidController::class, 'destroy']);

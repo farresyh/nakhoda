@@ -124,6 +124,11 @@ export default function FaraidResultView({
         {result.case_flags.map((flag) => (
           <Badge key={flag} size="sm" color="info">{flag}</Badge>
         ))}
+        {result.profile && (
+          <span className="text-theme-xs text-gray-400 dark:text-obsidian-on-surface-variant">
+            {result.profile} · v{result.profile_version}
+          </span>
+        )}
       </div>
 
       <div className="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-theme-xs font-medium text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
