@@ -1609,12 +1609,15 @@ export async function assignModules(
 
 export type FaraidDeceasedGender = "MALE" | "FEMALE";
 
-// PRD-faraid.md §8.1-§8.3's full V1 taxonomy. Only the first 15 (up to
-// MATERNAL_SISTER) are computed for real by the engine today — the
-// remaining 8 (generation-2 descendants + remote agnates) are still exposed
-// as inputs (matching HeirType.php's own "V1 UI exposes all 23" docblock)
-// but always resolve to UNSUPPORTED_CASE rather than being hidden, so a
-// leader/agent never wonders why a real relative "isn't in the form".
+// PRD-faraid.md §8.1-§8.3's full V1 taxonomy — kept as the complete 23-case
+// union to match the backend HeirType enum exactly (case detail/result
+// display need every value, even ones the input picker no longer offers).
+// docs/adr.md ADR-054/ADR-055: 17 of 23 are exposed as inputs and computed
+// for at least some case shapes today (SONS_SON/SONS_DAUGHTER since ADR-055
+// slice 1 — isolated cases only, other combinations still UNSUPPORTED_CASE
+// server-side); the 6 remote-agnate types are deliberately NOT offered as
+// inputs (FARAID_HEIR_TYPES' engineSupported: false below) per PRD §8.3's
+// own instruction to only expose "verified practical categories" in V1.
 export type FaraidHeirType =
   | "HUSBAND" | "WIFE" | "FATHER" | "MOTHER" | "SON" | "DAUGHTER"
   | "PATERNAL_GRANDFATHER" | "PATERNAL_GRANDMOTHER" | "MATERNAL_GRANDMOTHER" | "SONS_SON" | "SONS_DAUGHTER"
@@ -1658,8 +1661,13 @@ export const FARAID_HEIR_TYPES: FaraidHeirTypeMeta[] = [
   { type: "PATERNAL_GRANDFATHER", label: "Datuk (Bapa kepada Bapa)", group: "alternate", input: "toggle" },
   { type: "PATERNAL_GRANDMOTHER", label: "Nenek (Ibu kepada Bapa)", group: "alternate", input: "toggle" },
   { type: "MATERNAL_GRANDMOTHER", label: "Nenek (Ibu kepada Ibu)", group: "alternate", input: "toggle" },
-  { type: "SONS_SON", label: "Cucu Lelaki (Anak Lelaki kepada Anak Lelaki)", group: "alternate", input: "counter", engineSupported: false },
-  { type: "SONS_DAUGHTER", label: "Cucu Perempuan (Anak Perempuan kepada Anak Lelaki)", group: "alternate", input: "counter", engineSupported: false },
+  // docs/adr.md ADR-055 slice 1 — engine now computes the isolated (no
+  // daughter/father/paternal-grandfather/sibling) cases for real; other
+  // combinations still fail safe to UNSUPPORTED_CASE server-side rather
+  // than being hidden client-side (same bar as e.g. grandfather+sibling
+  // combinations, which were never UI-gated either).
+  { type: "SONS_SON", label: "Cucu Lelaki (Anak Lelaki kepada Anak Lelaki)", group: "alternate", input: "counter" },
+  { type: "SONS_DAUGHTER", label: "Cucu Perempuan (Anak Perempuan kepada Anak Lelaki)", group: "alternate", input: "counter" },
   { type: "FULL_BROTHER", label: "Saudara Lelaki Seibu Sebapa", group: "secondary", input: "counter" },
   { type: "PATERNAL_BROTHER", label: "Saudara Lelaki Sebapa", group: "secondary", input: "counter" },
   { type: "MATERNAL_BROTHER", label: "Saudara Lelaki Seibu", group: "secondary", input: "counter" },

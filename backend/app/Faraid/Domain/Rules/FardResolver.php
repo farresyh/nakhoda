@@ -54,6 +54,10 @@ final class FardResolver
 
     public const RULE_DAUGHTER_MULTIPLE = 'FARD-DAUGHTER-MULTIPLE-001';
 
+    public const RULE_SONS_DAUGHTER_SINGLE = 'FARD-SONS_DAUGHTER-SINGLE-001';
+
+    public const RULE_SONS_DAUGHTER_MULTIPLE = 'FARD-SONS_DAUGHTER-MULTIPLE-001';
+
     public const RULE_MATERNAL_SIBLING_SINGLE = 'FARD-MATERNAL_SIBLING-SINGLE-001';
 
     public const RULE_MATERNAL_SIBLING_MULTIPLE = 'FARD-MATERNAL_SIBLING-MULTIPLE-001';
@@ -108,6 +112,20 @@ final class FardResolver
             $shares[] = $facts->daughterCount === 1
                 ? new FardShare(HeirType::DAUGHTER, Rational::of(1, 2), self::RULE_DAUGHTER_SINGLE)
                 : new FardShare(HeirType::DAUGHTER, Rational::of(2, 3), self::RULE_DAUGHTER_MULTIPLE);
+        }
+
+        // ADR-055 slice 1, PRD §12.7 research scenarios 1-2 (Tier A). Fard
+        // only — with a son's son present she'd be ASABAH_BI_AL_GHAIRI
+        // instead (AsabahResolver), same split as DAUGHTER/SON above. The
+        // sonCount===0/daughterCount===0 conditions are this slice's own
+        // verified boundary (research scenarios 3/4/8, the "1/6 complement"
+        // interaction, aren't golden-tested yet) — also guarded at the
+        // engine level (FaraidEngine::hasSonsChildScopeConflict) so this
+        // condition is belt-and-suspenders, not the only gate.
+        if ($facts->sonsDaughterCount > 0 && $facts->sonsSonCount === 0 && $facts->sonCount === 0 && $facts->daughterCount === 0) {
+            $shares[] = $facts->sonsDaughterCount === 1
+                ? new FardShare(HeirType::SONS_DAUGHTER, Rational::of(1, 2), self::RULE_SONS_DAUGHTER_SINGLE)
+                : new FardShare(HeirType::SONS_DAUGHTER, Rational::of(2, 3), self::RULE_SONS_DAUGHTER_MULTIPLE);
         }
 
         array_push($shares, ...self::resolveMaternalSiblingShares($facts));

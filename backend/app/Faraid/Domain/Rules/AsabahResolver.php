@@ -18,6 +18,16 @@ final class AsabahResolver
 
     public const RULE_SON_DAUGHTER = 'ASABAH-BILGHAIRI-SON-DAUGHTER-001';
 
+    /**
+     * ADR-055 slice 1, PRD §12.7 research scenarios 5-6 (Tier A) — same
+     * asabah bi al-nafsi/bi al-ghairi mechanic as SON+DAUGHTER, one
+     * generation down. allocateAgnaticPair() below is already generic
+     * enough to serve both pairs without changes.
+     */
+    public const RULE_SONS_SON_ALONE = 'ASABAH-NAFSI-SONSSON-001';
+
+    public const RULE_SONS_SON_DAUGHTER = 'ASABAH-BILGHAIRI-SONSSON-SONSDAUGHTER-001';
+
     public const RULE_FULL_BROTHER_ALONE = 'ASABAH-NAFSI-FULLBROTHER-001';
 
     public const RULE_FULL_SIBLING_PAIR = 'ASABAH-BILGHAIRI-FULL-SIBLING-001';

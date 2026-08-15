@@ -45,6 +45,10 @@ final class FaraidEngine
         HeirType::PATERNAL_GRANDFATHER, HeirType::PATERNAL_GRANDMOTHER, HeirType::MATERNAL_GRANDMOTHER,
         HeirType::FULL_BROTHER, HeirType::PATERNAL_BROTHER, HeirType::MATERNAL_BROTHER,
         HeirType::FULL_SISTER, HeirType::PATERNAL_SISTER, HeirType::MATERNAL_SISTER,
+        // ADR-055 slice 1 — "supported" here only means past the type gate;
+        // hasSonsChildScopeConflict() below still fails safe to
+        // UNSUPPORTED_CASE for the combinations this slice didn't verify.
+        HeirType::SONS_SON, HeirType::SONS_DAUGHTER,
     ];
 
     public static function calculate(CalculationInput $input, RuleProfile $profile): CalculationResult
@@ -201,6 +205,15 @@ final class FaraidEngine
     private static function calculateNormalized(CalculationInput $input, RuleProfile $profile): CalculationResult
     {
         $facts = FactsBuilder::build($input);
+
+        if (self::hasSonsChildScopeConflict($facts)) {
+            return new CalculationResult(
+                status: CalculationStatus::UNSUPPORTED_CASE,
+                profile: $profile->key,
+                profileVersion: $profile->version,
+                warnings: ["Son's son/son's daughter combined with a daughter, father, paternal grandfather, or any sibling is not yet supported — only the isolated (spouse/mother/grandmother/son's-son/son's-daughter only) patterns are verified by this engine version (PRD §12.7, ADR-055 slice 1)."],
+            );
+        }
 
         if (self::isAkdariyyahPattern($input, $facts)) {
             if (! $profile->akdariyyahEnabled) {
@@ -482,6 +495,24 @@ final class FaraidEngine
             $residueAbsorbed = true;
         }
 
+        // ADR-055 slice 1, PRD §12.7 research scenarios 5-6 (Tier A). Gated
+        // on sonsSonCount specifically, not sonsDaughterCount too — a son's
+        // daughter WITHOUT a son's son is a pure fard heir (FardResolver
+        // above already gave her 1/2 or 2/3), never asabah on her own, same
+        // asymmetry as DAUGHTER vs SON+DAUGHTER. Only reachable when SON is
+        // absent (hasSonsChildScopeConflict() doesn't exclude SON+son's-
+        // child — HijabResolver's block handles that instead), so this
+        // never double-fires against $sonDaughterAllocation above.
+        if (! $residueAbsorbed && $facts->sonsSonCount > 0) {
+            $allocation = AsabahResolver::allocateAgnaticPair(HeirType::SONS_SON, $facts->sonsSonCount, HeirType::SONS_DAUGHTER, $facts->sonsDaughterCount, $residue);
+            self::pushAgnaticPairResult(
+                $heirs, $allocation, HeirType::SONS_SON,
+                $facts->sonsDaughterCount > 0 ? AsabahResolver::RULE_SONS_SON_DAUGHTER : AsabahResolver::RULE_SONS_SON_ALONE,
+                AsabahResolver::RULE_SONS_SON_DAUGHTER,
+            );
+            $residueAbsorbed = true;
+        }
+
         $agnaticSiblingBlocked = FardResolver::isAgnaticSiblingBlocked($facts);
 
         if (! $residueAbsorbed && ! $agnaticSiblingBlocked) {
@@ -641,6 +672,34 @@ final class FaraidEngine
         }
 
         return $unsupported;
+    }
+
+    /**
+     * ADR-055 slice 1 — deliberately narrow. DAUGHTER coexisting with a
+     * son's daughter needs the "1/6 complement" interaction (PRD §12.7
+     * research scenarios 3/4/8), not built this slice. FATHER/PATERNAL_
+     * GRANDFATHER coexisting would need resolveAscendantMale() (FardResolver)
+     * to also treat a son's son as a "male descendant" for the ascendant's
+     * own fixed-vs-residue distinction — not verified/built this slice
+     * either. Full/paternal/maternal siblings coexisting would need
+     * HijabResolver's own sibling-blocked-by-son check extended to treat a
+     * son's son as an equally-blocking nearer male descendant — same
+     * reason. Each of these is a real correctness risk if left unguarded
+     * (silently wrong, not just unsupported), not merely an unverified nice-
+     * to-have — see docs/adr.md ADR-055 for the full reasoning.
+     */
+    private static function hasSonsChildScopeConflict(Facts $facts): bool
+    {
+        if ($facts->sonsSonCount === 0 && $facts->sonsDaughterCount === 0) {
+            return false;
+        }
+
+        return $facts->daughterCount > 0
+            || $facts->hasFather
+            || $facts->hasPaternalGrandfather
+            || $facts->fullBrotherCount > 0 || $facts->fullSisterCount > 0
+            || $facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0
+            || $facts->maternalBrotherCount > 0 || $facts->maternalSisterCount > 0;
     }
 
     private static function hasSiblingTierConflict(Facts $facts): bool

@@ -111,7 +111,7 @@ class FaraidControllerTest extends TestCase
         $response = $this->actingAs($user)
             ->postJson('/api/faraid/calculate', [
                 'deceased_gender' => 'MALE',
-                'heirs' => [['type' => 'SONS_SON', 'count' => 1]],
+                'heirs' => [['type' => 'FULL_BROTHERS_SON', 'count' => 1]],
             ])
             ->assertCreated();
 

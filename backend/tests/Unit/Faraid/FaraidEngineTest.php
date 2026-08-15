@@ -299,11 +299,16 @@ class FaraidEngineTest extends TestCase
      * still genuinely unmodelled (deeper generation), not the old Gate 2
      * boundary.
      */
-    public function test_unmodelled_generation_heir_type_is_unsupported_case(): void
+    /**
+     * ADR-054 #2 — the 6 remote-agnate types (nephews/uncles/cousins) stay
+     * gated at SUPPORTED_TYPES entirely, unlike SONS_SON/SONS_DAUGHTER
+     * (ADR-055 slice 1, now genuinely computed for the isolated case).
+     */
+    public function test_unmodelled_remote_agnate_heir_type_is_unsupported_case(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::WIFE, 1),
-            new HeirInput(HeirType::SONS_SON, 1),
+            new HeirInput(HeirType::FULL_BROTHERS_SON, 1),
         ]);
 
         $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
@@ -839,5 +844,179 @@ class FaraidEngineTest extends TestCase
 
         $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
         $this->assertSame([], $result->trace);
+    }
+
+    // ADR-055 slice 1 — son's son / son's daughter, isolated (no daughter/
+    // father/paternal-grandfather/sibling) patterns only. Golden numbers
+    // verified against MAIS E-FARAID + Mufti WP Irsyad Fatwa 754,
+    // docs/research/faraid-sons-daughter-verification.md. Own GT- prefix,
+    // deliberately not FT- — these aren't part of PRD §33's own 25-test
+    // canonical suite.
+
+    /**
+     * GT-SONSDAUGHTER-001 (research scenario 1, Tier A): a single son's
+     * daughter alone gets the same 1/2 a daughter would, one generation
+     * down; Selangor Baitulmal takes the rest (no son's son to be asabah).
+     */
+    public function test_gt_sonsdaughter_001_single_alone(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-002 (research scenario 2, Tier A): 2+ son's daughters
+     * collectively get 2/3, same as multiple daughters would.
+     */
+    public function test_gt_sonsdaughter_002_multiple_alone(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SONS_DAUGHTER, 3),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(2, 3)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-003 (research scenario 5, Tier A): son's son + son's
+     * daughter together are ASABAH_BI_AL_GHAIRI, 2:1, same mechanic as
+     * SON+DAUGHTER one generation down.
+     */
+    public function test_gt_sonsdaughter_003_asabah_pair(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SONS_SON, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_SON)->equals(Rational::of(2, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 3)));
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-004 (research scenario 6, Tier A): son's son alone
+     * takes everything as ASABAH_BI_AL_NAFSI, same as SON alone would.
+     */
+    public function test_gt_sonsdaughter_004_sons_son_alone(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SONS_SON, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_SON)->equals(Rational::one()));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-005 (research scenario 7, Tier A): a son fully blocks
+     * his own children — never hidden, recorded BLOCKED (PRD's "never hide
+     * blocked heirs" rule).
+     */
+    public function test_gt_sonsdaughter_005_blocked_by_son(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SON)->equals(Rational::one()));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::SONS_DAUGHTER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::SON, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * A son's daughter counts as a "qualifying descendant" for spouse/
+     * mother share-reduction purposes, same as any other descendant type —
+     * Facts/FactsBuilder already carried sonsDaughterCount before ADR-055,
+     * this just confirms the wiring end-to-end through a real calculation.
+     */
+    public function test_sons_daughter_triggers_spouse_reduced_share(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::WIFE)->equals(Rational::of(1, 8)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(3, 8)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * Son's-daughter fard shares feed into 'Aul like any other fard share —
+     * generic Rational summation, no special-casing needed (PRD §14).
+     */
+    public function test_sons_daughters_participate_in_aul(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 2),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('AUL', $result->caseFlags);
+        // Base 12: husband 1/4=3/12, mother 1/6=2/12, son's-daughters 2/3=8/12 -> 13/12, normalize /13.
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(3, 13)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(2, 13)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(8, 13)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * ADR-055 slice 1's own scope boundary — combinations research didn't
+     * verify this slice stay UNSUPPORTED_CASE rather than silently guessing.
+     */
+    public function test_sons_daughter_with_daughter_is_unsupported_this_slice(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+    }
+
+    public function test_sons_daughter_with_father_is_unsupported_this_slice(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FATHER, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+    }
+
+    public function test_sons_son_with_full_brother_is_unsupported_this_slice(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::SONS_SON, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
     }
 }

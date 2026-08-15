@@ -2,7 +2,19 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-15, same-day follow-up #5: ADR-054's 4 small items built + verified live in browser (trace, profile/source endpoint+page, rule version display, remote-agnate UI cut). 2 big items (cucu engine, family tree) remain — to be grilled before building.**
+## Status: **2026-08-15, same-day follow-up #6: ADR-055 — cucu (son's son/son's daughter) engine support, Slice 1 built + tested + verified live. 1 big item (family tree) remains.**
+
+Grilled first (skill `grilling`, 2 rounds), backed by a research subagent pass verifying exact fractions against MAIS E-FARAID + Mufti WP (`docs/research/faraid-sons-daughter-verification.md`) — verdict: uncontroversial classical consensus, not Akdariyyah-style contested territory. Built Slice 1 only: isolated cucu patterns (fard 1/2 or 2/3 alone, asabah 2:1 pairing with son's son, asabah-alone 100%, hijab-blocked-by-son) — combinations with DAUGHTER/FATHER/PATERNAL_GRANDFATHER/any sibling stay explicit `UNSUPPORTED_CASE` (Slice 2, not built), because letting those through unguarded would have silently miscomputed rather than just being unsupported (3 real ripple-effect bugs found and guarded against during implementation: HijabResolver's sibling-block only checked `sonCount` not `sonsSonCount`, FardResolver's ascendant male/female-descendant distinction had the same gap, and an unguarded SONS_DAUGHTER-with-DAUGHTER case would have silently vanished from the result rather than erroring). `Facts`/`FactsBuilder` needed zero changes — `sonsSonCount`/`sonsDaughterCount` and `hasQualifyingDescendant()` already existed since Gate 1. Ships enabled directly (no flag), same bar as Musytarikah/Umariyyatain.
+
+9 new tests (`GT-SONSDAUGHTER-001`–`005` plus spouse-reduction/'Aul-interaction/3 scope-guard tests — own `GT-` prefix, deliberately not PRD's `FT-` numbering since these aren't part of the official 25). All passed on first run — hand-derived numbers matched engine output exactly. 730/730 backend tests, `tsc`/`eslint`/`pint` clean. **Live browser verified**: WIFE+SONS_DAUGHTER → 1/8 + 1/2 + 3/8 Baitulmal exactly as computed; DAUGHTER+SONS_DAUGHTER → correctly `UNSUPPORTED_CASE` with the exact scope-boundary warning text. Frontend `engineSupported` flipped back to `true` for SONS_SON/SONS_DAUGHTER in `FARAID_HEIR_TYPES` — safe to expose now since out-of-scope combos fail safe, same bar every other partially-supported heir type already has.
+
+Golden test gate PRD §33 unchanged (still 24/25 — `GT-SONSDAUGHTER-*` isn't part of that official suite, it's additional verification for ADR-054 #1).
+
+**Slice 2 (combined-with-daughter/father/grandfather/sibling patterns) deliberately not built** — needs more research (the "1/6 complement" exact interaction) plus HijabResolver/FardResolver extension to treat a son's son as a "male descendant" for ascendant fixed-vs-residue purposes. Not forgotten, grill again when founder wants it.
+
+**Remaining from ADR-054's original 6-item audit: only the family tree visual** (PRD §6.1/§7/§28.5) — the one item classified "big enough to grill" that hasn't been grilled yet.
+
+## Status (previous): **2026-08-15, same-day follow-up #5: ADR-054's 4 small items built + verified live in browser (trace, profile/source endpoint+page, rule version display, remote-agnate UI cut). 2 big items (cucu engine, family tree) remain — to be grilled before building.**
 
 Per ADR-054's own build-order, everything classified "small" is done this session, everything "big" is deliberately left for a grilling session first (founder's explicit instruction: small bugs/gaps build straight away, big ones grill first):
 

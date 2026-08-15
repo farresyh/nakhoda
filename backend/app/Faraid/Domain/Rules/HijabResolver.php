@@ -30,6 +30,8 @@ final class HijabResolver
 
     public const RULE_MATERNAL_SIBLING_BLOCKED = 'HIJAB-SIBLING-MATERNAL-001';
 
+    public const RULE_SONS_CHILD_BLOCKED_BY_SON = 'HIJAB-DESCENDANT-SONSCHILD-SON-001';
+
     /**
      * @return HeirResult[]
      */
@@ -61,6 +63,17 @@ final class HijabResolver
                 $blocked[] = self::block($type, HeirType::FATHER, self::RULE_SIBLING_BLOCKED_BY_FATHER);
             } elseif ($facts->sonCount > 0) {
                 $blocked[] = self::block($type, HeirType::SON, self::RULE_SIBLING_BLOCKED_BY_SON);
+            }
+        }
+
+        // PRD §12.7/§8.2, ADR-055 slice 1, research scenario 7 (Tier A,
+        // docs/research/faraid-sons-daughter-verification.md) — a nearer
+        // male descendant (the deceased's own son) blocks his own children
+        // entirely, same "nearer of the same branch blocks a more remote
+        // one" principle as the sibling blocks above.
+        foreach ([HeirType::SONS_SON, HeirType::SONS_DAUGHTER] as $type) {
+            if ($input->countOf($type) > 0 && $facts->sonCount > 0) {
+                $blocked[] = self::block($type, HeirType::SON, self::RULE_SONS_CHILD_BLOCKED_BY_SON);
             }
         }
 
