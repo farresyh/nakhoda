@@ -93,7 +93,11 @@ const AppSidebar: React.FC = () => {
             >
               <ul className="mt-2 space-y-1 ml-9">
                 {nav.subItems
-                  .filter((subItem) => !subItem.leaderOnly || isLeader)
+                  .filter(
+                    (subItem) =>
+                      (!subItem.leaderOnly || isLeader) &&
+                      (!subItem.requiresModule || enabledModules.includes(subItem.requiresModule))
+                  )
                   .map((subItem) => (
                   <li key={subItem.name}>
                     <Link

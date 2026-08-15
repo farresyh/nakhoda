@@ -1,0 +1,558 @@
+<?php
+
+namespace App\Faraid\Domain;
+
+use App\Faraid\Domain\Rules\AsabahResolver;
+use App\Faraid\Domain\Rules\FardResolver;
+use App\Faraid\Domain\Rules\FardShare;
+use App\Faraid\Domain\Rules\HijabResolver;
+
+/**
+ * Gate 4 scope: Gate 2/3's Main + secondary heirs, plus four named special
+ * cases — Akdariyyah (behind a disabled-by-default flag, PRD §18),
+ * grandfather-with-siblings muqasamah (PRD §15, including Mu'adah),
+ * Musytarikah (PRD §17), and Umariyyatain (PRD §16). Each is scoped to
+ * exactly the pattern this session has a verified formula/golden number
+ * for — anything shaped similarly but outside that verified scope still
+ * fails safely to REVIEW_REQUIRED/UNSUPPORTED_CASE rather than guessing:
+ *
+ * - Grandfather+siblings is only computed for real when NO other fard heir
+ *   is present and NO sister is involved (PRD §15.2's "without other fard
+ *   heirs" branch, matching FT-009/010/011 exactly). §15.3's three-way
+ *   comparison (with other fard heirs) and any sister-involving grandfather
+ *   combination outside the exact Akdariyyah shape stay REVIEW_REQUIRED —
+ *   this session has no verified numbers for either.
+ * - A full+paternal sibling tier coexisting WITHOUT a grandfather present
+ *   remains this engine's own scope cut (UNSUPPORTED_CASE, unchanged from
+ *   Gate 3) — WITH a grandfather, PRD §15.5/§15.6 (Mu'adah) explicitly
+ *   covers that exact coexistence, so it's handled for real instead.
+ */
+final class FaraidEngine
+{
+    /**
+     * Stamped onto every persisted faraid_calculation_snapshots row
+     * (FaraidController::calculate()) — bump whenever a resolver's logic
+     * changes, so a past snapshot stays traceable to the engine behaviour
+     * that actually produced it, independent of the rule profile's own
+     * version (RuleProfile::$version).
+     */
+    public const VERSION = '1.0.0';
+
+    /** @var HeirType[] */
+    private const SUPPORTED_TYPES = [
+        HeirType::HUSBAND, HeirType::WIFE, HeirType::FATHER, HeirType::MOTHER,
+        HeirType::SON, HeirType::DAUGHTER,
+        HeirType::PATERNAL_GRANDFATHER, HeirType::PATERNAL_GRANDMOTHER, HeirType::MATERNAL_GRANDMOTHER,
+        HeirType::FULL_BROTHER, HeirType::PATERNAL_BROTHER, HeirType::MATERNAL_BROTHER,
+        HeirType::FULL_SISTER, HeirType::PATERNAL_SISTER, HeirType::MATERNAL_SISTER,
+    ];
+
+    public static function calculate(CalculationInput $input, RuleProfile $profile): CalculationResult
+    {
+        $inputViolations = $input->validate();
+        if ($inputViolations !== []) {
+            return new CalculationResult(
+                status: CalculationStatus::INPUT_ERROR,
+                profile: $profile->key,
+                profileVersion: $profile->version,
+                warnings: $inputViolations,
+            );
+        }
+
+        $unsupported = self::unsupportedHeirTypes($input);
+        if ($unsupported !== []) {
+            return new CalculationResult(
+                status: CalculationStatus::UNSUPPORTED_CASE,
+                profile: $profile->key,
+                profileVersion: $profile->version,
+                warnings: array_map(
+                    fn (HeirType $type) => "{$type->value} is not yet supported by this engine version (Gate 5+).",
+                    $unsupported,
+                ),
+            );
+        }
+
+        $facts = FactsBuilder::build($input);
+
+        if (self::isAkdariyyahPattern($input, $facts)) {
+            if (! $profile->akdariyyahEnabled) {
+                return new CalculationResult(
+                    status: CalculationStatus::REVIEW_REQUIRED,
+                    profile: $profile->key,
+                    profileVersion: $profile->version,
+                    caseFlags: [SpecialCase::AKDARIYYAH->value],
+                    warnings: ['Akdariyyah pattern detected — production disabled pending qualified Syariah sign-off (PRD §18.3).'],
+                );
+            }
+
+            return self::buildAkdariyyahResult($profile, $facts, $input->netEstateSen);
+        }
+
+        if (self::isGrandfatherBrotherOnlyMuqasamahCase($input, $facts)) {
+            return self::buildGrandfatherMuqasamahResult($profile, $facts, $input->netEstateSen);
+        }
+
+        if (! $facts->hasPaternalGrandfather && self::hasSiblingTierConflict($facts)) {
+            return new CalculationResult(
+                status: CalculationStatus::UNSUPPORTED_CASE,
+                profile: $profile->key,
+                profileVersion: $profile->version,
+                warnings: ['Full and paternal siblings coexisting is not yet supported — the priority interaction between them is not modelled by this engine version.'],
+            );
+        }
+
+        if (self::hasGrandfatherSiblingConflict($facts)) {
+            return new CalculationResult(
+                status: CalculationStatus::REVIEW_REQUIRED,
+                profile: $profile->key,
+                profileVersion: $profile->version,
+                warnings: ['Paternal grandfather coexists with a sibling in a shape this engine version does not yet compute for real (a sister is involved, or other fard heirs are also present — PRD §15.3), so it is not silently guessed.'],
+            );
+        }
+
+        if (self::isMusytarikahPattern($facts)) {
+            return self::buildMusytarikahResult($profile, $facts, $input->netEstateSen);
+        }
+
+        if (self::isUmariyyatainPattern($input, $facts)) {
+            return self::buildUmariyyatainResult($profile, $input, $input->netEstateSen);
+        }
+
+        $blockedHeirs = HijabResolver::resolve($input, $facts);
+        $fardShares = FardResolver::resolve($facts);
+
+        $fardTotal = Rational::zero();
+        foreach ($fardShares as $fardShare) {
+            $fardTotal = $fardTotal->add($fardShare->share);
+        }
+
+        if ($fardTotal->compare(Rational::one()) > 0) {
+            return self::buildAulResult($profile, $fardShares, $fardTotal, $blockedHeirs, $input->netEstateSen);
+        }
+
+        return self::buildNormalResult($profile, $facts, $fardShares, $fardTotal, $blockedHeirs, $input->netEstateSen);
+    }
+
+    private static function buildAkdariyyahResult(RuleProfile $profile, Facts $facts, ?int $netEstateSen): CalculationResult
+    {
+        $sisterType = $facts->fullSisterCount > 0 ? HeirType::FULL_SISTER : HeirType::PATERNAL_SISTER;
+
+        $heirs = [
+            new HeirResult(HeirType::HUSBAND, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: Rational::of(9, 27), ruleIds: ['SPECIAL-AKDARIYYAH-HUSBAND-001']),
+            new HeirResult(HeirType::MOTHER, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: Rational::of(6, 27), ruleIds: ['SPECIAL-AKDARIYYAH-MOTHER-001']),
+            new HeirResult(HeirType::PATERNAL_GRANDFATHER, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: Rational::of(8, 27), ruleIds: ['SPECIAL-AKDARIYYAH-GRANDFATHER-001']),
+            new HeirResult($sisterType, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: Rational::of(4, 27), ruleIds: ['SPECIAL-AKDARIYYAH-SISTER-001']),
+        ];
+
+        return new CalculationResult(
+            status: CalculationStatus::CALCULATED,
+            profile: $profile->key,
+            profileVersion: $profile->version,
+            heirs: $heirs,
+            caseFlags: [SpecialCase::AKDARIYYAH->value],
+            netEstateSen: $netEstateSen,
+        );
+    }
+
+    /**
+     * PRD §15.2/§15.4-§15.6, verified against FT-009/FT-010/FT-011 (Mu'adah)
+     * exactly. Grandfather "participates as if a brother" — the muqasamah
+     * pool is grandfather + every full/paternal brother present, compared
+     * against the fixed 1/3-of-total alternative. Whichever tier is
+     * present takes the residue; if both tiers coexist, the paternal tier
+     * was only "temporarily counted" for the comparison and gets nothing
+     * once the full tier reclaims normal priority (§15.5/§15.6).
+     */
+    private static function buildGrandfatherMuqasamahResult(RuleProfile $profile, Facts $facts, ?int $netEstateSen): CalculationResult
+    {
+        $poolCount = 1 + $facts->fullBrotherCount + $facts->paternalBrotherCount;
+        $muqasamahShare = Rational::of(1, $poolCount);
+        $fixedShare = Rational::of(1, 3);
+        $grandfatherShare = $muqasamahShare->compare($fixedShare) >= 0 ? $muqasamahShare : $fixedShare;
+
+        $residue = Rational::one()->subtract($grandfatherShare);
+
+        $heirs = [
+            new HeirResult(HeirType::PATERNAL_GRANDFATHER, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: $grandfatherShare, ruleIds: ['SPECIAL-GRANDFATHER-SIBLINGS-MUQASAMAH-001']),
+        ];
+        $blockedHeirs = [];
+
+        if ($facts->fullBrotherCount > 0) {
+            $heirs[] = new HeirResult(HeirType::FULL_BROTHER, HeirStatus::ELIGIBLE, ShareMethod::ASABAH_BI_AL_NAFSI, finalShare: $residue, ruleIds: ['SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001']);
+            if ($facts->paternalBrotherCount > 0) {
+                $blockedHeirs[] = new HeirResult(HeirType::PATERNAL_BROTHER, HeirStatus::BLOCKED, finalShare: Rational::zero(), blockedBy: HeirType::FULL_BROTHER, ruleIds: [HijabResolver::RULE_SIBLING_BLOCKED_BY_FATHER]);
+            }
+        } else {
+            $heirs[] = new HeirResult(HeirType::PATERNAL_BROTHER, HeirStatus::ELIGIBLE, ShareMethod::ASABAH_BI_AL_NAFSI, finalShare: $residue, ruleIds: ['SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001']);
+        }
+
+        $caseFlags = ($facts->fullBrotherCount > 0 && $facts->paternalBrotherCount > 0) ? [SpecialCase::MUADAH->value] : [];
+
+        return new CalculationResult(
+            status: CalculationStatus::CALCULATED,
+            profile: $profile->key,
+            profileVersion: $profile->version,
+            heirs: $heirs,
+            blockedHeirs: $blockedHeirs,
+            caseFlags: $caseFlags,
+            netEstateSen: $netEstateSen,
+        );
+    }
+
+    /**
+     * PRD §17.2: the full-sibling group joins the maternal-sibling group in
+     * the fixed 1/3 pool, divided equally per person (no 2:1 weighting even
+     * between a full brother and full sister). Husband and mother/grandmother
+     * keep their ordinary fard shares — reused from FardResolver rather than
+     * recomputed, since only the sibling pool's treatment is special.
+     */
+    private static function buildMusytarikahResult(RuleProfile $profile, Facts $facts, ?int $netEstateSen): CalculationResult
+    {
+        $heirs = [];
+        foreach (FardResolver::resolve($facts) as $fardShare) {
+            if (in_array($fardShare->heirType, [HeirType::HUSBAND, HeirType::MOTHER, HeirType::PATERNAL_GRANDMOTHER, HeirType::MATERNAL_GRANDMOTHER], true)) {
+                $heirs[] = new HeirResult(
+                    heirType: $fardShare->heirType,
+                    status: HeirStatus::ELIGIBLE,
+                    method: ShareMethod::FARD,
+                    originalShare: $fardShare->share,
+                    finalShare: $fardShare->share,
+                    ruleIds: [$fardShare->ruleId],
+                );
+            }
+        }
+
+        $poolMembers = $facts->maternalBrotherCount + $facts->maternalSisterCount + $facts->fullBrotherCount + $facts->fullSisterCount;
+        $perPerson = Rational::of(1, 3)->divide(Rational::of($poolMembers, 1));
+
+        foreach ([
+            [HeirType::MATERNAL_BROTHER, $facts->maternalBrotherCount],
+            [HeirType::MATERNAL_SISTER, $facts->maternalSisterCount],
+            [HeirType::FULL_BROTHER, $facts->fullBrotherCount],
+            [HeirType::FULL_SISTER, $facts->fullSisterCount],
+        ] as [$type, $count]) {
+            if ($count > 0) {
+                $heirs[] = new HeirResult(
+                    heirType: $type,
+                    status: HeirStatus::ELIGIBLE,
+                    method: ShareMethod::SPECIAL,
+                    finalShare: $perPerson->multiply(Rational::of($count, 1)),
+                    ruleIds: ['SPECIAL-MUSYTARIKAH-POOL-001'],
+                );
+            }
+        }
+
+        return new CalculationResult(
+            status: CalculationStatus::CALCULATED,
+            profile: $profile->key,
+            profileVersion: $profile->version,
+            heirs: $heirs,
+            caseFlags: [SpecialCase::MUSYTARIKAH->value],
+            netEstateSen: $netEstateSen,
+        );
+    }
+
+    /**
+     * PRD §16: mother gets 1/3 of the RESIDUE after the spouse's normal fard
+     * share (not 1/3 of the total), father takes whatever's left. This
+     * differs from the normal mother/father formulas, which is exactly why
+     * the trigger must be detected before they run.
+     */
+    private static function buildUmariyyatainResult(RuleProfile $profile, CalculationInput $input, ?int $netEstateSen): CalculationResult
+    {
+        $spouseType = $input->countOf(HeirType::HUSBAND) > 0 ? HeirType::HUSBAND : HeirType::WIFE;
+        $spouseShare = $spouseType === HeirType::HUSBAND ? Rational::of(1, 2) : Rational::of(1, 4);
+        $spouseRule = $spouseType === HeirType::HUSBAND ? FardResolver::RULE_HUSBAND_NORMAL : FardResolver::RULE_WIFE_NORMAL;
+
+        $residueAfterSpouse = Rational::one()->subtract($spouseShare);
+        $motherShare = Rational::of(1, 3)->multiply($residueAfterSpouse);
+        $fatherShare = $residueAfterSpouse->subtract($motherShare);
+
+        $heirs = [
+            new HeirResult($spouseType, HeirStatus::ELIGIBLE, ShareMethod::FARD, $spouseShare, $spouseShare, ruleIds: [$spouseRule]),
+            new HeirResult(HeirType::MOTHER, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: $motherShare, ruleIds: ['SPECIAL-UMARIYYATAIN-MOTHER-001']),
+            new HeirResult(HeirType::FATHER, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: $fatherShare, ruleIds: ['SPECIAL-UMARIYYATAIN-FATHER-001']),
+        ];
+
+        return new CalculationResult(
+            status: CalculationStatus::CALCULATED,
+            profile: $profile->key,
+            profileVersion: $profile->version,
+            heirs: $heirs,
+            caseFlags: [SpecialCase::UMARIYYATAIN->value],
+            netEstateSen: $netEstateSen,
+        );
+    }
+
+    /**
+     * @param  FardShare[]  $fardShares
+     * @param  HeirResult[]  $blockedHeirs
+     */
+    private static function buildAulResult(RuleProfile $profile, array $fardShares, Rational $fardTotal, array $blockedHeirs, ?int $netEstateSen): CalculationResult
+    {
+        $heirs = [];
+        foreach ($fardShares as $fardShare) {
+            $heirs[] = new HeirResult(
+                heirType: $fardShare->heirType,
+                status: HeirStatus::ELIGIBLE,
+                method: ShareMethod::FARD,
+                originalShare: $fardShare->share,
+                finalShare: $fardShare->share->divide($fardTotal),
+                ruleIds: [$fardShare->ruleId, 'SPECIAL-AUL-001'],
+            );
+        }
+
+        return new CalculationResult(
+            status: CalculationStatus::CALCULATED,
+            profile: $profile->key,
+            profileVersion: $profile->version,
+            heirs: $heirs,
+            blockedHeirs: $blockedHeirs,
+            caseFlags: [SpecialCase::AUL->value],
+            netEstateSen: $netEstateSen,
+        );
+    }
+
+    /**
+     * @param  FardShare[]  $fardShares
+     * @param  HeirResult[]  $blockedHeirs
+     */
+    private static function buildNormalResult(RuleProfile $profile, Facts $facts, array $fardShares, Rational $fardTotal, array $blockedHeirs, ?int $netEstateSen): CalculationResult
+    {
+        $residue = Rational::one()->subtract($fardTotal);
+
+        $heirs = [];
+        $residueEligibleAscendant = null;
+
+        foreach ($fardShares as $fardShare) {
+            $isAscendant = $fardShare->heirType === HeirType::FATHER || $fardShare->heirType === HeirType::PATERNAL_GRANDFATHER;
+            if ($isAscendant && $fardShare->canTakeResidueAsAsabah) {
+                $residueEligibleAscendant = $fardShare;
+
+                continue;
+            }
+
+            $heirs[] = new HeirResult(
+                heirType: $fardShare->heirType,
+                status: HeirStatus::ELIGIBLE,
+                method: ShareMethod::FARD,
+                originalShare: $fardShare->share,
+                finalShare: $fardShare->share,
+                ruleIds: [$fardShare->ruleId],
+            );
+        }
+
+        $residueAbsorbed = false;
+
+        $sonDaughterAllocation = AsabahResolver::allocateAgnaticPair(HeirType::SON, $facts->sonCount, HeirType::DAUGHTER, $facts->daughterCount, $residue);
+        if ($sonDaughterAllocation !== []) {
+            self::pushAgnaticPairResult(
+                $heirs, $sonDaughterAllocation, HeirType::SON,
+                $facts->daughterCount > 0 ? AsabahResolver::RULE_SON_DAUGHTER : AsabahResolver::RULE_SON_ALONE,
+                AsabahResolver::RULE_SON_DAUGHTER,
+            );
+            $residueAbsorbed = true;
+        }
+
+        $agnaticSiblingBlocked = FardResolver::isAgnaticSiblingBlocked($facts);
+
+        if (! $residueAbsorbed && ! $agnaticSiblingBlocked) {
+            if ($facts->fullBrotherCount > 0) {
+                $allocation = AsabahResolver::allocateAgnaticPair(HeirType::FULL_BROTHER, $facts->fullBrotherCount, HeirType::FULL_SISTER, $facts->fullSisterCount, $residue);
+                self::pushAgnaticPairResult($heirs, $allocation, HeirType::FULL_BROTHER, AsabahResolver::RULE_FULL_BROTHER_ALONE, AsabahResolver::RULE_FULL_SIBLING_PAIR);
+                $residueAbsorbed = true;
+            } elseif ($facts->paternalBrotherCount > 0) {
+                $allocation = AsabahResolver::allocateAgnaticPair(HeirType::PATERNAL_BROTHER, $facts->paternalBrotherCount, HeirType::PATERNAL_SISTER, $facts->paternalSisterCount, $residue);
+                self::pushAgnaticPairResult($heirs, $allocation, HeirType::PATERNAL_BROTHER, AsabahResolver::RULE_PATERNAL_BROTHER_ALONE, AsabahResolver::RULE_PATERNAL_SIBLING_PAIR);
+                $residueAbsorbed = true;
+            } elseif ($facts->sonCount === 0 && $facts->daughterCount > 0 && $facts->fullSisterCount > 0) {
+                $heirs[] = new HeirResult(
+                    heirType: HeirType::FULL_SISTER,
+                    status: HeirStatus::ELIGIBLE,
+                    method: ShareMethod::ASABAH_MA_AL_GHAIRI,
+                    finalShare: $residue,
+                    ruleIds: [AsabahResolver::RULE_FULL_SISTER_MA_AL_GHAIRI],
+                );
+                $residueAbsorbed = true;
+            } elseif ($facts->sonCount === 0 && $facts->daughterCount > 0 && $facts->paternalSisterCount > 0) {
+                $heirs[] = new HeirResult(
+                    heirType: HeirType::PATERNAL_SISTER,
+                    status: HeirStatus::ELIGIBLE,
+                    method: ShareMethod::ASABAH_MA_AL_GHAIRI,
+                    finalShare: $residue,
+                    ruleIds: [AsabahResolver::RULE_PATERNAL_SISTER_MA_AL_GHAIRI],
+                );
+                $residueAbsorbed = true;
+            }
+        }
+
+        $residueRecipient = null;
+        $residueShare = null;
+
+        if ($residueEligibleAscendant !== null) {
+            if ($residueAbsorbed || $residue->isZero()) {
+                $heirs[] = new HeirResult(
+                    heirType: $residueEligibleAscendant->heirType,
+                    status: HeirStatus::ELIGIBLE,
+                    method: $residueEligibleAscendant->share->isZero() ? ShareMethod::ASABAH_BI_AL_NAFSI : ShareMethod::FARD,
+                    originalShare: $residueEligibleAscendant->share,
+                    finalShare: $residueEligibleAscendant->share,
+                    ruleIds: [$residueEligibleAscendant->ruleId],
+                );
+            } else {
+                $finalShare = $residueEligibleAscendant->share->add($residue);
+                $heirs[] = new HeirResult(
+                    heirType: $residueEligibleAscendant->heirType,
+                    status: HeirStatus::ELIGIBLE,
+                    method: $residueEligibleAscendant->share->isZero() ? ShareMethod::ASABAH_BI_AL_NAFSI : ShareMethod::FARD_PLUS_ASABAH,
+                    originalShare: $residueEligibleAscendant->share,
+                    finalShare: $finalShare,
+                    ruleIds: [$residueEligibleAscendant->ruleId],
+                );
+                $residueAbsorbed = true;
+            }
+        }
+
+        if (! $residueAbsorbed && ! $residue->isZero()) {
+            $allocation = $profile->residuePolicy->allocate($residue, $heirs);
+            $residueRecipient = $allocation->recipient;
+            $residueShare = $allocation->share;
+        }
+
+        return new CalculationResult(
+            status: CalculationStatus::CALCULATED,
+            profile: $profile->key,
+            profileVersion: $profile->version,
+            heirs: $heirs,
+            blockedHeirs: $blockedHeirs,
+            residueRecipient: $residueRecipient,
+            residueShare: $residueShare,
+            netEstateSen: $netEstateSen,
+        );
+    }
+
+    /**
+     * @param  HeirResult[]  $heirs
+     * @param  array<string, Rational>  $allocation
+     */
+    private static function pushAgnaticPairResult(array &$heirs, array $allocation, HeirType $maleType, string $aloneRuleId, string $pairRuleId): void
+    {
+        $ruleId = count($allocation) > 1 ? $pairRuleId : $aloneRuleId;
+        foreach ($allocation as $typeValue => $share) {
+            $isMale = $typeValue === $maleType->value;
+            $heirs[] = new HeirResult(
+                heirType: HeirType::from($typeValue),
+                status: HeirStatus::ELIGIBLE,
+                method: $isMale ? ShareMethod::ASABAH_BI_AL_NAFSI : ShareMethod::ASABAH_BI_AL_GHAIRI,
+                finalShare: $share,
+                ruleIds: [$ruleId],
+            );
+        }
+    }
+
+    /**
+     * @return HeirType[]
+     */
+    private static function unsupportedHeirTypes(CalculationInput $input): array
+    {
+        $unsupported = [];
+        foreach (HeirType::cases() as $type) {
+            if (in_array($type, self::SUPPORTED_TYPES, true)) {
+                continue;
+            }
+            if ($input->countOf($type) > 0) {
+                $unsupported[] = $type;
+            }
+        }
+
+        return $unsupported;
+    }
+
+    private static function hasSiblingTierConflict(Facts $facts): bool
+    {
+        $hasFullTier = $facts->fullBrotherCount > 0 || $facts->fullSisterCount > 0;
+        $hasPaternalTier = $facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0;
+
+        return $hasFullTier && $hasPaternalTier;
+    }
+
+    private static function hasGrandfatherSiblingConflict(Facts $facts): bool
+    {
+        if ($facts->hasFather || ! $facts->hasPaternalGrandfather) {
+            return false;
+        }
+
+        return $facts->fullBrotherCount > 0 || $facts->fullSisterCount > 0
+            || $facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0;
+    }
+
+    /**
+     * PRD §15.2's "without other fard heirs" branch — the only grandfather
+     * + sibling shape this session has verified numbers for. No sisters
+     * (§15.4's sister-inclusion in the muqasamah pool is undocumented by
+     * any golden test), and nothing else in the case at all.
+     */
+    private static function isGrandfatherBrotherOnlyMuqasamahCase(CalculationInput $input, Facts $facts): bool
+    {
+        if ($facts->hasFather || ! $facts->hasPaternalGrandfather) {
+            return false;
+        }
+
+        if ($facts->fullSisterCount > 0 || $facts->paternalSisterCount > 0) {
+            return false;
+        }
+
+        $siblingCount = $facts->fullBrotherCount + $facts->paternalBrotherCount;
+        if ($siblingCount === 0) {
+            return false;
+        }
+
+        return array_sum($input->heirCounts) === 1 + $siblingCount;
+    }
+
+    private static function isMusytarikahPattern(Facts $facts): bool
+    {
+        if (! $facts->hasHusband || $facts->hasFather || $facts->hasPaternalGrandfather || $facts->hasQualifyingDescendant()) {
+            return false;
+        }
+
+        if ($facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0) {
+            return false;
+        }
+
+        $hasMotherOrGrandmother = $facts->hasMother || $facts->hasPaternalGrandmother || $facts->hasMaternalGrandmother;
+        $maternalSiblingCount = $facts->maternalBrotherCount + $facts->maternalSisterCount;
+
+        return $hasMotherOrGrandmother && $maternalSiblingCount >= 2 && $facts->fullBrotherCount >= 1;
+    }
+
+    private static function isUmariyyatainPattern(CalculationInput $input, Facts $facts): bool
+    {
+        if ($facts->hasQualifyingDescendant() || ! $facts->hasMother || ! $facts->hasFather) {
+            return false;
+        }
+
+        $spouseCount = $input->countOf(HeirType::HUSBAND) + $input->countOf(HeirType::WIFE);
+        if ($spouseCount === 0) {
+            return false;
+        }
+
+        // "No other heir altering the canonical case" (PRD §16.1/§16.2) — only spouse + mother + father present.
+        return array_sum($input->heirCounts) === $spouseCount + 2;
+    }
+
+    private static function isAkdariyyahPattern(CalculationInput $input, Facts $facts): bool
+    {
+        if (! $facts->hasHusband || ! $facts->hasMother || ! $facts->hasPaternalGrandfather || $facts->hasFather) {
+            return false;
+        }
+
+        $sisterCount = $facts->fullSisterCount + $facts->paternalSisterCount;
+        if ($sisterCount !== 1 || $facts->fullBrotherCount > 0 || $facts->paternalBrotherCount > 0) {
+            return false;
+        }
+
+        // No other heir — husband + mother + grandfather + exactly one sister (PRD §18.2).
+        return array_sum($input->heirCounts) === 4;
+    }
+}

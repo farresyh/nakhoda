@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Faraid\Domain\Rules;
+
+use App\Faraid\Domain\CalculationInput;
+use App\Faraid\Domain\Facts;
+use App\Faraid\Domain\HeirResult;
+use App\Faraid\Domain\HeirStatus;
+use App\Faraid\Domain\HeirType;
+use App\Faraid\Domain\Rational;
+
+/**
+ * Hijab Hirman (full block) for the Gate 3 secondary heirs. A present-but-
+ * blocked heir is always recorded here — "never hide blocked heirs"
+ * (PRD §28.5) — never silently dropped. Blocking conditions are re-derived
+ * from Facts independently of FardResolver (both read the same fields, so
+ * they can't disagree).
+ */
+final class HijabResolver
+{
+    public const RULE_GRANDFATHER_BLOCKED_BY_FATHER = 'HIJAB-ASCENDANT-GRANDFATHER-FATHER-001';
+
+    public const RULE_GRANDMOTHER_BLOCKED_BY_MOTHER = 'HIJAB-GRANDMOTHER-MOTHER-001';
+
+    public const RULE_PATERNAL_GRANDMOTHER_BLOCKED_BY_FATHER = 'HIJAB-GRANDMOTHER-FATHER-001';
+
+    public const RULE_SIBLING_BLOCKED_BY_FATHER = 'HIJAB-SIBLING-FATHER-001';
+
+    public const RULE_SIBLING_BLOCKED_BY_SON = 'HIJAB-AGNATE-SON-FULLBROTHER-001';
+
+    public const RULE_MATERNAL_SIBLING_BLOCKED = 'HIJAB-SIBLING-MATERNAL-001';
+
+    /**
+     * @return HeirResult[]
+     */
+    public static function resolve(CalculationInput $input, Facts $facts): array
+    {
+        $blocked = [];
+
+        if ($input->countOf(HeirType::PATERNAL_GRANDFATHER) > 0 && $facts->hasFather) {
+            $blocked[] = self::block(HeirType::PATERNAL_GRANDFATHER, HeirType::FATHER, self::RULE_GRANDFATHER_BLOCKED_BY_FATHER);
+        }
+
+        if ($input->countOf(HeirType::PATERNAL_GRANDMOTHER) > 0 && ($facts->hasMother || $facts->hasFather)) {
+            $blocked[] = self::block(
+                HeirType::PATERNAL_GRANDMOTHER,
+                $facts->hasMother ? HeirType::MOTHER : HeirType::FATHER,
+                $facts->hasMother ? self::RULE_GRANDMOTHER_BLOCKED_BY_MOTHER : self::RULE_PATERNAL_GRANDMOTHER_BLOCKED_BY_FATHER,
+            );
+        }
+
+        if ($input->countOf(HeirType::MATERNAL_GRANDMOTHER) > 0 && $facts->hasMother) {
+            $blocked[] = self::block(HeirType::MATERNAL_GRANDMOTHER, HeirType::MOTHER, self::RULE_GRANDMOTHER_BLOCKED_BY_MOTHER);
+        }
+
+        foreach ([HeirType::FULL_BROTHER, HeirType::FULL_SISTER, HeirType::PATERNAL_BROTHER, HeirType::PATERNAL_SISTER] as $type) {
+            if ($input->countOf($type) === 0) {
+                continue;
+            }
+            if ($facts->hasFather) {
+                $blocked[] = self::block($type, HeirType::FATHER, self::RULE_SIBLING_BLOCKED_BY_FATHER);
+            } elseif ($facts->sonCount > 0) {
+                $blocked[] = self::block($type, HeirType::SON, self::RULE_SIBLING_BLOCKED_BY_SON);
+            }
+        }
+
+        foreach ([HeirType::MATERNAL_BROTHER, HeirType::MATERNAL_SISTER] as $type) {
+            if ($input->countOf($type) === 0) {
+                continue;
+            }
+            if ($facts->hasFather) {
+                $blocked[] = self::block($type, HeirType::FATHER, self::RULE_MATERNAL_SIBLING_BLOCKED);
+            } elseif ($facts->hasPaternalGrandfather) {
+                $blocked[] = self::block($type, HeirType::PATERNAL_GRANDFATHER, self::RULE_MATERNAL_SIBLING_BLOCKED);
+            } elseif ($facts->sonCount > 0) {
+                $blocked[] = self::block($type, HeirType::SON, self::RULE_MATERNAL_SIBLING_BLOCKED);
+            } elseif ($facts->daughterCount > 0) {
+                $blocked[] = self::block($type, HeirType::DAUGHTER, self::RULE_MATERNAL_SIBLING_BLOCKED);
+            }
+        }
+
+        return $blocked;
+    }
+
+    private static function block(HeirType $type, HeirType $blockedBy, string $ruleId): HeirResult
+    {
+        return new HeirResult(
+            heirType: $type,
+            status: HeirStatus::BLOCKED,
+            finalShare: Rational::zero(),
+            blockedBy: $blockedBy,
+            ruleIds: [$ruleId],
+        );
+    }
+}

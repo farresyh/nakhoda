@@ -1587,6 +1587,8 @@ export async function assignSharingGroup(
 // the two lists in sync by hand (small, rarely-changing set).
 export const FEATURE_MODULES: { key: string; label: string }[] = [
   { key: "jw_calculators", label: "JW Agency — Calculator Suite" },
+  { key: "faraid_calculator", label: "Faraid Calculator" },
+  { key: "faraid_estate", label: "Faraid Calculator — Estate Workflow (1B)" },
 ];
 
 export async function assignModules(
@@ -1598,4 +1600,254 @@ export async function assignModules(
     { method: "POST", body: JSON.stringify({ enabled_modules: enabledModules }) }
   );
   return data.organization;
+}
+
+// docs/adr.md ADR-049 — Faraid Calculator, Release 1A. Mirrors the backend
+// FaraidController's hand-written JSON contract exactly (snake_case, see
+// backend/app/Http/Controllers/FaraidController.php's serialize* methods) —
+// keep the two in sync by hand, same as FEATURE_MODULES above.
+
+export type FaraidDeceasedGender = "MALE" | "FEMALE";
+
+// PRD-faraid.md §8.1-§8.3's full V1 taxonomy. Only the first 15 (up to
+// MATERNAL_SISTER) are computed for real by the engine today — the
+// remaining 8 (generation-2 descendants + remote agnates) are still exposed
+// as inputs (matching HeirType.php's own "V1 UI exposes all 23" docblock)
+// but always resolve to UNSUPPORTED_CASE rather than being hidden, so a
+// leader/agent never wonders why a real relative "isn't in the form".
+export type FaraidHeirType =
+  | "HUSBAND" | "WIFE" | "FATHER" | "MOTHER" | "SON" | "DAUGHTER"
+  | "PATERNAL_GRANDFATHER" | "PATERNAL_GRANDMOTHER" | "MATERNAL_GRANDMOTHER" | "SONS_SON" | "SONS_DAUGHTER"
+  | "FULL_BROTHER" | "PATERNAL_BROTHER" | "MATERNAL_BROTHER"
+  | "FULL_SISTER" | "PATERNAL_SISTER" | "MATERNAL_SISTER"
+  | "FULL_BROTHERS_SON" | "PATERNAL_BROTHERS_SON"
+  | "FATHERS_FULL_BROTHER" | "FATHERS_PATERNAL_BROTHER"
+  | "FATHERS_FULL_BROTHERS_SON" | "FATHERS_PATERNAL_BROTHERS_SON";
+
+export type FaraidHeirTypeMeta = {
+  type: FaraidHeirType;
+  label: string;
+  group: "main" | "alternate" | "secondary";
+  // "toggle" = single-selection 0/1 (HeirType::maxCount() === 1 on the
+  // backend); "counter" = unbounded 0+.
+  input: "toggle" | "counter";
+  // HUSBAND/WIFE only make sense against the opposite deceased gender
+  // (CalculationInput::validate() 422s the wrong one server-side too —
+  // this is a UI convenience, not the only guard).
+  onlyForDeceased?: FaraidDeceasedGender;
+};
+
+export const FARAID_HEIR_TYPES: FaraidHeirTypeMeta[] = [
+  { type: "HUSBAND", label: "Suami", group: "main", input: "toggle", onlyForDeceased: "FEMALE" },
+  { type: "WIFE", label: "Isteri", group: "main", input: "counter", onlyForDeceased: "MALE" },
+  { type: "FATHER", label: "Bapa", group: "main", input: "toggle" },
+  { type: "MOTHER", label: "Ibu", group: "main", input: "toggle" },
+  { type: "SON", label: "Anak Lelaki", group: "main", input: "counter" },
+  { type: "DAUGHTER", label: "Anak Perempuan", group: "main", input: "counter" },
+  { type: "PATERNAL_GRANDFATHER", label: "Datuk (Bapa kepada Bapa)", group: "alternate", input: "toggle" },
+  { type: "PATERNAL_GRANDMOTHER", label: "Nenek (Ibu kepada Bapa)", group: "alternate", input: "toggle" },
+  { type: "MATERNAL_GRANDMOTHER", label: "Nenek (Ibu kepada Ibu)", group: "alternate", input: "toggle" },
+  { type: "SONS_SON", label: "Cucu Lelaki (Anak Lelaki kepada Anak Lelaki)", group: "alternate", input: "counter" },
+  { type: "SONS_DAUGHTER", label: "Cucu Perempuan (Anak Perempuan kepada Anak Lelaki)", group: "alternate", input: "counter" },
+  { type: "FULL_BROTHER", label: "Saudara Lelaki Seibu Sebapa", group: "secondary", input: "counter" },
+  { type: "PATERNAL_BROTHER", label: "Saudara Lelaki Sebapa", group: "secondary", input: "counter" },
+  { type: "MATERNAL_BROTHER", label: "Saudara Lelaki Seibu", group: "secondary", input: "counter" },
+  { type: "FULL_SISTER", label: "Saudara Perempuan Seibu Sebapa", group: "secondary", input: "counter" },
+  { type: "PATERNAL_SISTER", label: "Saudara Perempuan Sebapa", group: "secondary", input: "counter" },
+  { type: "MATERNAL_SISTER", label: "Saudara Perempuan Seibu", group: "secondary", input: "counter" },
+  { type: "FULL_BROTHERS_SON", label: "Anak Saudara Lelaki (anak kepada Saudara Lelaki Seibu Sebapa)", group: "secondary", input: "counter" },
+  { type: "PATERNAL_BROTHERS_SON", label: "Anak Saudara Lelaki (anak kepada Saudara Lelaki Sebapa)", group: "secondary", input: "counter" },
+  { type: "FATHERS_FULL_BROTHER", label: "Bapa Saudara (Saudara Lelaki Seibu Sebapa kepada Bapa)", group: "secondary", input: "counter" },
+  { type: "FATHERS_PATERNAL_BROTHER", label: "Bapa Saudara (Saudara Lelaki Sebapa kepada Bapa)", group: "secondary", input: "counter" },
+  { type: "FATHERS_FULL_BROTHERS_SON", label: "Sepupu (anak kepada Bapa Saudara Seibu Sebapa)", group: "secondary", input: "counter" },
+  { type: "FATHERS_PATERNAL_BROTHERS_SON", label: "Sepupu (anak kepada Bapa Saudara Sebapa)", group: "secondary", input: "counter" },
+];
+
+export const FARAID_HEIR_TYPE_LABELS: Record<FaraidHeirType, string> = Object.fromEntries(
+  FARAID_HEIR_TYPES.map((h) => [h.type, h.label])
+) as Record<FaraidHeirType, string>;
+
+export type FaraidRational = {
+  numerator: number;
+  denominator: number;
+  display: string;
+  percentage: number;
+};
+
+export type FaraidHeirResult = {
+  heir_type: FaraidHeirType;
+  status: "ELIGIBLE" | "BLOCKED" | "DISQUALIFIED" | "REVIEW_REQUIRED";
+  method: string | null;
+  original_share: FaraidRational | null;
+  final_share: FaraidRational | null;
+  blocked_by: FaraidHeirType | null;
+  rule_ids: string[];
+  explanation_keys: string[];
+  amount_sen: number | null;
+};
+
+export type FaraidCalculationResult = {
+  status: "INPUT_ERROR" | "CALCULATED" | "REVIEW_REQUIRED" | "UNSUPPORTED_CASE";
+  profile: string;
+  profile_version: string;
+  heirs: FaraidHeirResult[];
+  blocked_heirs: FaraidHeirResult[];
+  case_flags: string[];
+  assumptions: string[];
+  warnings: string[];
+  residue_recipient: string | null;
+  residue_share: FaraidRational | null;
+  residue_amount_sen: number | null;
+  net_estate_sen: number | null;
+  trace: Array<{
+    sequence: number;
+    stage: string;
+    message_key: string;
+    rule_id: string | null;
+    data: Record<string, unknown>;
+    source_ids: string[];
+  }>;
+  source_ids: string[];
+};
+
+export type FaraidCaseHeirRow = { id: number; heir_type: FaraidHeirType; count: number };
+
+// docs/adr.md ADR-050 #1/#2 — Release 1B estate workflow types. Mirrors
+// FaraidController's validation/serialization exactly.
+export type FaraidAssetType = "CASH" | "BANK" | "PROPERTY" | "VEHICLE" | "INVESTMENT" | "KWSP" | "TAKAFUL" | "OTHER";
+export type FaraidAssetStatus = "INCLUDED" | "EXCLUDED" | "PENDING_REVIEW";
+export type FaraidObligationType = "FUNERAL" | "BANK" | "PERSONAL" | "ZAKAT" | "NAZAR" | "OTHER";
+export type FaraidObligationStatus = "CONFIRMED" | "DISPUTED" | "PENDING";
+export type FaraidWasiatValidationStatus = "NONE" | "VALIDATED" | "PENDING" | "DISPUTED";
+export type FaraidYesNoUnknown = "YES" | "NO" | "UNKNOWN";
+export type FaraidConsentStatus = "YES" | "NO" | "NOT_APPLICABLE" | "UNKNOWN";
+export type FaraidHartaSepencarianStatus = "NONE" | "PENDING" | "CONFIRMED" | "REJECTED";
+
+export type FaraidAsset = {
+  id?: number;
+  type: FaraidAssetType;
+  description: string;
+  estimated_value_sen: number;
+  estate_status: FaraidAssetStatus;
+  ownership_numerator?: number | null;
+  ownership_denominator?: number | null;
+  source_reference?: string | null;
+};
+
+export type FaraidObligation = {
+  id?: number;
+  type: FaraidObligationType;
+  amount_sen: number;
+  status: FaraidObligationStatus;
+  reference?: string | null;
+};
+
+export type FaraidCase = {
+  id: number;
+  organization_id: number;
+  owner_id: number;
+  case_number: string;
+  status: "draft" | "calculated" | "review_required";
+  deceased_gender: FaraidDeceasedGender;
+  rule_profile_key: string;
+  net_estate_sen: number | null;
+  net_estate_status: "unresolved" | "final";
+  wasiat_amount_sen: number | null;
+  wasiat_validation_status: FaraidWasiatValidationStatus;
+  wasiat_beneficiary_is_heir: FaraidYesNoUnknown;
+  wasiat_heirs_consented: FaraidConsentStatus;
+  harta_sepencarian_claim_status: FaraidHartaSepencarianStatus;
+  harta_sepencarian_confirmed_amount_sen: number | null;
+  harta_sepencarian_reference: string | null;
+  created_at: string;
+  updated_at: string;
+  heirs?: FaraidCaseHeirRow[];
+  assets?: FaraidAsset[];
+  obligations?: FaraidObligation[];
+  snapshots?: Array<{
+    id: number;
+    engine_version: string;
+    rule_profile_version: string;
+    result_json: FaraidCalculationResult;
+    created_at: string;
+  }>;
+};
+
+export type FaraidCalculateInput = {
+  deceased_gender: FaraidDeceasedGender;
+  heirs: Array<{ type: FaraidHeirType; count: number }>;
+  net_estate_sen?: number | null;
+};
+
+export async function calculateFaraidCase(
+  input: FaraidCalculateInput
+): Promise<{ case: FaraidCase; result: FaraidCalculationResult }> {
+  return leaderFetch("/api/faraid/calculate", { method: "POST", body: JSON.stringify(input) });
+}
+
+// PRD §31.2 — live preview while the stepper is filled in, never persisted.
+export async function validateFaraidCalculation(input: FaraidCalculateInput): Promise<FaraidCalculationResult> {
+  const data = await leaderFetch<{ result: FaraidCalculationResult }>("/api/faraid/validate", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.result;
+}
+
+export async function listFaraidCases(): Promise<Paginated<FaraidCase>> {
+  const data = await leaderFetch<{ faraid_cases: Paginated<FaraidCase> }>("/api/faraid/cases");
+  return data.faraid_cases;
+}
+
+export async function getFaraidCase(id: number): Promise<FaraidCase> {
+  const data = await leaderFetch<{ faraid_case: FaraidCase }>(`/api/faraid/cases/${id}`);
+  return data.faraid_case;
+}
+
+export async function deleteFaraidCase(id: number): Promise<void> {
+  await leaderFetch(`/api/faraid/cases/${id}`, { method: "DELETE" });
+}
+
+// docs/adr.md ADR-050 — Release 1B, draft-then-lock lifecycle.
+
+export async function createFaraidDraftCase(deceasedGender: FaraidDeceasedGender): Promise<FaraidCase> {
+  const data = await leaderFetch<{ faraid_case: FaraidCase }>("/api/faraid/cases", {
+    method: "POST",
+    body: JSON.stringify({ deceased_gender: deceasedGender }),
+  });
+  return data.faraid_case;
+}
+
+export type FaraidDraftUpdateInput = {
+  deceased_gender: FaraidDeceasedGender;
+  heirs: Array<{ type: FaraidHeirType; count: number }>;
+  assets?: FaraidAsset[];
+  obligations?: FaraidObligation[];
+  wasiat_amount_sen?: number | null;
+  wasiat_validation_status?: FaraidWasiatValidationStatus;
+  wasiat_beneficiary_is_heir?: FaraidYesNoUnknown;
+  wasiat_heirs_consented?: FaraidConsentStatus;
+  harta_sepencarian_claim_status?: FaraidHartaSepencarianStatus;
+  harta_sepencarian_confirmed_amount_sen?: number | null;
+  harta_sepencarian_reference?: string | null;
+};
+
+// Replace-style — the whole editable draft state is submitted each call
+// (FaraidController::update()'s own contract, ADR-050 #5). Before the
+// case's first lock, everything is freely editable; after, the backend
+// 422s if deceased_gender/heirs differ from what's already stored.
+export async function updateFaraidDraftCase(id: number, input: FaraidDraftUpdateInput): Promise<FaraidCase> {
+  const data = await leaderFetch<{ faraid_case: FaraidCase }>(`/api/faraid/cases/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return data.faraid_case;
+}
+
+// "Kira & Kunci" — runs the engine + net-estate calculation + (once fully
+// resolved) exact-conservation money allocation, and persists a new
+// immutable snapshot. Safe to call again later on the same case once
+// unresolved financial facts get resolved (re-lock, ADR-050 #7).
+export async function lockFaraidCase(id: number): Promise<{ faraid_case: FaraidCase; result: FaraidCalculationResult }> {
+  return leaderFetch(`/api/faraid/cases/${id}/lock`, { method: "POST" });
 }

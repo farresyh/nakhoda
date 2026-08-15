@@ -1,0 +1,733 @@
+<?php
+
+namespace Tests\Unit\Faraid;
+
+use App\Faraid\Domain\CalculationInput;
+use App\Faraid\Domain\CalculationResult;
+use App\Faraid\Domain\CalculationStatus;
+use App\Faraid\Domain\DeceasedGender;
+use App\Faraid\Domain\FaraidEngine;
+use App\Faraid\Domain\HeirInput;
+use App\Faraid\Domain\HeirStatus;
+use App\Faraid\Domain\HeirType;
+use App\Faraid\Domain\Invariants;
+use App\Faraid\Domain\Rational;
+use App\Faraid\Domain\ResiduePolicy\SelangorBaitulmalResiduePolicy;
+use App\Faraid\Domain\RuleProfile;
+use App\Faraid\Domain\ShareMethod;
+use App\Faraid\Profiles\SelangorMaisSyafiiV1;
+use PHPUnit\Framework\TestCase;
+
+class FaraidEngineTest extends TestCase
+{
+    private function calculate(DeceasedGender $gender, array $heirs, ?int $netEstateSen = null): CalculationResult
+    {
+        return FaraidEngine::calculate(
+            new CalculationInput($gender, $heirs, $netEstateSen),
+            SelangorMaisSyafiiV1::make(),
+        );
+    }
+
+    private function shareFor(CalculationResult $result, HeirType $type): ?Rational
+    {
+        foreach ($result->heirs as $heir) {
+            if ($heir->heirType === $type) {
+                return $heir->finalShare;
+            }
+        }
+
+        return null;
+    }
+
+    private function blockedEntryFor(CalculationResult $result, HeirType $type): mixed
+    {
+        foreach ($result->blockedHeirs as $heir) {
+            if ($heir->heirType === $type) {
+                return $heir;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * FT-001: wife 1/8, son+daughter share the 7/8 residue 2:1.
+     */
+    public function test_ft001_wife_son_daughter(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::SON, 1),
+            new HeirInput(HeirType::DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::WIFE)->equals(Rational::of(1, 8)));
+        $this->assertTrue($this->shareFor($result, HeirType::SON)->equals(Rational::of(7, 12)));
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(7, 24)));
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-004: daughter only, Selangor profile — residue to Baitulmal.
+     */
+    public function test_ft004_daughter_only(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-005: husband + mother only, Selangor profile — residue to Baitulmal.
+     */
+    public function test_ft005_husband_mother(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 3)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 6)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-007: 2 daughters + husband + father + mother — 'Aul from asal
+     * masalah 12 to 15.
+     */
+    public function test_ft007_aul(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::DAUGHTER, 2),
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::FATHER, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+        ]);
+
+        $this->assertContains('AUL', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(8, 15)));
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(3, 15)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(2, 15)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(2, 15)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-015: daughter + mother + father — father gets 1/6 fixed + 1/6
+     * residue = 1/3.
+     */
+    public function test_ft015_daughter_mother_father(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::FATHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(1, 3)));
+        $this->assertNull($result->residueRecipient);
+
+        foreach ($result->heirs as $heir) {
+            if ($heir->heirType === HeirType::FATHER) {
+                $this->assertSame(ShareMethod::FARD_PLUS_ASABAH, $heir->method);
+            }
+        }
+
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-016: two daughters + mother + father — fard shares exactly exhaust
+     * the estate, father gets only his fixed 1/6 (no leftover residue).
+     */
+    public function test_ft016_two_daughters_mother_father(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 2),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::FATHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(2, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(1, 6)));
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-017: no eligible heirs at all — the entire estate goes to Baitulmal
+     * (Selangor profile). Was verified correct via a throwaway `php -r`
+     * script during ADR-049's slice-1 handoff checkpoint but never asserted
+     * here — closing that gap now (docs/progress.md).
+     */
+    public function test_ft017_no_heirs_goes_to_baitulmal(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, []);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertSame([], $result->heirs);
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->isOne());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-018 (partial — full brother out of Gate 2 scope): son present blocks
+     * father from taking any residue, he stays fixed-only.
+     */
+    public function test_son_present_leaves_father_fixed_only(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::SON, 1),
+            new HeirInput(HeirType::FATHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(1, 6)));
+
+        foreach ($result->heirs as $heir) {
+            if ($heir->heirType === HeirType::FATHER) {
+                $this->assertSame(ShareMethod::FARD, $heir->method);
+            }
+            if ($heir->heirType === HeirType::SON) {
+                $this->assertSame(ShareMethod::ASABAH_BI_AL_NAFSI, $heir->method);
+            }
+        }
+
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_father_alone_takes_everything_as_asabah(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FATHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::one()));
+
+        foreach ($result->heirs as $heir) {
+            $this->assertSame(ShareMethod::ASABAH_BI_AL_NAFSI, $heir->method);
+        }
+
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_son_alone_takes_everything(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::SON)->equals(Rational::one()));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-002: husband + mother + father, no descendant — mother gets 1/3 of
+     * the residue after husband (not 1/3 of the total), father takes the
+     * rest. Different from the normal mother/father formula (which would
+     * give mother 1/3 and father 1/6 — swapped), so detecting the trigger
+     * before running the normal resolvers is load-bearing correctness, not
+     * just a nicety.
+     */
+    public function test_ft002_umariyyatain_husband(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::FATHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('UMARIYYATAIN', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-003: wife + mother + father, no descendant.
+     */
+    public function test_ft003_umariyyatain_wife(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::FATHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('UMARIYYATAIN', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::WIFE)->equals(Rational::of(1, 4)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 4)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_descendant_present_bypasses_umariyyatain_pattern(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::FATHER, 1),
+            new HeirInput(HeirType::SON, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+    }
+
+    /**
+     * FULL_BROTHER became supported in Gate 3 — this now exercises a type
+     * still genuinely unmodelled (deeper generation), not the old Gate 2
+     * boundary.
+     */
+    public function test_unmodelled_generation_heir_type_is_unsupported_case(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::SONS_SON, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+        $this->assertNotEmpty($result->warnings);
+    }
+
+    public function test_invalid_input_is_input_error(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::INPUT_ERROR, $result->status);
+        $this->assertContains('HUSBAND_INVALID_FOR_MALE_DECEASED', $result->warnings);
+    }
+
+    public function test_net_estate_sen_is_carried_through_when_provided(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+        ], 1_000_000);
+
+        $this->assertSame(1_000_000, $result->netEstateSen);
+    }
+
+    // --- Gate 3: secondary heirs (siblings, grandparents) ---
+
+    /**
+     * FT-006: daughter + full sister — full sister becomes ASABAH_MA_AL_GHAIRI.
+     */
+    public function test_ft006_daughter_full_sister(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::FULL_SISTER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(1, 2)));
+
+        foreach ($result->heirs as $heir) {
+            if ($heir->heirType === HeirType::FULL_SISTER) {
+                $this->assertSame(ShareMethod::ASABAH_MA_AL_GHAIRI, $heir->method);
+            }
+        }
+
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-013: husband + 1 maternal brother, Selangor profile.
+     */
+    public function test_ft013_husband_one_maternal_brother(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MATERNAL_BROTHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_BROTHER)->equals(Rational::of(1, 6)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-014: three maternal siblings, mixed sex — collectively 1/3, equal
+     * per person (not 2:1). 1 brother + 2 sisters: brother 1/9, sisters
+     * collectively 2/9 (i.e. 1/9 each).
+     */
+    public function test_ft014_three_maternal_siblings_equal_split(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::MATERNAL_BROTHER, 1),
+            new HeirInput(HeirType::MATERNAL_SISTER, 2),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_BROTHER)->equals(Rational::of(1, 9)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_SISTER)->equals(Rational::of(2, 9)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(2, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-018: wife + son + full brother — son takes the residue, full
+     * brother is blocked by son, never hidden.
+     */
+    public function test_ft018_son_blocks_full_brother(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::SON, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::WIFE)->equals(Rational::of(1, 8)));
+        $this->assertTrue($this->shareFor($result, HeirType::SON)->equals(Rational::of(7, 8)));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::FULL_BROTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirStatus::BLOCKED, $blocked->status);
+        $this->assertSame(HeirType::SON, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-019: father blocks paternal grandfather — grandfather never hidden,
+     * father absorbs the rest as pure asabah.
+     */
+    public function test_ft019_father_blocks_paternal_grandfather(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FATHER, 1),
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+        ]);
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_GRANDFATHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FATHER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::one()));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-020: two full brothers raise the mother's sibling-presence count
+     * to 1/6 even though those same brothers are separately blocked by the
+     * father — the two facts must be computed independently (PRD §12.3).
+     */
+    public function test_ft020_mother_reduced_by_siblings_later_blocked(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 2),
+            new HeirInput(HeirType::MOTHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(5, 6)));
+
+        foreach ($result->heirs as $heir) {
+            if ($heir->heirType === HeirType::MOTHER) {
+                $this->assertContains('FARD-MOTHER-REDUCED-001', $heir->ruleIds);
+            }
+        }
+
+        $blocked = $this->blockedEntryFor($result, HeirType::FULL_BROTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_paternal_sister_alone_behaves_like_full_sister_alone(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_SISTER)->equals(Rational::of(1, 2)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_both_grandmothers_qualifying_split_equally(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDMOTHER, 1),
+            new HeirInput(HeirType::MATERNAL_GRANDMOTHER, 1),
+        ]);
+
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDMOTHER)->equals(Rational::of(1, 12)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_GRANDMOTHER)->equals(Rational::of(1, 12)));
+        $this->assertTrue($result->residueShare->equals(Rational::of(5, 6)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_paternal_grandmother_blocked_by_father_not_only_mother(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FATHER, 1),
+            new HeirInput(HeirType::PATERNAL_GRANDMOTHER, 1),
+        ]);
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_GRANDMOTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FATHER, $blocked->blockedBy);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_maternal_grandmother_blocked_by_mother(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::MATERNAL_GRANDMOTHER, 1),
+        ]);
+
+        $blocked = $this->blockedEntryFor($result, HeirType::MATERNAL_GRANDMOTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::MOTHER, $blocked->blockedBy);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-009: grandfather + 1 full brother, no other fard heirs — muqasamah
+     * (1/2 each) beats the fixed 1/3 alternative.
+     */
+    public function test_ft009_grandfather_one_full_brother_muqasamah_wins(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(1, 2)));
+        $this->assertSame([], $result->caseFlags);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-010: grandfather + 3 full brothers — the fixed 1/3 beats a 1/4
+     * muqasamah share.
+     */
+    public function test_ft010_grandfather_three_full_brothers_fixed_wins(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 3),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(1, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(2, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * A sister involved in a grandfather+sibling combination stays
+     * REVIEW_REQUIRED — no golden number is verified for that shape (only
+     * the exact Akdariyyah case is), so it is not guessed.
+     */
+    public function test_grandfather_with_a_sister_present_stays_review_required(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+    }
+
+    public function test_grandfather_with_other_fard_heir_present_stays_review_required(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+    }
+
+    /**
+     * FT-011 / Mu'adah: grandfather + full brother + paternal brother.
+     * Paternal brother is "temporarily counted" to shrink the grandfather's
+     * muqasamah share, then blocked by the stronger full brother once the
+     * residue is actually distributed.
+     */
+    public function test_ft011_muadah(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::PATERNAL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('MUADAH', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(1, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(2, 3)));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_BROTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FULL_BROTHER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_full_and_paternal_siblings_coexisting_without_grandfather_is_unsupported(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::PATERNAL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+    }
+
+    /**
+     * FT-008: husband + mother + 2 maternal siblings + 1 full brother — the
+     * Musytarikah trigger. Without detecting this pattern first, the full
+     * brother would get 0 under plain asabah rules (fard shares already
+     * exhaust the estate) instead of the profile's actual 1/9 share.
+     */
+    public function test_ft008_musytarikah(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::MATERNAL_BROTHER, 1),
+            new HeirInput(HeirType::MATERNAL_SISTER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('MUSYTARIKAH', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_BROTHER)->equals(Rational::of(1, 9)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_SISTER)->equals(Rational::of(1, 9)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(1, 9)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * Only 1 maternal sibling (below the >=2 trigger) — Musytarikah must
+     * not fire; the full brother instead just takes the normal leftover
+     * residue as plain asabah. Mother is still reduced to 1/6 though — her
+     * raw sibling-presence count is 2 (1 maternal brother + 1 full
+     * brother), independent of Musytarikah's own >=2-maternal-only test.
+     */
+    public function test_musytarikah_does_not_fire_with_only_one_maternal_sibling(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::MATERNAL_BROTHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertSame([], $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_BROTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(1, 6)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-012: Akdariyyah's canonical trigger. Production-disabled by
+     * default (ADR-049 #8) — detected but returned as REVIEW_REQUIRED, not
+     * silently guessed or silently computed for real users.
+     */
+    public function test_ft012_akdariyyah_disabled_by_default_is_review_required(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+        $this->assertContains('AKDARIYYAH', $result->caseFlags);
+    }
+
+    /**
+     * FT-012's internal golden numbers, only reachable with the flag
+     * enabled (never the production Selangor profile — ADR-049 #8).
+     */
+    public function test_ft012_akdariyyah_internal_computation_behind_flag(): void
+    {
+        $profile = new RuleProfile(
+            key: SelangorMaisSyafiiV1::KEY,
+            version: SelangorMaisSyafiiV1::VERSION,
+            residuePolicy: new SelangorBaitulmalResiduePolicy,
+            akdariyyahEnabled: true,
+        );
+
+        $result = FaraidEngine::calculate(
+            new CalculationInput(DeceasedGender::FEMALE, [
+                new HeirInput(HeirType::HUSBAND, 1),
+                new HeirInput(HeirType::MOTHER, 1),
+                new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+                new HeirInput(HeirType::FULL_SISTER, 1),
+            ]),
+            $profile,
+        );
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('AKDARIYYAH', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(9, 27)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(6, 27)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(8, 27)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(4, 27)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    public function test_akdariyyah_with_paternal_sister_variant_also_computes_when_enabled(): void
+    {
+        $profile = new RuleProfile(
+            key: SelangorMaisSyafiiV1::KEY,
+            version: SelangorMaisSyafiiV1::VERSION,
+            residuePolicy: new SelangorBaitulmalResiduePolicy,
+            akdariyyahEnabled: true,
+        );
+
+        $result = FaraidEngine::calculate(
+            new CalculationInput(DeceasedGender::FEMALE, [
+                new HeirInput(HeirType::HUSBAND, 1),
+                new HeirInput(HeirType::MOTHER, 1),
+                new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+                new HeirInput(HeirType::PATERNAL_SISTER, 1),
+            ]),
+            $profile,
+        );
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_SISTER)->equals(Rational::of(4, 27)));
+        $this->assertSame([], Invariants::check($result));
+    }
+}

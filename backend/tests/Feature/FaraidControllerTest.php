@@ -1,0 +1,199 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\FaraidCase;
+use App\Models\Organization;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * docs/adr.md ADR-049, slice 1 (backend persistence + API). Covers the two
+ * bars this controller enforces beyond the domain engine itself (already
+ * covered by tests/Unit/Faraid): the enabled_modules gate (org opt-in,
+ * ADR-049 #1) and the owner-only scoping on every case route.
+ */
+class FaraidControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function orgWithModuleEnabled(): Organization
+    {
+        return Organization::factory()->create(['enabled_modules' => ['faraid_calculator']]);
+    }
+
+    private function user(Organization $organization): User
+    {
+        return User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'agent',
+            'status' => 'active',
+        ]);
+    }
+
+    private function wifeSonDaughterPayload(?int $netEstateSen = null): array
+    {
+        return [
+            'deceased_gender' => 'MALE',
+            'heirs' => [
+                ['type' => 'WIFE', 'count' => 1],
+                ['type' => 'SON', 'count' => 1],
+                ['type' => 'DAUGHTER', 'count' => 1],
+            ],
+            'net_estate_sen' => $netEstateSen,
+        ];
+    }
+
+    public function test_module_not_enabled_returns_403(): void
+    {
+        $organization = Organization::factory()->create(['enabled_modules' => []]);
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())
+            ->assertForbidden();
+    }
+
+    public function test_calculate_persists_case_heirs_and_an_immutable_snapshot(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload(6_000_000))
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'CALCULATED');
+        $response->assertJsonPath('case.case_number', 'FRD-00001');
+        $response->assertJsonPath('case.status', 'calculated');
+        $response->assertJsonPath('case.net_estate_sen', 6_000_000);
+        $response->assertJsonCount(3, 'case.heirs');
+
+        // ADR-049 #6 — "papar RM sekali dengan fraction kalau diisi". Wife
+        // 1/8 of 6,000,000 sen = 750,000 sen exactly; derived display-only,
+        // never fed back into the persisted snapshot's own finalShare.
+        $wife = collect($response->json('result.heirs'))->firstWhere('heir_type', 'WIFE');
+        $this->assertSame(750_000, $wife['amount_sen']);
+
+        $case = FaraidCase::first();
+        $this->assertSame($organization->id, $case->organization_id);
+        $this->assertSame($user->id, $case->owner_id);
+        $this->assertCount(1, $case->snapshots);
+
+        $snapshot = $case->snapshots->first();
+        $this->assertSame('CALCULATED', $snapshot->result_json['status']);
+        $this->assertNotEmpty($snapshot->input_hash);
+        $this->assertSame($user->id, $snapshot->created_by);
+    }
+
+    public function test_calculate_with_input_error_persists_nothing(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', [
+                'deceased_gender' => 'MALE',
+                'heirs' => [['type' => 'HUSBAND', 'count' => 1]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'INPUT_ERROR');
+
+        $this->assertSame(0, FaraidCase::count());
+    }
+
+    public function test_unsupported_case_still_persists_as_review_required(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', [
+                'deceased_gender' => 'MALE',
+                'heirs' => [['type' => 'SONS_SON', 'count' => 1]],
+            ])
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'UNSUPPORTED_CASE');
+        $response->assertJsonPath('case.status', 'review_required');
+    }
+
+    public function test_validate_endpoint_does_not_persist(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/validate', $this->wifeSonDaughterPayload())
+            ->assertOk()
+            ->assertJsonPath('result.status', 'CALCULATED');
+
+        $this->assertSame(0, FaraidCase::count());
+    }
+
+    public function test_case_numbers_increment_per_organization_independently(): void
+    {
+        $orgA = $this->orgWithModuleEnabled();
+        $orgB = $this->orgWithModuleEnabled();
+        $userA = $this->user($orgA);
+        $userB = $this->user($orgB);
+
+        $this->actingAs($userA)->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())->assertCreated();
+        $this->actingAs($userA)->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())->assertCreated();
+        $responseB = $this->actingAs($userB)->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())->assertCreated();
+
+        $responseB->assertJsonPath('case.case_number', 'FRD-00001');
+    }
+
+    public function test_index_only_returns_the_requesting_users_own_cases(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $owner = $this->user($organization);
+        $otherAgent = $this->user($organization);
+
+        $this->actingAs($owner)->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())->assertCreated();
+
+        $this->actingAs($otherAgent)
+            ->getJson('/api/faraid/cases')
+            ->assertOk()
+            ->assertJsonCount(0, 'faraid_cases.data');
+
+        $this->actingAs($owner)
+            ->getJson('/api/faraid/cases')
+            ->assertOk()
+            ->assertJsonCount(1, 'faraid_cases.data');
+    }
+
+    public function test_show_and_destroy_reject_a_non_owning_user_with_403(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $owner = $this->user($organization);
+        $otherAgent = $this->user($organization);
+
+        $caseId = $this->actingAs($owner)
+            ->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())
+            ->json('case.id');
+
+        $this->actingAs($otherAgent)->getJson("/api/faraid/cases/{$caseId}")->assertForbidden();
+        $this->actingAs($otherAgent)->deleteJson("/api/faraid/cases/{$caseId}")->assertForbidden();
+
+        $this->actingAs($owner)->getJson("/api/faraid/cases/{$caseId}")->assertOk();
+        $this->actingAs($owner)->deleteJson("/api/faraid/cases/{$caseId}")->assertNoContent();
+        $this->assertSame(0, FaraidCase::count());
+    }
+
+    public function test_case_from_another_organization_is_invisible_even_to_a_valid_faraid_user(): void
+    {
+        $orgA = $this->orgWithModuleEnabled();
+        $orgB = $this->orgWithModuleEnabled();
+        $userA = $this->user($orgA);
+        $userB = $this->user($orgB);
+
+        $caseId = $this->actingAs($userA)
+            ->postJson('/api/faraid/calculate', $this->wifeSonDaughterPayload())
+            ->json('case.id');
+
+        $this->actingAs($userB)->getJson("/api/faraid/cases/{$caseId}")->assertNotFound();
+    }
+}

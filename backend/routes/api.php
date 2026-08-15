@@ -6,6 +6,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\FaraidController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
@@ -131,6 +132,26 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/recording-analyses/{recordingAnalysis}/start-analysis', [RecordingAnalysisController::class, 'startAnalysis']);
     Route::put('/recording-analyses/{recordingAnalysis}/analysis', [RecordingAnalysisController::class, 'storeAnalysis']);
     Route::delete('/recording-analyses/{recordingAnalysis}', [RecordingAnalysisController::class, 'destroy']);
+
+    // docs/adr.md ADR-049 — Faraid Calculator, Release 1A. Gated by
+    // enabled_modules (opt-in per org, ADR-049 #1) AND owner-scoped inside
+    // the controller (same bar as recording-analyses above) — the module
+    // gate alone would still let one org member see another's case.
+    Route::middleware('module:faraid_calculator')->group(function () {
+        Route::post('/faraid/calculate', [FaraidController::class, 'calculate']);
+        Route::post('/faraid/validate', [FaraidController::class, 'validateCalculation']);
+        Route::get('/faraid/cases', [FaraidController::class, 'index']);
+        Route::get('/faraid/cases/{faraidCase}', [FaraidController::class, 'show']);
+        Route::delete('/faraid/cases/{faraidCase}', [FaraidController::class, 'destroy']);
+
+        // docs/adr.md ADR-050 #10 — estate workflow (Release 1B), org needs
+        // BOTH faraid_calculator (outer group) AND faraid_estate.
+        Route::middleware('module:faraid_estate')->group(function () {
+            Route::post('/faraid/cases', [FaraidController::class, 'store']);
+            Route::put('/faraid/cases/{faraidCase}', [FaraidController::class, 'update']);
+            Route::post('/faraid/cases/{faraidCase}/lock', [FaraidController::class, 'lock']);
+        });
+    });
 
     // Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9) —
     // agent+leader accessible, both directions (leaders notified of new

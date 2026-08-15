@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureRequestIsInternal;
 use App\Http\Middleware\EnsureUserIsLeader;
@@ -27,6 +28,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'internal' => EnsureRequestIsInternal::class,
             // docs/adr.md ADR-044 #2.
             'platform_admin' => EnsurePlatformAdmin::class,
+            // docs/adr.md ADR-046 #1 / ADR-049 #1.
+            'module' => EnsureModuleEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -1,0 +1,162 @@
+"use client";
+
+import React, { useState } from "react";
+import Badge from "@/components/ui/badge/Badge";
+import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidHeirResult } from "@/lib/api";
+
+// PRD §28.5's disclaimer text (ADR-049 #3 — internal/beta, real Syariah
+// sign-off deferred). Always rendered, regardless of result status — the
+// one thing that is NEVER conditional on this page.
+const DISCLAIMER_TEXT =
+  "Kalkulator ini adalah alat bantu ANGGARAN sahaja dan BUKAN pengesahan hukum faraid rasmi. Ia belum disahkan oleh badan Syariah bertauliah. Sila rujuk Mahkamah Syariah, pegawai agama, atau peguam faraid bertauliah sebelum membuat sebarang keputusan pembahagian harta pusaka sebenar.";
+
+const STATUS_LABEL: Record<FaraidCalculationResult["status"], string> = {
+  INPUT_ERROR: "Input Tidak Sah",
+  CALCULATED: "Dikira",
+  REVIEW_REQUIRED: "Perlu Semakan Manual",
+  UNSUPPORTED_CASE: "Kes Belum Disokong",
+};
+
+const STATUS_COLOR: Record<FaraidCalculationResult["status"], "success" | "warning" | "error"> = {
+  INPUT_ERROR: "error",
+  CALCULATED: "success",
+  REVIEW_REQUIRED: "warning",
+  UNSUPPORTED_CASE: "warning",
+};
+
+function formatSen(sen: number | null): string | null {
+  if (sen === null) return null;
+  return `RM ${(sen / 100).toLocaleString("ms-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen: number | null }) {
+  const [showWhy, setShowWhy] = useState(false);
+  const blocked = heir.status === "BLOCKED" || heir.status === "DISQUALIFIED";
+  const amount = heir.amount_sen !== null ? formatSen(heir.amount_sen) : null;
+
+  return (
+    <div className="rounded-lg border border-gray-200 p-3 dark:border-obsidian-outline-variant">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+            {FARAID_HEIR_TYPE_LABELS[heir.heir_type]}
+          </span>
+          {blocked && heir.blocked_by && (
+            <span className="ml-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              — terdinding oleh {FARAID_HEIR_TYPE_LABELS[heir.blocked_by]}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {!blocked && heir.final_share && (
+            <>
+              <span className="font-semibold text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                {heir.final_share.display}
+              </span>
+              <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                ({heir.final_share.percentage}%)
+              </span>
+              {netEstateSen !== null && amount && (
+                <Badge size="sm" color="light">{amount}</Badge>
+              )}
+            </>
+          )}
+          <Badge size="sm" color={blocked ? "error" : "success"}>
+            {blocked ? "Terdinding" : "Layak"}
+          </Badge>
+        </div>
+      </div>
+      {heir.rule_ids.length > 0 && (
+        <div className="mt-2">
+          <button
+            type="button"
+            onClick={() => setShowWhy((v) => !v)}
+            className="text-theme-xs font-medium text-brand-800 hover:underline dark:text-brand-500"
+          >
+            {showWhy ? "Sembunyikan sebab" : "Kenapa bahagian ini?"}
+          </button>
+          {showWhy && (
+            <ul className="mt-1 list-inside list-disc text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              {heir.rule_ids.map((ruleId) => (
+                <li key={ruleId}>{ruleId}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * docs/adr.md ADR-049 #10 — no Knowledge Centre content this release, so
+ * "why" is the raw rule id trail (Invariants-verified, PRD §27's trace
+ * concept) rather than a written explanation article. blockedHeirs are
+ * always rendered, never hidden (PRD's explicit rule) — this is the one
+ * screen in the whole app where a "blocked/zero" row is exactly as
+ * important to show as an eligible one.
+ */
+export default function FaraidResultView({
+  result,
+  netEstateStatus,
+}: {
+  result: FaraidCalculationResult;
+  // docs/adr.md ADR-050 #6 — case-level field, not part of the engine's own
+  // CalculationResult, so it's passed separately by callers that have it
+  // (the estate wizard, case detail). Undefined for 1A (no estate module).
+  netEstateStatus?: "unresolved" | "final";
+}) {
+  const allHeirs = [...result.heirs, ...result.blocked_heirs];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Badge color={STATUS_COLOR[result.status]}>{STATUS_LABEL[result.status]}</Badge>
+        {result.case_flags.map((flag) => (
+          <Badge key={flag} size="sm" color="info">{flag}</Badge>
+        ))}
+      </div>
+
+      <div className="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-theme-xs font-medium text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
+        {DISCLAIMER_TEXT}
+      </div>
+
+      {netEstateStatus === "unresolved" && (
+        <div className="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-theme-sm text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
+          Jumlah RM ditahan — ada fakta kewangan (aset/hutang/wasiat) belum disahkan. Pecahan waris di bawah tetap sah;
+          kunci semula kes ini selepas semua fakta disahkan untuk dapatkan jumlah RM.
+        </div>
+      )}
+
+      {result.warnings.length > 0 && (
+        <div className="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-theme-sm text-error-700 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400">
+          <ul className="list-inside list-disc space-y-1">
+            {result.warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {allHeirs.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="font-semibold text-gray-800 text-theme-sm dark:text-obsidian-on-surface">Waris</h4>
+          {allHeirs.map((heir, i) => (
+            <HeirRow key={`${heir.heir_type}-${i}`} heir={heir} netEstateSen={result.net_estate_sen} />
+          ))}
+        </div>
+      )}
+
+      {result.residue_recipient && result.residue_share && (
+        <div className="rounded-lg border border-gray-200 p-3 dark:border-obsidian-outline-variant">
+          <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+            Baki (Residue) → {result.residue_recipient === "BAITULMAL" ? "Baitulmal" : result.residue_recipient}
+          </span>
+          <span className="ml-2 text-theme-sm text-gray-600 dark:text-obsidian-on-surface-variant">
+            {result.residue_share.display} ({result.residue_share.percentage}%)
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -5,7 +5,7 @@ import {
   GridIcon,
   UserCircleIcon,
 } from "../icons/index";
-import { Calculator, Drama, Gauge, Settings, Users } from "lucide-react";
+import { Calculator, Drama, Gauge, Scale, Settings, Users } from "lucide-react";
 
 // Plain data module (no "use client") — imported by both the client-side
 // nav shell (AppSidebar/BottomTabBar/MoreSheet) and server-component pages
@@ -21,6 +21,10 @@ export type SubNavItem = {
   new?: boolean;
   // Only rendered for this role; omitted entirely means visible to everyone.
   leaderOnly?: boolean;
+  // docs/adr.md ADR-050 #10 — same enabled_modules gate as NavItem's own
+  // requiresModule, at the sub-item level (a group's own gate, e.g.
+  // faraid_calculator, still applies on top of this).
+  requiresModule?: string;
 };
 
 export type NavItem = {
@@ -90,6 +94,20 @@ export const navItems: NavItem[] = [
     // ADR-048 #5 — module/custom pages always live in More, never pinned.
   },
   {
+    icon: <Scale size={20} />,
+    name: "Faraid Calculator",
+    requiresModule: "faraid_calculator",
+    // ADR-049 #5 — multi-route group (GroupPillNav), same as Knowledge
+    // Management/Sales Role-play, not a single-route page like Calculators.
+    subItems: [
+      { name: "New Calculation", path: "/faraid/new" },
+      { name: "Cases", path: "/faraid/cases" },
+      // ADR-050 #11 — only visible when the org also has faraid_estate.
+      { name: "Estate Workflow", path: "/faraid/estate/new", requiresModule: "faraid_estate" },
+    ],
+    // ADR-048 #5 — module/custom pages always live in More, never pinned.
+  },
+  {
     icon: <Users size={20} />,
     name: "Team",
     path: "/leader/agents",
@@ -149,14 +167,21 @@ export function getMobileNavSplit(
 // rest of the group is reachable without going back. Leaf items just use
 // their own path. Same rule regardless of entry point, per Decision #8's
 // "one mechanism" requirement.
-export function getMobileLandingPath(nav: NavItem, isLeader: boolean): string | undefined {
+export function getMobileLandingPath(nav: NavItem, isLeader: boolean, enabledModules: string[] = []): string | undefined {
   if (nav.path) return nav.path;
-  const firstVisible = nav.subItems?.find((sub) => !sub.leaderOnly || isLeader);
+  const firstVisible = nav.subItems?.find(
+    (sub) => (!sub.leaderOnly || isLeader) && (!sub.requiresModule || enabledModules.includes(sub.requiresModule))
+  );
   return firstVisible?.path;
 }
 
 // docs/adr.md ADR-048 Decision #8 — the sub-items GroupPillNav should render
-// for a given group nav item, respecting the same leaderOnly visibility rule.
-export function getMobileGroupSubItems(nav: NavItem, isLeader: boolean): SubNavItem[] {
-  return nav.subItems?.filter((sub) => !sub.leaderOnly || isLeader) ?? [];
+// for a given group nav item, respecting the same leaderOnly/requiresModule
+// visibility rules.
+export function getMobileGroupSubItems(nav: NavItem, isLeader: boolean, enabledModules: string[] = []): SubNavItem[] {
+  return (
+    nav.subItems?.filter(
+      (sub) => (!sub.leaderOnly || isLeader) && (!sub.requiresModule || enabledModules.includes(sub.requiresModule))
+    ) ?? []
+  );
 }

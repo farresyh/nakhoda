@@ -12,6 +12,10 @@ class FeatureModules
 {
     private const MODULES = [
         'jw_calculators' => 'JW Agency — Calculator Suite',
+        // docs/adr.md ADR-049 #1.
+        'faraid_calculator' => 'Faraid Calculator',
+        // docs/adr.md ADR-050 #10 — requires faraid_calculator also enabled.
+        'faraid_estate' => 'Faraid Calculator — Estate Workflow (1B)',
     ];
 
     /**

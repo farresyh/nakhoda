@@ -23,7 +23,10 @@ export default function GroupPillNav({ items: rawItems }: { items: SubNavItem[] 
   const pathname = usePathname();
   const { user } = useAuth();
   const isLeader = user?.role === "leader";
-  const items = rawItems.filter((item) => !item.leaderOnly || isLeader);
+  const enabledModules = user?.organization?.enabled_modules ?? [];
+  const items = rawItems.filter(
+    (item) => (!item.leaderOnly || isLeader) && (!item.requiresModule || enabledModules.includes(item.requiresModule))
+  );
 
   if (items.length < 2) return null;
 

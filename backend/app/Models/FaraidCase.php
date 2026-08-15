@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToOrganization;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * docs/adr.md ADR-049/ADR-050. Owner-scoped (FaraidController enforces
+ * owner_id === auth()->id() the same way ConversationController/
+ * RoleplaySessionController do) — plain OrganizationScope alone is not the
+ * privacy bar here. ADR-050's draft-then-lock lifecycle: `heirs()` and the
+ * estate relations below stay editable only while `snapshots()` is empty —
+ * enforced in FaraidController, not here (ADR-050 #8).
+ */
+#[Fillable([
+    'organization_id', 'owner_id', 'case_number', 'status',
+    'deceased_gender', 'rule_profile_key', 'net_estate_sen',
+    'wasiat_amount_sen', 'wasiat_validation_status', 'wasiat_beneficiary_is_heir', 'wasiat_heirs_consented',
+    'harta_sepencarian_claim_status', 'harta_sepencarian_confirmed_amount_sen', 'harta_sepencarian_reference',
+    'net_estate_status',
+])]
+class FaraidCase extends Model
+{
+    use BelongsToOrganization, HasFactory;
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function heirs(): HasMany
+    {
+        return $this->hasMany(FaraidCaseHeir::class, 'case_id');
+    }
+
+    public function assets(): HasMany
+    {
+        return $this->hasMany(FaraidAsset::class, 'case_id');
+    }
+
+    public function obligations(): HasMany
+    {
+        return $this->hasMany(FaraidObligation::class, 'case_id');
+    }
+
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(FaraidCalculationSnapshot::class, 'case_id');
+    }
+
+    public function latestSnapshot(): ?FaraidCalculationSnapshot
+    {
+        return $this->snapshots()->latest('id')->first();
+    }
+
+    /**
+     * ADR-050 #8 — heir composition and (implicitly, same reasoning) the
+     * case-level identity fields freeze once a snapshot exists. Estate line
+     * items and wasiat/harta-sepencarian facts stay editable (that's the
+     * whole point of re-lock, ADR-050 #7).
+     */
+    public function isLocked(): bool
+    {
+        return $this->snapshots()->exists();
+    }
+}
