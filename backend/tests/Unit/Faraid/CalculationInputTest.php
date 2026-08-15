@@ -6,6 +6,8 @@ use App\Faraid\Domain\CalculationInput;
 use App\Faraid\Domain\DeceasedGender;
 use App\Faraid\Domain\HeirInput;
 use App\Faraid\Domain\HeirType;
+use App\Faraid\Domain\ImpedimentDetermination;
+use App\Faraid\Domain\ImpedimentType;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -84,5 +86,35 @@ class CalculationInputTest extends TestCase
         );
 
         $this->assertContains('NEGATIVE_NET_ESTATE', $input->validate());
+    }
+
+    public function test_impediment_type_without_determination_throws_at_construction(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new HeirInput(HeirType::SON, 1, ImpedimentType::MURDER, null);
+    }
+
+    public function test_impediment_determination_without_type_throws_at_construction(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new HeirInput(HeirType::SON, 1, null, ImpedimentDetermination::DISPUTED);
+    }
+
+    /**
+     * PRD §13 — a declared-impediment entry must not silently inflate the
+     * normal heirCounts the rest of the engine reasons about (FT-021).
+     */
+    public function test_impediment_declared_entry_is_excluded_from_heir_counts(): void
+    {
+        $input = new CalculationInput(
+            deceasedGender: DeceasedGender::MALE,
+            heirs: [
+                new HeirInput(HeirType::SON, 1, ImpedimentType::DIFFERENT_RELIGION, ImpedimentDetermination::CONFIRMED_BY_AUTHORITY),
+                new HeirInput(HeirType::SON, 1),
+            ],
+        );
+
+        $this->assertSame(1, $input->countOf(HeirType::SON));
+        $this->assertCount(2, $input->heirs);
     }
 }

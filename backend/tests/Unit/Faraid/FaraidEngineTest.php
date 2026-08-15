@@ -10,6 +10,8 @@ use App\Faraid\Domain\FaraidEngine;
 use App\Faraid\Domain\HeirInput;
 use App\Faraid\Domain\HeirStatus;
 use App\Faraid\Domain\HeirType;
+use App\Faraid\Domain\ImpedimentDetermination;
+use App\Faraid\Domain\ImpedimentType;
 use App\Faraid\Domain\Invariants;
 use App\Faraid\Domain\Rational;
 use App\Faraid\Domain\ResiduePolicy\SelangorBaitulmalResiduePolicy;
@@ -456,6 +458,54 @@ class FaraidEngineTest extends TestCase
         $blocked = $this->blockedEntryFor($result, HeirType::FULL_BROTHER);
         $this->assertNotNull($blocked);
         $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-021: a confirmed different-religion impediment disqualifies that
+     * entry's whole count with a zero share; the remaining heir(s) of the
+     * same type still recalculate normally as if the disqualified one were
+     * never in the case (PRD §13.1/§13.2).
+     */
+    public function test_ft021_confirmed_different_religion_disqualifies_and_remainder_recalculates(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1, ImpedimentType::DIFFERENT_RELIGION, ImpedimentDetermination::CONFIRMED_BY_AUTHORITY),
+            new HeirInput(HeirType::SON, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+
+        $blocked = $this->blockedEntryFor($result, HeirType::SON);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirStatus::DISQUALIFIED, $blocked->status);
+        $this->assertTrue($blocked->finalShare->isZero());
+
+        $this->assertTrue($this->shareFor($result, HeirType::SON)->equals(Rational::one()));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * FT-022: a disputed impediment (murder) routes the whole calculation
+     * to REVIEW_REQUIRED — no final share is issued based on a guess (PRD
+     * §9/§13.1). UNKNOWN determination follows the same path.
+     */
+    public function test_ft022_disputed_impediment_is_review_required(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1, ImpedimentType::MURDER, ImpedimentDetermination::DISPUTED),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+        $this->assertSame([], $result->heirs);
+    }
+
+    public function test_unknown_impediment_determination_is_also_review_required(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::SON, 1, ImpedimentType::APOSTASY, ImpedimentDetermination::UNKNOWN),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
     }
 
     public function test_paternal_sister_alone_behaves_like_full_sister_alone(): void

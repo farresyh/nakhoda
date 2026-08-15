@@ -59,6 +59,20 @@ final class FaraidEngine
             );
         }
 
+        $disputedImpediment = self::firstUnresolvedImpediment($input);
+        if ($disputedImpediment !== null) {
+            return new CalculationResult(
+                status: CalculationStatus::REVIEW_REQUIRED,
+                profile: $profile->key,
+                profileVersion: $profile->version,
+                warnings: [
+                    "{$disputedImpediment->type->value} has a declared {$disputedImpediment->impedimentType->value} impediment with determination {$disputedImpediment->impedimentDetermination->value} — only CONFIRMED_BY_AUTHORITY can automatically disqualify (PRD §13.1). No final share is issued based on a guess.",
+                ],
+            );
+        }
+
+        $disqualifiedHeirs = self::resolveConfirmedImpediments($input);
+
         $unsupported = self::unsupportedHeirTypes($input);
         if ($unsupported !== []) {
             return new CalculationResult(
@@ -69,9 +83,43 @@ final class FaraidEngine
                     fn (HeirType $type) => "{$type->value} is not yet supported by this engine version (Gate 5+).",
                     $unsupported,
                 ),
+                blockedHeirs: $disqualifiedHeirs,
             );
         }
 
+        $result = self::calculateNormalized($input, $profile);
+
+        if ($disqualifiedHeirs === []) {
+            return $result;
+        }
+
+        return new CalculationResult(
+            status: $result->status,
+            profile: $result->profile,
+            profileVersion: $result->profileVersion,
+            heirs: $result->heirs,
+            blockedHeirs: [...$result->blockedHeirs, ...$disqualifiedHeirs],
+            caseFlags: $result->caseFlags,
+            assumptions: $result->assumptions,
+            warnings: $result->warnings,
+            residueRecipient: $result->residueRecipient,
+            residueShare: $result->residueShare,
+            residueAmountSen: $result->residueAmountSen,
+            netEstateSen: $result->netEstateSen,
+            trace: $result->trace,
+            sourceIds: $result->sourceIds,
+        );
+    }
+
+    /**
+     * Everything after impediment resolution (PRD §23 steps 7+), operating
+     * on $input's heirCounts which already excludes confirmed-disqualified
+     * entries (CalculationInput's constructor). Kept as its own method so
+     * calculate() has exactly one place that merges disqualified heirs back
+     * into the result, regardless of which branch below produced it.
+     */
+    private static function calculateNormalized(CalculationInput $input, RuleProfile $profile): CalculationResult
+    {
         $facts = FactsBuilder::build($input);
 
         if (self::isAkdariyyahPattern($input, $facts)) {
@@ -448,6 +496,53 @@ final class FaraidEngine
                 ruleIds: [$ruleId],
             );
         }
+    }
+
+    /**
+     * PRD §9 "Rule" / §13.1: a DISPUTED or UNKNOWN determination on a
+     * declared impediment blocks the whole calculation, not just that
+     * heir's share — checked before anything else so the engine never
+     * computes a result "around" an unresolved fact (FT-022).
+     */
+    private static function firstUnresolvedImpediment(CalculationInput $input): ?HeirInput
+    {
+        foreach ($input->heirs as $heir) {
+            if ($heir->impedimentDetermination === ImpedimentDetermination::DISPUTED
+                || $heir->impedimentDetermination === ImpedimentDetermination::UNKNOWN) {
+                return $heir;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * PRD §13.1/§13.2: a CONFIRMED_BY_AUTHORITY impediment disqualifies
+     * that entry's whole count with a zero share (FT-021). Callers must
+     * already have excluded these entries from the count facts the rest of
+     * the engine reasons about — CalculationInput's heirCounts does this by
+     * construction, so "the remaining estate recalculates using the active
+     * profile" (FT-021) falls out naturally rather than needing special
+     * handling per resolver.
+     *
+     * @return HeirResult[]
+     */
+    private static function resolveConfirmedImpediments(CalculationInput $input): array
+    {
+        $disqualified = [];
+        foreach ($input->heirs as $heir) {
+            if ($heir->impedimentDetermination !== ImpedimentDetermination::CONFIRMED_BY_AUTHORITY) {
+                continue;
+            }
+            $disqualified[] = new HeirResult(
+                heirType: $heir->type,
+                status: HeirStatus::DISQUALIFIED,
+                finalShare: Rational::zero(),
+                ruleIds: ["IMPEDIMENT-{$heir->impedimentType->value}-DISQUALIFIED-001"],
+            );
+        }
+
+        return $disqualified;
     }
 
     /**

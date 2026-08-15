@@ -10,11 +10,16 @@ use InvalidArgumentException;
  */
 final readonly class CalculationInput
 {
-    /** @var array<string, int> HeirType::value => summed count */
+    /** @var array<string, int> HeirType::value => summed count, excluding entries with a declared impediment (PRD §13) */
     public array $heirCounts;
 
+    /** @var HeirInput[] raw entries as supplied, including impediment-declared ones */
+    public array $heirs;
+
     /**
-     * @param  HeirInput[]  $heirs  duplicate entries for the same type are summed, not rejected
+     * @param  HeirInput[]  $heirs  duplicate entries for the same type are summed into heirCounts, not rejected —
+     *                              unless they carry a declared impediment, in which case they are excluded from
+     *                              heirCounts entirely and resolved separately (FaraidEngine::calculate() §13)
      */
     public function __construct(
         public DeceasedGender $deceasedGender,
@@ -26,9 +31,12 @@ final readonly class CalculationInput
             if (! $heir instanceof HeirInput) {
                 throw new InvalidArgumentException('Every heir entry must be a HeirInput.');
             }
-            $counts[$heir->type->value] = ($counts[$heir->type->value] ?? 0) + $heir->count;
+            if ($heir->impedimentType === null) {
+                $counts[$heir->type->value] = ($counts[$heir->type->value] ?? 0) + $heir->count;
+            }
         }
         $this->heirCounts = $counts;
+        $this->heirs = $heirs;
     }
 
     public function countOf(HeirType $type): int
