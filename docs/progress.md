@@ -2,6 +2,32 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-08-16, same-day follow-up #5: ADR-058 (VERIFIED_INTERNAL reviewer workflow) + ADR-059 (Cucu Slice 2) dibina — tinggal SATU item V1 ungrilled (named-person mode).**
+
+Grill → ADR → build, kedua-dua item dalam satu sesi. Ini tutup baki PRD §4.1 "Case governance" (VERIFIED_INTERNAL) dan PRD §12.7's cucu (Slice 2 gabungan anak perempuan) — selepas ini, satu-satunya item §4.1 V1 yang belum digrill ialah **named-person mode**.
+
+**ADR-058 — VERIFIED_INTERNAL (grill Q1–Q9, semua ikut syor; ADR-058 dalam `docs/adr.md`):**
+- **Backend**: migration `2026_08_16_100000` — widen `faraid_cases.status` CHECK ke `verified_internal` (pattern pgsql DROP/ADD, sama ADR-044) + 3 column `reviewed_by` (FK users, nullOnDelete)/`reviewed_at`/`review_note`. `FaraidController::reviewQueue()` (leader-only, org-scoped via global scope — **satu-satunya permukaan Faraid yang bukan owner-scoped**, pemecahan sedar bar privacy untuk reviewer, tenant isolation kekal) + `verify()` (isLocked + status `calculated`/`review_required` sahaja; set status + stamp; tiada sentuh snapshot immutabel) + `lock()` reset verification (re-lock = pembetulan, ADR-058 #5). Routes `GET /faraid/review-queue` + `POST /faraid/cases/{id}/verify` dalam group `module:faraid_calculator` + middleware `leader` (agent 403 walau browse terus). Model: `reviewer()` relation + `reviewed_by_name` append.
+- **Frontend**: nav sub-item `{ name: "Semakan", path: "/faraid/review", leaderOnly: true }`; page `/faraid/review` + `FaraidReviewQueueManager` (queue org-wide, `review_required` dulu, butang Sahkan inline); `FaraidVerifyModal` (modal note + confirm, shared dengan case detail); status baru dalam `STATUS_LABEL`/`STATUS_COLOR` maps ("Disahkan", warna info/blue — beza dari "Dikira" hijau) di kedua-dua `FaraidCasesManager` + `FaraidCaseDetailClient`; butang "Sahkan" pada detail hanya untuk leader + eligible; badge + nama reviewer + tarikh + note nampak oleh SEMUA role.
+- **9 test Feature baru** (`FaraidReviewControllerTest`): agent 403 queue+verify, module gate, queue org-wide review_required-first, queue exclude draft/verified/unlocked, leader verify kes bukan-own (snapshot tak disentuh), 422 unlocked/wrong-status/already-verified, re-lock clears stamp, cross-org 404 (no leak).
+
+**ADR-059 — Cucu Slice 2 (grill Q1–Q3, semua ikut syor; ADR-059 dalam `docs/adr.md`):**
+- `FardResolver`: `RULE_SONS_DAUGHTER_COMPLEMENT` (1/6 pool bila DAUGHTER=1, tak kira bil. cucu — research scenario 3), `RULE_SONS_DAUGHTER_EXHAUSTED` + `sonsDaughterPoolExhausted()` (scenario 4: DAUGHTER≥2 → 0, **arithmetic exhaustion, BUKAN hijab** — kiraan kekal generic fard-pool, research §8).
+- `FaraidEngine`: guard `hasSonsChildScopeConflict()` **dikepit** (buang `daughterCount`, kekal FATHER/GRANDFATHER/saudara+cucu → UNSUPPORTED_CASE — bukan unlock semua); scenario-4 push BLOCKED SONS_DAUGHTER (`blockedBy=DAUGHTER`) sebelum cawangan Aul/normal (jaga "never hide blocked heirs" PRD §28.5 + hook "Mengapa bahagian ini?"); `VERSION` 1.0.0 → **1.1.0**.
+- `RuleExplanations`: +2 entri (COMPLEMENT + EXHAUSTED) → register **58** (RuleExplanationsTest count update).
+- **7 golden test baharu** `GT-SONSDAUGHTER-006`..`012`: 006 (scenario 3: 1/2+1/6), 007 (pool 1/6 ignore count, 3 cucu), 008 (scenario 4: 2/3 + blocked 0), 009 (compound Tier B DAUGHTER=2 + SONS_SON + SONS_DAUGHTER → 2/9+1/9, sign-off founder), 010 (DAUGHTER=1 compound → 1/3+1/6), 011 (Aul-with-complement 13/12 → /13), 012 (guard kekal: GRANDFATHER+cucu unsupported). Test unsupported-daughter lama diganti (kini supported).
+
+**Verification:**
+- **752/752 backend tests** (was 737, +15), `pint` clean pada semua file tersentuh (pre-existing failures di file lain tak disentuh, sama macam sesi lepas). `tsc` clean, `lint` = 3 error pre-existing sedia ada (AuthContext/AppSidebar), zero dalam file tersentuh, `build` production success (`/faraid/review` disahkan dalam compiled bundle).
+- **Live API QA terhadap dev Postgres** (org 5, faraid-tester@nakhoda.test = leader id 15; agent QA id 16 dibina + dipadam selepas):
+  - Cucu: scenario 3 (DAUGHTER 1/2 + SONS_DAUGHTER 1/6 + Baitulmal 1/3), scenario 4 (DAUGHTER 2/3 + SONS_DAUGHTER BLOCKED rule FARD-SONS_DAUGHTER-EXHAUSTED-001 + Baitulmal 1/3), compound (DAUGHTER 2/3 + SONS_SON 2/9 + SONS_DAUGHTER 1/9) — semua padan golden number.
+  - Review flow: agent 403 queue+verify; leader queue org-wide (2 review_required dulu, agent cases termasuk); leader verify kes agent → `verified_internal` + stamp (reviewed_by 15/name/reviewed_at/review_note) + kes keluar dari queue; re-verify → 422 dengan mesej BM jelas. Test case dibersihkan (4 kes baharu + agent QA dipadam; DB balik ke 12 org5 = 9 baseline + 3 sesi ADR-057).
+- **Golden test gate PRD §33 TIDAK berubah** (24/25, FT-025 Munasakhat Release 2) — kedua-dua ADR ni bukan perubahan 25 golden test rasmi (VERIFIED_INTERNAL = governance workflow, GT-SONSDAUGHTER = suite tambahan ADR-054 #1).
+
+**Effect:** PRD §4.1 "Case governance" V1 kini lengkap (DRAFT/CALCULATED/REVIEW_REQUIRED/VERIFIED_INTERNAL semua built) dan cucu PRD §12.7 siap penuh (isolated + daughter-combined). **Satu-satunya item §4.1 V1 yang belum digrill: named-person mode** (optional, perlu grill build-vs-cut — perubahan architecture paling besar). Release 2 (Munasakhat/Takharuj) kekal pre-authorized-perlu-grill. Future consideration direkod ADR-057: Platform Console rule content-management.
+
+**Dev note: dev servers running (`artisan serve :8000`, `next dev :3000`) untuk founder spot-check `Semakan` page + badge "Disahkan" + cucu live. Tiada browser-automation tool dalam environment ni — sama macam sesi ADR-056/057, spot-check visual di pihak founder.**
+
 ## Status: **2026-08-16, same-day follow-up #4: ADR-057 BUILT — rule explanations ("Mengapa bahagian ini?") + rule register. PRD §4.1's "explanations" V1 item closed; ADR-054's audit now fully closed in code.**
 
 Implemented ADR-057 exactly per its locked build order (0-3). This is the first of the previously-ungrilled V1 items to get a build design and ship.
