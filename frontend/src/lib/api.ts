@@ -1800,7 +1800,8 @@ export type FaraidCase = {
   organization_id: number;
   owner_id: number;
   case_number: string;
-  status: "draft" | "calculated" | "review_required";
+  // docs/adr.md ADR-058 — verified_internal = a leader attested the case.
+  status: "draft" | "calculated" | "review_required" | "verified_internal";
   deceased_gender: FaraidDeceasedGender;
   rule_profile_key: string;
   net_estate_sen: number | null;
@@ -1812,6 +1813,12 @@ export type FaraidCase = {
   harta_sepencarian_claim_status: FaraidHartaSepencarianStatus;
   harta_sepencarian_confirmed_amount_sen: number | null;
   harta_sepencarian_reference: string | null;
+  // docs/adr.md ADR-058 — VERIFIED_INTERNAL review stamp.
+  reviewed_by: number | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  owner?: { id: number; name: string };
   created_at: string;
   updated_at: string;
   heirs?: FaraidCaseHeirRow[];
@@ -1850,6 +1857,23 @@ export async function validateFaraidCalculation(input: FaraidCalculateInput): Pr
 export async function listFaraidCases(): Promise<Paginated<FaraidCase>> {
   const data = await leaderFetch<{ faraid_cases: Paginated<FaraidCase> }>("/api/faraid/cases");
   return data.faraid_cases;
+}
+
+// docs/adr.md ADR-058 — leader-only review surface: org-wide cases eligible
+// for verification (calculated/review_required + locked), review_required
+// first. Mirrors FaraidController::reviewQueue().
+export async function listFaraidReviewQueue(): Promise<Paginated<FaraidCase>> {
+  const data = await leaderFetch<{ faraid_cases: Paginated<FaraidCase> }>("/api/faraid/review-queue");
+  return data.faraid_cases;
+}
+
+// docs/adr.md ADR-058 — VERIFIED_INTERNAL transition (leader-only, org-scoped).
+export async function verifyFaraidCase(id: number, reviewNote?: string | null): Promise<FaraidCase> {
+  const data = await leaderFetch<{ faraid_case: FaraidCase }>(`/api/faraid/cases/${id}/verify`, {
+    method: "POST",
+    body: JSON.stringify({ review_note: reviewNote ?? null }),
+  });
+  return data.faraid_case;
 }
 
 export async function getFaraidCase(id: number): Promise<FaraidCase> {

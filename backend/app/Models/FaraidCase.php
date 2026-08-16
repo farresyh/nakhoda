@@ -23,14 +23,37 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'wasiat_amount_sen', 'wasiat_validation_status', 'wasiat_beneficiary_is_heir', 'wasiat_heirs_consented',
     'harta_sepencarian_claim_status', 'harta_sepencarian_confirmed_amount_sen', 'harta_sepencarian_reference',
     'net_estate_status',
+    // docs/adr.md ADR-058 — VERIFIED_INTERNAL reviewer workflow.
+    'reviewed_by', 'reviewed_at', 'review_note',
 ])]
 class FaraidCase extends Model
 {
     use BelongsToOrganization, HasFactory;
 
+    protected $appends = ['reviewed_by_name'];
+
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * docs/adr.md ADR-058 — the leader who verified the case (VERIFIED_INTERNAL).
+     * Null until the case is verified; reset on re-lock (FaraidController::lock()).
+     */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /**
+     * Flat convenience field for the frontend (reviewer name alongside the
+     * reviewed_by FK). Null when not verified or the relation isn't loaded —
+     * controllers eager-load `reviewer:id,name`.
+     */
+    protected function getReviewedByNameAttribute(): ?string
+    {
+        return $this->reviewer?->name;
     }
 
     public function heirs(): HasMany

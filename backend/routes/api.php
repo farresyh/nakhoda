@@ -154,6 +154,15 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/faraid/cases/{faraidCase}', [FaraidController::class, 'show']);
         Route::delete('/faraid/cases/{faraidCase}', [FaraidController::class, 'destroy']);
 
+        // docs/adr.md ADR-058 — VERIFIED_INTERNAL reviewer workflow.
+        // Leader-only (route group) + org-scoped (global scope); the review
+        // queue deliberately breaks the owner privacy bar (a leader reviews
+        // another member's case) while tenant isolation stays intact.
+        Route::middleware('leader')->group(function () {
+            Route::get('/faraid/review-queue', [FaraidController::class, 'reviewQueue']);
+            Route::post('/faraid/cases/{faraidCase}/verify', [FaraidController::class, 'verify']);
+        });
+
         // docs/adr.md ADR-050 #10 — estate workflow (Release 1B), org needs
         // BOTH faraid_calculator (outer group) AND faraid_estate.
         Route::middleware('module:faraid_estate')->group(function () {

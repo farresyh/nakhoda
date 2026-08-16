@@ -106,6 +106,8 @@ export const navItems: NavItem[] = [
       { name: "Estate Workflow", path: "/faraid/estate/new", requiresModule: "faraid_estate" },
       // ADR-054 #5 — PRD §7 IA's "Rule / Source Information" branch.
       { name: "Rule & Source Info", path: "/faraid/rule-source" },
+      // ADR-058 — VERIFIED_INTERNAL reviewer workflow; leaders only.
+      { name: "Semakan", path: "/faraid/review", leaderOnly: true },
     ],
     // ADR-048 #5 — module/custom pages always live in More, never pinned.
   },

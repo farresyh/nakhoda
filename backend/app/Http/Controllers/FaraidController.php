@@ -215,6 +215,7 @@ class FaraidController extends Controller
     {
         $cases = FaraidCase::query()
             ->where('owner_id', $request->user()->id)
+            ->with('reviewer:id,name')
             ->orderByDesc('created_at')
             ->paginate(20);
 
@@ -225,7 +226,64 @@ class FaraidController extends Controller
     {
         abort_if($faraidCase->owner_id !== $request->user()->id, 403, 'Not your case.');
 
-        $faraidCase->load('heirs', 'assets', 'obligations', 'snapshots');
+        $faraidCase->load('heirs', 'assets', 'obligations', 'snapshots', 'reviewer:id,name');
+
+        return response()->json(['faraid_case' => $faraidCase]);
+    }
+
+    /**
+     * docs/adr.md ADR-058 #3 — leader-only review surface. Org-scoped (the
+     * global OrganizationScope on FaraidCase enforces tenant isolation), but
+     * NOT owner-scoped — this is the deliberate exception that lets a leader
+     * review any case in their org. Shows every case eligible for
+     * verification: status `review_required`/`calculated` AND locked (a
+     * snapshot exists — draft cases are not verifiable), `review_required`
+     * first since that's the "needs a human" queue.
+     */
+    public function reviewQueue(Request $request)
+    {
+        $cases = FaraidCase::query()
+            ->whereIn('status', ['calculated', 'review_required'])
+            ->whereHas('snapshots')
+            ->with('reviewer:id,name', 'owner:id,name')
+            ->orderByRaw("CASE WHEN status = 'review_required' THEN 0 ELSE 1 END")
+            ->orderByDesc('created_at')
+            ->paginate(20);
+
+        return response()->json(['faraid_cases' => $cases]);
+    }
+
+    /**
+     * docs/adr.md ADR-058 — VERIFIED_INTERNAL transition, the first
+     * human-initiated status write on faraid_cases (every prior write is the
+     * engine's calculated/review_required ternary). Deliberately no owner
+     * check (reviewer ≠ owner) — tenant isolation stays enforced by the
+     * OrganizationScope global scope on route model binding. Point-in-time
+     * stamp: reviewed_by/reviewed_at/review_note recorded, status becomes
+     * verified_internal. The persisted snapshot is untouched (immutable) —
+     * verification attests the case as it currently stands; a later re-lock
+     * (ADR-058 #5) clears the stamp and recomputes from the engine.
+     */
+    public function verify(Request $request, FaraidCase $faraidCase)
+    {
+        abort_unless($faraidCase->isLocked(), 422, 'Kes belum dikira — sahkan selepas lock.');
+        abort_unless(
+            in_array($faraidCase->status, ['calculated', 'review_required'], true),
+            422,
+            "Kes dengan status {$faraidCase->status} tidak layak disahkan.",
+        );
+
+        $data = $request->validate([
+            'review_note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $faraidCase->status = 'verified_internal';
+        $faraidCase->reviewed_by = $request->user()->id;
+        $faraidCase->reviewed_at = now();
+        $faraidCase->review_note = $data['review_note'] ?? null;
+        $faraidCase->save();
+
+        $faraidCase->load('heirs', 'assets', 'obligations', 'snapshots', 'reviewer:id,name');
 
         return response()->json(['faraid_case' => $faraidCase]);
     }
@@ -415,6 +473,13 @@ class FaraidController extends Controller
             $faraidCase->status = $result->status === CalculationStatus::CALCULATED ? 'calculated' : 'review_required';
             $faraidCase->net_estate_sen = $estate['net_estate_sen'];
             $faraidCase->net_estate_status = $estate['is_final'] ? 'final' : 'unresolved';
+            // docs/adr.md ADR-058 #5 — re-lock invalidates any previous
+            // VERIFIED_INTERNAL stamp: the case is being recomputed from the
+            // engine, so the old attestation no longer describes it. The
+            // snapshot that WAS verified stays immutable in history.
+            $faraidCase->reviewed_by = null;
+            $faraidCase->reviewed_at = null;
+            $faraidCase->review_note = null;
             $faraidCase->save();
 
             $inputJson = array_merge($this->serializeInput($input), [

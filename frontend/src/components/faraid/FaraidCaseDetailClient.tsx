@@ -4,12 +4,23 @@ import React, { useEffect, useState } from "react";
 import Badge from "@/components/ui/badge/Badge";
 import ComponentCard from "@/components/common/ComponentCard";
 import FaraidResultView from "./FaraidResultView";
+import FaraidVerifyModal from "./FaraidVerifyModal";
 import { ApiError, FARAID_HEIR_TYPE_LABELS, FARAID_IMPEDIMENT_TYPE_LABELS, FaraidCase, getFaraidCase } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const STATUS_LABEL: Record<FaraidCase["status"], string> = {
   draft: "Draf",
   calculated: "Dikira",
   review_required: "Perlu Semakan",
+  // docs/adr.md ADR-058 — a leader attested the case (VERIFIED_INTERNAL).
+  verified_internal: "Disahkan",
+};
+
+const STATUS_COLOR: Record<FaraidCase["status"], "success" | "warning" | "light" | "info"> = {
+  draft: "light",
+  calculated: "success",
+  review_required: "warning",
+  verified_internal: "info",
 };
 
 /**
@@ -20,6 +31,7 @@ const STATUS_LABEL: Record<FaraidCase["status"], string> = {
  * that changes later without this component needing an edit.
  */
 export default function FaraidCaseDetailClient({ caseId }: { caseId: number }) {
+  const { user } = useAuth();
   const [faraidCase, setFaraidCase] = useState<FaraidCase | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,15 +57,37 @@ export default function FaraidCaseDetailClient({ caseId }: { caseId: number }) {
 
   const latestSnapshot = faraidCase.snapshots?.[faraidCase.snapshots.length - 1] ?? null;
 
+  // docs/adr.md ADR-058 — "Sahkan" affordance only for leaders on eligible
+  // (locked) cases. A case whose status is calculated/review_required always
+  // has a snapshot, so no separate isLocked check is needed here.
+  const canVerify = user?.role === "leader" && (faraidCase.status === "calculated" || faraidCase.status === "review_required");
+
   return (
     <div className="space-y-6">
       <ComponentCard title={faraidCase.case_number}>
         <div className="flex flex-wrap items-center gap-4 text-theme-sm text-gray-600 dark:text-obsidian-on-surface-variant">
           <span>Jantina si mati: {faraidCase.deceased_gender === "MALE" ? "Lelaki" : "Perempuan"}</span>
-          <Badge size="sm" color={faraidCase.status === "calculated" ? "success" : "warning"}>
+          <Badge size="sm" color={STATUS_COLOR[faraidCase.status]}>
             {STATUS_LABEL[faraidCase.status]}
           </Badge>
+          {faraidCase.status === "verified_internal" && faraidCase.reviewed_by_name && (
+            <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              Disahkan oleh {faraidCase.reviewed_by_name}
+              {faraidCase.reviewed_at && ` • ${new Date(faraidCase.reviewed_at).toLocaleDateString("ms-MY", { day: "2-digit", month: "short", year: "numeric" })}`}
+            </span>
+          )}
+          {canVerify && (
+            <FaraidVerifyModal
+              faraidCase={faraidCase}
+              onVerified={(updated) => setFaraidCase(updated)}
+            />
+          )}
         </div>
+        {faraidCase.status === "verified_internal" && faraidCase.review_note && (
+          <p className="mt-3 rounded-lg border border-info-500/30 bg-blue-light-50 px-3 py-2 text-theme-sm text-gray-600 dark:bg-blue-light-500/10 dark:text-obsidian-on-surface-variant">
+            <span className="font-medium">Nota semakan:</span> {faraidCase.review_note}
+          </p>
+        )}
         {faraidCase.heirs && faraidCase.heirs.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {faraidCase.heirs.map((h) => (

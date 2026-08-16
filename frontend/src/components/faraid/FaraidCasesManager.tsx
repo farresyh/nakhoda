@@ -18,12 +18,17 @@ const STATUS_LABEL: Record<FaraidCase["status"], string> = {
   draft: "Draf",
   calculated: "Dikira",
   review_required: "Perlu Semakan",
+  // docs/adr.md ADR-058 — a leader attested the case (VERIFIED_INTERNAL).
+  verified_internal: "Disahkan",
 };
 
-const STATUS_COLOR: Record<FaraidCase["status"], "success" | "warning" | "light"> = {
+const STATUS_COLOR: Record<FaraidCase["status"], "success" | "warning" | "light" | "info"> = {
   draft: "light",
   calculated: "success",
   review_required: "warning",
+  // info (blue) deliberately distinct from calculated's success (green) —
+  // verification is a step above "computed".
+  verified_internal: "info",
 };
 
 function formatDate(iso: string): string {
