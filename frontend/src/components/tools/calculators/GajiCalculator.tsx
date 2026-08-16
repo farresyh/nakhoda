@@ -26,11 +26,9 @@ export default function GajiCalculator() {
   const status =
     p === 0
       ? { label: "Menunggu Input", color: "light" as const }
-      : pct >= 90
-        ? { label: "Sangat Baik", color: "success" as const }
-        : pct >= 70
-          ? { label: "Baik", color: "warning" as const }
-          : { label: "Tinggi Potongan", color: "error" as const };
+      : pct >= 40
+        ? { label: "Layak", color: "success" as const }
+        : { label: "Tak Layak", color: "error" as const };
 
   return (
     <CalculatorGrid>
@@ -44,7 +42,7 @@ export default function GajiCalculator() {
             <p>
               <strong>Peratus Pendapatan</strong> = Gaji Bersih ÷ Pendapatan × 100%
             </p>
-            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">Status: ≥90% Sangat Baik · ≥70% Baik · &lt;70% Tinggi Potongan.</p>
+            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">Status: ≥40% Layak · &lt;40% Tak Layak.</p>
           </FormulaInfo>
         </div>
         <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">

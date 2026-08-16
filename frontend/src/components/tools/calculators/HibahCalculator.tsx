@@ -26,9 +26,12 @@ type Result = {
 
 // docs/adr.md ADR-046 #4 — verbatim from hibah-calculator.html: years =
 // min(baseYears, 60-age), hibah = max(0, income*12*years + debts - assets).
+// Deviation (founder-authorised 2026-08-17): added a third marital option
+// "married_5" (5-year income replacement) alongside the source's single=3 /
+// married=10 — same formula, different baseYears multiplier.
 export default function HibahCalculator() {
   const [age, setAge] = useState("");
-  const [status, setStatus] = useState<"single" | "married">("single");
+  const [status, setStatus] = useState<"single" | "married_5" | "married">("single");
   const [income, setIncome] = useState("");
   const [home, setHome] = useState("");
   const [car, setCar] = useState("");
@@ -60,7 +63,7 @@ export default function HibahCalculator() {
     }
 
     setError(null);
-    const baseYears = status === "married" ? 10 : 3;
+    const baseYears = status === "single" ? 3 : status === "married_5" ? 5 : 10;
     const yearsToRetire = 60 - ageNum;
     const years = Math.min(baseYears, yearsToRetire);
     const capped = years < baseYears;
@@ -92,7 +95,7 @@ export default function HibahCalculator() {
           <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Hibah Calculator</h4>
           <FormulaInfo title="Hibah Calculator">
             <p>
-              <strong>Tahun Perlindungan</strong> = min(3 tahun bujang / 10 tahun berkahwin, 60 − umur)
+              <strong>Tahun Perlindungan</strong> = min(3 tahun bujang / 5 tahun berkahwin / 10 tahun berkahwin, 60 − umur)
             </p>
             <p>
               <strong>Hibah</strong> = (Pendapatan Bulanan × 12 × Tahun) + Jumlah Hutang − (Simpanan + Perlindungan
@@ -117,10 +120,11 @@ export default function HibahCalculator() {
           <Select
             options={[
               { value: "single", label: "Single — 3 years income replacement" },
+              { value: "married_5", label: "Married — 5 years income replacement" },
               { value: "married", label: "Married — 10 years income replacement" },
             ]}
             defaultValue="single"
-            onChange={(v) => setStatus(v as "single" | "married")}
+            onChange={(v) => setStatus(v as "single" | "married_5" | "married")}
           />
         </div>
 
