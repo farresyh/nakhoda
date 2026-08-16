@@ -81,9 +81,10 @@ class RuleExplanationsTest extends TestCase
         }
     }
 
-    public function test_total_rule_count_is_56(): void
+    public function test_total_rule_count_is_58(): void
     {
-        $this->assertCount(56, RuleExplanations::ALL);
+        // 56 (ADR-057) + 2 ADR-059 son's-daughter rules (COMPLEMENT, EXHAUSTED).
+        $this->assertCount(58, RuleExplanations::ALL);
     }
 
     public function test_every_entry_has_name_explanation_and_non_empty_source_ids(): void

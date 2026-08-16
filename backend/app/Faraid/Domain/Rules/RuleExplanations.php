@@ -7,7 +7,7 @@ namespace App\Faraid\Domain\Rules;
  * Platform-level deterministic content, co-located with the rule definitions
  * it explains, zero DB. One entry per rule ID the engine can emit:
  *
- * - the 42 PHP constants across FardResolver/HijabResolver/AsabahResolver/
+ * - the 44 PHP constants across FardResolver/HijabResolver/AsabahResolver/
  *   SelangorBaitulmalResiduePolicy (see RuleExplanationsTest's coverage
  *   assertion — it reflects the resolvers so this map can't drift from them);
  * - the 10 SPECIAL-* literals emitted by FaraidEngine;
@@ -117,6 +117,16 @@ final class RuleExplanations
             'name' => 'Cucu perempuan — 2/3 (dua atau lebih)',
             'explanation' => 'Dua atau lebih cucu perempuan (anak perempuan kepada anak lelaki) yang berkelayakan mendapat 2/3 secara kolektif apabila tiada waris lebih dekat yang menukar bahagian — pola terpencil sahaja (PRD §12.7, ADR-055 slice 1).',
             'source_ids' => ['SRC-MAIS-KFARAID', 'SRC-MUFTIWP-ASABAH'],
+        ],
+        FardResolver::RULE_SONS_DAUGHTER_COMPLEMENT => [
+            'name' => 'Cucu perempuan — 1/6 (pelengkap kepada anak perempuan)',
+            'explanation' => 'Apabila ada satu anak perempuan (dan tiada anak lelaki/cucu lelaki), cucu perempuan mendapat 1/6 secara kolektif — bahagian pelengkap yang melengkapkan kumpulan waris perempuan kepada siling 2/3 al-Quran. Bahagian sama dikongsi tak kira bilangan cucu perempuan (PRD §12.7 research scenario 3, ADR-059).',
+            'source_ids' => ['SRC-MAIS-KFARAID', 'SRC-MUFTIWP-ASABAH'],
+        ],
+        FardResolver::RULE_SONS_DAUGHTER_EXHAUSTED => [
+            'name' => 'Cucu perempuan — 0 (siling 2/3 sudah penuh)',
+            'explanation' => 'Apabila dua atau lebih anak perempuan (tiada anak lelaki/cucu lelaki), mereka sudah menghabiskan siling 2/3 untuk waris perempuan — cucu perempuan tiada bahagian berbaki. Ini exhaustion aritmetik (pendindingan kurang ke floor), bukan hijab total (PRD §12.7 research scenario 4, ADR-059).',
+            'source_ids' => ['SRC-MAIS-KFARAID', 'SRC-MAIS-WARIS-FARDU'],
         ],
         FardResolver::RULE_MATERNAL_SIBLING_SINGLE => [
             'name' => 'Adik-beradik seibu — 1/6 (seorang)',

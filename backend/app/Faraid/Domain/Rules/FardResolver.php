@@ -58,6 +58,19 @@ final class FardResolver
 
     public const RULE_SONS_DAUGHTER_MULTIPLE = 'FARD-SONS_DAUGHTER-MULTIPLE-001';
 
+    // docs/adr.md ADR-059 — PRD §12.7 research scenario 3: exactly one
+    // daughter present, son's daughter(s) collectively take the 1/6 that
+    // completes the female-descendant group to the Qur'anic 2/3 ceiling.
+    public const RULE_SONS_DAUGHTER_COMPLEMENT = 'FARD-SONS_DAUGHTER-COMPLEMENT-001';
+
+    // docs/adr.md ADR-059 — PRD §12.7 research scenario 4: 2+ daughters
+    // already consume the whole 2/3 ceiling, leaving son's daughter(s) zero.
+    // MAIS classifies this as pendindingan-kurang (reduction) taken to its
+    // floor — arithmetic exhaustion, NOT a hijab hirman rule. The engine
+    // records the outcome as a BLOCKED entry (never hide blocked heirs, PRD
+    // §28.5) but computes via the ordinary fard-pool (research §8).
+    public const RULE_SONS_DAUGHTER_EXHAUSTED = 'FARD-SONS_DAUGHTER-EXHAUSTED-001';
+
     public const RULE_MATERNAL_SIBLING_SINGLE = 'FARD-MATERNAL_SIBLING-SINGLE-001';
 
     public const RULE_MATERNAL_SIBLING_MULTIPLE = 'FARD-MATERNAL_SIBLING-MULTIPLE-001';
@@ -114,18 +127,24 @@ final class FardResolver
                 : new FardShare(HeirType::DAUGHTER, Rational::of(2, 3), self::RULE_DAUGHTER_MULTIPLE);
         }
 
-        // ADR-055 slice 1, PRD §12.7 research scenarios 1-2 (Tier A). Fard
-        // only — with a son's son present she'd be ASABAH_BI_AL_GHAIRI
-        // instead (AsabahResolver), same split as DAUGHTER/SON above. The
-        // sonCount===0/daughterCount===0 conditions are this slice's own
-        // verified boundary (research scenarios 3/4/8, the "1/6 complement"
-        // interaction, aren't golden-tested yet) — also guarded at the
-        // engine level (FaraidEngine::hasSonsChildScopeConflict) so this
-        // condition is belt-and-suspenders, not the only gate.
-        if ($facts->sonsDaughterCount > 0 && $facts->sonsSonCount === 0 && $facts->sonCount === 0 && $facts->daughterCount === 0) {
-            $shares[] = $facts->sonsDaughterCount === 1
-                ? new FardShare(HeirType::SONS_DAUGHTER, Rational::of(1, 2), self::RULE_SONS_DAUGHTER_SINGLE)
-                : new FardShare(HeirType::SONS_DAUGHTER, Rational::of(2, 3), self::RULE_SONS_DAUGHTER_MULTIPLE);
+        // ADR-055 slice 1 + ADR-059 slice 2, PRD §12.7. Fard only — with a
+        // son's son present she'd be ASABAH_BI_AL_GHAIRI instead
+        // (AsabahResolver), same split as DAUGHTER/SON above. The share
+        // depends on the DAUGHTER count (research scenarios 1-4):
+        //   daughterCount===0  → 1/2 (one) or 2/3 (collective)      [slice 1]
+        //   daughterCount===1  → 1/6 complement pool (regardless of count)
+        //   daughterCount>=2   → nothing (pool exhausted — engine records
+        //                        her as BLOCKED via sonsDaughterPoolExhausted())
+        // sonCount===0 keeps SON from reaching here (HijabResolver blocks
+        // her outright in that case); also guarded at the engine level.
+        if ($facts->sonsDaughterCount > 0 && $facts->sonsSonCount === 0 && $facts->sonCount === 0) {
+            if ($facts->daughterCount === 0) {
+                $shares[] = $facts->sonsDaughterCount === 1
+                    ? new FardShare(HeirType::SONS_DAUGHTER, Rational::of(1, 2), self::RULE_SONS_DAUGHTER_SINGLE)
+                    : new FardShare(HeirType::SONS_DAUGHTER, Rational::of(2, 3), self::RULE_SONS_DAUGHTER_MULTIPLE);
+            } elseif ($facts->daughterCount === 1) {
+                $shares[] = new FardShare(HeirType::SONS_DAUGHTER, Rational::of(1, 6), self::RULE_SONS_DAUGHTER_COMPLEMENT);
+            }
         }
 
         array_push($shares, ...self::resolveMaternalSiblingShares($facts));
@@ -157,6 +176,23 @@ final class FardResolver
     public static function isMaternalSiblingBlocked(Facts $facts): bool
     {
         return $facts->hasFather || $facts->hasPaternalGrandfather || $facts->hasQualifyingDescendant();
+    }
+
+    /**
+     * docs/adr.md ADR-059 — PRD §12.7 research scenario 4: 2+ daughters have
+     * already consumed the Qur'anic 2/3 ceiling for female descendants, so
+     * son's daughter(s) (with no son's son to convert them to asabah) have
+     * no fardu share left — zero by arithmetic exhaustion, not by a hijab
+     * rule. The engine records the outcome as a BLOCKED entry for display;
+     * the computation itself stays the ordinary fard-pool (research §8: no
+     * `hijab_by_daughter` branch).
+     */
+    public static function sonsDaughterPoolExhausted(Facts $facts): bool
+    {
+        return $facts->sonsDaughterCount > 0
+            && $facts->sonsSonCount === 0
+            && $facts->sonCount === 0
+            && $facts->daughterCount >= 2;
     }
 
     private static function resolveAscendantMale(HeirType $type, Facts $facts, string $ruleAsabah, string $ruleMaleDescendant, string $ruleFemaleDescendant): FardShare

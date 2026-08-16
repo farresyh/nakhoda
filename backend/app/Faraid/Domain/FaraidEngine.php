@@ -36,7 +36,7 @@ final class FaraidEngine
      * that actually produced it, independent of the rule profile's own
      * version (RuleProfile::$version).
      */
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.1.0';
 
     /** @var HeirType[] */
     private const SUPPORTED_TYPES = [
@@ -211,7 +211,7 @@ final class FaraidEngine
                 status: CalculationStatus::UNSUPPORTED_CASE,
                 profile: $profile->key,
                 profileVersion: $profile->version,
-                warnings: ["Son's son/son's daughter combined with a daughter, father, paternal grandfather, or any sibling is not yet supported — only the isolated (spouse/mother/grandmother/son's-son/son's-daughter only) patterns are verified by this engine version (PRD §12.7, ADR-055 slice 1)."],
+                warnings: ["Son's son/son's daughter combined with a father, paternal grandfather, or any sibling is not yet supported — only the isolated and daughter-combined patterns (spouse/mother/grandmother/son's-son/son's-daughter/daughter) are verified by this engine version (PRD §12.7, ADR-055 slice 1 + ADR-059 slice 2)."],
             );
         }
 
@@ -261,6 +261,21 @@ final class FaraidEngine
 
         $blockedHeirs = HijabResolver::resolve($input, $facts);
         $fardShares = FardResolver::resolve($facts);
+
+        // docs/adr.md ADR-059 — research scenario 4: 2+ daughters exhaust the
+        // female-descendant fardu pool, so son's daughter(s) get zero. Record
+        // the outcome here (before the Aul/normal branch split) so both paths
+        // surface it — never hide blocked heirs (PRD §28.5). Computation is
+        // pure arithmetic exhaustion, not a hijab branch (research §8).
+        if (FardResolver::sonsDaughterPoolExhausted($facts)) {
+            $blockedHeirs[] = new HeirResult(
+                heirType: HeirType::SONS_DAUGHTER,
+                status: HeirStatus::BLOCKED,
+                finalShare: Rational::zero(),
+                blockedBy: HeirType::DAUGHTER,
+                ruleIds: [FardResolver::RULE_SONS_DAUGHTER_EXHAUSTED],
+            );
+        }
 
         $fardTotal = Rational::zero();
         foreach ($fardShares as $fardShare) {
@@ -675,18 +690,18 @@ final class FaraidEngine
     }
 
     /**
-     * ADR-055 slice 1 — deliberately narrow. DAUGHTER coexisting with a
-     * son's daughter needs the "1/6 complement" interaction (PRD §12.7
-     * research scenarios 3/4/8), not built this slice. FATHER/PATERNAL_
-     * GRANDFATHER coexisting would need resolveAscendantMale() (FardResolver)
-     * to also treat a son's son as a "male descendant" for the ascendant's
-     * own fixed-vs-residue distinction — not verified/built this slice
-     * either. Full/paternal/maternal siblings coexisting would need
-     * HijabResolver's own sibling-blocked-by-son check extended to treat a
-     * son's son as an equally-blocking nearer male descendant — same
-     * reason. Each of these is a real correctness risk if left unguarded
-     * (silently wrong, not just unsupported), not merely an unverified nice-
-     * to-have — see docs/adr.md ADR-055 for the full reasoning.
+     * ADR-055 slice 1 + ADR-059 slice 2 — the daughter interaction is now
+     * verified and built (research scenarios 3/4/5), so `daughterCount` was
+     * removed from the conflict set (ADR-059). FATHER/PATERNAL_GRANDFATHER
+     * coexisting would still need resolveAscendantMale() (FardResolver) to
+     * treat a son's son as a "male descendant" for the ascendant's own
+     * fixed-vs-residue distinction — not verified/built. Full/paternal/
+     * maternal siblings coexisting would need HijabResolver's own
+     * sibling-blocked-by-son check extended to treat a son's son as an
+     * equally-blocking nearer male descendant — same reason. Each of these
+     * is a real correctness risk if left unguarded (silently wrong, not just
+     * unsupported), not merely an unverified nice-to-have — see docs/adr.md
+     * ADR-055/ADR-059 for the full reasoning.
      */
     private static function hasSonsChildScopeConflict(Facts $facts): bool
     {
@@ -694,8 +709,7 @@ final class FaraidEngine
             return false;
         }
 
-        return $facts->daughterCount > 0
-            || $facts->hasFather
+        return $facts->hasFather
             || $facts->hasPaternalGrandfather
             || $facts->fullBrotherCount > 0 || $facts->fullSisterCount > 0
             || $facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0

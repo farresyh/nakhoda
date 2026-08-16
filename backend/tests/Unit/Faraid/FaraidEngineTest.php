@@ -987,19 +987,158 @@ class FaraidEngineTest extends TestCase
     }
 
     /**
-     * ADR-055 slice 1's own scope boundary — combinations research didn't
-     * verify this slice stay UNSUPPORTED_CASE rather than silently guessing.
+     * GT-SONSDAUGHTER-006 (research scenario 3, Tier A): exactly one daughter
+     * + son's daughter(s) — daughter 1/2, son's daughter pool the 1/6
+     * complement. Selangor Baitulmal takes the rest.
      */
-    public function test_sons_daughter_with_daughter_is_unsupported_this_slice(): void
+    public function test_gt_sonsdaughter_006_daughter_complement(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::DAUGHTER, 1),
             new HeirInput(HeirType::SONS_DAUGHTER, 1),
         ]);
 
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 6)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-007 (research scenario 3 variant, Tier A): the 1/6
+     * complement is a fixed POOL regardless of how many son's daughters
+     * qualify — 3 of them still collectively take 1/6 (the row carries the
+     * collective share; per-person would be 1/18).
+     */
+    public function test_gt_sonsdaughter_007_complement_pool_ignores_count(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 3),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 6)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-008 (research scenario 4, Tier A): 2+ daughters consume
+     * the whole 2/3 ceiling — son's daughter gets zero. Recorded as BLOCKED
+     * (never hide blocked heirs) with blockedBy DAUGHTER, but the mechanism
+     * is arithmetic exhaustion, NOT a hijab rule (research §8).
+     */
+    public function test_gt_sonsdaughter_008_pool_exhausted_by_daughters(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 2),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(2, 3)));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::SONS_DAUGHTER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirStatus::BLOCKED, $blocked->status);
+        $this->assertSame(HeirType::DAUGHTER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-009 (research scenario 5 compound, Tier B — founder
+     * sign-off, ADR-059): 2+ daughters take 2/3 fixed, the remaining 1/3
+     * residue is split asabah bi al-ghairi 2:1 between son's son and son's
+     * daughter — 2/9 + 1/9. Mechanic follows directly from scenario 5's
+     * asabah-bi-al-ghairi + ordinary fixed-then-residue sequencing.
+     */
+    public function test_gt_sonsdaughter_009_compound_two_daughters_asabah_residue(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 2),
+            new HeirInput(HeirType::SONS_SON, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(2, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_SON)->equals(Rational::of(2, 9)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 9)));
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-010 (research scenario 5 compound with one daughter):
+     * daughter 1/2 fixed, son's son + son's daughter split the 1/2 residue
+     * 2:1 — 1/3 + 1/6.
+     */
+    public function test_gt_sonsdaughter_010_compound_one_daughter_asabah_residue(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::SONS_SON, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_SON)->equals(Rational::of(1, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 6)));
+        $this->assertNull($result->residueRecipient);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-011: the 1/6 complement feeds into 'Aul like any other
+     * fard share — husband 1/4 + mother 1/6 + daughter 1/2 + son's daughter
+     * 1/6 = 13/12, normalized /13. Engine mechanics, not new law (ADR-059).
+     */
+    public function test_gt_sonsdaughter_011_complement_participates_in_aul(): void
+    {
+        $result = $this->calculate(DeceasedGender::FEMALE, [
+            new HeirInput(HeirType::HUSBAND, 1),
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('AUL', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::HUSBAND)->equals(Rational::of(3, 13)));
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(2, 13)));
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(6, 13)));
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(2, 13)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * GT-SONSDAUGHTER-012 (ADR-059 scope guard): the guard was narrowed, not
+     * removed — paternal-grandfather (and by symmetry father/sibling) + cucu
+     * stays UNSUPPORTED_CASE, since those interactions aren't golden-tested.
+     */
+    public function test_gt_sonsdaughter_012_grandfather_cucu_still_unsupported(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::SONS_DAUGHTER, 1),
+        ]);
+
         $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
     }
 
+    /**
+     * ADR-055 slice 1's scope boundary that stays (the daughter interaction
+     * moved into supported scope in ADR-059): combinations research didn't
+     * verify stay UNSUPPORTED_CASE rather than silently guessing.
+     */
     public function test_sons_daughter_with_father_is_unsupported_this_slice(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
