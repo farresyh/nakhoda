@@ -50,7 +50,7 @@ use Illuminate\Validation\Rules\Enum;
  */
 class FaraidController extends Controller
 {
-    private const ASSET_TYPES = ['CASH', 'BANK', 'PROPERTY', 'VEHICLE', 'INVESTMENT', 'KWSP', 'TAKAFUL', 'OTHER'];
+    private const ASSET_TYPES = ['CASH', 'BANK', 'PROPERTY', 'VEHICLE', 'INVESTMENT', 'KWSP', 'TAKAFUL', 'OTHER', 'INHERITED_ENTITLEMENT'];
 
     private const ASSET_STATUSES = ['INCLUDED', 'EXCLUDED', 'PENDING_REVIEW'];
 
@@ -237,7 +237,21 @@ class FaraidController extends Controller
     {
         abort_if($faraidCase->owner_id !== $request->user()->id, 403, 'Not your case.');
 
-        $faraidCase->load('heirs', 'assets', 'obligations', 'snapshots', 'reviewer:id,name');
+        $faraidCase->load(
+            'heirs',
+            'assets',
+            'obligations',
+            'snapshots',
+            'reviewer:id,name',
+            // docs/adr.md ADR-061 #3/#10 — the Munasakhat chain in both
+            // directions so the UI can render A → B → C from any node.
+            // Note: eager-load column lists MUST include the FK used to match
+            // the relation back (parent_case_id / id), or the relation
+            // resolves empty despite the rows existing.
+            'parentCase:id,case_number,owner_id,status,mode,deceased_gender,death_sequence,created_at',
+            'childCases:id,parent_case_id,case_number,owner_id,status,mode,deceased_gender,death_sequence,origin_entitlement_id,origin_snapshot_id,created_at',
+            'settlements:id,case_id,snapshot_id,settlement_number,type,status,created_at,updated_at',
+        );
 
         return response()->json(['faraid_case' => $faraidCase]);
     }
@@ -302,6 +316,22 @@ class FaraidController extends Controller
     public function destroy(Request $request, FaraidCase $faraidCase)
     {
         abort_if($faraidCase->owner_id !== $request->user()->id, 403, 'Not your case.');
+
+        // docs/adr.md ADR-061 #12 — a parent with children can't be deleted
+        // (would orphan the chain and corrupt the audit trail).
+        abort_if(
+            FaraidCase::query()->where('parent_case_id', $faraidCase->id)->exists(),
+            422,
+            'Kes ini ialah kes induk Munasakhat — padam kes anak dahulu.',
+        );
+
+        // docs/adr.md ADR-061 #22 — a case with a settlement can't be deleted
+        // (family consent history must stay intact).
+        abort_if(
+            $faraidCase->settlements()->exists(),
+            422,
+            'Kes ini ada rekod persetujuan (settlement) — tidak boleh dipadam.',
+        );
 
         $faraidCase->delete();
 
@@ -416,7 +446,19 @@ class FaraidController extends Controller
             );
         }
 
-        DB::transaction(function () use ($faraidCase, $data, $locked, $isNamed) {
+        // docs/adr.md ADR-061 #13 — INHERITED_ENTITLEMENT assets are
+        // protected: the agent can add OTHER assets for the deceased's own
+        // estate, but can never edit/delete/resubmit the inherited one (FT-025
+        // conservation must not be manually corruptible).
+        $inherited = $faraidCase->assets()->where('type', 'INHERITED_ENTITLEMENT')->get();
+        $submittedInherited = collect($data['assets'] ?? [])->filter(fn ($asset) => ($asset['type'] ?? null) === 'INHERITED_ENTITLEMENT');
+        abort_if(
+            $submittedInherited->isNotEmpty(),
+            422,
+            'Aset pusaka warisan (INHERITED_ENTITLEMENT) tidak boleh diubah. Tambah aset lain untuk harta si mati sendiri.',
+        );
+
+        DB::transaction(function () use ($faraidCase, $data, $locked, $isNamed, $inherited) {
             if (! $locked) {
                 $faraidCase->deceased_gender = $data['deceased_gender'];
                 $faraidCase->heirs()->delete();
@@ -450,6 +492,14 @@ class FaraidController extends Controller
             $faraidCase->assets()->delete();
             foreach ($data['assets'] ?? [] as $asset) {
                 $faraidCase->assets()->create($asset);
+            }
+            // ADR-061 #13 — re-create the protected inherited asset unchanged
+            // (delete-then-recreate above would otherwise drop it).
+            foreach ($inherited as $asset) {
+                $faraidCase->assets()->create($asset->only([
+                    'type', 'description', 'estimated_value_sen', 'estate_status',
+                    'ownership_numerator', 'ownership_denominator', 'source_reference',
+                ]));
             }
 
             $faraidCase->obligations()->delete();
@@ -580,6 +630,113 @@ class FaraidController extends Controller
     }
 
     /**
+     * docs/adr.md ADR-061 #9/#10/#11. Munasakhat — full chained monetary
+     * settlement. Auto-creates a child draft case for a named heir X of a
+     * locked, final parent case, where X died before the earlier estate was
+     * distributed (PRD-faraid.md §20). The child is a normal named-mode draft
+     * that the agent fills in (X's own heirs/assets/obligations) and locks
+     * like any other case; the chain is recorded explicitly via
+     * parent_case_id / origin_entitlement_id / origin_snapshot_id /
+     * death_sequence.
+     *
+     * Guards (ADR-061 #5/#6/#11): parent must be named-mode, locked, and
+     * net_estate_status final; X must be an ELIGIBLE named heir with a
+     * non-zero share in the parent's latest snapshot; and one entitlement can
+     * only ever spawn one child (unique index).
+     */
+    public function munasakhat(Request $request, FaraidCase $faraidCase)
+    {
+        abort_if($faraidCase->owner_id !== $request->user()->id, 403, 'Not your case.');
+        abort_if($faraidCase->mode !== 'named', 422, 'Kes induk mesti menggunakan mod Bernama (named) untuk Munasakhat.');
+        abort_unless($faraidCase->isLocked(), 422, 'Kes induk belum dikira dan dikunci.');
+        abort_unless($faraidCase->net_estate_status === 'final', 422, 'Kes induk belum final — selesaikan semua fakta kewangan dahulu.');
+
+        $data = $request->validate([
+            'origin_entitlement_id' => ['required', 'integer'],
+        ]);
+
+        $faraidCase->load('heirs', 'snapshots');
+
+        $heir = $faraidCase->heirs()->find($data['origin_entitlement_id']);
+        abort_unless($heir !== null, 422, 'Waris asal tidak ditemui dalam kes induk.');
+        abort_unless($heir->person_name !== null, 422, 'Waris asal mesti waris bernama.');
+
+        $snapshot = $faraidCase->latestSnapshot();
+        abort_unless($snapshot !== null, 422, 'Kes induk tiada snapshot.');
+
+        $entitlement = $this->findEntitlementInSnapshot($snapshot->result_json, $heir);
+        abort_unless(
+            $entitlement !== null && $entitlement['status'] === 'ELIGIBLE' && ($entitlement['amount_sen'] ?? 0) > 0,
+            422,
+            'Waris asal tidak layak (share sifar / tersekat) — tidak boleh dijadikan kes Munasakhat.',
+        );
+
+        $exists = FaraidCase::query()
+            ->where('parent_case_id', $faraidCase->id)
+            ->where('origin_entitlement_id', $heir->id)
+            ->exists();
+        abort_if($exists, 422, 'Entitlement ini sudah menjadi kes Munasakhat.');
+
+        $user = $request->user();
+        $deceased = HeirType::from($heir->heir_type);
+
+        $child = DB::transaction(function () use ($user, $faraidCase, $heir, $snapshot, $entitlement, $deceased) {
+            $child = FaraidCase::create([
+                'organization_id' => $user->organization_id,
+                'owner_id' => $user->id,
+                'case_number' => $this->nextCaseNumber($user->organization_id),
+                'status' => 'draft',
+                'mode' => 'named',
+                'parent_case_id' => $faraidCase->id,
+                'origin_entitlement_id' => $heir->id,
+                'origin_snapshot_id' => $snapshot->id,
+                'death_sequence' => $faraidCase->death_sequence + 1,
+                'deceased_gender' => $deceased->sex()->value,
+                'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
+                'net_estate_status' => 'unresolved',
+                'wasiat_validation_status' => 'NONE',
+                'wasiat_beneficiary_is_heir' => 'UNKNOWN',
+                'wasiat_heirs_consented' => 'UNKNOWN',
+                'harta_sepencarian_claim_status' => 'NONE',
+            ]);
+
+            // docs/adr.md ADR-061 #7/#8 — INHERITED_ENTITLEMENT asset,
+            // snapped at link time from the parent's latest snapshot.
+            $child->assets()->create([
+                'type' => 'INHERITED_ENTITLEMENT',
+                'description' => "Pusaka dari {$faraidCase->case_number}",
+                'estimated_value_sen' => $entitlement['amount_sen'],
+                'estate_status' => 'INCLUDED',
+                'ownership_numerator' => 1,
+                'ownership_denominator' => 1,
+                'source_reference' => "snapshot#{$snapshot->id}",
+            ]);
+
+            return $child;
+        });
+
+        $child->load('heirs', 'assets', 'obligations', 'snapshots');
+
+        return response()->json(['faraid_case' => $child], 201);
+    }
+
+    /**
+     * @param  array<string, mixed>  $resultJson
+     * @return array<string, mixed>|null
+     */
+    private function findEntitlementInSnapshot(array $resultJson, FaraidCaseHeir $heir): ?array
+    {
+        $heirs = $resultJson['heirs'] ?? [];
+        foreach ($heirs as $row) {
+            if (($row['name'] ?? null) === $heir->person_name && ($row['heir_type'] ?? null) === $heir->heir_type) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * PRD §13, ADR-051. Only entries carrying a declared impediment — clean
      * (no-impediment) counts are already persisted by the caller's own
      * heirCounts loop, same as before ADR-051.
@@ -665,8 +822,8 @@ class FaraidController extends Controller
                 'impediment_type' => $heir->impediment_type,
                 'impediment_determination' => $heir->impediment_determination,
             ]))
-            ->values()
             ->sort()
+            ->values()
             ->all();
 
         $submitted = collect($submittedHeirs)->map($key)->sort()->values()->all();

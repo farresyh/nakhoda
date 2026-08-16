@@ -1589,6 +1589,9 @@ export const FEATURE_MODULES: { key: string; label: string }[] = [
   { key: "jw_calculators", label: "JW Agency — Calculator Suite" },
   { key: "faraid_calculator", label: "Faraid Calculator" },
   { key: "faraid_estate", label: "Faraid Calculator — Estate Workflow (1B)" },
+  // docs/adr.md ADR-061 #4 — Munasakhat + Takharuj (Release 2), requires all
+  // three faraid flags.
+  { key: "faraid_settlement", label: "Faraid — Munasakhat & Takharuj (Release 2)" },
 ];
 
 export async function assignModules(
@@ -1864,12 +1867,31 @@ export type FaraidCase = {
   reviewed_by_name: string | null;
   reviewed_at: string | null;
   review_note: string | null;
+  // docs/adr.md ADR-061 #3 — Munasakhat chain links (null for root cases).
+  parent_case_id: number | null;
+  origin_entitlement_id: number | null;
+  origin_snapshot_id: number | null;
+  death_sequence: number;
+  // docs/adr.md ADR-061 #3/#10 — the chain, loaded in both directions on
+  // show() so any node can render A → B → C.
+  parent_case?: Pick<FaraidCase, "id" | "case_number" | "status" | "mode" | "deceased_gender" | "death_sequence" | "created_at"> | null;
+  child_cases?: Array<Pick<FaraidCase, "id" | "case_number" | "status" | "mode" | "deceased_gender" | "death_sequence" | "origin_entitlement_id" | "origin_snapshot_id" | "created_at">>;
   owner?: { id: number; name: string };
   created_at: string;
   updated_at: string;
   heirs?: FaraidCaseHeirRow[];
   assets?: FaraidAsset[];
   obligations?: FaraidObligation[];
+  settlements?: Array<{
+    id: number;
+    case_id: number;
+    snapshot_id: number;
+    settlement_number: string;
+    type: string;
+    status: FaraidSettlementStatus;
+    created_at: string;
+    updated_at: string;
+  }>;
   snapshots?: Array<{
     id: number;
     engine_version: string;
@@ -2041,4 +2063,136 @@ export async function updateFaraidDraftCase(id: number, input: FaraidDraftUpdate
 // unresolved financial facts get resolved (re-lock, ADR-050 #7).
 export async function lockFaraidCase(id: number): Promise<{ faraid_case: FaraidCase; result: FaraidCalculationResult }> {
   return leaderFetch(`/api/faraid/cases/${id}/lock`, { method: "POST" });
+}
+
+// ---------------------------------------------------------------------------
+// docs/adr.md ADR-061 — Release 2 (Munasakhat + Takharuj).
+// ---------------------------------------------------------------------------
+
+export type FaraidSettlementMethod =
+  | "EQUAL_SPLIT"
+  | "PER_FARAID_RATIO"
+  | "PER_CONTRIBUTION"
+  | "DESIGNATED_RECIPIENT"
+  | "PROPORTIONAL_RENORMALIZE";
+
+export type FaraidCompensationSource = "EXTERNAL" | "ESTATE";
+
+export type FaraidSettlementStatus = "DRAFT" | "CONSENT_PENDING" | "AGREED" | "CANCELLED";
+
+export type FaraidSettlementResult = {
+  net_estate_sen: number;
+  total_compensation_sen: number;
+  is_conserved: boolean;
+  invariant_message: string;
+  original_amount_sen: Record<string, number>;
+  adjustment_sen: Record<string, number>;
+  final_amount_sen: Record<string, number>;
+  final_share: Record<string, string>;
+};
+
+export type FaraidSettlement = {
+  id: number;
+  case_id: number;
+  snapshot_id: number;
+  settlement_number: string;
+  type: "TAKHARUJ";
+  status: FaraidSettlementStatus;
+  method: {
+    value: FaraidSettlementMethod;
+    label: string;
+    explanation: string;
+    source_ids: string[];
+  };
+  compensation_source: {
+    value: FaraidCompensationSource;
+    label: string;
+    explanation: string;
+    source_ids: string[];
+  };
+  participants: Array<{ name: string; heir_type: FaraidHeirType; role: string }>;
+  withdrawals: Record<string, string>;
+  compensation: Record<string, number>;
+  contributions?: Record<string, number> | null;
+  designated_fractions?: Record<string, string> | null;
+  consent_records: Array<{
+    name: string;
+    role: string;
+    consented: boolean;
+    note: string | null;
+    consented_at: string | null;
+  }>;
+  result: FaraidSettlementResult;
+  created_by: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FaraidSettlementInput = {
+  method: FaraidSettlementMethod;
+  compensation_source: FaraidCompensationSource;
+  withdrawals: Record<string, string>;
+  compensation?: Record<string, number>;
+  contributions?: Record<string, number>;
+  designated_fractions?: Record<string, string>;
+};
+
+export type FaraidConsentRecordInput = {
+  name: string;
+  role: string;
+  consented: boolean;
+  note?: string | null;
+};
+
+// docs/adr.md ADR-061 #9 — auto-creates a child draft for named heir X of a
+// locked, final parent case.
+export async function createMunasakhatCase(parentId: number, originEntitlementId: number): Promise<FaraidCase> {
+  const data = await leaderFetch<{ faraid_case: FaraidCase }>(`/api/faraid/cases/${parentId}/munasakhat`, {
+    method: "POST",
+    body: JSON.stringify({ origin_entitlement_id: originEntitlementId }),
+  });
+  return data.faraid_case;
+}
+
+// docs/adr.md ADR-061 #14/#15 — create a settlement (DRAFT) on a locked, final case.
+export async function createFaraidSettlement(caseId: number, input: FaraidSettlementInput): Promise<FaraidSettlement> {
+  const data = await leaderFetch<{ settlement: FaraidSettlement }>(`/api/faraid/cases/${caseId}/settlements`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.settlement;
+}
+
+export async function listFaraidSettlements(caseId: number): Promise<FaraidSettlement[]> {
+  const data = await leaderFetch<{ settlements: FaraidSettlement[] }>(`/api/faraid/cases/${caseId}/settlements`);
+  return data.settlements;
+}
+
+export async function getFaraidSettlement(id: number): Promise<FaraidSettlement> {
+  const data = await leaderFetch<{ settlement: FaraidSettlement }>(`/api/faraid/settlements/${id}`);
+  return data.settlement;
+}
+
+export async function updateFaraidSettlement(id: number, input: FaraidSettlementInput): Promise<FaraidSettlement> {
+  const data = await leaderFetch<{ settlement: FaraidSettlement }>(`/api/faraid/settlements/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+  return data.settlement;
+}
+
+export async function transitionFaraidSettlement(
+  id: number,
+  status: Exclude<FaraidSettlementStatus, "DRAFT">,
+  consentRecords?: FaraidConsentRecordInput[]
+): Promise<FaraidSettlement> {
+  const data = await leaderFetch<{ settlement: FaraidSettlement }>(`/api/faraid/settlements/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status, consent_records: consentRecords }),
+  });
+  return data.settlement;
+}
+
+export async function deleteFaraidSettlement(id: number): Promise<void> {
+  await leaderFetch(`/api/faraid/settlements/${id}`, { method: "DELETE" });
 }

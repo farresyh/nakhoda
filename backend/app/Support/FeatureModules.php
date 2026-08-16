@@ -16,6 +16,10 @@ class FeatureModules
         'faraid_calculator' => 'Faraid Calculator',
         // docs/adr.md ADR-050 #10 — requires faraid_calculator also enabled.
         'faraid_estate' => 'Faraid Calculator — Estate Workflow (1B)',
+        // docs/adr.md ADR-061 #4 — Munasakhat + Takharuj (Release 2).
+        // Requires BOTH faraid_calculator AND faraid_estate (nested route
+        // group), plus this key — org needs all three.
+        'faraid_settlement' => 'Faraid — Munasakhat & Takharuj (Release 2)',
     ];
 
     /**

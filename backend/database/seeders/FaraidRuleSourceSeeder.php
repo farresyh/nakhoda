@@ -132,6 +132,25 @@ class FaraidRuleSourceSeeder extends Seeder
                 'source_tier' => 'tier_b',
                 'notes' => 'Supplemental specialist discussion of Zayd bin Thabit approaches including named special faraid cases. Akdariyyah still requires qualified production sign-off (ADR-049 #3/#8) before RuleProfile::$akdariyyahEnabled flips true.',
             ],
+            // docs/adr.md ADR-061 #26 — two Mufti Selangor entries added for
+            // Release 2 Takharuj. Registered alongside the pre-existing
+            // SRC-MAIS-TAKHARUJ (ADR-049).
+            [
+                'title' => 'SRC-MUFTSEL-TAKHARUJ',
+                'authority' => 'Jabatan Mufti Negeri Selangor, e-MUASYKIL Soal Jawab #7096 (2025)',
+                'domain' => 'takharuj_redistribution',
+                'jurisdiction' => 'Selangor',
+                'source_tier' => 'primary',
+                'notes' => 'Live worked case: redistribution of the released share follows the mutually-agreed form — applied as an equal split (not a mandated single formula). Corroborates MAIS e-Faraid Takharuj page (research: docs/research/takharuj-verification.md).',
+            ],
+            [
+                'title' => 'SRC-MUFTSEL-TAUDIH19',
+                'authority' => 'Jabatan Mufti Negeri Selangor, Taudih al-Hukmi #19 (2023)',
+                'domain' => 'takharuj_compensation',
+                'jurisdiction' => 'Selangor',
+                'source_tier' => 'primary',
+                'notes' => 'Takharuj compensation may come from the estate OR from other (external) assets; all heirs must know their exact faraid shares before any release. MAIS e-Faraid point 6 adds: estate-funded compensation requires ALL heirs consent.',
+            ],
         ];
 
         foreach ($sources as $source) {

@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FaraidController;
+use App\Http\Controllers\FaraidSettlementController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
@@ -169,6 +170,21 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
             Route::post('/faraid/cases', [FaraidController::class, 'store']);
             Route::put('/faraid/cases/{faraidCase}', [FaraidController::class, 'update']);
             Route::post('/faraid/cases/{faraidCase}/lock', [FaraidController::class, 'lock']);
+
+            // docs/adr.md ADR-061 #4 — Release 2 (Munasakhat + Takharuj),
+            // org needs ALL THREE: faraid_calculator (outer) + faraid_estate
+            // (this group) + faraid_settlement (this nested group).
+            Route::middleware('module:faraid_settlement')->group(function () {
+                Route::post('/faraid/cases/{faraidCase}/munasakhat', [FaraidController::class, 'munasakhat']);
+
+                // docs/adr.md ADR-061 — Takharuj settlement CRUD + transitions.
+                Route::get('/faraid/cases/{faraidCase}/settlements', [FaraidSettlementController::class, 'index']);
+                Route::post('/faraid/cases/{faraidCase}/settlements', [FaraidSettlementController::class, 'store']);
+                Route::get('/faraid/settlements/{settlement}', [FaraidSettlementController::class, 'show']);
+                Route::put('/faraid/settlements/{settlement}', [FaraidSettlementController::class, 'update']);
+                Route::patch('/faraid/settlements/{settlement}/status', [FaraidSettlementController::class, 'transition']);
+                Route::delete('/faraid/settlements/{settlement}', [FaraidSettlementController::class, 'destroy']);
+            });
         });
     });
 

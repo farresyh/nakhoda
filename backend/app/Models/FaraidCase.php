@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     // docs/adr.md ADR-060 #5 — per-case input mode (quick | named), chosen
     // by the agent at case creation, frozen after lock.
     'mode',
+    // docs/adr.md ADR-061 #3 — Munasakhat chain links (PRD-faraid.md §20.2).
+    'parent_case_id', 'origin_entitlement_id', 'origin_snapshot_id', 'death_sequence',
     'deceased_gender', 'rule_profile_key', 'net_estate_sen',
     'wasiat_amount_sen', 'wasiat_validation_status', 'wasiat_beneficiary_is_heir', 'wasiat_heirs_consented',
     'harta_sepencarian_claim_status', 'harta_sepencarian_confirmed_amount_sen', 'harta_sepencarian_reference',
@@ -62,6 +64,31 @@ class FaraidCase extends Model
     public function heirs(): HasMany
     {
         return $this->hasMany(FaraidCaseHeir::class, 'case_id');
+    }
+
+    /**
+     * docs/adr.md ADR-061 #3 — Munasakhat chain: the case whose frozen
+     * entitlement became this case's INHERITED_ENTITLEMENT asset. Null for a
+     * root case (death_sequence 1).
+     */
+    public function parentCase(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_case_id');
+    }
+
+    /**
+     * docs/adr.md ADR-061 #10 — the natural chain direction: every child case
+     * this case spawned (A → B → C …). Deleting a parent with children is
+     * blocked in the controller (ADR-061 #12).
+     */
+    public function childCases(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_case_id');
+    }
+
+    public function settlements(): HasMany
+    {
+        return $this->hasMany(FaraidSettlement::class, 'case_id');
     }
 
     public function assets(): HasMany
