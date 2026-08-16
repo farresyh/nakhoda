@@ -2,6 +2,54 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-08-17, same-day follow-up #2: Calculator tweaks — Gaji status bands (Layak/Tak Layak @40%) + Hibah marital 5-year option. Built, tsc clean.**
+
+Founder-requested tweaks to JW calculator suite (ADR-046), both small presentation/option changes — no ADR, deviation notes recorded:
+
+**Gaji Calculator** (`GajiCalculator.tsx`): status bands ditukar dari 3-tier source asal (≥90% Sangat Baik / ≥70% Baik / <70% Tinggi Potongan) kepada 2-tier founder: **≥40% = "Layak"** (hijau/success), **<40% = "Tak Layak"** (merah/error). "Menunggu Input" kekal untuk kosong. `FormulaInfo` tooltip dikemas kini. **Deviation from ADR-046 #4's verbatim-port** (founder-authorised) — source punya band berbeza; ini keputusan bisnes client, bukan formula salah.
+
+**Hibah Calculator** (`HibahCalculator.tsx`): tambah opsyen marital ketiga **"Married — 5 years income replacement"** (`married_5`). Formula kekal `years = min(baseYears, 60-age)`, `hibah = max(0, income×12×years + debts − assets)`; cuma `baseYears` kini 3/5/10 mengikut pilihan. **Deviation from ADR-046 #4's verbatim-port** (founder-authorised) — source asal cuma single=3/married=10; opsyen baharu additive, default & formula sedia ada tak berubah. Comment dalam file merekod deviation.
+
+**Verification:** `tsc` clean, `lint` = 3 error pre-existing sedia ada (ThemeContext/AppSidebar, zero dalam file tersentuh), `build` not re-run (perubahan component kecil, tiada dependency/route baharu). No backend change.
+
+**Next:** founder spot-check `/tools` → Gaji (status Layak/Tak Layak) + Hibah (pilihan 5 years) live. Faraid/Recording work unchanged (ADR-061/062 done).
+
+## Status: **2026-08-17, same-day follow-up #1: Recording analysis + On-the-Spot Coach dapat skor + contoh jawapan — built, 828/828 backend test.**
+
+Founder request (no ADR — incremental presentation enhancement over existing GPT-4o analysis, same methodology/disclaimer): **recording analysis** — each moment kini bawa `score` (0-100, jawapan agent vs methodology dalam moment tu) + `better_response_example` (skrip verbatim BM yang agent boleh sebut terus); **On-the-Spot Coach** — respons coach buka dengan baris skor "Skor jawapan anda: X/100" + justifikasi 1 ayat sebelum DIAGNOSE (free-text chat, tiada schema/persistence change).
+
+**Built:**
+- `frontend/src/lib/roleplay/recordingAnalysis.ts`: schema moment + `score` (z.number 0-100) + `better_response_example` (skrip verbatim); prompt arah model score setiap moment + tulis contoh jawapan dalam bahasa customer, label "training aid, not an official assessment".
+- `backend/app/Http/Controllers/RecordingAnalysisController.php`: validation `analysis_moments.*.score` (integer 0-100) + `*.better_response_example` (string). Tiada migration — `analysis_moments` JSON.
+- `frontend/src/lib/api.ts`: `RecordingAnalysisMoment` + `score` + `better_response_example`.
+- `frontend/src/components/roleplay/RecordingAnalysisDetailClient.tsx`: badge skor `/100` di header moment + box "Contoh jawapan" + disclaimer indicator (graceful bila field absent untuk row lama).
+- `frontend/src/lib/roleplay/completion.ts`: `buildOnTheSpotCoachPrompt` + item 0 — baris skor pertama sebelum DIAGNOSE/EXPLAIN/GIVE.
+- `RecordingAnalysisTest`: test success dikemas kini (moment 6 field + assert score/example round-trip) + test baharu (moment tanpa score/example → 422).
+
+**Verification:** 828/828 backend test (+1), pint clean, `tsc` clean, `lint` = 3 error pre-existing sedia ada (ThemeContext/AppSidebar, zero dalam file tersentuh), `build` production success. Nota: `analysis_moments` row lama (cth id 3 sebelum re-run) tiada `score`/`better_response_example` — UI degrade graceful, dan re-run analysis akan isi field baharu.
+
+**Next:** founder re-run analysis pada mana-mana recording (cth id 3) dalam UI untuk lihat skor + contoh jawapan live. Tidak perlu ADR — keputusan design (0-100 konsisten coaching report, per-moment sahaja, baris skor pertama) disahkan founder; skala/format sudah ada dalam ADR-026/029 (coaching report) dan ADR-039/040 (on-the-spot + recording analysis).
+
+## Status: **2026-08-17: ADR-062 BUILT — Recording analysis transcription fixed (full whisper-large-v3 + language hint), investigated live against the real audio. RecordingAnalysis id 3 re-transcribed, 0 hallucination loops.**
+
+Founder reported the full transcript of `recording_analyses` id 3 ("Kampung Padang Behor", `leader@nakhoda.test`/org 1, 1231s BM meeting) didn't match the audio. Full investigation against the actual file (`~/Downloads/Kampung Padang Behor.m4a`):
+
+**Root cause (layered, verified live not assumed):**
+1. **Model**: `whisper-large-v3-turbo` (distilled, 4-layer) hallucinates repeated loops on low-SNR/far-field segments — no VAD, transcribes silence/noise as loops. Reproduced against real audio: 15 loops ("I saw my hair" ×5, "Bye bye" ×3, "Terima kasih kerana menonton!" ×2...) + 678 English words in a 100%-BM meeting.
+2. **Code bug**: long-path (`DeepInfraTranscriptionService`) never sent the `language` hint that short-path (`transcription.ts`) sends per ADR-040 #14 — auto-detect lets the model drift to the wrong language on noisy segments. Reproduced with a noise test: without hint → Spanish loop; with `ms` hint → BM loop.
+3. **Audio** (far-field, mean −26.5dB, no pure-silence gaps) is the *trigger*, not the cause — preprocessing (`silenceremove`) tested and does nothing on this audio.
+
+**A/B/C/D measured on the real audio** (see ADR-062): turbo no-hint = 15 loops/678 EN; turbo + ms = 5 loops/6 EN; silenced = 4 loops; **full `whisper-large-v3` + ms = 0 loops/2 EN** — clear winner.
+
+**What got built (ADR-062):**
+- `DeepInfraTranscriptionService`: endpoint → full `whisper-large-v3`; `resolveLanguage()` wires ADR-040 #14 (hint only when org has exactly one enabled language) into the long path; `Http::timeout(600)` (default 30s too tight for full v3 on a 10-min chunk — latent bug found live).
+- 7 new tests (`DeepInfraTranscriptionServiceTest`, reflection to private methods so CI doesn't need ffmpeg). **827/827 backend tests**, pint clean.
+- Live re-transcribe of the real audio through the fixed code path: 38.8s, 0 loops, 2 EN words, previously-garbage tail now coherent BM. **Row id 3 updated to `ready_for_review` with the corrected transcript** so the founder can re-run "Analyze a Recording" in the UI.
+- **Cost correction**: the API `cost` field is misleading (ADR-042 #4's warning bit this session too) — real pricing is turbo $0.0002/min, full v3 $0.00045/min, sub-cent delta per recording. ADR-040 #12's ~$0.10-0.20/session is dominated by the GPT-4o analysis step, not transcription.
+- Short-clip voice-to-text path (frontend `/llm/transcribe`) deliberately unchanged — turbo stays (clean close-mic audio, real-time interaction); noted as future consideration in ADR-062.
+
+**Next**: founder to spot-check the re-run analysis on row id 3 (transcript now correct, UI will re-analyze on "Analyze a Recording"). Rest of Faraid work unchanged (all done through ADR-061).
+
 ## Status: **2026-08-16, same-day follow-up #8: ADR-061 BUILT — Release 2 (Munasakhat + Takharuj) dibina + tested + live-verified. Golden test gate kini 25/25. Faraid 100% siap (V1 + Release 2).**
 
 Build penuh ADR-061 dalam satu sesi (slice 0–6). Skop release terakhir Faraid kini ditutup.

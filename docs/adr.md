@@ -992,7 +992,7 @@ Founder minta audit UI/UX menyeluruh + refactor responsif merentasi **kesemua ~3
 
 ## ADR-042: Voice Transcription provider swap — Groq → DeepInfra (whisper-large-v3-turbo, hosted alternative), supersedes ADR-040 #2
 
-**Status:** Accepted — **dibina + verified (2026-08-10, code swap penuh + live QA, 550/550 test)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci selepas live API testing terus (curl, bukan dokumentasi sahaja) 2026-08-10.
+**Status:** Accepted — **dibina + verified (2026-08-10, code swap penuh + live QA, 550/550 test)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci selepas live API testing terus (curl, bukan dokumentasi sahaja) 2026-08-10. **Nota supersede (2026-08-17): ADR-062 menukar model long-path transcription ke `whisper-large-v3` penuh + wiring language hint — supersede #1 untuk long recording sahaja; short-clip path (`/llm/transcribe`) kekal turbo seperti ADR ni.**
 
 ### Konteks
 
@@ -1115,7 +1115,7 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 
 ## ADR-046: Org-specific custom feature module (JW Agency's calculator suite) — `enabled_modules` flag, client-side only, satu route `/tools`
 
-**Status:** Accepted — **dibina + verified (2026-08-11, locked AND built AND live-verified end-to-end)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling ringkas (AskUserQuestion, beberapa round) dengan founder, 2026-08-11, terus lepas ADR-045.
+**Status:** Accepted — **dibina + verified (2026-08-11, locked AND built AND live-verified end-to-end)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling ringkas (AskUserQuestion, beberapa round) dengan founder, 2026-08-11, terus lepas ADR-045. **Nota deviation (2026-08-17): tweak founder-authorised — Gaji Calculator status band ditukar ke 2-tier (≥40% Layak / <40% Tak Layak, ganti band 90/70/70 source) dan Hibah Calculator tambah opsyen "Married — 5 years" (`married_5`, baseYears 3/5/10, additive; formula math kekal sama). Kedua-dua menyimpang dari "formula port verbatim source" (#4) — direkod sebagai nota bukan ADR baharu sebab perubahan presentation/opsyen, formula kalkulasi teras tidak berubah. Butiran penuh: `docs/progress.md`.
 
 **Konteks:** Sesi 2026-08-10 (rujuk `docs/progress.md`) dah rekod founder punya kebimbangan asal — JW (client agency 10-leader) minta kerja client-specific (contoh disebut waktu tu: "salary/commission calculator") yang risiko "pollute" produk generic Nakhoda. Keputusan waktu tu: **tolak server berasingan**, pilih single-codebase + feature-flag/module pattern — tapi belum pernah direalisasikan jadi mechanism sebenar. Sesi ni founder confirm keperluan konkrit: JW nak tiru **semua calculator** dari `https://tslagroup.my/index.html` (site sedia ada agency tu guna), dipaparkan sebagai page khas dalam Nakhoda yang **tak nampak** kepada organization lain. Site sumber disemak terus (bukan andaian) — 14 tool jumpa, dipecah kepada 3 kategori asal (AE Portal, AE Tools, AE Plan). Analisis mendedahkan 14 tool tu **tak homogen**: 7 (Life First, Gaji, Cash Value, BSC, Hibah, DAME Strategy, Family Survival — kategori "AE Tools" + "AE Plan") adalah calculator tulen (client-side JS murni di source, tiada backend/API panggilan langsung — disahkan baca terus source HTML/JS setiap satu, bukan ringkasan AI); 7 lagi (Client Manager, Daily Activity Tracker, Agent PR Report, Two1two Dashboard, Start-Up Tracker, APA Tracker, Startup Payout — kategori "AE Portal") + Recruitment Pitch adalah tracker/dashboard/CRM yang perlukan data persist merentas hari/agent — schema/backend tersendiri, tak match keputusan "client-side" untuk kumpulan pertama.
 
@@ -1635,3 +1635,50 @@ Founder eksplisit sebut skop ni **lebih besar dan perlu lebih berhati-hati** ber
 - **Tests**: FT-025 jadi Feature test sebenar (chain dua kes, linkage fields, konservasi child asset == entitlement X parent snapshot, parent immutable, child lock full distribution) → gate **25/25**. Suite baharu: guard (quick parent 422, unlocked parent 422, unresolved 422, non-eligible 422, duplicate origin 422), asset INHERITED_ENTITLEMENT protected, parent-destroy-blocked, settlement state machine, kaedah agihan math (setiap kaedah), compensation kedua-dua form + invariant, partial withdrawal, estate-funded all-consent gate, multiple settlements per snapshot/re-lock, delete-blocked.
 - **Luar skop (direkod eksplisit)**: report/export PDF, family tree chain, review queue settlement, engine VERSION naik, rule register baharu, consent e-signature.
 - `docs/PRD-faraid.md` §20/§21/§30.7/§49 + `docs/research/takharuj-verification.md` kekal reference; ADR ni authoritative untuk skop Release 2. ADR-050's "Tiada `faraid_settlements` sesi ni" disupersede — Release 2 ialah "Phase 2" yang §30.7 rujuk.
+
+---
+
+## ADR-062: Recording analysis transcription — full `whisper-large-v3` + language hint untuk long-path, supersede ADR-042 #1 (model) untuk long recording sahaja
+
+**Status:** Accepted — dikunci 2026-08-17 selepas live investigation (bukan tekaan): reproduce hallucination terhadap audio sebenar (20-min rakaman meeting, `recording_analyses` id 3 "Kampung Padang Behor", org 1) dengan A/B/C/D test terhadap DeepInfra + ukuran kos model. **Dibina + verified** (2026-08-17, 827/827 backend test, +7 baru; live re-transcribe penuh audio sebenar melalui code path tetap: 0 loop hallucination vs 15 sebelum, 681→2 English words; row id 3 dikemas kini ke `ready_for_review` dengan transkrip betul untuk re-analysis). Decision/Rationale/Consequence di bawah tidak berubah.
+
+### Konteks
+
+Founder lapor transkrip penuh `recording_analyses` id 3 ("Kampung Padang Behor", org 1, 1231 saat, BM meeting client FWD) tidak tepat dengan audio asal. Siasatan penuh terhadap audio sebenar (`~/Downloads/Kampung Padang Behor.m4a`, 20:30, 48kHz mono, mean volume −26.5dB — jauh/laras rendah, room tone berterusan tanpa gap senyap tulen):
+
+- **Transkrip simpanan rosak**: 678/3457 words English (perbualan patut 100% BM), loop hallucination verbatim — "I saw my hair" ×5, "Bye bye" ×3, "Terima kasih kerana menonton!" ×2, "my god baby", "see you later" ×3, dll.
+- **A/B/C/D test (audio sebenar, DeepInfra live):**
+
+| Varian | English words | Loop hallucination |
+|---|---|---|
+| A. turbo, tanpa hint (produksi) | 678 | 15 loop |
+| B. turbo + `language=ms` | 6 | 5 loop |
+| C. silenced + turbo + ms | 4 | 4 loop |
+| D. **full `whisper-large-v3` + ms** | **2** | **0 loop** |
+
+- Punca berlapis: (1) **whisper-large-v3-turbo (distilled, 4 decoding layers) hallucinate loop berulang pada segment low-SNR/far-field** — tiada VAD, transcribe senyap/bising sebagai loop; (2) **bug kod: long-path (`DeepInfraTranscriptionService`) tak hantar `language` hint langsung** walaupun short-path (`frontend/src/lib/ai/transcription.ts`) dah hantar ikut ADR-040 #14 — auto-detect membuat model drift ke bahasa salah bila SNR rendah; (3) kualiti audio (jauh/rendah) adalah trigger, bukan punca berdikari — reproduce dengan clip BM + noise: tanpa hint keluar Spanish ("Gracias. Gracias."), dengan hint `ms` keluar BM loop "Terima kasih kerana menonton!" (frasa yang sama dalam transkrip sebenar).
+- **Kos (betulkan kefahaman awal)**: field `cost` dalam response API DeepInfra adalah menipu (ADR-042 #4 dah amaran) — dashboard/pricing rasmi: turbo **$0.0002/min**, full v3 **$0.00045/min** (2.25x, tapi absolute masih sub-sen per rakaman 20-min: ~$0.004 vs ~$0.009). Mesej awal sesi ini silap anggar ~$0.60/$1.35 guna field `cost` — dibetulkan di sini; ADR-040 #12's anggaran "$0.10-0.20/sesi (transcribe+analysis)" sebenarnya di-dominasi GPT-4o analysis, bukan transcribe.
+
+### Decision
+
+1. **Long-path transcription tukar ke full `whisper-large-v3`** (supersede ADR-042 #1 untuk long recording sahaja). Bukti: A vs D atas audio sebenar — 15 loop → 0, 678 → 2 English words, bahagian rosak jadi BM koheren. Turbo kekal untuk **short-clip path** (`/llm/transcribe`, frontend) — klip pendek = mic phone, close-range, SNR tinggi, risiko hallucination rendah, dan kos/latensi kekal minimum untuk interaction masa-nyata.
+2. **Wiring `language` hint ke long-path** — `DeepInfraTranscriptionService` baca `organization->systemSetting->enabled_languages`; hantar `language` form field hanya bila org enable **tepat satu** bahasa (rule sama ADR-040 #14 / short-path). Bila null/multiple → auto-detect. Ini bukan keputusan baru — memenuhi reka bentuk ADR-040 #14 yang long-path terlepas.
+3. **HTTP timeout naik 30s → 600s** untuk call DeepInfra. Default Laravel HTTP client 30s terlalu ketat untuk full v3 pada chunk 10-minit (boleh ambil >30s); ditemui semasa live test bila call pertama timeout. Job queue punya timeout 1800s kekal sebagai safety net lebih atas.
+4. **Tiada silenceremove/preprocessing audio**. Diuji (varian C) — audio ini tiada gap senyap tulen (room tone berterusan, volumedetect tiada silence walaupun −50dB), jadi preprocessing tak memberi kesan (4 loop vs 5). Model + language hint menyelesaikan punca sebenar; preprocessing = kerumitan tambahan tanpa bukti manfaat.
+5. **`recording_analyses` id 3 dikemas kini** ke `ready_for_review` dengan transkrip betul (19,095 aksara) supaya founder boleh re-run "Analyze a Recording" terhadap transkrip yang sah. Audio asal kini terhapus dari R2 (ADR-040 #9) — transkrip betul disimpan dalam row.
+
+### Rationale
+
+- #1's full-v3-bukan-turbo adalah keputusan paling material dan ia **diukur atas audio sebenar**, bukan dianggap dari dokumentasi. Turbo's hallucination adalah class failure whisper yang didokumentasi (silent/low-SNR → repeated loop), dan varian distilled (4-layer) terbukti lebih teruk dari penuh (32-layer). Delta kos ($0.00025/min) tidak signifikan berbanding manfaat transkrip yang boleh dipercayai — analysis (GPT-4o) guna transkrip sebagai input, jadi transkrip rosak = analysis rosak = value feature hilang.
+- #2 restore reka bentuk ADR-040 #14 yang telah pun dikunci — bukan keputusan baru, cuma long-path tak ikut spec. Short-path dah buat dari awal; konsisten kini.
+- #3 adalah bug latency-latent yang tak pernah terserlah sebelum ini kerana turbo cukup laju bawah 30s; full v3 dedahkan ia. 600s kekal jauh di bawah job timeout, jadi provider yang betul-betul hang masih gagal dengan bersih (failed hook) bukan stall senyap.
+- #4 kekal prinsip "jangan tambah kerumitan tanpa bukti" (sama semangat ADR-042/049) — preprocessing diuji dan tak menang.
+
+### Consequence
+
+- **Backend** (`backend/app/Services/DeepInfraTranscriptionService.php`): `ENDPOINT` → `whisper-large-v3`; `resolveLanguage()` (baca enabled_languages, hint bila tepat satu); `transcribeChunk()` terima language + `Http::timeout(600)`. `TranscribeRecordingAnalysis` job tak berubah (call service sama).
+- **Tests**: `tests/Feature/DeepInfraTranscriptionServiceTest.php` baharu (7 test) — endpoint full-v3 (bukan turbo), language hint dihantar bila single-language, tak dihantar bila multiple/null, resolveLanguage logic (single/multiple/null), BYOK key + hint. Dicapai via reflection ke method private supaya suite tak bergantung pada ffmpeg (chunk-split di-live-QA). **827/827 backend test lulus**, pint clean.
+- **Live verify**: re-transcribe penuh audio sebenar melalui code path tetap (ffmpeg chunking sebenar + full v3 + org 1 `ms` hint) — 38.8s, 19,095 aksara, 0 loop, 2 English words; tail yang dulu jadi English gibberish kini BM koheren ("...itu personal accident... deposit untuk harga kereta").
+- **ADR-040/042 kekal**: ADR-040 #1/#3/#5/#9/#10/#12/#14/#16/#17 tak disentuh; ADR-042 #1 disupersede **untuk long-path sahaja** (short-clip turbo kekal). `DEEPINFRA_API_KEY`/`byok_deepinfra_api_key_encrypted` tak berubah.
+- **Amaran sesi akan datang**: jangan guna field `cost` dalam response API DeepInfra untuk anggaran kos (ulang amaran ADR-042 #4 — sesi ini sendiri tertangkap, betulkan). Dashboard/pricing model page = source kebenaran.
+- **Future consideration (bukan skop)**: kalau short-clip voice-to-text pernah lapor kualiti teruk pada rakaman noisy, pertimbang full v3 untuk `frontend/src/lib/ai/transcription.ts` juga (kos/latensi naik sedikit, kini ada bukti manfaat); kalau data pilot tunjuk banyak rakaman dengan gap senyap panjang, pertimbang silenceremove sebagai tambahan.
