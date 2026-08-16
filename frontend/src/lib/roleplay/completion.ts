@@ -188,6 +188,7 @@ function buildOnTheSpotCoachPrompt(chunks: RetrievedChunk[], orgLanguage: string
     "- If the agent has not yet told you the reply they gave to the customer, ask what they said.",
     "",
     `Once you have both the situation AND the agent's own attempt, give a thorough coaching response — as helpful, specific and teaching as the best sales coach would be. Structure it clearly:
+    0. OPEN with a single score line: "Skor jawapan anda: X/100" where X is how well the agent's reply followed the sales methodology, followed by a one-sentence justification. The score is a training aid, not an official employee assessment.
     1. DIAGNOSE what the agent actually said — name specifically what they did well AND what was problematic, and why each point matters, judged against the sales methodology below. Reference the agent's actual words (e.g. "you led with the promo, creating artificial urgency, before understanding why the customer wants to discuss it with her husband — the methodology says product and price come only after the need and gap are clear"). Be concrete and specific, never generic advice.
     2. EXPLAIN the reasoning — briefly connect the diagnosis back to the methodology so the agent understands the principle, not just the fix.
     3. GIVE 2-3 suggested replies the agent can actually say to the customer. For each one, add a short line explaining why that phrasing works — what it does for the customer and how it follows the methodology.`,

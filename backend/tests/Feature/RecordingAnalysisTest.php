@@ -223,13 +223,46 @@ class RecordingAnalysisTest extends TestCase
             ->putJson("/api/recording-analyses/{$recording->id}/analysis", [
                 'analysis_summary' => 'Overall solid, missed one objection.',
                 'analysis_moments' => [
-                    ['quote' => 'Harga ni mahal la.', 'issue' => 'No empathy first', 'suggestion' => 'Acknowledge then reframe value', 'why' => 'Reduces defensiveness'],
+                    [
+                        'quote' => 'Harga ni mahal la.',
+                        'issue' => 'No empathy first',
+                        'score' => 55,
+                        'suggestion' => 'Acknowledge then reframe value',
+                        'better_response_example' => 'Saya faham harga tu penting. Boleh saya tanya apa yang paling cikgu risaukan?',
+                        'why' => 'Reduces defensiveness',
+                    ],
                 ],
             ])
             ->assertOk();
 
         $this->assertSame('completed', $response->json('recording_analysis.status'));
         $this->assertCount(1, $response->json('recording_analysis.analysis_moments'));
+        $this->assertSame(55, $response->json('recording_analysis.analysis_moments.0.score'));
+        $this->assertSame(
+            'Saya faham harga tu penting. Boleh saya tanya apa yang paling cikgu risaukan?',
+            $response->json('recording_analysis.analysis_moments.0.better_response_example')
+        );
+    }
+
+    public function test_storing_an_analysis_moment_without_a_score_or_example_is_rejected(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $recording = RecordingAnalysis::factory()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $agent->id,
+            'status' => 'analyzing',
+        ]);
+
+        $this->actingAs($agent)
+            ->putJson("/api/recording-analyses/{$recording->id}/analysis", [
+                'analysis_summary' => 'Summary',
+                'analysis_moments' => [
+                    ['quote' => 'Harga ni mahal.', 'issue' => 'No empathy', 'suggestion' => 'Acknowledge', 'why' => 'Better'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['analysis_moments.0.score', 'analysis_moments.0.better_response_example']);
     }
 
     public function test_storing_a_failed_analysis_reverts_to_ready_for_review_instead_of_a_dead_end(): void

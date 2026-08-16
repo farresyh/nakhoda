@@ -1333,7 +1333,9 @@ export async function suggestCategory(title: string, approved_content: string): 
 export type RecordingAnalysisMoment = {
   quote: string;
   issue: string;
+  score: number;
   suggestion: string;
+  better_response_example: string;
   why: string;
 };
 

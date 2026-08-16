@@ -186,9 +186,17 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
 
           {(recording.analysis_moments ?? []).map((moment, index) => (
             <div key={index} className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-              <blockquote className="border-l-2 border-brand-300 pl-3 text-theme-sm text-gray-600 italic dark:border-brand-500/50 dark:text-obsidian-on-surface-variant">
-                &ldquo;{moment.quote}&rdquo;
-              </blockquote>
+              <div className="flex items-start justify-between gap-3">
+                <blockquote className="border-l-2 border-brand-300 pl-3 text-theme-sm text-gray-600 italic dark:border-brand-500/50 dark:text-obsidian-on-surface-variant">
+                  &ldquo;{moment.quote}&rdquo;
+                </blockquote>
+                {typeof moment.score === "number" && (
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="text-2xl font-bold text-brand-800 dark:text-brand-500">{moment.score}</span>
+                    <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">/100</span>
+                  </span>
+                )}
+              </div>
               <p className="mt-3 text-theme-sm text-gray-800 dark:text-obsidian-on-surface">
                 <span className="font-medium">Issue: </span>
                 {moment.issue}
@@ -197,7 +205,18 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
                 <span className="font-medium">Try instead: </span>
                 {moment.suggestion}
               </p>
+              {typeof moment.better_response_example === "string" && moment.better_response_example.trim() !== "" && (
+                <p className="mt-2 rounded-md border border-brand-200 bg-brand-50 p-3 text-theme-sm text-gray-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-obsidian-on-surface">
+                  <span className="font-medium text-brand-700 dark:text-brand-500">Contoh jawapan: </span>
+                  &ldquo;{moment.better_response_example}&rdquo;
+                </p>
+              )}
               <p className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{moment.why}</p>
+              {typeof moment.score === "number" && (
+                <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                  Indicative score out of 100 — a training aid, not an official employee assessment.
+                </p>
+              )}
             </div>
           ))}
 

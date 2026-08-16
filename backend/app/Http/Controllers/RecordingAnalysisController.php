@@ -159,7 +159,9 @@ class RecordingAnalysisController extends Controller
             'analysis_moments' => ['required_without:analysis_error', 'nullable', 'array'],
             'analysis_moments.*.quote' => ['required_with:analysis_moments', 'string'],
             'analysis_moments.*.issue' => ['required_with:analysis_moments', 'string'],
+            'analysis_moments.*.score' => ['required_with:analysis_moments', 'integer', 'min:0', 'max:100'],
             'analysis_moments.*.suggestion' => ['required_with:analysis_moments', 'string'],
+            'analysis_moments.*.better_response_example' => ['required_with:analysis_moments', 'string'],
             'analysis_moments.*.why' => ['required_with:analysis_moments', 'string'],
             'analysis_error' => ['required_without:analysis_summary', 'nullable', 'string'],
         ]);

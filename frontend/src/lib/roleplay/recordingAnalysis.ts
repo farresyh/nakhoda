@@ -35,7 +35,9 @@ const analysisSchema = z.object({
       z.object({
         quote: z.string().describe("A short direct quote from the agent's own words in the transcript."),
         issue: z.string().describe("What was wrong, missed, or could be improved about this moment, judged against the sales methodology — or what the agent did well, if this moment is a strength."),
+        score: z.number().min(0).max(100).describe("How well the agent's quoted words followed the sales methodology in this specific moment, 0-100."),
         suggestion: z.string().describe("A concrete, better way the agent could have said this."),
+        better_response_example: z.string().describe("One concrete example response the agent could literally say to the customer in this situation, written word-for-word as a script in the customer's language."),
         why: z.string().describe("Why the suggested alternative works better."),
       })
     )
@@ -91,7 +93,7 @@ export async function generateRecordingAnalysis(request: NextRequest, recordingA
     "Full transcript (may include filler, speech-recognition errors, and both sides of the conversation if a customer was present):",
     recording.transcript,
     "",
-    "For each notable moment, quote the agent's actual words, explain the issue against the methodology (or what they did well), suggest a concretely better alternative, and explain why it works better. Ground every point in what genuinely happened in this transcript, not generic sales advice.",
+    "For each notable moment, quote the agent's actual words, explain the issue against the methodology (or what they did well), score how well the agent's quoted words followed the methodology in that moment (0-100), suggest a concretely better alternative, and give one example response the agent could literally say in the customer's language. Ground every point in what genuinely happened in this transcript, not generic sales advice. The score is a training aid, not an official employee assessment.",
   ].join("\n");
 
   let analysis: z.infer<typeof analysisSchema>;
