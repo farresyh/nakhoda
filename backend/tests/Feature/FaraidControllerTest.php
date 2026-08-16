@@ -346,4 +346,218 @@ class FaraidControllerTest extends TestCase
     {
         $this->getJson('/api/faraid/rules')->assertUnauthorized();
     }
+
+    /**
+     * docs/adr.md ADR-060 — named-person mode API surface.
+     */
+    private function namedPayload(array $namedHeirs, ?int $netEstateSen = null): array
+    {
+        return [
+            'deceased_gender' => 'MALE',
+            'named_heirs' => $namedHeirs,
+            'net_estate_sen' => $netEstateSen,
+        ];
+    }
+
+    private function simpleNamedHeirs(): array
+    {
+        return [
+            ['type' => 'WIFE', 'name' => 'Siti', 'alive_at_death_status' => 'YES', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+            ['type' => 'SON', 'name' => 'Ahmad', 'alive_at_death_status' => 'YES', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+            ['type' => 'DAUGHTER', 'name' => 'Fatimah', 'alive_at_death_status' => 'YES', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+        ];
+    }
+
+    /**
+     * ADR-060 #5/#6 — a named-mode calculate persists mode='named' and one
+     * faraid_case_heirs row per named person, with the person fields
+     * round-tripped; the snapshot's input_json carries named_heirs.
+     */
+    public function test_calculate_with_named_heirs_persists_mode_and_person_rows(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload($this->simpleNamedHeirs()))
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'CALCULATED');
+        $response->assertJsonPath('case.mode', 'named');
+        $response->assertJsonCount(3, 'case.heirs');
+
+        $sonRow = collect($response->json('case.heirs'))->firstWhere('person_name', 'Ahmad');
+        $this->assertNotNull($sonRow);
+        $this->assertSame('SON', $sonRow['heir_type']);
+        $this->assertSame('YES', $sonRow['alive_at_death_status']);
+        $this->assertSame('MUSLIM', $sonRow['religion_status']);
+        $this->assertSame('CONFIRMED', $sonRow['lineage_status']);
+
+        $snapshot = FaraidCase::first()->snapshots->first();
+        $this->assertSame('named', $snapshot->input_json['mode']);
+        $this->assertCount(3, $snapshot->input_json['named_heirs']);
+    }
+
+    /**
+     * ADR-060 #11 — named-mode results are per-individual, each row carrying
+     * the person's name; shares match the FT-001 golden numbers.
+     */
+    public function test_named_calculate_returns_per_individual_results_with_names(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload($this->simpleNamedHeirs()))
+            ->assertCreated();
+
+        $heirs = collect($response->json('result.heirs'));
+        $this->assertSame(3, $heirs->count());
+        $this->assertSame('1/8', $heirs->firstWhere('name', 'Siti')['final_share']['display']);
+        $this->assertSame('7/12', $heirs->firstWhere('name', 'Ahmad')['final_share']['display']);
+        $this->assertSame('7/24', $heirs->firstWhere('name', 'Fatimah')['final_share']['display']);
+    }
+
+    /**
+     * ADR-060 #8 — a named person with religion NON_MUSLIM comes back
+     * DISQUALIFIED via the DIFFERENT_RELIGION rule, by name.
+     */
+    public function test_named_non_muslim_disqualifies_by_name(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload([
+                ['type' => 'SON', 'name' => 'Ahmad', 'alive_at_death_status' => 'YES', 'religion_status' => 'NON_MUSLIM', 'lineage_status' => 'CONFIRMED'],
+                ['type' => 'SON', 'name' => 'Bakar', 'alive_at_death_status' => 'YES', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+            ]))
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'CALCULATED');
+        $response->assertJsonPath('result.blocked_heirs.0.name', 'Ahmad');
+        $response->assertJsonPath('result.blocked_heirs.0.status', 'DISQUALIFIED');
+        $response->assertJsonPath('result.heirs.0.name', 'Bakar');
+        $response->assertJsonPath('result.heirs.0.final_share.display', '1');
+    }
+
+    /**
+     * ADR-060 #4 — a disputed religion fact on any named person makes the
+     * whole case REVIEW_REQUIRED at the API layer too.
+     */
+    public function test_named_disputed_religion_is_review_required(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload([
+                ['type' => 'SON', 'name' => 'Ahmad', 'alive_at_death_status' => 'YES', 'religion_status' => 'DISPUTED', 'lineage_status' => 'CONFIRMED'],
+            ]))
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'REVIEW_REQUIRED');
+        $response->assertJsonPath('case.status', 'review_required');
+        $response->assertJsonPath('case.mode', 'named');
+    }
+
+    /**
+     * ADR-060 #9 — alive_at_death=NO is an INPUT_ERROR (422), nothing
+     * persisted.
+     */
+    public function test_named_dead_person_is_input_error(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload([
+                ['type' => 'SON', 'name' => 'Ahmad', 'alive_at_death_status' => 'NO', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'INPUT_ERROR');
+
+        $this->assertSame(0, FaraidCase::count());
+    }
+
+    /**
+     * ADR-060 #12 — duplicate name+type is an INPUT_ERROR (422).
+     */
+    public function test_named_duplicate_person_is_input_error(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload([
+                ['type' => 'SON', 'name' => 'Ahmad', 'alive_at_death_status' => 'YES', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+                ['type' => 'SON', 'name' => 'Ahmad', 'alive_at_death_status' => 'YES', 'religion_status' => 'MUSLIM', 'lineage_status' => 'CONFIRMED'],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'INPUT_ERROR');
+    }
+
+    /**
+     * ADR-060 — request validation rejects mixing both shapes (prohibits),
+     * and rejects a named heir missing its fact fields.
+     */
+    public function test_named_and_quick_heirs_cannot_be_mixed(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', [
+                'deceased_gender' => 'MALE',
+                'heirs' => [['type' => 'SON', 'count' => 1]],
+                'named_heirs' => $this->simpleNamedHeirs(),
+            ])
+            ->assertStatus(422);
+    }
+
+    public function test_named_heir_requires_fact_fields(): void
+    {
+        $organization = $this->orgWithModuleEnabled();
+        $user = $this->user($organization);
+
+        $this->actingAs($user)
+            ->postJson('/api/faraid/calculate', $this->namedPayload([
+                ['type' => 'SON', 'name' => 'Ahmad'],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['named_heirs.0.alive_at_death_status', 'named_heirs.0.religion_status', 'named_heirs.0.lineage_status']);
+    }
+
+    /**
+     * ADR-060 #6 — lock() rebuilds named HeirInputs from the DB rows (a row
+     * with person_name is a named person), so a locked named case computes
+     * the same per-individual result on re-lock.
+     */
+    public function test_estate_lock_rebuilds_named_heirs_from_db_rows(): void
+    {
+        $organization = Organization::factory()->create(['enabled_modules' => ['faraid_calculator', 'faraid_estate']]);
+        $user = $this->user($organization);
+
+        $caseId = $this->actingAs($user)
+            ->postJson('/api/faraid/cases', ['deceased_gender' => 'MALE', 'mode' => 'named'])
+            ->assertCreated()
+            ->json('faraid_case.id');
+
+        $this->actingAs($user)
+            ->putJson("/api/faraid/cases/{$caseId}", [
+                'deceased_gender' => 'MALE',
+                'named_heirs' => $this->simpleNamedHeirs(),
+            ])
+            ->assertOk()
+            ->assertJsonPath('faraid_case.mode', 'named');
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/faraid/cases/{$caseId}/lock")
+            ->assertCreated();
+
+        $response->assertJsonPath('result.status', 'CALCULATED');
+        $heirs = collect($response->json('result.heirs'));
+        $this->assertSame(3, $heirs->count());
+        $this->assertSame('7/12', $heirs->firstWhere('name', 'Ahmad')['final_share']['display']);
+    }
 }

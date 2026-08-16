@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'organization_id', 'owner_id', 'case_number', 'status',
+    // docs/adr.md ADR-060 #5 — per-case input mode (quick | named), chosen
+    // by the agent at case creation, frozen after lock.
+    'mode',
     'deceased_gender', 'rule_profile_key', 'net_estate_sen',
     'wasiat_amount_sen', 'wasiat_validation_status', 'wasiat_beneficiary_is_heir', 'wasiat_heirs_consented',
     'harta_sepencarian_claim_status', 'harta_sepencarian_confirmed_amount_sen', 'harta_sepencarian_reference',

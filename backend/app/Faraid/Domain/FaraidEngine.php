@@ -63,15 +63,13 @@ final class FaraidEngine
             );
         }
 
-        $disputedImpediment = self::firstUnresolvedImpediment($input);
-        if ($disputedImpediment !== null) {
+        $unresolvedFactWarning = self::firstUnresolvedFact($input);
+        if ($unresolvedFactWarning !== null) {
             return new CalculationResult(
                 status: CalculationStatus::REVIEW_REQUIRED,
                 profile: $profile->key,
                 profileVersion: $profile->version,
-                warnings: [
-                    "{$disputedImpediment->type->value} has a declared {$disputedImpediment->impedimentType->value} impediment with determination {$disputedImpediment->impedimentDetermination->value} — only CONFIRMED_BY_AUTHORITY can automatically disqualify (PRD §13.1). No final share is issued based on a guess.",
-                ],
+                warnings: [$unresolvedFactWarning],
             );
         }
 
@@ -92,6 +90,14 @@ final class FaraidEngine
         }
 
         $result = self::calculateNormalized($input, $profile);
+
+        // docs/adr.md ADR-060 #11 — named mode results are per-individual
+        // (each NamedHeirInput produces its own HeirResult carrying the
+        // person's name), expanded here from the engine's grouped-by-type
+        // output so every call site (result view, family tree, trace,
+        // money allocation) sees the same per-person shape. Quick mode is
+        // untouched (namedHeirs empty → pass-through).
+        $result = self::expandNamedPersons($input, $result);
 
         $blockedHeirs = [...$result->blockedHeirs, ...$disqualifiedHeirs];
         $trace = $result->status === CalculationStatus::CALCULATED
@@ -625,17 +631,42 @@ final class FaraidEngine
     }
 
     /**
-     * PRD §9 "Rule" / §13.1: a DISPUTED or UNKNOWN determination on a
-     * declared impediment blocks the whole calculation, not just that
-     * heir's share — checked before anything else so the engine never
-     * computes a result "around" an unresolved fact (FT-022).
+     * PRD §9 "Rule" / §13.1, ADR-060 #4: a DISPUTED or UNKNOWN high-impact
+     * fact blocks the WHOLE calculation, not just that heir's share —
+     * checked before anything else so the engine never computes a result
+     * "around" an unresolved fact (FT-022). Covers both input shapes:
+     *
+     * - aggregate entries: a declared impediment with DISPUTED/UNKNOWN
+     *   determination (the historical check, §13.1);
+     * - named persons (ADR-060): religion/lineage DISPUTED/UNKNOWN, alive
+     *   UNKNOWN, or an impediment with DISPUTED/UNKNOWN determination.
+     *
+     * Returns a human-readable warning (in BM, matching the app's voice),
+     * or null when every fact is settled.
      */
-    private static function firstUnresolvedImpediment(CalculationInput $input): ?HeirInput
+    private static function firstUnresolvedFact(CalculationInput $input): ?string
     {
         foreach ($input->heirs as $heir) {
             if ($heir->impedimentDetermination === ImpedimentDetermination::DISPUTED
                 || $heir->impedimentDetermination === ImpedimentDetermination::UNKNOWN) {
-                return $heir;
+                return "{$heir->type->value} has a declared {$heir->impedimentType->value} impediment with determination {$heir->impedimentDetermination->value} — only CONFIRMED_BY_AUTHORITY can automatically disqualify (PRD §13.1). No final share is issued based on a guess.";
+            }
+        }
+
+        foreach ($input->namedHeirs as $named) {
+            $unresolved = match (true) {
+                $named->religionStatus === ReligionStatus::DISPUTED || $named->religionStatus === ReligionStatus::UNKNOWN => "status agama (religion) {$named->religionStatus->value}",
+                $named->lineageStatus === LineageStatus::DISPUTED || $named->lineageStatus === LineageStatus::UNKNOWN => "status nasab (lineage) {$named->lineageStatus->value}",
+                $named->aliveAtDeath === AliveAtDeathStatus::UNKNOWN => 'status hidup (alive_at_death) UNKNOWN',
+                $named->impedimentDetermination === ImpedimentDetermination::DISPUTED
+                    || $named->impedimentDetermination === ImpedimentDetermination::UNKNOWN => "impediment {$named->impedimentType->value} dengan determination {$named->impedimentDetermination->value}",
+                default => null,
+            };
+
+            if ($unresolved !== null) {
+                $who = $named->name ?? $named->type->value;
+
+                return "{$who} ({$named->type->value}) mempunyai {$unresolved} — hanya fakta CONFIRMED_BY_AUTHORITY boleh mengubah hak warisan secara automatik (PRD §9/§13.1). Tiada bahagian dikeluarkan berdasarkan tekaan.";
             }
         }
 
@@ -643,13 +674,22 @@ final class FaraidEngine
     }
 
     /**
-     * PRD §13.1/§13.2: a CONFIRMED_BY_AUTHORITY impediment disqualifies
-     * that entry's whole count with a zero share (FT-021). Callers must
-     * already have excluded these entries from the count facts the rest of
-     * the engine reasons about — CalculationInput's heirCounts does this by
-     * construction, so "the remaining estate recalculates using the active
-     * profile" (FT-021) falls out naturally rather than needing special
-     * handling per resolver.
+     * PRD §13.1/§13.2 + ADR-060 #7/#8: a CONFIRMED_BY_AUTHORITY fact
+     * disqualifies that entry/person with a zero share (FT-021). Covers
+     * both input shapes:
+     *
+     * - aggregate entries: a declared confirmed impediment (§13.1);
+     * - named persons (ADR-060 #8): religion NON_MUSLIM maps to the same
+     *   DIFFERENT_RELIGION disqualification rule (PRD §13.2 — a non-Muslim
+     *   does not inherit a Muslim deceased's faraid estate); a confirmed
+     *   impediment on the person's row disqualifies via its own rule.
+     *
+     * Callers must already have excluded these entries/persons from the
+     * count facts the rest of the engine reasons about — CalculationInput's
+     * heirCounts does this by construction (aggregate entries with a
+     * declared impediment, and named persons that are not "eligible"), so
+     * "the remaining estate recalculates using the active profile" (FT-021)
+     * falls out naturally rather than needing special handling per resolver.
      *
      * @return HeirResult[]
      */
@@ -668,7 +708,112 @@ final class FaraidEngine
             );
         }
 
+        foreach ($input->namedHeirs as $named) {
+            if ($named->religionStatus === ReligionStatus::NON_MUSLIM) {
+                $disqualified[] = new HeirResult(
+                    heirType: $named->type,
+                    status: HeirStatus::DISQUALIFIED,
+                    finalShare: Rational::zero(),
+                    ruleIds: ['IMPEDIMENT-DIFFERENT_RELIGION-DISQUALIFIED-001'],
+                    name: $named->name,
+                );
+            }
+            if ($named->impedimentDetermination === ImpedimentDetermination::CONFIRMED_BY_AUTHORITY) {
+                $disqualified[] = new HeirResult(
+                    heirType: $named->type,
+                    status: HeirStatus::DISQUALIFIED,
+                    finalShare: Rational::zero(),
+                    ruleIds: ["IMPEDIMENT-{$named->impedimentType->value}-DISQUALIFIED-001"],
+                    name: $named->name,
+                );
+            }
+        }
+
         return $disqualified;
+    }
+
+    /**
+     * docs/adr.md ADR-060 #11 — expand the engine's grouped-by-type result
+     * into per-individual HeirResults for named mode. Each eligible named
+     * person of a type shares that type's class-level share equally (the
+     * engine computes type-level shares — e.g. all WIFE get 1/8 collectively
+     * — and every person of the same type in faraid is equal within their
+     * class). The type-level original/final shares are divided by the number
+     * of eligible named persons of that type, and each resulting HeirResult
+     * carries the person's name.
+     *
+     * Quick mode (namedHeirs empty) is a pass-through. Disqualified named
+     * persons are NOT in heirCounts by construction (CalculationInput), so
+     * they never appear here — resolveConfirmedImpediments already emitted
+     * them as per-person DISQUALIFIED HeirResults with names.
+     */
+    private static function expandNamedPersons(CalculationInput $input, CalculationResult $result): CalculationResult
+    {
+        if ($input->namedHeirs === []) {
+            return $result;
+        }
+
+        // Eligible named persons grouped by type — heirCounts already summed
+        // exactly these (CalculationInput::isEligibleNamedPerson), so the
+        // count per type here matches what the engine computed for.
+        $eligibleByType = [];
+        foreach ($input->namedHeirs as $named) {
+            if (CalculationInput::isEligibleNamedPerson($named)) {
+                $eligibleByType[$named->type->value][] = $named;
+            }
+        }
+
+        $expandHeirs = function (array $heirs) use ($eligibleByType): array {
+            $expanded = [];
+            foreach ($heirs as $heir) {
+                $persons = $eligibleByType[$heir->heirType->value] ?? [];
+                if ($persons === []) {
+                    // Type not present as eligible named persons (e.g. a
+                    // mixed case, or a disqualified-only type) — keep the
+                    // grouped result untouched.
+                    $expanded[] = $heir;
+
+                    continue;
+                }
+
+                $count = count($persons);
+                $divisor = Rational::of($count, 1);
+
+                foreach ($persons as $person) {
+                    $expanded[] = new HeirResult(
+                        heirType: $person->type,
+                        status: $heir->status,
+                        method: $heir->method,
+                        originalShare: $heir->originalShare !== null ? $heir->originalShare->divide($divisor) : null,
+                        finalShare: $heir->finalShare !== null ? $heir->finalShare->divide($divisor) : null,
+                        blockedBy: $heir->blockedBy,
+                        ruleIds: $heir->ruleIds,
+                        explanationKeys: $heir->explanationKeys,
+                        amountSen: $heir->amountSen,
+                        name: $person->name,
+                    );
+                }
+            }
+
+            return $expanded;
+        };
+
+        return new CalculationResult(
+            status: $result->status,
+            profile: $result->profile,
+            profileVersion: $result->profileVersion,
+            heirs: $expandHeirs($result->heirs),
+            blockedHeirs: $expandHeirs($result->blockedHeirs),
+            caseFlags: $result->caseFlags,
+            assumptions: $result->assumptions,
+            warnings: $result->warnings,
+            residueRecipient: $result->residueRecipient,
+            residueShare: $result->residueShare,
+            residueAmountSen: $result->residueAmountSen,
+            netEstateSen: $result->netEstateSen,
+            trace: $result->trace,
+            sourceIds: $result->sourceIds,
+        );
     }
 
     /**

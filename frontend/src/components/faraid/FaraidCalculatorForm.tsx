@@ -9,6 +9,7 @@ import ComponentCard from "@/components/common/ComponentCard";
 import FaraidResultView from "./FaraidResultView";
 import FaraidHeirInputGrid, { emptyHeirCounts } from "./FaraidHeirInputGrid";
 import FaraidImpedimentDeclarations from "./FaraidImpedimentDeclarations";
+import FaraidNamedHeirEditor from "./FaraidNamedHeirEditor";
 import {
   ApiError,
   FARAID_HEIR_TYPES,
@@ -17,21 +18,26 @@ import {
   FaraidDeceasedGender,
   FaraidHeirImpedimentInput,
   FaraidHeirType,
+  FaraidNamedHeirInput,
   calculateFaraidCase,
 } from "@/lib/api";
 
 /**
- * docs/adr.md ADR-049 #5/#6/#9. One scrollable form grouped into sections
- * (not a literal multi-page wizard like DAME Strategy's client-side
+ * docs/adr.md ADR-049 #5/#6/#9 + ADR-060. One scrollable form grouped into
+ * sections (not a literal multi-page wizard like DAME Strategy's client-side
  * calculator, ADR-046 — Faraid persists server-side per submission, so a
  * multi-page wizard would need its own draft-state design ADR-049 never
- * scoped). Aggregate-count only — no named-person fields (ADR-049 #9).
+ * scoped). Two input modes (ADR-060 #2/#10), toggled by the agent at the
+ * top: quick (aggregate counts, the default — zero behaviour change) or
+ * named (per-individual with person-level facts).
  */
 export default function FaraidCalculatorForm() {
   const router = useRouter();
   const [deceasedGender, setDeceasedGender] = useState<FaraidDeceasedGender>("MALE");
+  const [mode, setMode] = useState<"quick" | "named">("quick");
   const [heirCounts, setHeirCounts] = useState<Record<FaraidHeirType, number>>(emptyHeirCounts());
   const [impedimentRows, setImpedimentRows] = useState<FaraidHeirImpedimentInput[]>([]);
+  const [namedHeirs, setNamedHeirs] = useState<FaraidNamedHeirInput[]>([]);
   const [netEstateRm, setNetEstateRm] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,8 +50,10 @@ export default function FaraidCalculatorForm() {
 
   function reset() {
     setDeceasedGender("MALE");
+    setMode("quick");
     setHeirCounts(emptyHeirCounts());
     setImpedimentRows([]);
+    setNamedHeirs([]);
     setNetEstateRm("");
     setResult(null);
     setCaseNumber(null);
@@ -56,29 +64,49 @@ export default function FaraidCalculatorForm() {
     e.preventDefault();
     setError(null);
 
-    const heirs: FaraidCalculateInput["heirs"] = [
-      ...FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
-        .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
-        .filter((h) => h.count > 0),
-      ...impedimentRows,
-    ];
-
-    if (heirs.length === 0) {
-      setError("Pilih sekurang-kurangnya seorang waris.");
-      return;
-    }
-
     const netEstateSen = netEstateRm.trim() === "" ? null : Math.round(parseFloat(netEstateRm) * 100);
     if (netEstateSen !== null && (Number.isNaN(netEstateSen) || netEstateSen < 0)) {
       setError("Jumlah harta bersih tidak sah.");
       return;
     }
 
+    let payload: FaraidCalculateInput;
+
+    if (mode === "named") {
+      const named = namedHeirs.map((r) => ({ ...r, name: r.name?.trim() ? r.name : null }));
+      if (named.length === 0) {
+        setError("Tambah sekurang-kurangnya seorang waris.");
+        return;
+      }
+      payload = {
+        deceased_gender: deceasedGender,
+        named_heirs: named,
+        net_estate_sen: netEstateSen,
+      };
+    } else {
+      const heirs: FaraidCalculateInput["heirs"] = [
+        ...FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
+          .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
+          .filter((h) => h.count > 0),
+        ...impedimentRows,
+      ];
+
+      if (heirs.length === 0) {
+        setError("Pilih sekurang-kurangnya seorang waris.");
+        return;
+      }
+      payload = {
+        deceased_gender: deceasedGender,
+        heirs,
+        net_estate_sen: netEstateSen,
+      };
+    }
+
     setIsSubmitting(true);
     setResult(null);
     setCaseNumber(null);
     try {
-      const response = await calculateFaraidCase({ deceased_gender: deceasedGender, heirs, net_estate_sen: netEstateSen });
+      const response = await calculateFaraidCase(payload);
       setResult(response.result);
       setCaseNumber(response.case.case_number);
     } catch (err) {
@@ -88,9 +116,37 @@ export default function FaraidCalculatorForm() {
     }
   }
 
+  const modeToggle = (
+    <div className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-obsidian-surface-container">
+      {(["quick", "named"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => setMode(m)}
+          className={`rounded-md px-3 py-1.5 text-theme-xs font-bold transition-colors ${
+            mode === m
+              ? "bg-white text-brand-800 shadow-sm dark:bg-obsidian-surface-container-high dark:text-brand-400"
+              : "text-gray-500 hover:text-gray-700 dark:text-obsidian-on-surface-variant dark:hover:text-obsidian-on-surface"
+          }`}
+        >
+          {m === "quick" ? "Pantas" : "Bernama"}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+            {mode === "quick"
+              ? "Mod Pantas: masukkan jenis dan bilangan waris — andaian lalai (hidup, Muslim, nasab sah, tiada halangan)."
+              : "Mod Bernama: setiap waris direkod sebagai individu dengan fakta sendiri. Fakta dipertikaikan/unknown → kes jadi Perlu Semakan Manual."}
+          </p>
+          {modeToggle}
+        </div>
+
         <ComponentCard title="Si Mati" desc="Jantina si mati menentukan waris mana yang relevan (Suami/Isteri).">
           <div className="flex gap-4">
             {(["MALE", "FEMALE"] as const).map((gender) => (
@@ -110,9 +166,15 @@ export default function FaraidCalculatorForm() {
           </div>
         </ComponentCard>
 
-        <FaraidHeirInputGrid deceasedGender={deceasedGender} heirCounts={heirCounts} onSetCount={setCount} />
+        {mode === "named" ? (
+          <FaraidNamedHeirEditor deceasedGender={deceasedGender} rows={namedHeirs} onChange={setNamedHeirs} />
+        ) : (
+          <>
+            <FaraidHeirInputGrid deceasedGender={deceasedGender} heirCounts={heirCounts} onSetCount={setCount} />
 
-        <FaraidImpedimentDeclarations deceasedGender={deceasedGender} rows={impedimentRows} onChange={setImpedimentRows} />
+            <FaraidImpedimentDeclarations deceasedGender={deceasedGender} rows={impedimentRows} onChange={setImpedimentRows} />
+          </>
+        )}
 
         <ComponentCard title="Harta Pusaka Bersih (Pilihan)" desc="Kosongkan jika hanya nak lihat pecahan (fraction) dan peratus sahaja, tanpa jumlah RM.">
           <div>

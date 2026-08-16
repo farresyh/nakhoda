@@ -5,7 +5,16 @@ import Badge from "@/components/ui/badge/Badge";
 import ComponentCard from "@/components/common/ComponentCard";
 import FaraidResultView from "./FaraidResultView";
 import FaraidVerifyModal from "./FaraidVerifyModal";
-import { ApiError, FARAID_HEIR_TYPE_LABELS, FARAID_IMPEDIMENT_TYPE_LABELS, FaraidCase, getFaraidCase } from "@/lib/api";
+import {
+  ApiError,
+  FARAID_ALIVE_AT_DEATH_LABELS,
+  FARAID_HEIR_TYPE_LABELS,
+  FARAID_IMPEDIMENT_TYPE_LABELS,
+  FARAID_LINEAGE_LABELS,
+  FARAID_RELIGION_LABELS,
+  FaraidCase,
+  getFaraidCase,
+} from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
 const STATUS_LABEL: Record<FaraidCase["status"], string> = {
@@ -95,7 +104,19 @@ export default function FaraidCaseDetailClient({ caseId }: { caseId: number }) {
                 key={h.id}
                 className="rounded-md bg-gray-100 px-2.5 py-1 text-theme-xs text-gray-600 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface-variant"
               >
-                {FARAID_HEIR_TYPE_LABELS[h.heir_type]} × {h.count}
+                {/* docs/adr.md ADR-060 #6/#14 — named-person rows show the
+                    name + raw facts here (the input/semakan view), per
+                    ADR-060 #14; quick rows stay count-based. */}
+                {h.person_name
+                  ? `${h.person_name} (${FARAID_HEIR_TYPE_LABELS[h.heir_type]})`
+                  : `${FARAID_HEIR_TYPE_LABELS[h.heir_type]} × ${h.count}`}
+                {h.person_name && (
+                  <>
+                    {h.alive_at_death_status && <span className="ml-1">· {FARAID_ALIVE_AT_DEATH_LABELS[h.alive_at_death_status]}</span>}
+                    {h.religion_status && <span className="ml-1">· {FARAID_RELIGION_LABELS[h.religion_status]}</span>}
+                    {h.lineage_status && <span className="ml-1">· {FARAID_LINEAGE_LABELS[h.lineage_status]}</span>}
+                  </>
+                )}
                 {h.impediment_type && (
                   <span className="ml-1 font-medium text-error-600 dark:text-error-400">
                     ({FARAID_IMPEDIMENT_TYPE_LABELS[h.impediment_type]})

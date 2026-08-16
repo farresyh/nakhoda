@@ -1721,8 +1721,46 @@ export type FaraidHeirImpedimentInput = {
   impediment_determination: FaraidImpedimentDetermination;
 };
 
+// docs/adr.md ADR-060, PRD-faraid.md §9 — one named heir, mirroring the
+// backend NamedHeirInput exactly.
+export type FaraidAliveAtDeathStatus = "YES" | "NO" | "UNKNOWN";
+export type FaraidReligionStatus = "MUSLIM" | "NON_MUSLIM" | "DISPUTED" | "UNKNOWN";
+export type FaraidLineageStatus = "CONFIRMED" | "DISPUTED" | "UNKNOWN";
+
+export type FaraidNamedHeirInput = {
+  type: FaraidHeirType;
+  name?: string | null;
+  alive_at_death_status: FaraidAliveAtDeathStatus;
+  religion_status: FaraidReligionStatus;
+  lineage_status: FaraidLineageStatus;
+  impediment_type?: FaraidImpedimentType | null;
+  impediment_determination?: FaraidImpedimentDetermination | null;
+};
+
+export const FARAID_ALIVE_AT_DEATH_LABELS: Record<FaraidAliveAtDeathStatus, string> = {
+  YES: "Hidup",
+  NO: "Meninggal sebelum si mati",
+  UNKNOWN: "Tidak Diketahui",
+};
+
+export const FARAID_RELIGION_LABELS: Record<FaraidReligionStatus, string> = {
+  MUSLIM: "Muslim",
+  NON_MUSLIM: "Bukan Islam",
+  DISPUTED: "Dipertikaikan",
+  UNKNOWN: "Tidak Diketahui",
+};
+
+export const FARAID_LINEAGE_LABELS: Record<FaraidLineageStatus, string> = {
+  CONFIRMED: "Disahkan",
+  DISPUTED: "Dipertikaikan",
+  UNKNOWN: "Tidak Diketahui",
+};
+
 export type FaraidHeirResult = {
   heir_type: FaraidHeirType;
+  // docs/adr.md ADR-060 #11 — per-individual results carry the person's
+  // name; null in quick mode (grouped by type).
+  name: string | null;
   status: "ELIGIBLE" | "BLOCKED" | "DISQUALIFIED" | "REVIEW_REQUIRED";
   method: string | null;
   original_share: FaraidRational | null;
@@ -1763,6 +1801,12 @@ export type FaraidCaseHeirRow = {
   count: number;
   impediment_type: FaraidImpedimentType | null;
   impediment_determination: FaraidImpedimentDetermination | null;
+  // docs/adr.md ADR-060 #6 — null for quick-mode aggregate rows; set for
+  // named-mode person rows.
+  person_name: string | null;
+  alive_at_death_status: FaraidAliveAtDeathStatus | null;
+  religion_status: FaraidReligionStatus | null;
+  lineage_status: FaraidLineageStatus | null;
 };
 
 // docs/adr.md ADR-050 #1/#2 — Release 1B estate workflow types. Mirrors
@@ -1802,6 +1846,8 @@ export type FaraidCase = {
   case_number: string;
   // docs/adr.md ADR-058 — verified_internal = a leader attested the case.
   status: "draft" | "calculated" | "review_required" | "verified_internal";
+  // docs/adr.md ADR-060 #5 — per-case input mode (quick | named).
+  mode: "quick" | "named";
   deceased_gender: FaraidDeceasedGender;
   rule_profile_key: string;
   net_estate_sen: number | null;
@@ -1835,7 +1881,10 @@ export type FaraidCase = {
 
 export type FaraidCalculateInput = {
   deceased_gender: FaraidDeceasedGender;
-  heirs: Array<{ type: FaraidHeirType; count: number } | FaraidHeirImpedimentInput>;
+  // docs/adr.md ADR-060 — exactly one of the two heir shapes (backend
+  // validates `prohibits`): aggregate counts (quick) OR named persons.
+  heirs?: Array<{ type: FaraidHeirType; count: number } | FaraidHeirImpedimentInput>;
+  named_heirs?: FaraidNamedHeirInput[];
   net_estate_sen?: number | null;
 };
 
@@ -1946,17 +1995,23 @@ export async function deleteFaraidCase(id: number): Promise<void> {
 
 // docs/adr.md ADR-050 — Release 1B, draft-then-lock lifecycle.
 
-export async function createFaraidDraftCase(deceasedGender: FaraidDeceasedGender): Promise<FaraidCase> {
+export async function createFaraidDraftCase(
+  deceasedGender: FaraidDeceasedGender,
+  mode?: "quick" | "named"
+): Promise<FaraidCase> {
   const data = await leaderFetch<{ faraid_case: FaraidCase }>("/api/faraid/cases", {
     method: "POST",
-    body: JSON.stringify({ deceased_gender: deceasedGender }),
+    body: JSON.stringify({ deceased_gender: deceasedGender, mode }),
   });
   return data.faraid_case;
 }
 
 export type FaraidDraftUpdateInput = {
   deceased_gender: FaraidDeceasedGender;
-  heirs: Array<{ type: FaraidHeirType; count: number } | FaraidHeirImpedimentInput>;
+  // docs/adr.md ADR-060 — the draft's mode (set at store) decides which
+  // shape update() accepts: heirs for quick, named_heirs for named.
+  heirs?: Array<{ type: FaraidHeirType; count: number } | FaraidHeirImpedimentInput>;
+  named_heirs?: FaraidNamedHeirInput[];
   assets?: FaraidAsset[];
   obligations?: FaraidObligation[];
   wasiat_amount_sen?: number | null;

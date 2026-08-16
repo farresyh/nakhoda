@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Faraid;
 
+use App\Faraid\Domain\AliveAtDeathStatus;
 use App\Faraid\Domain\CalculationInput;
 use App\Faraid\Domain\CalculationResult;
 use App\Faraid\Domain\CalculationStatus;
@@ -13,7 +14,10 @@ use App\Faraid\Domain\HeirType;
 use App\Faraid\Domain\ImpedimentDetermination;
 use App\Faraid\Domain\ImpedimentType;
 use App\Faraid\Domain\Invariants;
+use App\Faraid\Domain\LineageStatus;
+use App\Faraid\Domain\NamedHeirInput;
 use App\Faraid\Domain\Rational;
+use App\Faraid\Domain\ReligionStatus;
 use App\Faraid\Domain\ResiduePolicy\SelangorBaitulmalResiduePolicy;
 use App\Faraid\Domain\RuleProfile;
 use App\Faraid\Domain\ShareMethod;
@@ -1157,5 +1161,192 @@ class FaraidEngineTest extends TestCase
         ]);
 
         $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+    }
+
+    /**
+     * docs/adr.md ADR-060 — named-mode engine behaviour.
+     */
+    private function calculateNamed(DeceasedGender $gender, array $namedHeirs, ?int $netEstateSen = null): CalculationResult
+    {
+        return FaraidEngine::calculate(
+            new CalculationInput($gender, [], $netEstateSen, $namedHeirs),
+            SelangorMaisSyafiiV1::make(),
+        );
+    }
+
+    private function namedResultFor(CalculationResult $result, string $name): mixed
+    {
+        foreach ($result->heirs as $heir) {
+            if ($heir->name === $name) {
+                return $heir;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * ADR-060 #7 — named persons compute through the SAME engine as their
+     * aggregate equivalents. Two named sons + one named daughter must equal
+     * the FT-001 golden numbers exactly (wife 1/8, son 7/12, daughter 7/24).
+     */
+    public function test_named_ft001_equivalent_matches_golden_numbers(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::WIFE, 'Siti'),
+            new NamedHeirInput(HeirType::SON, 'Ahmad'),
+            new NamedHeirInput(HeirType::DAUGHTER, 'Fatimah'),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->namedResultFor($result, 'Siti')->finalShare->equals(Rational::of(1, 8)));
+        $this->assertTrue($this->namedResultFor($result, 'Ahmad')->finalShare->equals(Rational::of(7, 12)));
+        $this->assertTrue($this->namedResultFor($result, 'Fatimah')->finalShare->equals(Rational::of(7, 24)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * ADR-060 #11 — per-individual results: two named sons of the same type
+     * split the class share equally (2 sons asabah → each gets half of the
+     * sons' combined share), each carrying their own name.
+     */
+    public function test_named_persons_split_class_share_per_individual(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad'),
+            new NamedHeirInput(HeirType::SON, 'Bakar'),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->namedResultFor($result, 'Ahmad')->finalShare->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->namedResultFor($result, 'Bakar')->finalShare->equals(Rational::of(1, 2)));
+        $this->assertCount(2, $result->heirs);
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * ADR-060 #8 — a named person with religion NON_MUSLIM is disqualified
+     * via the SAME DIFFERENT_RELIGION rule as an entry-level confirmed
+     * impediment (FT-021 equivalence), with the remaining heir recalculating
+     * as if that person never existed.
+     */
+    public function test_named_non_muslim_disqualifies_and_remainder_recalculates(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad', religionStatus: ReligionStatus::NON_MUSLIM),
+            new NamedHeirInput(HeirType::SON, 'Bakar'),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+
+        $disqualified = $this->blockedEntryFor($result, HeirType::SON);
+        $this->assertNotNull($disqualified);
+        $this->assertSame(HeirStatus::DISQUALIFIED, $disqualified->status);
+        $this->assertSame('Ahmad', $disqualified->name);
+        $this->assertContains('IMPEDIMENT-DIFFERENT_RELIGION-DISQUALIFIED-001', $disqualified->ruleIds);
+
+        $this->assertTrue($this->namedResultFor($result, 'Bakar')->finalShare->equals(Rational::one()));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * ADR-060 #4 — a named person with DISPUTED religion routes the WHOLE
+     * case to REVIEW_REQUIRED (no final share based on a guess), mirroring
+     * FT-022's whole-case posture for entry-level impediments.
+     */
+    public function test_named_disputed_religion_is_whole_case_review_required(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad', religionStatus: ReligionStatus::DISPUTED),
+            new NamedHeirInput(HeirType::SON, 'Bakar'),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+        $this->assertSame([], $result->heirs);
+    }
+
+    /**
+     * ADR-060 #4 — UNKNOWN lineage is a high-impact unresolved fact → whole
+     * case REVIEW_REQUIRED (the disputed-paternity case PRD §4.3 says the
+     * calculator must not adjudicate automatically).
+     */
+    public function test_named_unknown_lineage_is_review_required(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad', lineageStatus: LineageStatus::UNKNOWN),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+    }
+
+    /**
+     * ADR-060 #4 — a named person with alive_at_death UNKNOWN is also an
+     * unresolved high-impact fact → REVIEW_REQUIRED.
+     */
+    public function test_named_unknown_alive_at_death_is_review_required(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad', aliveAtDeath: AliveAtDeathStatus::UNKNOWN),
+        ]);
+
+        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+    }
+
+    /**
+     * ADR-060 #9 — alive_at_death=NO is an INPUT_ERROR (the §32.1 invariant
+     * "person marked dead before deceased cannot be counted"), not a silent
+     * exclusion.
+     */
+    public function test_named_dead_person_is_input_error(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad', aliveAtDeath: AliveAtDeathStatus::NO),
+        ]);
+
+        $this->assertSame(CalculationStatus::INPUT_ERROR, $result->status);
+        $this->assertContains('NAMED_HEIR_DEAD_BEFORE_DECEASED', $result->warnings);
+    }
+
+    /**
+     * ADR-060 #12 — same name + same type twice is an INPUT_ERROR, not a
+     * silent double-count.
+     */
+    public function test_named_duplicate_person_is_input_error(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(HeirType::SON, 'Ahmad'),
+            new NamedHeirInput(HeirType::SON, 'Ahmad'),
+        ]);
+
+        $this->assertSame(CalculationStatus::INPUT_ERROR, $result->status);
+        $this->assertContains('NAMED_HEIR_DUPLICATE', $result->warnings);
+    }
+
+    /**
+     * ADR-060 #7/#11 — a named wife with a confirmed impediment is
+     * disqualified, and the surviving wife of the same collective class gets
+     * the FULL 1/4 (no qualifying descendant → the standard wife fard; the
+     * class share is not halved — the disqualified wife is excluded from
+     * heirCounts by construction).
+     */
+    public function test_named_confirmed_impediment_disqualifies_individual_not_class(): void
+    {
+        $result = $this->calculateNamed(DeceasedGender::MALE, [
+            new NamedHeirInput(
+                HeirType::WIFE,
+                'Aminah',
+                impedimentType: ImpedimentType::DIFFERENT_RELIGION,
+                impedimentDetermination: ImpedimentDetermination::CONFIRMED_BY_AUTHORITY,
+            ),
+            new NamedHeirInput(HeirType::WIFE, 'Salmah'),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+
+        $disqualified = $this->blockedEntryFor($result, HeirType::WIFE);
+        $this->assertNotNull($disqualified);
+        $this->assertSame('Aminah', $disqualified->name);
+        $this->assertTrue($this->namedResultFor($result, 'Salmah')->finalShare->equals(Rational::of(1, 4)));
+        $this->assertSame([], Invariants::check($result));
     }
 }

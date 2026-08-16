@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Faraid\Domain\AliveAtDeathStatus;
 use App\Faraid\Domain\CalculationInput;
 use App\Faraid\Domain\CalculationResult;
 use App\Faraid\Domain\CalculationStatus;
@@ -13,8 +14,11 @@ use App\Faraid\Domain\HeirType;
 use App\Faraid\Domain\ImpedimentDetermination;
 use App\Faraid\Domain\ImpedimentType;
 use App\Faraid\Domain\Invariants;
+use App\Faraid\Domain\LineageStatus;
 use App\Faraid\Domain\MoneyAllocator;
+use App\Faraid\Domain\NamedHeirInput;
 use App\Faraid\Domain\Rational;
+use App\Faraid\Domain\ReligionStatus;
 use App\Faraid\Domain\RuleProfile;
 use App\Faraid\Domain\Rules\RuleExplanations;
 use App\Faraid\Profiles\SelangorMaisSyafiiV1;
@@ -85,6 +89,9 @@ class FaraidController extends Controller
                 'owner_id' => $user->id,
                 'case_number' => $this->nextCaseNumber($user->organization_id),
                 'status' => $result->status === CalculationStatus::CALCULATED ? 'calculated' : 'review_required',
+                // docs/adr.md ADR-060 #5 — mode derived from which heir shape
+                // the request carried (named_heirs → named, else quick).
+                'mode' => $input->namedHeirs !== [] ? 'named' : 'quick',
                 'deceased_gender' => $input->deceasedGender->value,
                 'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
                 'net_estate_sen' => $input->netEstateSen,
@@ -98,16 +105,20 @@ class FaraidController extends Controller
                 'harta_sepencarian_claim_status' => 'NONE',
             ]);
 
-            foreach ($input->heirCounts as $heirTypeValue => $count) {
-                if ($count > 0) {
-                    FaraidCaseHeir::create([
-                        'case_id' => $case->id,
-                        'heir_type' => $heirTypeValue,
-                        'count' => $count,
-                    ]);
+            if ($input->namedHeirs === []) {
+                foreach ($input->heirCounts as $heirTypeValue => $count) {
+                    if ($count > 0) {
+                        FaraidCaseHeir::create([
+                            'case_id' => $case->id,
+                            'heir_type' => $heirTypeValue,
+                            'count' => $count,
+                        ]);
+                    }
                 }
+                $this->persistImpedimentDeclaredHeirs($case, $input);
+            } else {
+                $this->persistNamedHeirs($case, $input);
             }
-            $this->persistImpedimentDeclaredHeirs($case, $input);
 
             $inputJson = $this->serializeInput($input);
 
@@ -306,6 +317,9 @@ class FaraidController extends Controller
     {
         $data = $request->validate([
             'deceased_gender' => ['required', new Enum(DeceasedGender::class)],
+            // docs/adr.md ADR-060 #5 — input mode chosen at case creation,
+            // default quick for backward compatibility.
+            'mode' => ['sometimes', Rule::in(['quick', 'named'])],
         ]);
 
         $user = $request->user();
@@ -314,6 +328,7 @@ class FaraidController extends Controller
             'owner_id' => $user->id,
             'case_number' => $this->nextCaseNumber($user->organization_id),
             'status' => 'draft',
+            'mode' => $data['mode'] ?? 'quick',
             'deceased_gender' => $data['deceased_gender'],
             'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
             // Explicit, not relying on the DB column defaults — Eloquent's
@@ -345,12 +360,25 @@ class FaraidController extends Controller
         abort_if($faraidCase->owner_id !== $request->user()->id, 403, 'Not your case.');
 
         $locked = $faraidCase->isLocked();
+        $isNamed = $faraidCase->mode === 'named';
 
-        $data = $request->validate(array_merge([
-            'deceased_gender' => ['required', new Enum(DeceasedGender::class)],
+        // docs/adr.md ADR-060 #5 — the draft's input mode is fixed at case
+        // creation (store()); update() only accepts the shape that matches.
+        $heirRules = $isNamed ? [
+            'named_heirs' => ['required', 'array', 'min:1'],
+            'named_heirs.*.type' => ['required', new Enum(HeirType::class)],
+            'named_heirs.*.name' => ['nullable', 'string', 'max:255'],
+            'named_heirs.*.alive_at_death_status' => ['required', new Enum(AliveAtDeathStatus::class)],
+            'named_heirs.*.religion_status' => ['required', new Enum(ReligionStatus::class)],
+            'named_heirs.*.lineage_status' => ['required', new Enum(LineageStatus::class)],
+        ] : [
             'heirs' => ['required', 'array'],
             'heirs.*.type' => ['required', new Enum(HeirType::class)],
             'heirs.*.count' => ['required', 'integer', 'min:0'],
+        ];
+
+        $data = $request->validate(array_merge($heirRules, [
+            'deceased_gender' => ['required', new Enum(DeceasedGender::class)],
             'assets' => ['array'],
             'assets.*.type' => ['required', Rule::in(self::ASSET_TYPES)],
             'assets.*.description' => ['required', 'string', 'max:255'],
@@ -380,24 +408,41 @@ class FaraidController extends Controller
                 'Jantina si mati tidak boleh diubah selepas kes dikunci. Cipta kes baharu.',
             );
             abort_unless(
-                $this->heirsMatchExisting($data['heirs'], $faraidCase),
+                $isNamed
+                    ? $this->namedHeirsMatchExisting($data['named_heirs'], $faraidCase)
+                    : $this->heirsMatchExisting($data['heirs'], $faraidCase),
                 422,
                 'Senarai waris tidak boleh diubah selepas kes dikunci. Cipta kes baharu.',
             );
         }
 
-        DB::transaction(function () use ($faraidCase, $data, $locked) {
+        DB::transaction(function () use ($faraidCase, $data, $locked, $isNamed) {
             if (! $locked) {
                 $faraidCase->deceased_gender = $data['deceased_gender'];
                 $faraidCase->heirs()->delete();
-                foreach ($data['heirs'] as $heir) {
-                    if ($heir['count'] > 0) {
+                if ($isNamed) {
+                    foreach ($data['named_heirs'] as $heir) {
                         $faraidCase->heirs()->create([
                             'heir_type' => $heir['type'],
-                            'count' => $heir['count'],
+                            'count' => 1,
+                            'person_name' => $heir['name'] ?? null,
+                            'alive_at_death_status' => $heir['alive_at_death_status'],
+                            'religion_status' => $heir['religion_status'],
+                            'lineage_status' => $heir['lineage_status'],
                             'impediment_type' => $heir['impediment_type'] ?? null,
                             'impediment_determination' => $heir['impediment_determination'] ?? null,
                         ]);
+                    }
+                } else {
+                    foreach ($data['heirs'] as $heir) {
+                        if ($heir['count'] > 0) {
+                            $faraidCase->heirs()->create([
+                                'heir_type' => $heir['type'],
+                                'count' => $heir['count'],
+                                'impediment_type' => $heir['impediment_type'] ?? null,
+                                'impediment_determination' => $heir['impediment_determination'] ?? null,
+                            ]);
+                        }
                     }
                 }
             }
@@ -441,15 +486,39 @@ class FaraidController extends Controller
 
         $faraidCase->load('heirs', 'assets', 'obligations');
 
-        $heirs = $faraidCase->heirs
-            ->map(fn (FaraidCaseHeir $heir) => new HeirInput(
+        // docs/adr.md ADR-060 #6 — the DB row shape tells us which input
+        // model to rebuild: a row with person_name is a named person, a row
+        // without is an aggregate-count entry.
+        $heirs = [];
+        $namedHeirs = [];
+        foreach ($faraidCase->heirs as $heir) {
+            if ($heir->person_name !== null) {
+                $namedHeirs[] = new NamedHeirInput(
+                    HeirType::from($heir->heir_type),
+                    $heir->person_name,
+                    AliveAtDeathStatus::from($heir->alive_at_death_status),
+                    ReligionStatus::from($heir->religion_status),
+                    LineageStatus::from($heir->lineage_status),
+                    $heir->impediment_type !== null ? ImpedimentType::from($heir->impediment_type) : null,
+                    $heir->impediment_determination !== null ? ImpedimentDetermination::from($heir->impediment_determination) : null,
+                );
+
+                continue;
+            }
+
+            $heirs[] = new HeirInput(
                 HeirType::from($heir->heir_type),
                 $heir->count,
                 $heir->impediment_type !== null ? ImpedimentType::from($heir->impediment_type) : null,
                 $heir->impediment_determination !== null ? ImpedimentDetermination::from($heir->impediment_determination) : null,
-            ))
-            ->all();
-        $input = new CalculationInput(DeceasedGender::from($faraidCase->deceased_gender), $heirs);
+            );
+        }
+        $input = new CalculationInput(
+            DeceasedGender::from($faraidCase->deceased_gender),
+            $heirs,
+            null,
+            $namedHeirs,
+        );
 
         $result = FaraidEngine::calculate($input, SelangorMaisSyafiiV1::make());
 
@@ -565,6 +634,47 @@ class FaraidController extends Controller
     }
 
     /**
+     * docs/adr.md ADR-060 #6 — lock-freeze check for named mode. Each named
+     * person is a distinct row (count=1 + person fields + optional
+     * impediment), so the comparison is a set match on the full person
+     * identity, not a count aggregation. Same purpose as heirsMatchExisting()
+     * above: the heir list must be byte-identical after a case is locked.
+     *
+     * @param  array<int, array{type: string, name?: string|null, alive_at_death_status: string, religion_status: string, lineage_status: string, impediment_type?: string|null, impediment_determination?: string|null}>  $submittedHeirs
+     */
+    private function namedHeirsMatchExisting(array $submittedHeirs, FaraidCase $faraidCase): bool
+    {
+        $key = fn (array $h) => implode('|', [
+            $h['type'],
+            $h['name'] ?? '',
+            $h['alive_at_death_status'],
+            $h['religion_status'],
+            $h['lineage_status'],
+            $h['impediment_type'] ?? '',
+            $h['impediment_determination'] ?? '',
+        ]);
+
+        $existing = $faraidCase->heirs()->get()
+            ->filter(fn (FaraidCaseHeir $heir) => $heir->person_name !== null)
+            ->map(fn (FaraidCaseHeir $heir) => $key([
+                'type' => $heir->heir_type,
+                'name' => $heir->person_name,
+                'alive_at_death_status' => $heir->alive_at_death_status,
+                'religion_status' => $heir->religion_status,
+                'lineage_status' => $heir->lineage_status,
+                'impediment_type' => $heir->impediment_type,
+                'impediment_determination' => $heir->impediment_determination,
+            ]))
+            ->values()
+            ->sort()
+            ->all();
+
+        $submitted = collect($submittedHeirs)->map($key)->sort()->values()->all();
+
+        return $existing === $submitted;
+    }
+
+    /**
      * docs/adr.md ADR-050 #3. Overrides the fraction-only floor-approx
      * amounts (deriveAmountSen(), still used by calculate()/validate()
      * below for the no-estate-module display case) with MoneyAllocator's
@@ -635,28 +745,50 @@ class FaraidController extends Controller
         ])->all();
     }
 
+    /**
+     * Shared by calculate()/validate(). Accepts either the quick shape
+     * (`heirs[]` aggregate-count rows, ADR-049) or the named shape
+     * (`named_heirs[]` per-person rows, ADR-060) — exactly one of the two,
+     * enforced by `prohibits`. The engine derives a case's `mode` from which
+     * shape was supplied (CalculationInput keeps namedHeirs separate).
+     */
     private function buildInput(Request $request): CalculationInput
     {
         $data = $request->validate(array_merge([
             'deceased_gender' => ['required', new Enum(DeceasedGender::class)],
-            'heirs' => ['required', 'array', 'min:1'],
+            'heirs' => ['nullable', 'array', 'min:1', 'prohibits:named_heirs'],
             'heirs.*.type' => ['required', new Enum(HeirType::class)],
             'heirs.*.count' => ['required', 'integer', 'min:0'],
+            'named_heirs' => ['nullable', 'array', 'min:1', 'prohibits:heirs'],
+            'named_heirs.*.type' => ['required', new Enum(HeirType::class)],
+            'named_heirs.*.name' => ['nullable', 'string', 'max:255'],
+            'named_heirs.*.alive_at_death_status' => ['required', new Enum(AliveAtDeathStatus::class)],
+            'named_heirs.*.religion_status' => ['required', new Enum(ReligionStatus::class)],
+            'named_heirs.*.lineage_status' => ['required', new Enum(LineageStatus::class)],
             'net_estate_sen' => ['nullable', 'integer', 'min:0'],
         ], $this->impedimentValidationRules()));
 
-        $heirs = array_map(fn (array $heir) => $this->toHeirInput($heir), $data['heirs']);
+        abort_if(! isset($data['heirs']) && ! isset($data['named_heirs']), 422, 'Sediakan senarai waris (heirs atau named_heirs).');
+
+        $heirs = isset($data['heirs'])
+            ? array_map(fn (array $heir) => $this->toHeirInput($heir), $data['heirs'])
+            : [];
+
+        $namedHeirs = isset($data['named_heirs'])
+            ? array_map(fn (array $heir) => $this->toNamedHeirInput($heir), $data['named_heirs'])
+            : [];
 
         return new CalculationInput(
             DeceasedGender::from($data['deceased_gender']),
             $heirs,
             $data['net_estate_sen'] ?? null,
+            $namedHeirs,
         );
     }
 
     /**
-     * PRD §13, ADR-051 — shared between calculate()/validate() (buildInput())
-     * and update() (draft-then-lock's heir replace). `required_with` resolves
+     * PRD §13, ADR-051/ADR-060 — shared by buildInput() (quick + named
+     * shapes), calculate()/validate() and update(). `required_with` resolves
      * per array index for wildcard rules, so a heir row with only one of the
      * two impediment fields set fails validation without needing a closure.
      *
@@ -667,6 +799,8 @@ class FaraidController extends Controller
         return [
             'heirs.*.impediment_type' => ['nullable', Rule::in(self::IMPEDIMENT_TYPES), 'required_with:heirs.*.impediment_determination'],
             'heirs.*.impediment_determination' => ['nullable', Rule::in(self::IMPEDIMENT_DETERMINATIONS), 'required_with:heirs.*.impediment_type'],
+            'named_heirs.*.impediment_type' => ['nullable', Rule::in(self::IMPEDIMENT_TYPES), 'required_with:named_heirs.*.impediment_determination'],
+            'named_heirs.*.impediment_determination' => ['nullable', Rule::in(self::IMPEDIMENT_DETERMINATIONS), 'required_with:named_heirs.*.impediment_type'],
         ];
     }
 
@@ -681,6 +815,44 @@ class FaraidController extends Controller
             isset($heir['impediment_type']) ? ImpedimentType::from($heir['impediment_type']) : null,
             isset($heir['impediment_determination']) ? ImpedimentDetermination::from($heir['impediment_determination']) : null,
         );
+    }
+
+    /**
+     * @param  array{type: string, name?: string|null, alive_at_death_status: string, religion_status: string, lineage_status: string, impediment_type?: string|null, impediment_determination?: string|null}  $heir
+     */
+    private function toNamedHeirInput(array $heir): NamedHeirInput
+    {
+        return new NamedHeirInput(
+            HeirType::from($heir['type']),
+            $heir['name'] ?? null,
+            AliveAtDeathStatus::from($heir['alive_at_death_status']),
+            ReligionStatus::from($heir['religion_status']),
+            LineageStatus::from($heir['lineage_status']),
+            isset($heir['impediment_type']) ? ImpedimentType::from($heir['impediment_type']) : null,
+            isset($heir['impediment_determination']) ? ImpedimentDetermination::from($heir['impediment_determination']) : null,
+        );
+    }
+
+    /**
+     * ADR-060 — named mode persists one FaraidCaseHeir row per named person
+     * (count=1 + person fields), the mirror image of quick mode's
+     * aggregate rows.
+     */
+    private function persistNamedHeirs(FaraidCase $case, CalculationInput $input): void
+    {
+        foreach ($input->namedHeirs as $named) {
+            FaraidCaseHeir::create([
+                'case_id' => $case->id,
+                'heir_type' => $named->type->value,
+                'count' => 1,
+                'person_name' => $named->name,
+                'alive_at_death_status' => $named->aliveAtDeath->value,
+                'religion_status' => $named->religionStatus->value,
+                'lineage_status' => $named->lineageStatus->value,
+                'impediment_type' => $named->impedimentType?->value,
+                'impediment_determination' => $named->impedimentDetermination?->value,
+            ]);
+        }
     }
 
     private function nextCaseNumber(int $organizationId): string
@@ -707,13 +879,31 @@ class FaraidController extends Controller
             }
         }
 
+        // docs/adr.md ADR-060 — named mode snapshots carry the raw person
+        // list separately (mirroring the input shape the agent supplied),
+        // so an old snapshot's input_json explains itself the same way the
+        // live input does.
+        $namedHeirs = array_map(fn (NamedHeirInput $named) => [
+            'heir_type' => $named->type->value,
+            'name' => $named->name,
+            'alive_at_death_status' => $named->aliveAtDeath->value,
+            'religion_status' => $named->religionStatus->value,
+            'lineage_status' => $named->lineageStatus->value,
+            'impediment_type' => $named->impedimentType?->value,
+            'impediment_determination' => $named->impedimentDetermination?->value,
+        ], $input->namedHeirs);
+
         return [
             'deceased_gender' => $input->deceasedGender->value,
+            'mode' => $input->namedHeirs !== [] ? 'named' : 'quick',
             'heirs' => $input->heirCounts,
             // PRD §26/NFR-05 auditability — kept separate from `heirs`
             // (which stays the plain type=>count map every existing
             // snapshot reader already expects) rather than reshaping it.
             'heirs_with_impediment' => $impedimentDeclarations,
+            // ADR-060 — empty [] in quick mode so the snapshot shape is
+            // uniform across both modes.
+            'named_heirs' => $namedHeirs,
             'net_estate_sen' => $input->netEstateSen,
         ];
     }
@@ -757,6 +947,9 @@ class FaraidController extends Controller
     {
         return [
             'heir_type' => $heir->heirType->value,
+            // docs/adr.md ADR-060 #11 — per-individual results carry the
+            // person's name; null in quick mode (grouped by type).
+            'name' => $heir->name,
             'status' => $heir->status->value,
             'method' => $heir->method?->value,
             'original_share' => $heir->originalShare !== null ? $this->serializeRational($heir->originalShare) : null,

@@ -49,7 +49,11 @@ function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen:
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+            {/* docs/adr.md ADR-060 #11 — per-individual results show the
+                person's name first; quick mode stays grouped by type. */}
+            {heir.name ? `${heir.name} (` : ""}
             {FARAID_HEIR_TYPE_LABELS[heir.heir_type]}
+            {heir.name ? ")" : ""}
           </span>
           {blocked && heir.blocked_by && (
             <span className="ml-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">

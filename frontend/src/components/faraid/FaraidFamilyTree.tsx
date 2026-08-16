@@ -56,6 +56,8 @@ type TreeNode = {
   isAsabah: boolean;
   blockedBy: FaraidHeirType | null;
   impedimentLabel: string | null;
+  // docs/adr.md ADR-060 #11 — per-individual nodes carry the person's name.
+  name: string | null;
 };
 
 function isReduced(heir: FaraidHeirResult): boolean {
@@ -85,13 +87,14 @@ function buildNodes(
       isAsabah: isAsabahMethod(heir.method),
       blockedBy: heir.blocked_by,
       impedimentLabel: null,
+      name: heir.name,
     }));
   }
 
   const nodes: TreeNode[] = [];
   for (const [type, count] of Object.entries(heirCounts ?? {}) as [FaraidHeirType, number][]) {
     if (count > 0) {
-      nodes.push({ heirType: type, count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: null });
+      nodes.push({ heirType: type, count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: null, name: null });
     }
   }
   for (const row of impedimentRows ?? []) {
@@ -99,7 +102,7 @@ function buildNodes(
       // docs/adr.md ADR-052 #5 — an impediment-declared entry is a separate
       // HeirInput row from the clean grid entry of the same type; shown here as
       // its own (neutral) node so the structure preview reflects the real list.
-      nodes.push({ heirType: row.type, count: row.count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: row.impediment_type });
+      nodes.push({ heirType: row.type, count: row.count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: row.impediment_type, name: null });
     }
   }
   return nodes;
@@ -141,7 +144,10 @@ function TreeNodeBox({ node }: { node: TreeNode }) {
     <div className={`shrink-0 rounded-lg border px-3 py-2 ${nodeTone(status)}`}>
       <div className="flex items-center gap-1.5">
         <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+          {/* docs/adr.md ADR-060 #11 — named nodes show the person's name. */}
+          {node.name ? `${node.name} (` : ""}
           {FARAID_HEIR_TYPE_LABELS[node.heirType]}
+          {node.name ? ")" : ""}
         </span>
         {node.count > 1 && (
           <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">× {node.count}</span>

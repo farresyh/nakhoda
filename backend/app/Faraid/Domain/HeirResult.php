@@ -7,6 +7,9 @@ final readonly class HeirResult
     /**
      * @param  string[]  $ruleIds
      * @param  string[]  $explanationKeys
+     * @param  string|null  $name  docs/adr.md ADR-060 #11 — the named
+     *                             individual this result represents. Null for aggregate-count
+     *                             (quick) mode results, which stay grouped by type.
      */
     public function __construct(
         public HeirType $heirType,
@@ -18,5 +21,6 @@ final readonly class HeirResult
         public array $ruleIds = [],
         public array $explanationKeys = [],
         public ?int $amountSen = null,
+        public ?string $name = null,
     ) {}
 }

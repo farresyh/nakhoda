@@ -8,11 +8,18 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import FaraidHeirInputGrid, { emptyHeirCounts } from "@/components/faraid/FaraidHeirInputGrid";
 import FaraidImpedimentDeclarations from "@/components/faraid/FaraidImpedimentDeclarations";
+import FaraidNamedHeirEditor from "@/components/faraid/FaraidNamedHeirEditor";
 import FaraidFamilyTree from "@/components/faraid/FaraidFamilyTree";
 import FaraidResultView from "@/components/faraid/FaraidResultView";
 import {
   ApiError,
+  FARAID_ALIVE_AT_DEATH_LABELS,
   FARAID_HEIR_TYPES,
+  FARAID_HEIR_TYPE_LABELS,
+  FARAID_IMPEDIMENT_DETERMINATION_LABELS,
+  FARAID_IMPEDIMENT_TYPE_LABELS,
+  FARAID_LINEAGE_LABELS,
+  FARAID_RELIGION_LABELS,
   FaraidAssetStatus,
   FaraidAssetType,
   FaraidCalculationResult,
@@ -22,6 +29,7 @@ import {
   FaraidHartaSepencarianStatus,
   FaraidHeirImpedimentInput,
   FaraidHeirType,
+  FaraidNamedHeirInput,
   FaraidObligationStatus,
   FaraidObligationType,
   FaraidWasiatValidationStatus,
@@ -92,8 +100,12 @@ export default function FaraidEstateWizard() {
   const [error, setError] = useState<string | null>(null);
 
   const [deceasedGender, setDeceasedGender] = useState<FaraidDeceasedGender>("MALE");
+  // docs/adr.md ADR-060 #5 — input mode chosen at case creation (step 1),
+  // frozen once the case is locked.
+  const [mode, setMode] = useState<"quick" | "named">("quick");
   const [heirCounts, setHeirCounts] = useState<Record<FaraidHeirType, number>>(emptyHeirCounts());
   const [impedimentRows, setImpedimentRows] = useState<FaraidHeirImpedimentInput[]>([]);
+  const [namedHeirs, setNamedHeirs] = useState<FaraidNamedHeirInput[]>([]);
   const [assets, setAssets] = useState<AssetDraftRow[]>([]);
   const [obligations, setObligations] = useState<ObligationDraftRow[]>([]);
   const [wasiatAmountRm, setWasiatAmountRm] = useState("");
@@ -119,7 +131,7 @@ export default function FaraidEstateWizard() {
     }
     setIsSaving(true);
     try {
-      const created = await createFaraidDraftCase(deceasedGender);
+      const created = await createFaraidDraftCase(deceasedGender, mode);
       setCaseId(created.id);
       setCaseNumber(created.case_number);
       setStep(2);
@@ -134,43 +146,52 @@ export default function FaraidEstateWizard() {
     if (caseId === null) return;
     setError(null);
 
-    const heirs: FaraidDraftUpdateInput["heirs"] = [
-      ...FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
-        .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
-        .filter((h) => h.count > 0),
-      ...impedimentRows,
-    ];
-
-    if (heirs.length === 0) {
-      setError("Pilih sekurang-kurangnya seorang waris.");
-      return;
-    }
+    const common = {
+      deceased_gender: deceasedGender,
+      assets: assets.map((a) => ({
+        type: a.type,
+        description: a.description,
+        estimated_value_sen: rmToSen(a.valueRm),
+        estate_status: a.estate_status,
+      })),
+      obligations: obligations.map((o) => ({
+        type: o.type,
+        amount_sen: rmToSen(o.amountRm),
+        status: o.status,
+        reference: o.reference || null,
+      })),
+      wasiat_amount_sen: wasiatAmountRm ? rmToSen(wasiatAmountRm) : null,
+      wasiat_validation_status: wasiatValidationStatus,
+      wasiat_beneficiary_is_heir: wasiatBeneficiaryIsHeir,
+      wasiat_heirs_consented: wasiatHeirsConsented,
+      harta_sepencarian_claim_status: hartaClaimStatus,
+      harta_sepencarian_confirmed_amount_sen: hartaAmountRm ? rmToSen(hartaAmountRm) : null,
+      harta_sepencarian_reference: hartaReference || null,
+    };
 
     setIsSaving(true);
     try {
-      await updateFaraidDraftCase(caseId, {
-        deceased_gender: deceasedGender,
-        heirs,
-        assets: assets.map((a) => ({
-          type: a.type,
-          description: a.description,
-          estimated_value_sen: rmToSen(a.valueRm),
-          estate_status: a.estate_status,
-        })),
-        obligations: obligations.map((o) => ({
-          type: o.type,
-          amount_sen: rmToSen(o.amountRm),
-          status: o.status,
-          reference: o.reference || null,
-        })),
-        wasiat_amount_sen: wasiatAmountRm ? rmToSen(wasiatAmountRm) : null,
-        wasiat_validation_status: wasiatValidationStatus,
-        wasiat_beneficiary_is_heir: wasiatBeneficiaryIsHeir,
-        wasiat_heirs_consented: wasiatHeirsConsented,
-        harta_sepencarian_claim_status: hartaClaimStatus,
-        harta_sepencarian_confirmed_amount_sen: hartaAmountRm ? rmToSen(hartaAmountRm) : null,
-        harta_sepencarian_reference: hartaReference || null,
-      });
+      if (mode === "named") {
+        const named = namedHeirs.map((r) => ({ ...r, name: r.name?.trim() ? r.name : null }));
+        if (named.length === 0) {
+          setError("Tambah sekurang-kurangnya seorang waris.");
+          return;
+        }
+        await updateFaraidDraftCase(caseId, { ...common, named_heirs: named });
+      } else {
+        const heirs: FaraidDraftUpdateInput["heirs"] = [
+          ...FARAID_HEIR_TYPES.filter((h) => !h.onlyForDeceased || h.onlyForDeceased === deceasedGender)
+            .map((h) => ({ type: h.type, count: heirCounts[h.type] }))
+            .filter((h) => h.count > 0),
+          ...impedimentRows,
+        ];
+
+        if (heirs.length === 0) {
+          setError("Pilih sekurang-kurangnya seorang waris.");
+          return;
+        }
+        await updateFaraidDraftCase(caseId, { ...common, heirs });
+      }
       setStep(4);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tidak dapat menyimpan kes.");
@@ -268,6 +289,33 @@ export default function FaraidEstateWizard() {
               </label>
             ))}
           </div>
+
+          {/* docs/adr.md ADR-060 #5 — mode chosen here, at case creation. */}
+          <div className="mt-6">
+            <p className="mb-2 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Mod Input Waris</p>
+            <div className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-obsidian-surface-container">
+              {(["quick", "named"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={`rounded-md px-3 py-1.5 text-theme-xs font-bold transition-colors ${
+                    mode === m
+                      ? "bg-white text-brand-800 shadow-sm dark:bg-obsidian-surface-container-high dark:text-brand-400"
+                      : "text-gray-500 hover:text-gray-700 dark:text-obsidian-on-surface-variant dark:hover:text-obsidian-on-surface"
+                  }`}
+                >
+                  {m === "quick" ? "Pantas (Bilangan)" : "Bernama (Individu)"}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              {mode === "quick"
+                ? "Andaian lalai: waris hidup, Muslim, nasab sah, tiada halangan."
+                : "Setiap waris direkod sebagai individu dengan fakta agama/nasab/hidup sendiri. Fakta dipertikaikan → kes jadi Perlu Semakan Manual."}
+            </p>
+          </div>
+
           <div className="mt-6">
             <Button onClick={goToStep2} disabled={isSaving}>
               {isSaving ? "Mencipta kes..." : "Seterusnya"}
@@ -417,8 +465,14 @@ export default function FaraidEstateWizard() {
 
       {step === 3 && (
         <div className="space-y-6">
-          <FaraidHeirInputGrid deceasedGender={deceasedGender} heirCounts={heirCounts} onSetCount={setHeirCount} />
-          <FaraidImpedimentDeclarations deceasedGender={deceasedGender} rows={impedimentRows} onChange={setImpedimentRows} />
+          {mode === "named" ? (
+            <FaraidNamedHeirEditor deceasedGender={deceasedGender} rows={namedHeirs} onChange={setNamedHeirs} />
+          ) : (
+            <>
+              <FaraidHeirInputGrid deceasedGender={deceasedGender} heirCounts={heirCounts} onSetCount={setHeirCount} />
+              <FaraidImpedimentDeclarations deceasedGender={deceasedGender} rows={impedimentRows} onChange={setImpedimentRows} />
+            </>
+          )}
           <div className="flex items-center gap-3">
             <Button type="button" variant="outline" onClick={() => setStep(2)}>Kembali</Button>
             <Button type="button" onClick={saveAndGoToStep4} disabled={isSaving}>
@@ -432,6 +486,7 @@ export default function FaraidEstateWizard() {
         <ComponentCard title="Semakan" desc="Semak semula sebelum kira & kunci — anggaran sahaja, bukan pengesahan hukum rasmi.">
           <div className="space-y-3 text-theme-sm text-gray-700 dark:text-obsidian-on-surface">
             <p>Jantina si mati: <strong>{deceasedGender === "MALE" ? "Lelaki" : "Perempuan"}</strong></p>
+            <p>Mod input: <strong>{mode === "named" ? "Bernama (individu)" : "Pantas (bilangan)"}</strong></p>
             <p>Bilangan aset direkod: <strong>{assets.length}</strong></p>
             <p>Bilangan perbelanjaan/hutang direkod: <strong>{obligations.length}</strong></p>
             {obligations.some((o) => o.status !== "CONFIRMED") && (
@@ -445,6 +500,37 @@ export default function FaraidEstateWizard() {
               </p>
             )}
           </div>
+
+          {/* docs/adr.md ADR-060 #14 — named mode shows the raw per-person
+              facts here (before calculation), where the agent needs to see
+              exactly what was declared; the result view only shows the
+              resolved status badge, not every fact. */}
+          {mode === "named" && namedHeirs.length > 0 && (
+            <div className="mt-4 space-y-2">
+              <h4 className="font-semibold text-gray-800 text-theme-sm dark:text-obsidian-on-surface">Fakta Waris</h4>
+              {namedHeirs.map((h, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2 text-theme-sm text-gray-700 dark:text-obsidian-on-surface">
+                  <strong>{h.name || (FARAID_HEIR_TYPE_LABELS[h.type] ?? h.type)}</strong>
+                  <span className="text-gray-400 dark:text-obsidian-on-surface-variant">({FARAID_HEIR_TYPE_LABELS[h.type]})</span>
+                  <span>·</span>
+                  <span>{FARAID_ALIVE_AT_DEATH_LABELS[h.alive_at_death_status]}</span>
+                  <span>·</span>
+                  <span>{FARAID_RELIGION_LABELS[h.religion_status]}</span>
+                  <span>·</span>
+                  <span>{FARAID_LINEAGE_LABELS[h.lineage_status]}</span>
+                  {h.impediment_determination && (
+                    <>
+                      <span>·</span>
+                      <span className="text-error-600 dark:text-error-400">
+                        {FARAID_IMPEDIMENT_TYPE_LABELS[h.impediment_type ?? "DIFFERENT_RELIGION"]} ({FARAID_IMPEDIMENT_DETERMINATION_LABELS[h.impediment_determination]})
+                      </span>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* docs/adr.md ADR-056 #2(a) — structure-only preview (no status
               colors, not yet calculated) so the agent confirms the heir list
               before "Kira & Kunci". */}
