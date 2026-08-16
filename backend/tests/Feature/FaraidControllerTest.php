@@ -300,4 +300,50 @@ class FaraidControllerTest extends TestCase
 
         $this->actingAs($userB)->getJson("/api/faraid/cases/{$caseId}")->assertNotFound();
     }
+
+    /**
+     * docs/adr.md ADR-057 #3 — the rule-explanation register endpoint is
+     * platform-level: reachable WITHOUT the faraid_calculator module (an org
+     * without the module must still be able to explain rules it sees in old
+     * results/snapshots), and it returns the full static register keyed for
+     * lookup by rule_id.
+     */
+    public function test_rule_explanation_register_is_available_without_the_module_gate(): void
+    {
+        $organization = Organization::factory()->create(['enabled_modules' => []]);
+        $user = $this->user($organization);
+
+        $response = $this->actingAs($user)
+            ->getJson('/api/faraid/rules')
+            ->assertOk();
+
+        // Symfony's Cache-Control is a structured HeaderBag value that
+        // normalizes ordering (e.g. "max-age=3600, public") — assert the
+        // two directives are present rather than the exact string order.
+        $cacheControl = $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('public', $cacheControl);
+        $this->assertStringContainsString('max-age=3600', $cacheControl);
+
+        $rules = collect($response->json('rules'));
+        $this->assertGreaterThanOrEqual(56, $rules->count());
+
+        $husbandNormal = $rules->firstWhere('rule_id', 'FARD-HUSBAND-NORMAL-001');
+        $this->assertNotNull($husbandNormal);
+        $this->assertSame('Suami — 1/2', $husbandNormal['name']);
+        $this->assertNotSame('', $husbandNormal['explanation']);
+        $this->assertNotEmpty($husbandNormal['source_ids']);
+
+        $akdariyyah = $rules->firstWhere('rule_id', 'SPECIAL-AKDARIYYAH-HUSBAND-001');
+        $this->assertNotNull($akdariyyah);
+        $this->assertContains('SRC-UM-ZAYD-SPECIAL-CASES', $akdariyyah['source_ids']);
+
+        $impediment = $rules->firstWhere('rule_id', 'IMPEDIMENT-DIFFERENT_RELIGION-DISQUALIFIED-001');
+        $this->assertNotNull($impediment);
+        $this->assertContains('SRC-MAIS-HALANGAN', $impediment['source_ids']);
+    }
+
+    public function test_rule_explanation_register_requires_authentication(): void
+    {
+        $this->getJson('/api/faraid/rules')->assertUnauthorized();
+    }
 }

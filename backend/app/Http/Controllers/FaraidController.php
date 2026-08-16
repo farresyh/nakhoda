@@ -16,6 +16,7 @@ use App\Faraid\Domain\Invariants;
 use App\Faraid\Domain\MoneyAllocator;
 use App\Faraid\Domain\Rational;
 use App\Faraid\Domain\RuleProfile;
+use App\Faraid\Domain\Rules\RuleExplanations;
 use App\Faraid\Profiles\SelangorMaisSyafiiV1;
 use App\Models\FaraidCalculationSnapshot;
 use App\Models\FaraidCase;
@@ -169,6 +170,32 @@ class FaraidController extends Controller
         );
 
         return response()->json(['profile' => $profile]);
+    }
+
+    /**
+     * docs/adr.md ADR-057 #3 — the rule explanation register ("Mengapa
+     * bahagian ini?"). Platform-level static content (RuleExplanations.php,
+     * zero DB), returned whole; the frontend fetches once per client session
+     * and looks up by rule_id. Deliberately NOT module-gated (route lives in
+     * the plain auth group, not `module:faraid_calculator`) — an org without
+     * the module must still be able to explain the rules it sees in old
+     * snapshots/results, same reasoning as faraid_rule_sources (ADR-054 #5).
+     * Cacheable (Cache-Control: public, immutable) — ~10-20KB static JSON.
+     */
+    public function rules(Request $request)
+    {
+        return response()->json([
+            'rules' => array_map(
+                fn (string $ruleId, array $entry) => [
+                    'rule_id' => $ruleId,
+                    'name' => $entry['name'],
+                    'explanation' => $entry['explanation'],
+                    'source_ids' => $entry['source_ids'],
+                ],
+                array_keys(RuleExplanations::all()),
+                array_values(RuleExplanations::all()),
+            ),
+        ])->withHeaders(['Cache-Control' => 'public, max-age=3600']);
     }
 
     /**

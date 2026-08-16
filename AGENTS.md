@@ -22,7 +22,7 @@ Read the relevant app's `AGENTS.md` before working inside that folder — it has
 ## Non-negotiable rules
 
 - **Tenant isolation**: every org-scoped DB query must filter by `organization_id`. Use the existing `BelongsToOrganization` trait + `OrganizationScope` global scope on models — don't hand-roll the filter. This is the single most safety-critical rule in the codebase (ADR-005, PRD §4).
-- **ADRs are append-only**: if a locked decision in `docs/adr.md` needs to change, add a new ADR that supersedes it. Never edit or delete an existing accepted ADR.
+- **ADRs are append-only**: if a locked decision in `docs/adr.md` needs to change, add a new ADR that supersedes it. Never edit or delete an existing accepted ADR. **Exception (decided 2026-08-16): the `**Status:**` line may be back-filled with a factual build-completion note** (e.g. "dibina + verified (date, N/N slices)") when an ADR's work ships, pointing to `docs/progress.md` as the source of truth. This is a build-status fact, not a decision reversal — the ADR's Decision/Rationale/Consequence text stays append-only. Same format every time so the file reads consistently.
 - **Knowledge stays `draft` until explicit leader publish** — every creation path (manual, document upload, AI knowledge builder, unanswered-question resolution) must default to draft. Never auto-publish AI-generated content.
 
 ## Keeping docs current

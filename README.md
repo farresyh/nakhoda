@@ -10,16 +10,16 @@ First target vertical: insurance/takaful agency teams (10–50 agents per leader
 
 | App | Tech | Purpose |
 | --- | --- | --- |
-| `backend/` | Laravel (PHP), PostgreSQL + pgvector | API-only — auth, knowledge library, document ingestion, RAG retrieval, unanswered-questions workflow, notifications, audit log. No product UI is served from here. |
-| `frontend/` | Next.js (React), Tailwind (TailAdmin-based components) | Single app serving **both** the Agent Portal (chat, role-play) and the Leader/Admin Portal (dashboard, knowledge library, settings). Calls the LLM provider directly for chat/role-play streaming via the Vercel AI SDK. |
+| `backend/` | Laravel (PHP), PostgreSQL + pgvector, Redis (prod), Cloudflare R2, DeepInfra (transcription) | API-only — auth, knowledge library, document ingestion, RAG retrieval, unanswered-questions workflow, notifications, audit log, Faraid calculator engine (pure-PHP domain layer), platform admin, usage metering. No product UI is served from here. |
+| `frontend/` | Next.js (React), Tailwind (TailAdmin-based components) | Single app serving **both** the Agent Portal (chat, role-play, voice recording) and the Leader/Admin Portal (dashboard, knowledge library, settings), plus the Platform Admin console. Calls the LLM provider directly for chat/role-play streaming via the Vercel AI SDK. |
 
 Auth is Laravel Sanctum SPA (httponly cookie + CSRF), reached through a Next.js proxy/rewrite so every browser call is same-origin — see `docs/adr.md` ADR-003 before changing anything auth-related.
 
-LLM completion: DeepSeek. Embeddings: OpenAI `text-embedding-3-small`. Both sit behind a service-layer abstraction per app so the provider can change without touching callers — see ADR-006.
+LLM completion: DeepSeek (chat/coaching; GPT-4o for role-play turns). Embeddings: OpenAI `text-embedding-3-small`. Transcription: DeepInfra `whisper-large-v3-turbo` (supersedes ADR-040's Groq, see ADR-042). All sit behind a service-layer abstraction per app so the provider can change without touching callers — see ADR-006.
 
 ## Status
 
-Phase 1 (Foundation: auth, organizations, products, categories, RBAC) is built and verified end-to-end. Phases 2–9 are specced but not built. See `docs/progress.md` for current state and what's next. No committed pilot customer exists yet — one informal insurance/takaful contact has confirmed interest in the Knowledge Assistant and Sales Role-play specifically, but has not committed. See `docs/prd.md` §6 and `docs/adr.md` ADR-009 for what that means for how this gets built and demoed.
+The original 9-phase MVP is fully built, tested and QA'd (Foundation → Knowledge Library → Document Ingestion → RAG Assistant → Unanswered Questions → Roleplay → Feedback/Dashboard → Settings/Knowledge Builder → QA). On top of that, the commercial-readiness work that followed is also built: usage metering & tier enforcement (ADR-029/032), cross-org knowledge sharing groups (ADR-030/044/045), platform admin panel with subscription tracking (ADR-044), the JW Agency calculators module (ADR-046), and the Obsidian Gold redesign (ADR-047). The **Faraid Calculator** module (Malaysian Islamic inheritance calculator) shipped Release 1A, Release 1B (estate workflow) and all follow-up V1 closures — ADR-054's 6-item V1 audit is fully closed in code (last audit item, the family-tree visual ADR-056, built 2026-08-15), and PRD §4.1's "explanations" item shipped as ADR-057 (rule-explanation register, 2026-08-16). Still V1-scope but ungrilled/unbuilt: cucu Slice 2 (needs research), named-person mode, `VERIFIED_INTERNAL` reviewer workflow; Release 2 (Munasakhat/Takharuj) is pre-authorized pending a grilling session. See `docs/progress.md` for the current exact state. No committed pilot customer exists yet — one informal insurance/takaful contact (FWD Takaful) has confirmed interest in the Knowledge Assistant and Sales Role-play specifically, plus a second prospective client ("JW") in active approach. See `docs/prd.md` §6 and `docs/adr.md` ADR-009 for what that means for how this gets built and demoed.
 
 ## Getting started
 

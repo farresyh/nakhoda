@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Badge from "@/components/ui/badge/Badge";
 import FaraidFamilyTree from "./FaraidFamilyTree";
+import FaraidRuleExplanationModal from "./FaraidRuleExplanationModal";
 import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidDeceasedGender, FaraidHeirResult } from "@/lib/api";
 
 // PRD §28.5's disclaimer text (ADR-049 #3 — internal/beta, real Syariah
@@ -39,7 +40,6 @@ function formatSen(sen: number | null): string | null {
 }
 
 function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen: number | null }) {
-  const [showWhy, setShowWhy] = useState(false);
   const disqualified = heir.status === "DISQUALIFIED";
   const blocked = heir.status === "BLOCKED" || disqualified;
   const amount = heir.amount_sen !== null ? formatSen(heir.amount_sen) : null;
@@ -78,20 +78,10 @@ function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen:
       </div>
       {heir.rule_ids.length > 0 && (
         <div className="mt-2">
-          <button
-            type="button"
-            onClick={() => setShowWhy((v) => !v)}
-            className="text-theme-xs font-medium text-brand-800 hover:underline dark:text-brand-500"
-          >
-            {showWhy ? "Sembunyikan sebab" : "Kenapa bahagian ini?"}
-          </button>
-          {showWhy && (
-            <ul className="mt-1 list-inside list-disc text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
-              {heir.rule_ids.map((ruleId) => (
-                <li key={ruleId}>{ruleId}</li>
-              ))}
-            </ul>
-          )}
+          {/* docs/adr.md ADR-057 #5 — popup replacing the raw rule-ID trail
+              (ADR-049 #10's expander). One button, all of this heir's rules
+              listed inside. */}
+          <FaraidRuleExplanationModal ruleIds={heir.rule_ids} />
         </div>
       )}
     </div>
@@ -99,12 +89,13 @@ function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen:
 }
 
 /**
- * docs/adr.md ADR-049 #10 — no Knowledge Centre content this release, so
- * "why" is the raw rule id trail (Invariants-verified, PRD §27's trace
- * concept) rather than a written explanation article. blockedHeirs are
- * always rendered, never hidden (PRD's explicit rule) — this is the one
- * screen in the whole app where a "blocked/zero" row is exactly as
- * important to show as an eligible one.
+ * docs/adr.md ADR-049 #10 + ADR-057 — the "why" behind each heir's share is
+ * the rule-explanation popup (FaraidRuleExplanationModal, ADR-057),
+ * superseding the raw rule-ID trail for explanations (ADR-057 #9). No
+ * Knowledge Centre content this release. blockedHeirs are always rendered,
+ * never hidden (PRD's explicit rule) — this is the one screen in the whole
+ * app where a "blocked/zero" row is exactly as important to show as an
+ * eligible one.
  */
 export default function FaraidResultView({
   result,

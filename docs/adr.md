@@ -417,7 +417,7 @@ Rekod keputusan seni bina dan rasional di sebaliknya. Ditulis sebelum baris kod 
 
 ## ADR-028: Feedback & Dashboard — dashboard satu route branch-by-role, Answer Feedback review dedicated dengan thread penuh, Agent Management UI (gap Phase 1) dipull-forward, skop Phase 7 dikunci
 
-**Status:** Accepted — dikunci semasa sesi "grilling" plan Phase 7, sebelum skema/kod ditulis. Kod belum ditulis — sambung di sesi baharu ikut susunan slice #22.
+**Status:** Accepted — **dibina + verified (2026-08-06/07, Phase 7 semua 5 slice done, live browser QA, 250/250 test)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi "grilling" plan Phase 7, sebelum skema/kod ditulis. Nota asal masa design-lock: kod belum ditulis, sambung ikut susunan slice #22.
 
 **Decision:**
 
@@ -473,7 +473,7 @@ Rekod keputusan seni bina dan rasional di sebaliknya. Ditulis sebelum baris kod 
 
 ## ADR-029: Deployment target (Vercel + DigitalOcean) dan Usage Metering/Tier Enforcement — dikunci sebelum onboard client komersial pertama
 
-**Status:** Accepted — dikunci semasa sesi "grilling" khas 2026-08-07 (bukan pre-Phase-8 seperti phase lain, tapi pre-*komersial-launch* — dipicu oleh founder sedang approach client agency sebenar, 10 leader, 5-20 agent seorang). PRD §16 ("Hosting — Deliberately deferred") dan §18 ("Pricing tiers/usage caps — needed before any real commercial launch") kedua-duanya di-resolve oleh ADR ni.
+**Status:** Accepted — **dibina + verified (2026-08-07/10, deployment target dikekalkan, usage-metering + tier enforcement + leader Usage page dibina via ADR-032/044)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi "grilling" khas 2026-08-07 (bukan pre-Phase-8 seperti phase lain, tapi pre-*komersial-launch* — dipicu oleh founder sedang approach client agency sebenar, 10 leader, 5-20 agent seorang). PRD §16 ("Hosting — Deliberately deferred") dan §18 ("Pricing tiers/usage caps — needed before any real commercial launch") kedua-duanya di-resolve oleh ADR ni.
 
 **Decision:**
 
@@ -508,7 +508,7 @@ Rekod keputusan seni bina dan rasional di sebaliknya. Ditulis sebelum baris kod 
 
 ## ADR-030: Cross-Org Knowledge Sharing Groups — content dikongsi merentasi organisasi, `OrganizationScope` global TIDAK disentuh
 
-**Status:** Accepted — dikunci semasa sesi "grilling" sambungan terus dari ADR-029, 2026-08-07. Dipicu oleh keperluan **blocking** untuk close deal client agency sebenar (10 leader dalam satu group besar, nak knowledge library sama tapi bayar berasingan) — bukan speculative feature.
+**Status:** Accepted — **dibina + verified (2026-08-07, implementation complete, live QA + 3-org demo seed)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi "grilling" sambungan terus dari ADR-029, 2026-08-07. Dipicu oleh keperluan **blocking** untuk close deal client agency sebenar (10 leader dalam satu group besar, nak knowledge library sama tapi bayar berasingan) — bukan speculative feature.
 
 **Decision:**
 
@@ -605,7 +605,7 @@ CREATE INDEX ON knowledge_items USING gin (title gin_trgm_ops);
 
 ## ADR-032: Usage-metering implementation specifics — pre-code grilling untuk ADR-029 #5-14
 
-**Status:** Accepted — dikunci semasa sesi grilling 2026-08-07, sambungan terus dari ADR-029 (yang kunci reka bentuk usage-metering di peringkat tinggi tapi sengaja tinggalkan beberapa butiran implementation terbuka). Sesi ni ikut pattern pre-code grilling yang sama setiap phase 2+ dalam repo ni (ADR-021/022/023/024/026/028) — kunci butiran sebelum schema/kod ditulis, bukan re-derive semasa build. Trigger: client agency sebenar (ADR-029/030's target) dah ~80% setuju workflow, cuma concern harga — usage-metering makin mendesak dibina supaya boleh onboard sebenar.
+**Status:** Accepted — **dibina + verified (2026-08-07/08, semua slice done, live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling 2026-08-07, sambungan terus dari ADR-029 (yang kunci reka bentuk usage-metering di peringkat tinggi tapi sengaja tinggalkan beberapa butiran implementation terbuka). Sesi ni ikut pattern pre-code grilling yang sama setiap phase 2+ dalam repo ni (ADR-021/022/023/024/026/028) — kunci butiran sebelum schema/kod ditulis, bukan re-derive semasa build. Trigger: client agency sebenar (ADR-029/030's target) dah ~80% setuju workflow, cuma concern harga — usage-metering makin mendesak dibina supaya boleh onboard sebenar.
 
 **Decision:**
 
@@ -689,7 +689,7 @@ CREATE INDEX ON knowledge_items USING gin (title gin_trgm_ops);
 
 ## ADR-035: Phase 8 (Settings, BYOK real key-routing, AI Knowledge Builder, Audit-log viewer) — skop dikunci
 
-**Status:** Accepted — sesi grilling pra-kod 2026-08-08, dipicu founder secara eksplisit nak "firm" habiskan 9-phase MVP asal sebelum sebarang adjustment baharu (lihat ADR-009 — keputusan asal untuk bina sequential, bukan prototype-first, masih dipegang). Empat fork keputusan sebenar diajukan kepada founder secara berasingan (`AskUserQuestion`); selebihnya dikunci ikut precedent pattern sedia ada dalam codebase tanpa perlu tanya semula.
+**Status:** Accepted — **dibina + verified (2026-08-08, Phase 8 lengkap + live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Sesi grilling pra-kod 2026-08-08, dipicu founder secara eksplisit nak "firm" habiskan 9-phase MVP asal sebelum sebarang adjustment baharu (lihat ADR-009 — keputusan asal untuk bina sequential, bukan prototype-first, masih dipegang). Empat fork keputusan sebenar diajukan kepada founder secara berasingan (`AskUserQuestion`); selebihnya dikunci ikut precedent pattern sedia ada dalam codebase tanpa perlu tanya semula.
 
 **Nota koreksi, sesi sama (selepas build siap):** Announcements (NOTI-4) asalnya masuk skop ADR ni (keputusan #4 asal, table `announcements` + fan-out + UI) — dibina penuh, verified end-to-end, kemudian **dicabut sepenuhnya** atas permintaan eksplisit founder ("satu feature yang setakat ni tidak perlu, saya terlepas pandang") sebelum commit. Bulk mark-read (NOTI-5, `PUT /api/notifications/read-all`) **dikekalkan** — keputusan berasingan dari Announcements, tetap berguna walau tanpa announcement untuk di-mark-read. Keputusan #4 asal (Announcements) dibuang dari senarai di bawah, bukan dipadam sunyi — direkodkan di sini supaya jelas ia pernah dikunci+dibina, bukan terlepas pandang semasa grilling.
 
@@ -717,9 +717,9 @@ CREATE INDEX ON knowledge_items USING gin (title gin_trgm_ops);
 
 ---
 
-## ADR-036: Retrieval ordering bug fix + Knowledge Library filter simplification — **dikunci, BELUM dibina**
+## ADR-036: Retrieval ordering bug fix + Knowledge Library filter simplification — **dibina + verified**
 
-**Status:** Accepted (design locked) — belum ada kod ditulis untuk ADR ni. Punca: founder cuba live test soalan sebenar ("fwd majestic") kat `leader@nakhoda.test` selepas ADR-035 selesai, dapat jawapan "insufficient" walaupun content dah published. Debug langsung (Log-based, bukan tekaan) jumpa punca sebenar — bukan sekadar threshold uncalibrated (isu lama yang dah direkod), tapi satu **bug ordering yang lebih serius**. Perbualan susulan pasal kenapa Knowledge Library ada begitu banyak field/filter (category/product/content_type) berkembang jadi keputusan simplifikasi turut-serta. Sesi ni bukan `AskUserQuestion` berstruktur — perbualan chat terus jadi grilling, sama pattern ADR-034.
+**Status:** Accepted — **dibina + verified (2026-08-07, semua 5 slice, live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; Decision/Rationale/Consequence di bawah tak berubah). Konteks design-lock asal: punca founder cuba live test soalan sebenar ("fwd majestic") kat `leader@nakhoda.test` selepas ADR-035 selesai, dapat jawapan "insufficient" walaupun content dah published. Debug langsung (Log-based, bukan tekaan) jumpa punca sebenar — bukan sekadar threshold uncalibrated (isu lama yang dah direkod), tapi satu **bug ordering yang lebih serius**. Perbualan susulan pasal kenapa Knowledge Library ada begitu banyak field/filter (category/product/content_type) berkembang jadi keputusan simplifikasi turut-serta. Sesi ni bukan `AskUserQuestion` berstruktur — perbualan chat terus jadi grilling, sama pattern ADR-034.
 
 **Decision:**
 
@@ -744,7 +744,7 @@ CREATE INDEX ON knowledge_items USING gin (title gin_trgm_ops);
 
 ## ADR-037: Phase 9 (QA) — skop dikunci, ADR ringkas (senarai slice + kriteria pass/fail), plus keputusan baharu: language centralization
 
-**Status:** Accepted (design locked) — belum ada kod ditulis. Sesi grilling `AskUserQuestion` penuh dengan founder, 2026-08-08, khusus untuk Phase 9 sebelum handover ke opencode untuk build. Berbeza dari ADR feature-phase lain (021-030, 032-036) — Phase 9 ialah audit/QA phase per PRD §15, bukan feature design, jadi founder eksplisit minta ceremony lebih ringan: senarai slice + kriteria pass/fail sahaja, bukan narrative penuh setiap keputusan. Satu pengecualian: **language centralization** (Slice 1) muncul time sesi ni sebagai keputusan produk baharu sebenar (bukan sekadar test), jadi didokumentasikan lebih penuh macam ADR biasa.
+**Status:** Accepted — **dibina + verified (2026-08-07/08, Phase 9 semua 10 slice done, live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; Decision/Rationale/Consequence di bawah tak berubah). Konteks design-lock asal: sesi grilling `AskUserQuestion` penuh dengan founder, 2026-08-08, khusus untuk Phase 9 sebelum handover ke opencode untuk build. Berbeza dari ADR feature-phase lain (021-030, 032-036) — Phase 9 ialah audit/QA phase per PRD §15, bukan feature design, jadi founder eksplisit minta ceremony lebih ringan: senarai slice + kriteria pass/fail sahaja, bukan narrative penuh setiap keputusan. Satu pengecualian: **language centralization** (Slice 1) muncul time sesi ni sebagai keputusan produk baharu sebenar (bukan sekadar test), jadi didokumentasikan lebih penuh macam ADR biasa.
 
 **Decision — 10 slice, urutan authoritative:**
 
@@ -787,7 +787,7 @@ Keputusan:
 
 ## ADR-038: Hybrid Retrieval — LLM semantic re-ranker menggantikan similarity-threshold numeric gate
 
-**Status:** Accepted — dikunci semasa sesi diskusi 2026-08-08, selepas benchmark 12-query retrieval terhadap 21-item FWD Takaful knowledge base (real OpenAI embeddings) mendedahkan tiga kelemahan threshold numerik: BM queries score rendah (embedding bias language), short queries kurang semantic signal ("fwd majestic" = 0.32), dan threshold statik tak fleksibel merentasi query type/bahasa. Dipicu founder question: "adakah cara kita guna embedding lebih bagus, atau beri AI kebebasan fahamkan dan cari di knowledge?" — jawapan: hybrid, embedding narrowing + LLM reasoning.
+**Status:** Accepted — **dibina + verified (2026-08-08, LLM re-ranker built + verified, browser QA done)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi diskusi 2026-08-08, selepas benchmark 12-query retrieval terhadap 21-item FWD Takaful knowledge base (real OpenAI embeddings) mendedahkan tiga kelemahan threshold numerik: BM queries score rendah (embedding bias language), short queries kurang semantic signal ("fwd majestic" = 0.32), dan threshold statik tak fleksibel merentasi query type/bahasa. Dipicu founder question: "adakah cara kita guna embedding lebih bagus, atau beri AI kebebasan fahamkan dan cari di knowledge?" — jawapan: hybrid, embedding narrowing + LLM reasoning.
 
 **Decision:**
 
@@ -821,7 +821,7 @@ Keputusan:
 
 ## ADR-039: Sales Role-play — "Quick Drill" diganti "On-the-Spot Coach", methodology jadi embedded default global, training type jadi optional
 
-**Status:** Accepted — dikunci selepas sesi grilling berfasa (chat-based, bukan `AskUserQuestion` berstruktur) 2026-08-08, dipicu feedback client FWD Takaful semasa presentation. Client kagum dengan prompt ChatGPT yang mereka bina sendiri (consultative-selling methodology + roleplay coach) dan mahu keupayaan yang sama dalam Nakhoda. Menyebelahi keputusan ADR-033 (Quick Drill) dan ADR-034 (evaluation_method) — supersede dua-dua.
+**Status:** Accepted — **dibina + verified (2026-08-08, On-the-Spot Coach shipped + live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci selepas sesi grilling berfasa (chat-based, bukan `AskUserQuestion` berstruktur) 2026-08-08, dipicu feedback client FWD Takaful semasa presentation. Client kagum dengan prompt ChatGPT yang mereka bina sendiri (consultative-selling methodology + roleplay coach) dan mahu keupayaan yang sama dalam Nakhoda. Menyebelahi keputusan ADR-033 (Quick Drill) dan ADR-034 (evaluation_method) — supersede dua-dua.
 
 ### Konteks
 
@@ -951,13 +951,13 @@ Dua use-case ni kongsi mekanik transcription yang sama (rakam/upload → Groq �
 4. Frontend "Analyze a Recording" UI (upload, review/edit transkrip, trigger analysis, papar laporan) + "Recording Analysis History" list page.
 5. Usage-quota wiring (roleplay pool) + verify + docs.
 
-**Belum dibina** — ADR ni kunci keputusan sahaja, ikut disiplin project (setiap fasa/feature besar grilling dulu sebelum kod, ADR-021 hingga ADR-039's pattern). Status build: 0/6 slice, mula sesi akan datang.
+**Dibina + verified (2026-08-08/09, 6/6 slice, live browser QA kedua-dua sub-feature)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Nota asal masa design-lock: ADR ni kunci keputusan sahaja, ikut disiplin project (setiap fasa/feature besar grilling dulu sebelum kod, ADR-021 hingga ADR-039's pattern).
 
 ---
 
 ## ADR-041: UI/UX consistency audit + responsive refactor — skop app-wide dibenarkan sebagai lanjutan ADR-025, bukan pelanggaran ADR-019
 
-**Status:** Accepted — dikunci semasa sesi grilling ringkas (chat-based, `AskUserQuestion`-style) 2026-08-09, sebelum sebarang kod diubah.
+**Status:** Accepted — **dibina + verified (2026-08-09, app-wide refactor siap, `tsc`/lint/build clean)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling ringkas (chat-based, `AskUserQuestion`-style) 2026-08-09, sebelum sebarang kod diubah.
 
 ### Konteks
 
@@ -992,7 +992,7 @@ Founder minta audit UI/UX menyeluruh + refactor responsif merentasi **kesemua ~3
 
 ## ADR-042: Voice Transcription provider swap — Groq → DeepInfra (whisper-large-v3-turbo, hosted alternative), supersedes ADR-040 #2
 
-**Status:** Accepted — dikunci selepas live API testing terus (curl, bukan dokumentasi sahaja) 2026-08-10.
+**Status:** Accepted — **dibina + verified (2026-08-10, code swap penuh + live QA, 550/550 test)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci selepas live API testing terus (curl, bukan dokumentasi sahaja) 2026-08-10.
 
 ### Konteks
 
@@ -1028,7 +1028,7 @@ Groq (dipilih ADR-040 #2 sebagai provider transcription) tutup pay-as-you-go unt
 
 ## ADR-043: Auth indicator cookie expiry mismatch — `nakhoda_authed` diselaraskan dengan session lifetime, `/logout` dikeluarkan dari `auth:sanctum`
 
-**Status:** Accepted — dikunci selepas live debugging terus (iOS Simulator, Web Inspector Network/Storage tab) 2026-08-10.
+**Status:** Accepted — **dibina + verified (2026-08-10, bug fix + `/logout` moved, live iOS Simulator QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci selepas live debugging terus (iOS Simulator, Web Inspector Network/Storage tab) 2026-08-10.
 
 ### Konteks
 
@@ -1055,7 +1055,7 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 
 ## ADR-044: Platform Admin Panel — role `platform_admin` baharu, subscription tracking manual (trial + payment history), lanjutan cross-org sharing ke roleplay scenario
 
-**Status:** Accepted — dikunci selepas sesi grilling penuh (chat-based, 21 soklan, 4 pusingan) dengan founder, 2026-08-10. Dipicu oleh dua benda serentak: (1) client sebenar "JW" (10 leader kerja sebagai satu team, nak knowledge library **dan** roleplay scenario sama-sama dikongsi antara mereka — lanjutan terus dari ADR-030 yang hanya cover knowledge/product/category), dan (2) ketiadaan cara sistematik founder onboard/track client — tiada sign-up portal, tiada payment gateway, setiap org/sharing-group setup sekarang laluan `tinker` manual sepenuhnya (ADR-030 #8). Founder pada mulanya pertimbang pisah 2 server (satu untuk JW, satu untuk Nakhoda generic b2b) atas risiko "custom feature client kacau produk core" — ditolak selepas dibincang: 2 codebase = 2x kerja maintain/patch, isolation sebenar yang founder nak (JW punya bloat tak nampak kat client lain) dicapai dalam SATU codebase melalui feature-flag/module pattern, bukan pisah infra.
+**Status:** Accepted — **dibina + verified (2026-08-10/11, semua 4 build order + frontend `/platform/*` UI siap, live browser QA, 580/580 test)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci selepas sesi grilling penuh (chat-based, 21 soklan, 4 pusingan) dengan founder, 2026-08-10. Dipicu oleh dua benda serentak: (1) client sebenar "JW" (10 leader kerja sebagai satu team, nak knowledge library **dan** roleplay scenario sama-sama dikongsi antara mereka — lanjutan terus dari ADR-030 yang hanya cover knowledge/product/category), dan (2) ketiadaan cara sistematik founder onboard/track client — tiada sign-up portal, tiada payment gateway, setiap org/sharing-group setup sekarang laluan `tinker` manual sepenuhnya (ADR-030 #8). Founder pada mulanya pertimbang pisah 2 server (satu untuk JW, satu untuk Nakhoda generic b2b) atas risiko "custom feature client kacau produk core" — ditolak selepas dibincang: 2 codebase = 2x kerja maintain/patch, isolation sebenar yang founder nak (JW punya bloat tak nampak kat client lain) dicapai dalam SATU codebase melalui feature-flag/module pattern, bukan pisah infra.
 
 **Decision:**
 
@@ -1089,7 +1089,7 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 
 ## ADR-045: Sharing Group management — pindah dari PM-manual (`tinker`) ke Platform Admin UI, satu group setiap org kekal
 
-**Status:** Accepted — dikunci semasa sesi grilling ringkas (3 soklan, AskUserQuestion) dengan founder, 2026-08-11, terus lepas ADR-044's frontend disiapkan. **Design-lock sahaja sesi ni — build ditangguh ke sesi akan datang** (founder punya arahan eksplisit: "kita grill, setup ADR kalau perlu, kita akan build di next sesi").
+**Status:** Accepted — **dibina + verified (2026-08-11, frontend + backend siap, live browser QA end-to-end)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling ringkas (3 soklan, AskUserQuestion) dengan founder, 2026-08-11, terus lepas ADR-044's frontend disiapkan. Nota asal masa design-lock: build ditangguh ke sesi akan datang.
 
 **Konteks:** ADR-030 #8 kunci keputusan "membership PM-manual sahaja untuk MVP, tiada self-serve UI" — sengaja, sebab masa tu tiada bukti keperluan self-serve **leader-facing**. ADR-045 ni **tidak** membatalkan keputusan tu — leader tetap tiada capability self-serve, ADR-030 #8 kekal. Apa yang berubah: proses PM-manual founder SENDIRI (buat group, assign org) berpindah dari `tinker`/seeder terus ke UI dalam Platform Admin Panel (ADR-044) yang baru siap dibina — sebab founder sekarang dah ada panel sebenar untuk uruskan org, jadi letak sharing-group management situ juga lebih koheren dari terus tinker manual setiap kali ada client baharu macam JW.
 
@@ -1115,7 +1115,7 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 
 ## ADR-046: Org-specific custom feature module (JW Agency's calculator suite) — `enabled_modules` flag, client-side only, satu route `/tools`
 
-**Status:** Accepted — dikunci semasa sesi grilling ringkas (AskUserQuestion, beberapa round) dengan founder, 2026-08-11, terus lepas ADR-045.
+**Status:** Accepted — **dibina + verified (2026-08-11, locked AND built AND live-verified end-to-end)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling ringkas (AskUserQuestion, beberapa round) dengan founder, 2026-08-11, terus lepas ADR-045.
 
 **Konteks:** Sesi 2026-08-10 (rujuk `docs/progress.md`) dah rekod founder punya kebimbangan asal — JW (client agency 10-leader) minta kerja client-specific (contoh disebut waktu tu: "salary/commission calculator") yang risiko "pollute" produk generic Nakhoda. Keputusan waktu tu: **tolak server berasingan**, pilih single-codebase + feature-flag/module pattern — tapi belum pernah direalisasikan jadi mechanism sebenar. Sesi ni founder confirm keperluan konkrit: JW nak tiru **semua calculator** dari `https://tslagroup.my/index.html` (site sedia ada agency tu guna), dipaparkan sebagai page khas dalam Nakhoda yang **tak nampak** kepada organization lain. Site sumber disemak terus (bukan andaian) — 14 tool jumpa, dipecah kepada 3 kategori asal (AE Portal, AE Tools, AE Plan). Analisis mendedahkan 14 tool tu **tak homogen**: 7 (Life First, Gaji, Cash Value, BSC, Hibah, DAME Strategy, Family Survival — kategori "AE Tools" + "AE Plan") adalah calculator tulen (client-side JS murni di source, tiada backend/API panggilan langsung — disahkan baca terus source HTML/JS setiap satu, bukan ringkasan AI); 7 lagi (Client Manager, Daily Activity Tracker, Agent PR Report, Two1two Dashboard, Start-Up Tracker, APA Tracker, Startup Payout — kategori "AE Portal") + Recruitment Pitch adalah tracker/dashboard/CRM yang perlukan data persist merentas hari/agent — schema/backend tersendiri, tak match keputusan "client-side" untuk kumpulan pertama.
 
@@ -1142,7 +1142,7 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 
 ## ADR-047: "Obsidian Gold" dark-luxury redesign — token system lock, main app dulu, Platform Admin ikut lepas
 
-**Status:** Accepted — dikunci semasa sesi grilling 3 round (AskUserQuestion, 11 soalan) dengan founder, 2026-08-11, terus lepas ADR-046.
+**Status:** Accepted — **dibina + verified (2026-08-11/12, app-wide + Platform Admin console, live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling 3 round (AskUserQuestion, 11 soalan) dengan founder, 2026-08-11, terus lepas ADR-046.
 
 **Konteks:** Rujuk memory `project-figma-redesign-pending` — founder dah lama merancang redesign visual (client request, bukan sekadar consistency pass ADR-041), reka luar melalui Stitch. Sesi ni founder serah export Stitch sebenar (`obsidian_gold_narrative/DESIGN.md` + 4 screen-family: Leader Dashboard, Agent Dashboard, Knowledge Assistant, Products Management — setiap satu ada varian desktop/refined/mobile). Sebelum apa-apa kod ditulis, dijalankan audit penuh (bukan skim): baca DESIGN.md punya token spec, screenshot setiap varian, kira WCAG contrast ratio sebenar (formula relative-luminance, bukan agak) untuk pasangan warna utama, bandingkan terus dengan `design-system/MASTER.md` dan `frontend/src/app/globals.css` sedia ada.
 
@@ -1182,7 +1182,7 @@ Bug ni ditemui melalui live debugging session sebenar (bukan code review sahaja)
 
 ## ADR-048: Bottom-tab-bar mobile nav shell — gantikan hamburger drawer di bawah 640px, kedua-dua role
 
-**Status:** Accepted — design-lock sahaja, **belum dibina**. Dikunci semasa sesi grilling (format soalan-bernombor dalam chat, 4 pusingan, 13 soalan) dengan founder, 2026-08-12, terus lepas ADR-047's Decision #8 (yang sengaja tangguh keputusan ni berasingan).
+**Status:** Accepted — **dibina + verified (2026-08-12, bottom-tab-bar live end-to-end + `/profile` wired real)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling (format soalan-bernombor dalam chat, 4 pusingan, 13 soalan) dengan founder, 2026-08-12, terus lepas ADR-047's Decision #8 (yang sengaja tangguh keputusan ni berasingan).
 
 **Konteks:** ADR-047 Decision #8 dah kunci arah (ganti pattern hamburger yang tak consistent dalam Stitch export sendiri) tapi sengaja tangguh sebab ia perubahan *shell* (`AppSidebar.tsx`/`AppHeader.tsx`) merentas setiap route/role, bukan kerja "satu page" — patut jadi keputusannya sendiri yang di-grill berasingan. Founder flagged masalah sebenar mencetuskan sesi ni: hamburger di penjuru atas-kiri susah reach guna satu tangan atas phone (bukan cuma nak padan estetik Stitch, yang sendiri tak consistent — sesetengah screen guna bottom-tab, Knowledge Assistant guna hamburger je).
 
@@ -1228,7 +1228,7 @@ Nav sedia ada tak simetri antara role — Agent cuma 4 kumpulan top-level (Dashb
 
 ## ADR-049: Faraid Calculator module — Release 1A dikunci (deterministic engine backend, aggregate-count heir input, tanpa estate module)
 
-**Status:** Accepted — design-lock sahaja, **belum dibina**. Dikunci semasa sesi grilling (AskUserQuestion, 3 pusingan, 10 soalan) dengan founder, 2026-08-13, terus lepas ADR-048.
+**Status:** Accepted — **dibina + verified (2026-08-13, Release 1A full stack shipped + live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling (AskUserQuestion, 3 pusingan, 10 soalan) dengan founder, 2026-08-13, terus lepas ADR-048.
 
 **Konteks:** Founder bawa `docs/PRD-faraid.md` — dokumen research-verified 3300-baris (50 seksyen + 3 appendix) yang disediakan sebagai reference sebelum sesi ni, merangkumi kalkulator Faraid (pembahagian harta pusaka Islam) Malaysia: rational-arithmetic deterministic engine, rule profile `MY_SELANGOR_MAIS_SYAFII_V1`, heir taxonomy penuh, fard/hijab/asabah/special-case rules (`'Aul`, Umariyyatain, Musytarikah, datuk-bersama-saudara/Mu'adah, Akdariyyah di sebalik flag), estate-before-faraid module, case persistence dengan immutable snapshot, 25 golden test, prinsip keselamatan `REVIEW_REQUIRED` untuk kes tak pasti/dipertikai, dan "AI tak pernah kira share, explain sahaja".
 
@@ -1265,7 +1265,7 @@ Founder eksplisit sebut skop ni **lebih besar dan perlu lebih berhati-hati** ber
 
 ## ADR-050: Faraid Calculator Release 1B — estate workflow (asset/debt/wasiat itemized, money-conservation engine, draft-then-lock lifecycle)
 
-**Status:** Accepted — design-lock sahaja, **belum dibina**. Dikunci semasa sesi grilling (AskUserQuestion, 3 pusingan, 10 soalan) dengan founder, 2026-08-13, terus lepas ADR-049 Release 1A ship (domain engine + persistence/API + frontend UI + final QA, semua verified end-to-end).
+**Status:** Accepted — **dibina + verified (2026-08-13, Release 1B full stack shipped + live browser QA)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling (AskUserQuestion, 3 pusingan, 10 soalan) dengan founder, 2026-08-13, terus lepas ADR-049 Release 1A ship (domain engine + persistence/API + frontend UI + final QA, semua verified end-to-end).
 
 **Konteks:** PRD-faraid.md §49 sendiri dah bagi masterplan 4-release (1A Core calculator, 1B Estate workflow, Release 2 Advanced settlement [Munasakhat/Takharuj], Release 3 Jurisdiction expansion). ADR-049 kunci 1A sahaja. Founder tanya sama ada masterplan penuh dah sedia — jawapan: PRD §49 dah bagi outline, tapi tiap release perlu digrill+lock berasingan (sama pattern setiap phase codebase ni dari ADR-021 sampai ADR-049) bukan reka speculative Release 2/3 sebelum 1B siap dan usage sebenar wujud. Founder pilih pendekatan tu (grill 1B sahaja dulu). ADR ni skop Release 1B sahaja — PRD §10 (Estate-before-faraid model), §25.2 (Monetary conversion), §28.2 (UI Step 2 — Harta Pusaka), §30.3-30.7 (persistence schema).
 
@@ -1373,7 +1373,7 @@ Founder eksplisit sebut skop ni **lebih besar dan perlu lebih berhati-hati** ber
 
 ## ADR-054: Faraid V1 — audit penuh PRD §4.1 vs kod sebenar, kunci baki kerja supaya betul-betul ikut `docs/PRD-faraid.md` sebagai source of truth
 
-**Status:** Accepted — design-lock sahaja untuk item yang belum dibina, **beberapa item boleh terus tutup dalam ADR ni sendiri (kecil)**. Dikunci lepas audit menyeluruh (agent subtask, read-only) yang bandingkan setiap baris PRD §4.1 "In scope — Version 1" terhadap kod sebenar backend/frontend — bukan sekadar semak golden test (yang dah 24/25).
+**Status:** Accepted — **audit selesai + semua 6 item kini dibina atau ditutup keputusan (2026-08-15/16)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Nota asal masa audit: design-lock sahaja untuk item yang belum dibina, **beberapa item boleh terus tutup dalam ADR ni sendiri (kecil)**. Dikunci lepas audit menyeluruh (agent subtask, read-only) yang bandingkan setiap baris PRD §4.1 "In scope — Version 1" terhadap kod sebenar backend/frontend — bukan sekadar semak golden test (yang dah 24/25). Status setiap item: 4 kecil dibina (ADR-054), cucu Slice 1 dibina + Slice 2 deferred (ADR-055), family tree dibina (ADR-056).
 
 **Konteks:** Founder minta pastikan pelaksanaan betul-betul ikut `docs/PRD-faraid.md` sebagai source of truth (dokumen tu yang tentukan apa client/founder sebenarnya nak, bukan sekadar golden test PRD §33 yang dah lengkap). Audit jumpa **6 item dalam PRD §4.1's skop V1 sendiri yang belum dibina DAN tak pernah direkod dalam ADR-049 hingga ADR-053 sebagai keputusan sengaja** — beza penting daripada item yang memang dah didokumentasikan sebagai luar-skop (named-person mode, Knowledge Centre, Munasakhat/Takharuj, dll — semua tu kekal betul, tak disentuh ADR ni).
 
@@ -1434,9 +1434,9 @@ Founder eksplisit sebut skop ni **lebih besar dan perlu lebih berhati-hati** ber
 
 ---
 
-## ADR-056: Family tree visual — design-lock sahaja, belum dibina (item terakhir ADR-054's 6-item audit)
+## ADR-056: Family tree visual — dibina + verified (item terakhir ADR-054's 6-item audit)
 
-**Status:** Accepted — **design-lock sahaja, belum dibina**. Dikunci semasa sesi grilling (skill `grilling`, 2 pusingan soalan + 1 pusingan research kecil) dengan founder, 2026-08-15, item #7 daripada ADR-054's audit asal (satu-satunya yang belum digrill masa tu). Implementation ditangguh eksplisit ke sesi akan datang — founder minta "grill dulu, implement sesi baru".
+**Status:** Accepted — **dibina + verified (2026-08-16)**. Design-lock dikunci 2026-08-15 (sesi grilling, skill `grilling`, 2 pusingan soalan + 1 pusingan research kecil; item #7 daripada ADR-054's audit asal). Implementation sesi 2026-08-16 ikut spec lock penuh: `FaraidFamilyTree.tsx` satu komponen dua mod (struktur + status), wired ke Step 4 Semakan wizard 1B + toggle "Senarai | Pokok Keluarga" dalam `FaraidResultView` (semua 3 call site), CSS hand-built tanpa dependency baharu, pemetaan 3-warna ikut `HeirStatus`/`ShareMethod` sebenar. Verification penuh (`tsc`/`lint`/`build` + live QA Postgres dev): `docs/progress.md` entry 2026-08-16 — fail itu kekal sumber kebenaran. Nota: status line ini dikemaskini atas permintaan founder (2026-08-16); Decision/Rationale/Consequence di bawah tidak berubah.
 
 **Konteks:** PRD-faraid.md gabungkan dua konsep berbeza bawah nama "family tree": §28.3's mod input alternatif ("Interactive hierarchy") dan §6.1/§28.5's elemen result screen (tunjuk status setiap waris ikut kedudukan dia dalam famili). Founder klarifikasi keperluan client sebenar semasa grilling: **bukan cara input** — konsep dia lebih kepada **preview visual read-only** yang refleksikan pilihan agent kat List mode, bukan mekanisme edit sendiri.
 
@@ -1456,9 +1456,9 @@ Founder eksplisit sebut skop ni **lebih besar dan perlu lebih berhati-hati** ber
 
 ---
 
-## ADR-057: Rule explanations ("Mengapa bahagian ini?") — rule register design-lock, menggantikan tafsiran "raw rule-ID trail" dalam ADR-049 #10
+## ADR-057: Rule explanations ("Mengapa bahagian ini?") — rule register dibina + verified, menggantikan tafsiran "raw rule-ID trail" dalam ADR-049 #10
 
-**Status:** Accepted — **design-lock sahaja, belum dibina**. Dikunci semasa sesi grilling (skill `grilling`, 2 pusingan soalan) dengan founder, 2026-08-16, terus lepas ADR-056 dibina. Implementation ditangguh eksplisit ke sesi akan datang (founder: "kita build sesi akan datang").
+**Status:** Accepted — **dibina + verified (2026-08-16, RuleExplanations 56 entri + endpoint + popup UI, 737/737 backend test, live QA kes baharu + snapshot lama)**. Status line dikemaskini 2026-08-16 (konvensyen status-line back-fill baharu, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling (skill `grilling`, 2 pusingan soalan) dengan founder, 2026-08-16, terus lepas ADR-056 dibina.
 
 **Konteks:** PRD-faraid.md §4.1 "In scope — Version 1" senaraikan **"explanations"** sebagai item V1; P-03 (Explainability) tetapkan setiap output mesti boleh dikesan ke satu/lebih rule ID dan bagi contoh bentuk explanation ("Reason: Anak lelaki ialah waris yang lebih hampir dan mendindingkan saudara lelaki seibu sebapa."); §28.5 "Why this result?" tentukan setiap baris waris ada expandable "Mengapa bahagian ini?" yang tunjuk rule type, condition, blocker, special-case involvement, source name. Tapi pelaksanaan sedia ada (sejak ADR-049 #10's "raw rule-ID trail cukup") cuma paparkan **rule ID mentah** dalam expander — tiada teks penerangan apa-apa. `HeirResult.explanationKeys` wujud dalam schema (PRD §24's `explanation_key`) tapi tak pernah diisi. **Fakta audit semasa grilling**: set rule ID tertutup dan kecil — ~56 total (42 PHP constant dalam resolvers + 10 `SPECIAL-*` literal dalam `FaraidEngine` + 4 `IMPEDIMENT-{TYPE}-DISQUALIFIED-001` dinamik). `faraid_rule_sources` (14 SRC-*, platform-level, tiada `organization_id`) dah wujud sebagai register source/authoriti dipaparkan di `/faraid/rule-source` (ADR-054 #5). Founder juga angkat satu idea lebih besar — letak semua rules + info faraid dalam **Platform Console** sebagai content boleh-edit — dinilai sebagai skop jauh lebih besar (lapisan content-management + governance untuk rule), **direkod sebagai future consideration, BUKAN sebahagian ADR ni**.
 

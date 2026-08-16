@@ -1891,6 +1891,31 @@ export async function getFaraidProfile(key: string): Promise<FaraidRuleProfileDe
   return data.profile;
 }
 
+// docs/adr.md ADR-057 #3 — rule explanation register ("Mengapa bahagian
+// ini?"). Platform-level static content, fetched once per client session and
+// looked up by rule_id in the result view. Mirrors FaraidController::rules().
+export type FaraidRuleExplanation = {
+  rule_id: string;
+  name: string;
+  explanation: string;
+  source_ids: string[];
+};
+
+let ruleExplanationsCache: FaraidRuleExplanation[] | null = null;
+
+// ADR-057 #3 — module-level cache: the register is static (~10-20KB) and
+// identical for every org, so fetch it once per client session and reuse.
+// Deliberately NOT gated by the faraid module (an org without the module
+// still sees rules in old results/snapshots).
+export async function getFaraidRuleExplanations(): Promise<FaraidRuleExplanation[]> {
+  if (ruleExplanationsCache !== null) {
+    return ruleExplanationsCache;
+  }
+  const data = await leaderFetch<{ rules: FaraidRuleExplanation[] }>("/api/faraid/rules");
+  ruleExplanationsCache = data.rules;
+  return ruleExplanationsCache;
+}
+
 export async function deleteFaraidCase(id: number): Promise<void> {
   await leaderFetch(`/api/faraid/cases/${id}`, { method: "DELETE" });
 }

@@ -133,6 +133,12 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::put('/recording-analyses/{recordingAnalysis}/analysis', [RecordingAnalysisController::class, 'storeAnalysis']);
     Route::delete('/recording-analyses/{recordingAnalysis}', [RecordingAnalysisController::class, 'destroy']);
 
+    // docs/adr.md ADR-057 #3 — rule explanation register. Platform-level,
+    // deliberately OUTSIDE the module:faraid_calculator gate (an org without
+    // the module still needs to explain rules it sees in old results/
+    // snapshots) — same reasoning as faraid_rule_sources (ADR-054 #5).
+    Route::get('/faraid/rules', [FaraidController::class, 'rules']);
+
     // docs/adr.md ADR-049 — Faraid Calculator, Release 1A. Gated by
     // enabled_modules (opt-in per org, ADR-049 #1) AND owner-scoped inside
     // the controller (same bar as recording-analyses above) — the module
