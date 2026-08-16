@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Badge from "@/components/ui/badge/Badge";
-import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidHeirResult } from "@/lib/api";
+import FaraidFamilyTree from "./FaraidFamilyTree";
+import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidDeceasedGender, FaraidHeirResult } from "@/lib/api";
 
 // PRD §28.5's disclaimer text (ADR-049 #3 — internal/beta, real Syariah
 // sign-off deferred). Always rendered, regardless of result status — the
@@ -108,14 +109,23 @@ function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen:
 export default function FaraidResultView({
   result,
   netEstateStatus,
+  deceasedGender,
 }: {
   result: FaraidCalculationResult;
   // docs/adr.md ADR-050 #6 — case-level field, not part of the engine's own
   // CalculationResult, so it's passed separately by callers that have it
   // (the estate wizard, case detail). Undefined for 1A (no estate module).
   netEstateStatus?: "unresolved" | "final";
+  // docs/adr.md ADR-056 #2 — the family-tree toggle renders a "Si Mati" node
+  // whose gender label comes from the case, not from the engine result (which
+  // doesn't carry it). Optional so callers without it fall back to a neutral
+  // label.
+  deceasedGender?: FaraidDeceasedGender;
 }) {
   const allHeirs = [...result.heirs, ...result.blocked_heirs];
+  // docs/adr.md ADR-056 #2 — the tree is a toggle *alongside* the flat list,
+  // never a replacement; flat list stays the default view.
+  const [view, setView] = useState<"list" | "tree">("list");
 
   return (
     <div className="space-y-4">
@@ -158,10 +168,44 @@ export default function FaraidResultView({
 
       {allHeirs.length > 0 && (
         <div className="space-y-2">
-          <h4 className="font-semibold text-gray-800 text-theme-sm dark:text-obsidian-on-surface">Waris</h4>
-          {allHeirs.map((heir, i) => (
-            <HeirRow key={`${heir.heir_type}-${i}`} heir={heir} netEstateSen={result.net_estate_sen} />
-          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold text-gray-800 text-theme-sm dark:text-obsidian-on-surface">Waris</h4>
+            <div className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-obsidian-surface-container">
+              <button
+                type="button"
+                onClick={() => setView("list")}
+                className={`rounded-md px-3 py-1.5 text-theme-xs font-bold transition-colors ${
+                  view === "list"
+                    ? "bg-white text-brand-800 shadow-sm dark:bg-obsidian-surface-container-high dark:text-brand-400"
+                    : "text-gray-500 hover:text-gray-700 dark:text-obsidian-on-surface-variant dark:hover:text-obsidian-on-surface"
+                }`}
+              >
+                Senarai
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("tree")}
+                className={`rounded-md px-3 py-1.5 text-theme-xs font-bold transition-colors ${
+                  view === "tree"
+                    ? "bg-white text-brand-800 shadow-sm dark:bg-obsidian-surface-container-high dark:text-brand-400"
+                    : "text-gray-500 hover:text-gray-700 dark:text-obsidian-on-surface-variant dark:hover:text-obsidian-on-surface"
+                }`}
+              >
+                Pokok Keluarga
+              </button>
+            </div>
+          </div>
+          {view === "list" ? (
+            <div className="space-y-2">
+              {allHeirs.map((heir, i) => (
+                <HeirRow key={`${heir.heir_type}-${i}`} heir={heir} netEstateSen={result.net_estate_sen} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+              <FaraidFamilyTree deceasedGender={deceasedGender} result={result} />
+            </div>
+          )}
         </div>
       )}
 

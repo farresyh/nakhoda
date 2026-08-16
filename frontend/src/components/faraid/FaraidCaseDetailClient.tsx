@@ -75,7 +75,11 @@ export default function FaraidCaseDetailClient({ caseId }: { caseId: number }) {
 
       {latestSnapshot ? (
         <ComponentCard title="Keputusan">
-          <FaraidResultView result={latestSnapshot.result_json} netEstateStatus={faraidCase.net_estate_status} />
+          <FaraidResultView
+            result={latestSnapshot.result_json}
+            netEstateStatus={faraidCase.net_estate_status}
+            deceasedGender={faraidCase.deceased_gender}
+          />
         </ComponentCard>
       ) : (
         <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Tiada keputusan direkodkan untuk kes ini.</p>

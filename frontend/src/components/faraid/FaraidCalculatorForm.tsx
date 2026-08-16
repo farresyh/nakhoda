@@ -152,7 +152,7 @@ export default function FaraidCalculatorForm() {
           title={`Keputusan${caseNumber ? ` — ${caseNumber}` : ""}`}
           desc={caseNumber ? "Kes ini telah disimpan di bawah Cases." : undefined}
         >
-          <FaraidResultView result={result} />
+          <FaraidResultView result={result} deceasedGender={deceasedGender} />
           {caseNumber && (
             <div className="mt-4">
               <button

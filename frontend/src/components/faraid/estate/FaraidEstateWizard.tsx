@@ -8,6 +8,7 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import FaraidHeirInputGrid, { emptyHeirCounts } from "@/components/faraid/FaraidHeirInputGrid";
 import FaraidImpedimentDeclarations from "@/components/faraid/FaraidImpedimentDeclarations";
+import FaraidFamilyTree from "@/components/faraid/FaraidFamilyTree";
 import FaraidResultView from "@/components/faraid/FaraidResultView";
 import {
   ApiError,
@@ -444,6 +445,12 @@ export default function FaraidEstateWizard() {
               </p>
             )}
           </div>
+          {/* docs/adr.md ADR-056 #2(a) — structure-only preview (no status
+              colors, not yet calculated) so the agent confirms the heir list
+              before "Kira & Kunci". */}
+          <div className="mt-4 rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+            <FaraidFamilyTree deceasedGender={deceasedGender} heirCounts={heirCounts} impedimentRows={impedimentRows} />
+          </div>
           <div className="mt-6 flex items-center gap-3">
             <Button type="button" variant="outline" onClick={() => setStep(3)}>Kembali</Button>
             <Button type="button" onClick={handleLock} disabled={isSaving}>
@@ -462,7 +469,7 @@ export default function FaraidEstateWizard() {
               : "Kes ini telah dikunci dan disimpan di bawah Cases."
           }
         >
-          <FaraidResultView result={result} netEstateStatus={netEstateStatus ?? undefined} />
+          <FaraidResultView result={result} netEstateStatus={netEstateStatus ?? undefined} deceasedGender={deceasedGender} />
           <div className="mt-4">
             <button
               type="button"
