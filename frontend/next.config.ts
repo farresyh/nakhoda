@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs";
 
 // ADR-003: Sanctum SPA cookie auth requires every browser call to Laravel to be
 // same-origin from the browser's point of view. This rewrite makes Next.js act
@@ -35,4 +36,14 @@ const nextConfig: NextConfig = {
   
 };
 
-export default nextConfig;
+// ADR-031 D#16 — error tracking. Source-map upload (needs SENTRY_AUTH_TOKEN/
+// SENTRY_ORG/SENTRY_PROJECT) is left unset for now — silentlySkip avoids
+// failing the build until those are provisioned at deploy time.
+export default withSentryConfig(nextConfig, {
+  org: "jw-brothers",
+  project: "nakhoda-frontend",
+  silent: true,
+  widenClientFileUpload: true,
+  disableLogger: true,
+  automaticVercelMonitors: true,
+});
