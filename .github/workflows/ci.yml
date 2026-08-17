@@ -32,8 +32,26 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
+        env:
+          # Dummy R2 config — SubscriptionPaymentTest's download-receipt path
+          # calls Storage::disk('r2')->temporaryUrl(), which is pure local
+          # SigV4 presigned-URL signing (no real network call) but the AWS
+          # SDK still validates required params up front, so an empty Bucket
+          # (from .env.example's blank default) fails before it ever gets
+          # that far. Any non-empty string works — nothing here touches a
+          # real R2 bucket. Dotenv is immutable by default, so these process
+          # env vars win over the blank values .env.example just wrote.
+          R2_ACCESS_KEY_ID: ci-dummy
+          R2_SECRET_ACCESS_KEY: ci-dummy
+          R2_BUCKET: ci-dummy-bucket
+          R2_ENDPOINT: https://ci-dummy.r2.cloudflarestorage.com
 
       - name: Run tests
+        env:
+          R2_ACCESS_KEY_ID: ci-dummy
+          R2_SECRET_ACCESS_KEY: ci-dummy
+          R2_BUCKET: ci-dummy-bucket
+          R2_ENDPOINT: https://ci-dummy.r2.cloudflarestorage.com
         run: composer test
 
   frontend:
