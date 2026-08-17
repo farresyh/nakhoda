@@ -95,12 +95,21 @@ remote, so nothing else in this runbook works without it.
      `npm run lint`, `npm run build`.
    - Trigger: `pull_request` targeting `main` (and optionally `push` to
      `main` as a post-merge sanity check).
-4. GitHub → repo Settings → Branches → branch protection rule on `main`:
-   require the CI status checks above to pass, require a PR before merging
-   (blocks direct pushes — enforces ADR-064 #5's operating-model change).
+4. **Branch protection — attempted, blocked, deferred.** Both classic branch
+   protection and the newer Rulesets API 403'd with "Upgrade to GitHub Pro or
+   make this repository public to enable this feature" — a private repo on
+   GitHub's free tier can't technically enforce either. Founder chose to
+   stay on the free tier rather than upgrade or go public (2026-08-18,
+   `docs/progress.md`): CI still runs and reports on every PR, but nothing
+   GitHub-side blocks a direct push to `main` right now — enforcement is
+   discipline only (AGENTS.md's rule + this runbook), not a platform gate.
+   Revisit only if an actual bad push slips through, or Pro's $4/mo becomes
+   trivial to justify once there's real client revenue.
 5. From this point on: branch per task (`feat/...`/`fix/...`), PR into
    `main`, wait for CI, merge. No more direct commits to `main` (AGENTS.md
-   non-negotiable rules, added same session as ADR-064).
+   non-negotiable rules, added same session as ADR-064) — **not
+   technically enforced** per #4 above, so this depends on every session
+   (agent and founder both) actually following it.
 
 ---
 
@@ -341,7 +350,12 @@ need.
 
 ## 5. Forge deploy script
 
-Forge's Site → Deploy Script — replace the default with (or append):
+Forge's Site → Deploy Script — replace the default with (or append). Forge
+pre-populates this editor with the correct `cd` path for whatever the site's
+actual domain is (currently the auto-generated `nakhoda-yukay4tv.on-forge.com`
+from 3.2, not the placeholder `api.app.nakhoda.com` below — check the
+existing default script's first line rather than pasting this verbatim,
+it'll change again once the real domain (3.6) is attached):
 
 ```bash
 cd /home/forge/api.app.nakhoda.com
