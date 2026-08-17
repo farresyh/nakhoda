@@ -83,6 +83,19 @@ final class FardResolver
 
     public const RULE_PATERNAL_SISTER_MULTIPLE = 'FARD-PATERNAL_SISTER-MULTIPLE-001';
 
+    // docs/research/faraid-sibling-tier-conflict.md §2 — one full sister
+    // (fard-only, no full brother to pair with) leaves 1/6 room under the
+    // classical 2/3 female-sibling ceiling; paternal sister(s) collectively
+    // complete it. Same mechanic as RULE_SONS_DAUGHTER_COMPLEMENT, one tier
+    // over (full-sister/paternal-sister instead of daughter/son's-daughter).
+    public const RULE_PATERNAL_SISTER_COMPLEMENT = 'FARD-PATERNAL_SISTER-COMPLEMENT-001';
+
+    // docs/research/faraid-sibling-tier-conflict.md §3 — 2+ full sisters
+    // already consume the whole 2/3 ceiling by themselves ("GUGUR" per
+    // MAIS's own label) — arithmetic exhaustion, not a hijab rule, same
+    // framing as RULE_SONS_DAUGHTER_EXHAUSTED.
+    public const RULE_PATERNAL_SISTER_EXHAUSTED = 'FARD-PATERNAL_SISTER-EXHAUSTED-001';
+
     /**
      * @return FardShare[]
      */
@@ -157,12 +170,35 @@ final class FardResolver
             $shares[] = $fullSisterShare;
         }
 
-        $paternalSisterShare = self::resolveSisterFardShare(
-            HeirType::PATERNAL_SISTER, $facts->paternalSisterCount, $facts->paternalBrotherCount, $facts,
-            self::RULE_PATERNAL_SISTER_SINGLE, self::RULE_PATERNAL_SISTER_MULTIPLE,
-        );
-        if ($paternalSisterShare !== null) {
-            $shares[] = $paternalSisterShare;
+        // docs/research/faraid-sibling-tier-conflict.md §2/§3 — full sister
+        // + paternal sister, NEITHER tier has a brother, share the 2/3
+        // ceiling as a complement pool instead of each independently rolling
+        // her own 1/2-or-2/3 fard share (which would double-count/exceed the
+        // Qur'anic ceiling). When a brother of either tier is present, the
+        // ordinary resolveSisterFardShare/asabah-priority path below governs
+        // instead (she's blocked or promoted to asabah, not fard at all).
+        if ($facts->fullBrotherCount > 0) {
+            // A full brother already occupies the asabah role entirely
+            // (docs/research/faraid-sibling-tier-conflict.md §1/§5) —
+            // paternal sister isn't fard-eligible at all here, regardless
+            // of whether a full sister is also present. FaraidEngine
+            // records her as BLOCKED (priority exhaustion), not this
+            // resolver — no fard share to emit.
+        } elseif (self::fullSisterCeilingSharingApplies($facts)) {
+            if ($facts->fullSisterCount === 1) {
+                $shares[] = new FardShare(HeirType::PATERNAL_SISTER, Rational::of(1, 6), self::RULE_PATERNAL_SISTER_COMPLEMENT);
+            }
+            // fullSisterCount >= 2: ceiling already exhausted by the full-
+            // sister tier alone — paternal sister gets nothing here, recorded
+            // as BLOCKED by FaraidEngine via paternalSisterPoolExhausted().
+        } else {
+            $paternalSisterShare = self::resolveSisterFardShare(
+                HeirType::PATERNAL_SISTER, $facts->paternalSisterCount, $facts->paternalBrotherCount, $facts,
+                self::RULE_PATERNAL_SISTER_SINGLE, self::RULE_PATERNAL_SISTER_MULTIPLE,
+            );
+            if ($paternalSisterShare !== null) {
+                $shares[] = $paternalSisterShare;
+            }
         }
 
         return $shares;
@@ -170,7 +206,10 @@ final class FardResolver
 
     public static function isAgnaticSiblingBlocked(Facts $facts): bool
     {
-        return $facts->hasFather || $facts->sonCount > 0;
+        // A son's son is a nearer male-line descendant, same agnatic-
+        // blocking effect as a real son (docs/research/faraid-efaraid-
+        // comparison.md §4b/§6c).
+        return $facts->hasFather || $facts->sonCount > 0 || $facts->sonsSonCount > 0;
     }
 
     public static function isMaternalSiblingBlocked(Facts $facts): bool
@@ -195,14 +234,41 @@ final class FardResolver
             && $facts->daughterCount >= 2;
     }
 
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §3 — mirrors
+     * sonsDaughterPoolExhausted() one tier over: 2+ full sisters (no
+     * brother in either tier) already consume the whole 2/3 ceiling
+     * themselves, leaving paternal sister(s) nothing.
+     */
+    public static function paternalSisterPoolExhausted(Facts $facts): bool
+    {
+        return self::fullSisterCeilingSharingApplies($facts) && $facts->fullSisterCount >= 2;
+    }
+
+    private static function fullSisterCeilingSharingApplies(Facts $facts): bool
+    {
+        return $facts->paternalSisterCount > 0
+            && $facts->fullSisterCount > 0
+            && $facts->fullBrotherCount === 0
+            && $facts->paternalBrotherCount === 0
+            && ! self::isAgnaticSiblingBlocked($facts)
+            // A qualifying female descendant promotes the full sister to
+            // Asabah Ma'al Ghairi instead (docs/research/faraid-sibling-
+            // tier-conflict.md §6) — she takes the ENTIRE residue herself,
+            // no "1/6 room" left for the ceiling-sharing mechanic at all.
+            && ! ($facts->sonCount === 0 && $facts->daughterCount > 0);
+    }
+
     private static function resolveAscendantMale(HeirType $type, Facts $facts, string $ruleAsabah, string $ruleMaleDescendant, string $ruleFemaleDescendant): FardShare
     {
         if (! $facts->hasQualifyingDescendant()) {
             return new FardShare($type, Rational::zero(), $ruleAsabah, canTakeResidueAsAsabah: true);
         }
 
-        if ($facts->sonCount > 0) {
-            // A male descendant is a nearer/stronger agnate — fixed-only, son absorbs the residue.
+        if ($facts->sonCount > 0 || $facts->sonsSonCount > 0) {
+            // A male descendant (own son, or a son's son one generation
+            // down — docs/research/faraid-efaraid-comparison.md §4b/§6c) is
+            // a nearer/stronger agnate — fixed-only, he absorbs the residue.
             return new FardShare($type, Rational::of(1, 6), $ruleMaleDescendant);
         }
 

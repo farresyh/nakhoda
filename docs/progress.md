@@ -2,7 +2,47 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-17, same-day follow-up #2: Calculator tweaks — Gaji status bands (Layak/Tak Layak @40%) + Hibah marital 5-year option. Built, tsc clean.**
+## Status: **2026-08-17, same-day follow-up #4: Faraid result display — per-individual split (list + family tree) + clickable tree node (asbab + amount popup). tsc/lint clean, verified live in browser.**
+
+Founder test case 32 lepas ADR-063 (follow-up #3) built, perasan 3 anak perempuan masih tunjuk **satu** baris/node gabungan (share + amount jumlah, bukan per-orang) — sama untuk Senarai dan Pokok Keluarga. Family tree pun tak tunjuk amount RM langsung. Minta: pecah ikut per-waris, dan amount+asbab dalam family tree jadi clickable (bukan sesak inline).
+
+**Kenapa selamat pecah tanpa sentuh engine**: `CalculationResult` grouped by `HeirType` (3 anak perempuan = 1 entry share gabungan) — tapi semua waris jenis sama **selalu** dapat share sama rata (fiqh rule, bukan pengecualian), jadi bahagi `final_share`/`amount_sen` dengan headcount tepat, bukan anggaran. Pure display transform, API/engine tak berubah.
+
+**Dibina:**
+- `frontend/src/lib/faraid/splitHeirsForDisplay.ts` (baharu) — pecah entry quick-mode (nama `null`) ikut count bersih (impediment-declared rows dikira berasingan, padan `CalculationInput`'s own bucketing). Named-mode (ADR-060, dah per-individu) pass-through tanpa perubahan.
+- `frontend/src/lib/faraid/format.ts` (baharu) — `formatSen` dipindah ke sini (elak circular import bila `FaraidFamilyTree` perlu guna, sebab `FaraidResultView` sendiri import `FaraidFamilyTree`).
+- `FaraidResultView.tsx` (Senarai) — baris per-individu, label `#1`/`#2`/`#3` (founder pilih format ni). Amount kekal inline macam asal.
+- `FaraidFamilyTree.tsx` (Pokok Keluarga) — node per-individu sama, **clickable** (ikon ℹ️) — klik buka popup asbab + `"share · RM amount"` sekali. Struktur-mode preview (sebelum kira, tiada `result`) tak berubah — takda amount/rule nak tunjuk lagi masa tu.
+- `FaraidRuleExplanationModal.tsx` — extend (bukan component baharu): `amountLine?: string` (baris ringkasan atas modal, hanya diisi oleh tree call site — founder pilih ni khas untuk family tree, list view kekal tanpa) + `renderTrigger?: (onClick) => ReactNode` (benarkan seluruh tree node jadi trigger, bukan cuma butang "Mengapa bahagian ini?" macam list).
+- `FaraidCaseDetailClient.tsx` — hantar `caseHeirs`/`mode` ke `FaraidResultView` supaya splitting dapat count sebenar dari row DB.
+- **Skop sengaja terhad**: hanya case-detail page (`FaraidCaseDetailClient`) yang dapat splitting — `FaraidCalculatorForm`/`FaraidEstateWizard` (dua form pre-calculation lain, panggil `FaraidResultView` tanpa case DB) tak disentuh (prop optional, degrade macam asal) sebab founder punya ask khusus pasal case page.
+
+**Verification:** `tsc` clean, `lint` 3 error pre-existing (ThemeContext/AppSidebar, sama macam sebelum ni, zero dalam fail tersentuh). **Live browser** (case 32, lepas direcalculate — nota di bawah): Senarai tunjuk "Anak Perempuan #1/#2/#3" masing 16/81 (19.7531%); Pokok Keluarga sama + klik node buka popup "16/81 · RM 0.00" + rule explanation (`FARD-DAUGHTER-MULTIPLE-001`, `SPECIAL-AUL-001`) betul. Console bersih.
+
+**Nota data — kenapa RM tunjuk 0.00**: untuk test ni, case 32 direcalculate terus guna `FaraidController::lock()` lewat tinker (bukan klik UI — quick-mode case tiada butang "Kira semula" dalam UI case-detail page bila heir tak berubah, cuma `lock()` endpoint buat pengiraan+snapshot baharu). Ini pindahkan `net_estate_sen` case 32 dari nilai lama 50,000,000 kepada **0** — sebab `FaraidNetEstateCalculator` (estate module ADR-050) kira dari aset yang disahkan, dan case 32 tiada aset langsung, jadi dia anggap RM0 sebagai "final". **Bukan bug fitur split ni** — fraction/share semua betul (padan research), cuma RM display kosong sebab data aset case 32 sendiri tiada. Kalau nak RM demo betul, kena tambah aset lewat estate wizard (tak dibuat sesi ni, tak diminta).
+
+**Next:** founder spot-check case lain yang ada aset disahkan (RM bukan 0) untuk lihat amount split betul-betul. Kalau nak case 32 kembali ada RM demo, tambah aset via `/faraid/cases/32` punya estate wizard. Tiada ADR — presentation-layer enhancement sahaja, sama bar macam Gaji/Hibah tweak (follow-up #2) hari sama, bukan keputusan senibina baharu.
+
+## Status: **2026-08-17, same-day follow-up #3: ADR-063 BUILT — datuk+saudara §15.3/§15.4 + saudara seibu-sebapa/sebapa priority + cucu-scope-conflict guard ditutup. 232/232 Faraid test, 839/839 backend.**
+
+Founder tanya kenapa `/faraid/cases/32` `REVIEW_REQUIRED`, lepas tu minta prioritize shape tu + sambung 2 gap lain (cucu+father/grandfather/sibling, datuk+saudara+sister), dan cadangkan extract angka dari kalkulator rasmi **MAIS Selangor e-Faraid** (authority sama tepat dengan rule profile `SelangorMaisSyafiiV1`) untuk verify — bukan sekadar formula PRD teori. 2 fork research (`docs/research/faraid-efaraid-comparison.md`, `docs/research/faraid-sibling-tier-conflict.md`, 15 senario total, live lawan MAIS) + sesi grilling 3 pusingan (9 keputusan) + build. Full decision record dalam **ADR-063**, ringkasan build di sini.
+
+**Apa yang kini `CALCULATED` (bukan `REVIEW_REQUIRED`/`UNSUPPORTED_CASE` lagi):**
+- Datuk+saudara (mana-mana tier/jantina), dengan/tanpa fard heir lain (PRD §15.3's `MAX(1/6, 1/3-baki, muqasamah-baki)`, unify dengan §15.2 lama), dengan/tanpa saudara perempuan dalam pool (PRD §15.4, 2:1 Asobah Bi al-Ghairi), dengan/tanpa Mu'adah (asalkan tiada saudara perempuan serentak dengan Mu'adah).
+- Cucu (SONS_SON/SONS_DAUGHTER) gabung father/paternal grandfather/mana-mana saudara — guard lama `hasSonsChildScopeConflict()` **dibuang sepenuhnya**, bukan dikepit lagi.
+- Saudara seibu-sebapa vs sebapa (semua kombinasi tier/jantina, tanpa datuk) — guard lama `hasSiblingTierConflict()` **dibuang sepenuhnya**. Mekanik: rantaian asabah-priority sedia ada cukup untuk 5/6 shape; 1 mekanik baharu (full-sister/paternal-sister kongsi siling 2/3, "1/6 complement"/GUGUR — mirror `sonsDaughterPoolExhausted()` ADR-055/059).
+
+**Kekal `REVIEW_REQUIRED` (satu-satunya gap tinggal, sengaja)**: Mu'adah (kedua-dua tier abang) DAN saudara perempuan serentak — compose dua mekanik verified berasingan tapi gabungan sendiri tak pernah diuji live, tiada nombor.
+
+**Bug tambahan ditemui + difix semasa completeness-audit** (bukan skop asal, ditemui bila founder tanya "adakah semua kombinasi dapat keputusan"): `hasGrandfatherSiblingConflict()` dulu fire `REVIEW_REQUIRED` untuk Datuk+anak-lelaki-sebenar+saudara walaupun saudara sepatutnya senang dihijab-block oleh anak lelaki (tak perlu muqasamah pun) — difix; dan `HijabResolver`'s maternal-sibling-block loop tak sync dengan `FardResolver::isMaternalSiblingBlocked()` untuk kes cucu-sahaja — waris akan senyap hilang (bukan sekadar unsupported) — difix, PRD §28.5.
+
+**Dibina** (`backend/app/Faraid/Domain/`): `FardResolver.php` (`resolveAscendantMale`/`isAgnaticSiblingBlocked` extend `sonsSonCount`; helper baharu `paternalSisterPoolExhausted()`), `HijabResolver.php` (const + branch baharu `sonsSonCount`/`sonsDaughterCount`), `FaraidEngine.php` (`buildGrandfatherMuqasamahResult()` ditulis semula sepenuhnya — generalized §15.2+§15.3+§15.4 dalam satu function, compose terus dengan 'Aul sedia ada; guard `hasSonsChildScopeConflict`/`hasSiblingTierConflict`/`isGrandfatherBrotherOnlyMuqasamahCase` dibuang; guard baharu `hasUnverifiedGrandfatherMuadahSisterCombination()`; `VERSION` 1.1.0→1.2.0), `RuleExplanations.php` (+4 entri, count 58→62). Detail penuh + rasional setiap keputusan: **ADR-063**.
+
+**Verification:** 232/232 Faraid test (naik dari ~197), **839/839 backend test** (naik dari 828), `vendor/bin/pint` clean pada semua fail tersentuh (3 fail pre-existing lint error di fail lain tak disentuh, tak berubah). Case 32's shape diverify tepat lawan research (denominator 81, 'Aul) via test + tinker langsung terhadap data DB sebenar (net_estate_sen=50,000,000).
+
+**Next (superseded, lihat follow-up #4 di atas):** ADR-063's Consequence section (append-only, tak diedit) masih tulis "case 32 kekal `review_required`" dan "Frontend tak disentuh" — kedua-dua **dah tak tepat** selepas follow-up #4. Case 32 dah direcalculate (`calculated`, verified live) dan frontend dah disentuh (heir-splitting + clickable tree). Fail ini (bukan ADR-063 punya body) adalah current-truth source, sama prinsip ADR-049/050's Status-line precedent di bawah.
+
+## Status (previous): **2026-08-17, same-day follow-up #2: Calculator tweaks — Gaji status bands (Layak/Tak Layak @40%) + Hibah marital 5-year option. Built, tsc clean.**
 
 Founder-requested tweaks to JW calculator suite (ADR-046), both small presentation/option changes — no ADR, deviation notes recorded:
 

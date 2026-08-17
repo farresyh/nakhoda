@@ -7,10 +7,10 @@ namespace App\Faraid\Domain\Rules;
  * Platform-level deterministic content, co-located with the rule definitions
  * it explains, zero DB. One entry per rule ID the engine can emit:
  *
- * - the 44 PHP constants across FardResolver/HijabResolver/AsabahResolver/
+ * - the 47 PHP constants across FardResolver/HijabResolver/AsabahResolver/
  *   SelangorBaitulmalResiduePolicy (see RuleExplanationsTest's coverage
  *   assertion — it reflects the resolvers so this map can't drift from them);
- * - the 10 SPECIAL-* literals emitted by FaraidEngine;
+ * - the 11 SPECIAL-* literals emitted by FaraidEngine;
  * - the 4 dynamic IMPEDIMENT-{TYPE}-DISQUALIFIED-001 IDs.
  *
  * `name` is a short Malay label, `explanation` a one/two-line BM "why"
@@ -158,6 +158,16 @@ final class RuleExplanations
             'explanation' => 'Dua atau lebih saudara perempuan sebapa mendapat 2/3 secara kolektif dalam keadaan berkelayakan yang sama seperti kes tunggal (PRD §12.12).',
             'source_ids' => ['SRC-MAIS-WARIS-FARDU', 'SRC-MAIS-KFARAID'],
         ],
+        FardResolver::RULE_PATERNAL_SISTER_COMPLEMENT => [
+            'name' => 'Saudara perempuan sebapa — 1/6 (pelengkap kepada saudara perempuan seibu sebapa)',
+            'explanation' => 'Apabila hanya satu saudara perempuan seibu sebapa hadir (tiada saudara lelaki seibu sebapa/sebapa), saudara perempuan sebapa mendapat 1/6 secara kolektif — bahagian pelengkap yang melengkapkan kumpulan saudara perempuan kepada siling 2/3 al-Quran, sama mekanik dengan cucu perempuan/anak perempuan (PRD §12.12).',
+            'source_ids' => ['SRC-MAIS-KFARAID'],
+        ],
+        FardResolver::RULE_PATERNAL_SISTER_EXHAUSTED => [
+            'name' => 'Saudara perempuan sebapa — 0 (siling 2/3 sudah penuh)',
+            'explanation' => 'Apabila dua atau lebih saudara perempuan seibu sebapa hadir (tiada saudara lelaki di mana-mana golongan), mereka sudah menghabiskan siling 2/3 sendiri — saudara perempuan sebapa tiada bahagian berbaki. Exhaustion aritmetik, bukan hijab (PRD §12.12).',
+            'source_ids' => ['SRC-MAIS-KFARAID'],
+        ],
 
         // ------------------------------------------------------------ Hijab
         HijabResolver::RULE_GRANDFATHER_BLOCKED_BY_FATHER => [
@@ -184,6 +194,11 @@ final class RuleExplanations
             'name' => 'Adik-beradik terdinding oleh anak lelaki',
             'explanation' => 'Adik-beradik tidak mendapat apa-apa apabila ada anak lelaki si mati — anak lelaki ialah waris lelaki yang lebih dekat pada cabang keturunan menurun dan mendindingkan adik-beradik sepenuhnya (PRD §11.3).',
             'source_ids' => ['SRC-MAIS-KFARAID'],
+        ],
+        HijabResolver::RULE_SIBLING_BLOCKED_BY_SONS_SON => [
+            'name' => 'Adik-beradik terdinding oleh cucu lelaki',
+            'explanation' => 'Adik-beradik tidak mendapat apa-apa apabila ada cucu lelaki (anak lelaki kepada anak lelaki) si mati, walaupun tiada anak lelaki sendiri — cucu lelaki tetap waris lelaki keturunan yang mendindingkan adik-beradik sepenuhnya, sama seperti anak lelaki (PRD §11.3/§12.7).',
+            'source_ids' => ['SRC-MAIS-KFARAID', 'SRC-MUFTIWP-ASABAH'],
         ],
         HijabResolver::RULE_MATERNAL_SIBLING_BLOCKED => [
             'name' => 'Adik-beradik seibu terdinding',
@@ -278,12 +293,17 @@ final class RuleExplanations
         ],
         'SPECIAL-GRANDFATHER-SIBLINGS-MUQASAMAH-001' => [
             'name' => 'Datuk bersama adik-beradik — muqasamah',
-            'explanation' => 'Apabila datuk hadir bersama adik-beradik lelaki (seibu sebapa/sebapa) tanpa waris fardu lain, datuk mengambil bahagian yang lebih besar antara muqasamah (berkongsi seperti seorang adik-beradik) atau 1/3 tetap (PRD §15.2).',
+            'explanation' => 'Apabila datuk hadir bersama adik-beradik (seibu sebapa/sebapa, lelaki atau perempuan), datuk mengambil bahagian yang lebih besar antara 1/6 tetap, 1/3 daripada baki selepas waris fardu lain, atau muqasamah (berkongsi seperti seorang adik-beradik, saudara perempuan dikira separuh unit) (PRD §15.2/§15.3/§15.4).',
             'source_ids' => ['SRC-MAIS-KFARAID'],
         ],
         'SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001' => [
             'name' => 'Adik-beradik — baki selepas bahagian datuk',
-            'explanation' => 'Apabila datuk mengambil bahagian muqasamah/1/3, adik-beradik lelaki yang hadir mengambil baki yang tinggal sebagai asabah (PRD §15.2).',
+            'explanation' => 'Apabila datuk mengambil bahagiannya (1/6, 1/3-baki, atau muqasamah), adik-beradik yang hadir mengambil apa yang tinggal — lelaki sebagai asabah bi al-nafsi/bi al-ghairi, saudara perempuan tunggal (tiada saudara lelaki golongan sama) sebagai asabah bi al-ghairi diasobahkan oleh datuk (PRD §15.2/§15.3/§15.4).',
+            'source_ids' => ['SRC-MAIS-KFARAID'],
+        ],
+        'SPECIAL-SIBLING-PATERNAL-TIER-BLOCKED-001' => [
+            'name' => 'Adik-beradik sebapa terdinding oleh golongan seibu sebapa',
+            'explanation' => 'Apabila adik-beradik seibu sebapa (lelaki atau perempuan) sudah mengambil peranan asabah/baki, golongan sebapa (lelaki atau perempuan) tidak mendapat apa-apa — keutamaan golongan seibu sebapa menghabiskan baki sebelum giliran golongan sebapa. Ini exhaustion keutamaan, bukan hijab total (PRD §12.11/§12.12).',
             'source_ids' => ['SRC-MAIS-KFARAID'],
         ],
         'SPECIAL-AKDARIYYAH-HUSBAND-001' => [

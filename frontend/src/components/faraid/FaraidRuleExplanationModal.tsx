@@ -18,7 +18,19 @@ import { ApiError, FaraidRuleExplanation, getFaraidRuleExplanations } from "@/li
 // that emits rules this register hasn't been extended for yet) degrades to
 // showing just the raw ID rather than crashing — same fail-safe as the old
 // expander, but now the normal case is an actual explanation.
-export default function FaraidRuleExplanationModal({ ruleIds }: { ruleIds: string[] }) {
+export default function FaraidRuleExplanationModal({
+  ruleIds,
+  amountLine,
+  renderTrigger,
+}: {
+  ruleIds: string[];
+  // Family-tree call site (founder request) — the node itself is the
+  // trigger and shows the RM amount + share inside this same popup rather
+  // than cluttering the tree node with an always-visible amount badge. List
+  // view keeps its own inline amount (unaffected), so this stays optional.
+  amountLine?: string;
+  renderTrigger?: (onClick: () => void) => React.ReactNode;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [explanations, setExplanations] = useState<Record<string, FaraidRuleExplanation> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,13 +56,17 @@ export default function FaraidRuleExplanationModal({ ruleIds }: { ruleIds: strin
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="text-theme-xs font-medium text-brand-800 hover:underline dark:text-brand-500"
-      >
-        Mengapa bahagian ini?
-      </button>
+      {renderTrigger ? (
+        renderTrigger(() => setIsOpen(true))
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          className="text-theme-xs font-medium text-brand-800 hover:underline dark:text-brand-500"
+        >
+          Mengapa bahagian ini?
+        </button>
+      )}
       <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} size="lg" showCloseButton={false}>
         <div className="p-6">
           <div className="mb-4 flex items-center justify-between">
@@ -64,6 +80,12 @@ export default function FaraidRuleExplanationModal({ ruleIds }: { ruleIds: strin
               <X size={18} />
             </button>
           </div>
+
+          {amountLine && (
+            <div className="mb-4 rounded-lg border border-brand-500/30 bg-brand-50 px-3 py-2 text-theme-sm font-semibold text-brand-900 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-400">
+              {amountLine}
+            </div>
+          )}
 
           {error ? (
             <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">

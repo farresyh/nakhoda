@@ -604,26 +604,162 @@ class FaraidEngineTest extends TestCase
     }
 
     /**
-     * A sister involved in a grandfather+sibling combination stays
-     * REVIEW_REQUIRED — no golden number is verified for that shape (only
-     * the exact Akdariyyah case is), so it is not guessed.
+     * docs/research/faraid-efaraid-comparison.md §3a's paternal-sister
+     * mirror (§15.4 sister-weighted pool applies to either sibling tier
+     * symmetrically): grandfather alone with a paternal sister, no brother,
+     * no other fard heir — grandfather 2/3, sister 1/3 (Asobah Bi al-Ghairi,
+     * 2:1 weighting).
      */
-    public function test_grandfather_with_a_sister_present_stays_review_required(): void
+    public function test_grandfather_with_a_sister_present_now_computes_for_real(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
             new HeirInput(HeirType::PATERNAL_SISTER, 1),
         ]);
 
-        $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(2, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_SISTER)->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
     }
 
-    public function test_grandfather_with_other_fard_heir_present_stays_review_required(): void
+    /**
+     * docs/research/faraid-efaraid-comparison.md §15.3's MAX(1/6, 1/3 of
+     * residue, muqasamah of residue) formula, PRD-verbatim from MAIS:
+     * daughter's 1/2 fard leaves 1/2 residue; grandfather's MAX picks 1/4
+     * (1/3-of-residue and muqasamah both tie at 1/4 here — pool is
+     * grandfather+1 brother, muqasamah unit = 1/2 of the 1/2 residue);
+     * full brother takes the remaining 1/4 as ordinary asabah.
+     */
+    public function test_grandfather_with_other_fard_heir_present_now_computes_for_real(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
             new HeirInput(HeirType::FULL_BROTHER, 1),
             new HeirInput(HeirType::DAUGHTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(1, 4)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(1, 4)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-efaraid-comparison.md §1 — case 32's exact
+     * shape, the case that started this build: wife/3 daughters/grandmother
+     * already consume the nominal estate before 'Aul, so grandfather falls
+     * back to his 1/6 floor and the brother gets nothing (no "1/3 baki"
+     * fallback the way grandfather has). 'Aul then scales everything
+     * (nominal 27/24) down to exactly 1 (denominator 81 after the 3-way
+     * daughter split).
+     */
+    public function test_grandfather_sibling_case_32_shape_computes_for_real_with_aul(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::WIFE, 1),
+            new HeirInput(HeirType::DAUGHTER, 3),
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::MATERNAL_GRANDMOTHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ], 50_000_000);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('AUL', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::WIFE)->equals(Rational::of(9, 81)));
+        $this->assertTrue($this->shareFor($result, HeirType::MATERNAL_GRANDMOTHER)->equals(Rational::of(12, 81)));
+        // Collective total for all 3 daughters — 16/81 EACH per the
+        // research doc's per-person breakdown (48/81 = 16/27 collective).
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(48, 81)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(12, 81)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::zero()));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-efaraid-comparison.md §2 — grandfather + brother
+     * + mother only (1 sibling present, mother keeps her normal 1/3):
+     * residue 2/3, muqasamah (1/3 of the whole estate) beats both 1/6 fixed
+     * and 1/3-of-residue (2/9) — opposite branch from case 32, same formula.
+     */
+    public function test_grandfather_sibling_mother_only_muqasamah_wins(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(1, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(1, 3)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-efaraid-comparison.md §3b — grandfather + full
+     * brother + full sister, no other fard heir: pool weight 5 (grandfather
+     * 2, brother 2, sister 1) — muqasamah (2/5) beats 1/3, remaining 3/5
+     * splits 2:1 between brother and sister.
+     */
+    public function test_grandfather_full_brother_and_full_sister_muqasamah(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::FULL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(2, 5)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(2, 5)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(1, 5)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-efaraid-comparison.md §6a (Q4 follow-up) —
+     * Mu'adah (both brother tiers) plus a mother present at the same time:
+     * 2 siblings present reduces mother to 1/6 (raw sibling count, before
+     * Mu'adah's own final-priority block). Grandfather's MAX ties between
+     * 1/3-of-residue and muqasamah (both 5/18); the full brother absorbs
+     * the rest, the paternal brother is blocked by the stronger full tier.
+     */
+    public function test_grandfather_muadah_with_mother_present(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::MOTHER, 1),
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::PATERNAL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertContains('MUADAH', $result->caseFlags);
+        $this->assertTrue($this->shareFor($result, HeirType::MOTHER)->equals(Rational::of(1, 6)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(5, 18)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(5, 9)));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_BROTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FULL_BROTHER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * The one grandfather+sibling shape with no verified number: Mu'adah
+     * (both brother tiers) AND a sister present simultaneously.
+     */
+    public function test_grandfather_muadah_with_sister_present_stays_review_required(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::PATERNAL_BROTHER, 1),
+            new HeirInput(HeirType::FULL_SISTER, 1),
         ]);
 
         $this->assertSame(CalculationStatus::REVIEW_REQUIRED, $result->status);
@@ -655,14 +791,169 @@ class FaraidEngineTest extends TestCase
         $this->assertSame([], Invariants::check($result));
     }
 
-    public function test_full_and_paternal_siblings_coexisting_without_grandfather_is_unsupported(): void
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §1 — full brother takes
+     * everything as sole asabah, paternal brother fully excluded (priority
+     * exhaustion, not hijab hirman, but still recorded — PRD §28.5).
+     */
+    public function test_full_brother_excludes_paternal_brother_without_grandfather(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::FULL_BROTHER, 1),
             new HeirInput(HeirType::PATERNAL_BROTHER, 1),
         ]);
 
-        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::one()));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_BROTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FULL_BROTHER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §2 — the "1/6
+     * complement": one full sister (fard-only, no full brother) leaves 1/6
+     * room under the classical 2/3 female-sibling ceiling; paternal sister
+     * completes it. No asabah heir exists in this shape, so the remaining
+     * 2/6 goes to Baitulmal.
+     */
+    public function test_full_sister_paternal_sister_complement(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_SISTER, 1),
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_SISTER)->equals(Rational::of(1, 6)));
+        $this->assertSame('BAITULMAL', $result->residueRecipient);
+        $this->assertTrue($result->residueShare->equals(Rational::of(2, 6)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §3 — 2+ full sisters
+     * already exhaust the 2/3 ceiling themselves ("GUGUR" per MAIS's own
+     * label) — paternal sister gets zero, recorded BLOCKED (arithmetic
+     * exhaustion, not hijab), same framing as sonsDaughterPoolExhausted().
+     */
+    public function test_two_full_sisters_exhaust_ceiling_paternal_sister_blocked(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_SISTER, 2),
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(2, 3)));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_SISTER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FULL_SISTER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §4 — no full brother:
+     * full sister stays fard-only (1/2), paternal brother is the ordinary
+     * next-in-line asabah heir and takes the entire residue, uncapped by
+     * any ceiling.
+     */
+    public function test_full_sister_fard_paternal_brother_takes_residue(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_SISTER, 1),
+            new HeirInput(HeirType::PATERNAL_BROTHER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_BROTHER)->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §5 — full brother alone
+     * takes everything; a paternal sister (either sex's tier) is fully
+     * excluded the same way case 1's paternal brother is.
+     */
+    public function test_full_brother_excludes_paternal_sister(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::one()));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_SISTER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FULL_BROTHER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * docs/research/faraid-sibling-tier-conflict.md §6 — a lone full sister
+     * promoted to Asabah Ma'al Ghairi by a qualifying daughter takes the
+     * entire residue herself; paternal sister is excluded the same way as
+     * when full-tier occupies the ordinary asabah role.
+     */
+    public function test_daughter_full_sister_ma_al_ghairi_excludes_paternal_sister(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::DAUGHTER, 1),
+            new HeirInput(HeirType::FULL_SISTER, 1),
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(1, 2)));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::PATERNAL_SISTER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::FULL_SISTER, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
+    }
+
+    /**
+     * Hand-traced (not MAIS-tested) dense 4-way combo flagged in
+     * docs/research/faraid-sibling-tier-conflict.md's closing note: full
+     * brother + full sister + paternal brother + paternal sister all at
+     * once. Derived directly from cases 1+5 above (a full brother present
+     * fully occupies the asabah role, excluding BOTH paternal types
+     * regardless of what else is in the paternal tier) — full brother+full
+     * sister pair 2:1 on the residue, both paternal siblings blocked.
+     */
+    public function test_dense_four_way_sibling_tier_combination(): void
+    {
+        $result = $this->calculate(DeceasedGender::MALE, [
+            new HeirInput(HeirType::FULL_BROTHER, 1),
+            new HeirInput(HeirType::FULL_SISTER, 1),
+            new HeirInput(HeirType::PATERNAL_BROTHER, 1),
+            new HeirInput(HeirType::PATERNAL_SISTER, 1),
+        ]);
+
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_BROTHER)->equals(Rational::of(2, 3)));
+        $this->assertTrue($this->shareFor($result, HeirType::FULL_SISTER)->equals(Rational::of(1, 3)));
+
+        $blockedBrother = $this->blockedEntryFor($result, HeirType::PATERNAL_BROTHER);
+        $this->assertNotNull($blockedBrother);
+        $this->assertTrue($blockedBrother->finalShare->isZero());
+
+        $blockedSister = $this->blockedEntryFor($result, HeirType::PATERNAL_SISTER);
+        $this->assertNotNull($blockedSister);
+        $this->assertTrue($blockedSister->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
     }
 
     /**
@@ -1124,43 +1415,72 @@ class FaraidEngineTest extends TestCase
     }
 
     /**
-     * GT-SONSDAUGHTER-012 (ADR-059 scope guard): the guard was narrowed, not
-     * removed — paternal-grandfather (and by symmetry father/sibling) + cucu
-     * stays UNSUPPORTED_CASE, since those interactions aren't golden-tested.
+     * GT-SONSDAUGHTER-012, revised: docs/research/faraid-efaraid-
+     * comparison.md §4a — grandfather + a lone son's daughter now computes
+     * for real (the old blanket cucu-scope guard is gone). No new
+     * interaction logic needed — it's the exact same ascendant-male formula
+     * already used for grandfather+real-daughter: cucu perempuan 1/2 fard,
+     * grandfather 1/6 fixed + 1/3 residue as asabah = 1/2 total.
      */
-    public function test_gt_sonsdaughter_012_grandfather_cucu_still_unsupported(): void
+    public function test_gt_sonsdaughter_012_grandfather_cucu_now_computes_for_real(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::PATERNAL_GRANDFATHER, 1),
             new HeirInput(HeirType::SONS_DAUGHTER, 1),
         ]);
 
-        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::PATERNAL_GRANDFATHER)->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
     }
 
     /**
-     * ADR-055 slice 1's scope boundary that stays (the daughter interaction
-     * moved into supported scope in ADR-059): combinations research didn't
-     * verify stay UNSUPPORTED_CASE rather than silently guessing.
+     * Hand-traced (not MAIS-tested — the MAIS pass this session tested
+     * father+cucu only combined WITH a grandfather-analogous shape, not
+     * father alone; this sub-case is derived, not live-verified, per the
+     * cucu-scope-conflict closure): father + a lone son's daughter, no
+     * other heir. FardResolver::resolveAscendantMale()'s FATHER branch is
+     * the exact same code path as the grandfather one, female-descendant-
+     * only → 1/6 fixed + residue as asabah, same shape as father+real-
+     * daughter (already-supported combo since ADR-059).
      */
-    public function test_sons_daughter_with_father_is_unsupported_this_slice(): void
+    public function test_sons_daughter_with_father_now_computes_for_real(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::FATHER, 1),
             new HeirInput(HeirType::SONS_DAUGHTER, 1),
         ]);
 
-        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_DAUGHTER)->equals(Rational::of(1, 2)));
+        $this->assertTrue($this->shareFor($result, HeirType::FATHER)->equals(Rational::of(1, 2)));
+        $this->assertSame([], Invariants::check($result));
     }
 
-    public function test_sons_son_with_full_brother_is_unsupported_this_slice(): void
+    /**
+     * Hand-traced (not MAIS-tested — mirrors docs/research/faraid-efaraid-
+     * comparison.md §4b/§6c's confirmed mechanism minus the grandfather):
+     * a son's son fully hijab-blocks a full brother (HijabResolver, same
+     * rule as a real son) before any asabah competition, then takes the
+     * entire residue himself as sole asabah — no ascendant present here at
+     * all, so nothing else to compute.
+     */
+    public function test_sons_son_with_full_brother_now_computes_for_real(): void
     {
         $result = $this->calculate(DeceasedGender::MALE, [
             new HeirInput(HeirType::FULL_BROTHER, 1),
             new HeirInput(HeirType::SONS_SON, 1),
         ]);
 
-        $this->assertSame(CalculationStatus::UNSUPPORTED_CASE, $result->status);
+        $this->assertSame(CalculationStatus::CALCULATED, $result->status);
+        $this->assertTrue($this->shareFor($result, HeirType::SONS_SON)->equals(Rational::one()));
+
+        $blocked = $this->blockedEntryFor($result, HeirType::FULL_BROTHER);
+        $this->assertNotNull($blocked);
+        $this->assertSame(HeirType::SONS_SON, $blocked->blockedBy);
+        $this->assertTrue($blocked->finalShare->isZero());
+        $this->assertSame([], Invariants::check($result));
     }
 
     /**

@@ -176,6 +176,8 @@ export default function FaraidCaseDetailClient({ caseId }: { caseId: number }) {
             result={latestSnapshot.result_json}
             netEstateStatus={faraidCase.net_estate_status}
             deceasedGender={faraidCase.deceased_gender}
+            caseHeirs={faraidCase.heirs}
+            mode={faraidCase.mode}
           />
         </ComponentCard>
       ) : (

@@ -8,24 +8,36 @@ use App\Faraid\Domain\Rules\FardShare;
 use App\Faraid\Domain\Rules\HijabResolver;
 
 /**
- * Gate 4 scope: Gate 2/3's Main + secondary heirs, plus four named special
+ * Gate 4+ scope: Gate 2/3's Main + secondary heirs, plus five named special
  * cases — Akdariyyah (behind a disabled-by-default flag, PRD §18),
- * grandfather-with-siblings muqasamah (PRD §15, including Mu'adah),
- * Musytarikah (PRD §17), and Umariyyatain (PRD §16). Each is scoped to
- * exactly the pattern this session has a verified formula/golden number
- * for — anything shaped similarly but outside that verified scope still
- * fails safely to REVIEW_REQUIRED/UNSUPPORTED_CASE rather than guessing:
+ * grandfather-with-siblings muqasamah (PRD §15, including Mu'adah and the
+ * §15.3 "with other fard heirs" / §15.4 sister-weighted comparison),
+ * full/paternal sibling-tier priority (PRD §12.11/§12.12), Musytarikah
+ * (PRD §17), and Umariyyatain (PRD §16). Each is scoped to exactly the
+ * pattern this session (or an earlier one) has a verified formula/golden
+ * number for — anything shaped similarly but outside that verified scope
+ * still fails safely to REVIEW_REQUIRED/UNSUPPORTED_CASE rather than
+ * guessing:
  *
- * - Grandfather+siblings is only computed for real when NO other fard heir
- *   is present and NO sister is involved (PRD §15.2's "without other fard
- *   heirs" branch, matching FT-009/010/011 exactly). §15.3's three-way
- *   comparison (with other fard heirs) and any sister-involving grandfather
- *   combination outside the exact Akdariyyah shape stay REVIEW_REQUIRED —
- *   this session has no verified numbers for either.
- * - A full+paternal sibling tier coexisting WITHOUT a grandfather present
- *   remains this engine's own scope cut (UNSUPPORTED_CASE, unchanged from
- *   Gate 3) — WITH a grandfather, PRD §15.5/§15.6 (Mu'adah) explicitly
- *   covers that exact coexistence, so it's handled for real instead.
+ * - Grandfather+siblings computes for real for the full §15.2 (no other
+ *   fard heir)/§15.3 (with other fard heirs) range, and admits sisters into
+ *   the muqasamah pool at half a brother's weight (§15.4, Asobah Bi
+ *   al-Ghairi) — verified live against MAIS Selangor e-Faraid,
+ *   docs/research/faraid-efaraid-comparison.md. The one shape still left
+ *   REVIEW_REQUIRED: BOTH full and paternal brother tiers present (Mu'adah)
+ *   simultaneously with ANY sister also present — composing Mu'adah's
+ *   temporary-counting mechanic with sister-weighting at the same time was
+ *   never tested live, so it isn't guessed (see hasGrandfatherSiblingConflict).
+ * - Full+paternal sibling tier coexistence (no grandfather) computes for
+ *   real via the ordinary asabah-priority chain plus a new full-sister/
+ *   paternal-sister 2/3-ceiling-sharing mechanic (mirroring
+ *   FardResolver::sonsDaughterPoolExhausted()) — verified live,
+ *   docs/research/faraid-sibling-tier-conflict.md.
+ * - Son's son / son's daughter (cucu) combined with father, paternal
+ *   grandfather, or any sibling tier now composes correctly too (the old
+ *   hasSonsChildScopeConflict() blanket guard is gone) — FardResolver's
+ *   ascendant-male formula and HijabResolver's sibling-block both treat a
+ *   son's son as a male-line descendant, same as a real son.
  */
 final class FaraidEngine
 {
@@ -36,7 +48,14 @@ final class FaraidEngine
      * that actually produced it, independent of the rule profile's own
      * version (RuleProfile::$version).
      */
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.2.0';
+
+    // Reused for both the grandfather-muqasamah Mu'adah case and the
+    // no-grandfather sibling-tier case below — same underlying mechanic
+    // (a stronger full-tier sibling already occupying the asabah/residue
+    // role blocks the weaker paternal tier entirely, not a hijab rule
+    // against a specific blocker like father/son).
+    private const RULE_PATERNAL_SIBLING_TIER_BLOCKED = 'SPECIAL-SIBLING-PATERNAL-TIER-BLOCKED-001';
 
     /** @var HeirType[] */
     private const SUPPORTED_TYPES = [
@@ -45,9 +64,6 @@ final class FaraidEngine
         HeirType::PATERNAL_GRANDFATHER, HeirType::PATERNAL_GRANDMOTHER, HeirType::MATERNAL_GRANDMOTHER,
         HeirType::FULL_BROTHER, HeirType::PATERNAL_BROTHER, HeirType::MATERNAL_BROTHER,
         HeirType::FULL_SISTER, HeirType::PATERNAL_SISTER, HeirType::MATERNAL_SISTER,
-        // ADR-055 slice 1 — "supported" here only means past the type gate;
-        // hasSonsChildScopeConflict() below still fails safe to
-        // UNSUPPORTED_CASE for the combinations this slice didn't verify.
         HeirType::SONS_SON, HeirType::SONS_DAUGHTER,
     ];
 
@@ -212,15 +228,6 @@ final class FaraidEngine
     {
         $facts = FactsBuilder::build($input);
 
-        if (self::hasSonsChildScopeConflict($facts)) {
-            return new CalculationResult(
-                status: CalculationStatus::UNSUPPORTED_CASE,
-                profile: $profile->key,
-                profileVersion: $profile->version,
-                warnings: ["Son's son/son's daughter combined with a father, paternal grandfather, or any sibling is not yet supported — only the isolated and daughter-combined patterns (spouse/mother/grandmother/son's-son/son's-daughter/daughter) are verified by this engine version (PRD §12.7, ADR-055 slice 1 + ADR-059 slice 2)."],
-            );
-        }
-
         if (self::isAkdariyyahPattern($input, $facts)) {
             if (! $profile->akdariyyahEnabled) {
                 return new CalculationResult(
@@ -235,26 +242,17 @@ final class FaraidEngine
             return self::buildAkdariyyahResult($profile, $facts, $input->netEstateSen);
         }
 
-        if (self::isGrandfatherBrotherOnlyMuqasamahCase($input, $facts)) {
-            return self::buildGrandfatherMuqasamahResult($profile, $facts, $input->netEstateSen);
-        }
-
-        if (! $facts->hasPaternalGrandfather && self::hasSiblingTierConflict($facts)) {
-            return new CalculationResult(
-                status: CalculationStatus::UNSUPPORTED_CASE,
-                profile: $profile->key,
-                profileVersion: $profile->version,
-                warnings: ['Full and paternal siblings coexisting is not yet supported — the priority interaction between them is not modelled by this engine version.'],
-            );
-        }
-
-        if (self::hasGrandfatherSiblingConflict($facts)) {
+        if (self::hasUnverifiedGrandfatherMuadahSisterCombination($facts)) {
             return new CalculationResult(
                 status: CalculationStatus::REVIEW_REQUIRED,
                 profile: $profile->key,
                 profileVersion: $profile->version,
-                warnings: ['Paternal grandfather coexists with a sibling in a shape this engine version does not yet compute for real (a sister is involved, or other fard heirs are also present — PRD §15.3), so it is not silently guessed.'],
+                warnings: ["Paternal grandfather with both full and paternal sibling tiers present (Mu'adah) AND a sister also present is not yet computed for real — composing Mu'adah's temporary-counting mechanic with sister-weighting at the same time has no verified number, so it is not silently guessed (PRD §15.4/§15.5/§15.6)."],
             );
+        }
+
+        if (self::hasGrandfatherSiblingConflict($facts)) {
+            return self::buildGrandfatherMuqasamahResult($profile, $facts, $input->netEstateSen);
         }
 
         if (self::isMusytarikahPattern($facts)) {
@@ -280,6 +278,21 @@ final class FaraidEngine
                 finalShare: Rational::zero(),
                 blockedBy: HeirType::DAUGHTER,
                 ruleIds: [FardResolver::RULE_SONS_DAUGHTER_EXHAUSTED],
+            );
+        }
+
+        // docs/research/faraid-sibling-tier-conflict.md §3 — mirrors the
+        // sonsDaughterPoolExhausted() record above one tier over: 2+ full
+        // sisters already consumed the 2/3 ceiling themselves, so paternal
+        // sister(s) get zero — arithmetic exhaustion, not hijab, but still
+        // recorded (never hide blocked heirs, PRD §28.5).
+        if (FardResolver::paternalSisterPoolExhausted($facts)) {
+            $blockedHeirs[] = new HeirResult(
+                heirType: HeirType::PATERNAL_SISTER,
+                status: HeirStatus::BLOCKED,
+                finalShare: Rational::zero(),
+                blockedBy: HeirType::FULL_SISTER,
+                ruleIds: [FardResolver::RULE_PATERNAL_SISTER_EXHAUSTED],
             );
         }
 
@@ -317,38 +330,120 @@ final class FaraidEngine
     }
 
     /**
-     * PRD §15.2/§15.4-§15.6, verified against FT-009/FT-010/FT-011 (Mu'adah)
-     * exactly. Grandfather "participates as if a brother" — the muqasamah
-     * pool is grandfather + every full/paternal brother present, compared
-     * against the fixed 1/3-of-total alternative. Whichever tier is
-     * present takes the residue; if both tiers coexist, the paternal tier
-     * was only "temporarily counted" for the comparison and gets nothing
-     * once the full tier reclaims normal priority (§15.5/§15.6).
+     * PRD §15.2 (no other fard heir)/§15.3 (with other fard heirs)/§15.4
+     * (sister-weighted pool)/§15.5-§15.6 (Mu'adah), verified against
+     * FT-009/FT-010/FT-011 plus docs/research/faraid-efaraid-comparison.md
+     * (case 32, the mother+brother variant, the sister-alone and
+     * brother+sister variants, and the Mu'adah+mother variant). Grandfather
+     * "participates as if a brother": pool weight = grandfather(2) + each
+     * full/paternal brother(2) + each full/paternal sister(1, Asobah Bi
+     * al-Ghairi). §15.2 is the residueAfterFard===1 special case of the
+     * same MAX(...) formula (1/6 can never uniquely win against 1/3 when
+     * residueAfterFard===1, so this reduces exactly to the old
+     * max(muqasamah, 1/3) — verified unchanged against FT-009/010).
+     *
+     * Full/paternal sisters are excluded from "other fard heirs" below
+     * (unlike an ordinary fard-only sister) — they're pooled here instead,
+     * matching MAIS's own treatment (a lone sister isn't fard 1/2, she's
+     * asabah'd BY the grandfather at 2:1).
      */
     private static function buildGrandfatherMuqasamahResult(RuleProfile $profile, Facts $facts, ?int $netEstateSen): CalculationResult
     {
-        $poolCount = 1 + $facts->fullBrotherCount + $facts->paternalBrotherCount;
-        $muqasamahShare = Rational::of(1, $poolCount);
-        $fixedShare = Rational::of(1, 3);
-        $grandfatherShare = $muqasamahShare->compare($fixedShare) >= 0 ? $muqasamahShare : $fixedShare;
+        $otherFardShares = array_values(array_filter(
+            FardResolver::resolve($facts),
+            fn (FardShare $share) => ! in_array($share->heirType, [HeirType::PATERNAL_GRANDFATHER, HeirType::FULL_SISTER, HeirType::PATERNAL_SISTER], true),
+        ));
 
-        $residue = Rational::one()->subtract($grandfatherShare);
+        $otherFardTotal = Rational::zero();
+        foreach ($otherFardShares as $share) {
+            $otherFardTotal = $otherFardTotal->add($share->share);
+        }
+        $residueAfterFard = Rational::one()->subtract($otherFardTotal);
 
-        $heirs = [
-            new HeirResult(HeirType::PATERNAL_GRANDFATHER, HeirStatus::ELIGIBLE, ShareMethod::SPECIAL, finalShare: $grandfatherShare, ruleIds: ['SPECIAL-GRANDFATHER-SIBLINGS-MUQASAMAH-001']),
-        ];
+        $poolWeight = 2 + $facts->fullBrotherCount * 2 + $facts->fullSisterCount
+            + $facts->paternalBrotherCount * 2 + $facts->paternalSisterCount;
+
+        $grandfatherShare = Rational::of(1, 6)
+            ->max(Rational::of(1, 3)->multiply($residueAfterFard))
+            ->max(Rational::of(2, $poolWeight)->multiply($residueAfterFard));
+
+        // Can't go negative: the grandfather's fixed-floor/1-3-of-residue
+        // terms may exceed what's actually left once other fard heirs are
+        // paid (docs/research/faraid-efaraid-comparison.md §1, case 32) —
+        // the sibling pool simply gets zero in that shape, and the resulting
+        // over-1 nominal total is exactly what the existing 'Aul step below
+        // corrects, same mechanism as any other oversubscribed fard set.
+        $siblingResidue = $residueAfterFard->compare($grandfatherShare) > 0
+            ? $residueAfterFard->subtract($grandfatherShare)
+            : Rational::zero();
+
+        $nominalShares = $otherFardShares;
+        $nominalShares[] = new FardShare(HeirType::PATERNAL_GRANDFATHER, $grandfatherShare, 'SPECIAL-GRANDFATHER-SIBLINGS-MUQASAMAH-001');
+
         $blockedHeirs = [];
+        $caseFlags = ($facts->fullBrotherCount > 0 && $facts->paternalBrotherCount > 0) ? [SpecialCase::MUADAH->value] : [];
 
         if ($facts->fullBrotherCount > 0) {
-            $heirs[] = new HeirResult(HeirType::FULL_BROTHER, HeirStatus::ELIGIBLE, ShareMethod::ASABAH_BI_AL_NAFSI, finalShare: $residue, ruleIds: ['SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001']);
-            if ($facts->paternalBrotherCount > 0) {
-                $blockedHeirs[] = new HeirResult(HeirType::PATERNAL_BROTHER, HeirStatus::BLOCKED, finalShare: Rational::zero(), blockedBy: HeirType::FULL_BROTHER, ruleIds: [HijabResolver::RULE_SIBLING_BLOCKED_BY_FATHER]);
+            foreach (AsabahResolver::allocateAgnaticPair(HeirType::FULL_BROTHER, $facts->fullBrotherCount, HeirType::FULL_SISTER, $facts->fullSisterCount, $siblingResidue) as $typeValue => $share) {
+                $nominalShares[] = new FardShare(HeirType::from($typeValue), $share, 'SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001');
             }
-        } else {
-            $heirs[] = new HeirResult(HeirType::PATERNAL_BROTHER, HeirStatus::ELIGIBLE, ShareMethod::ASABAH_BI_AL_NAFSI, finalShare: $residue, ruleIds: ['SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001']);
+            if ($facts->paternalBrotherCount > 0) {
+                $blockedHeirs[] = new HeirResult(HeirType::PATERNAL_BROTHER, HeirStatus::BLOCKED, finalShare: Rational::zero(), blockedBy: HeirType::FULL_BROTHER, ruleIds: [self::RULE_PATERNAL_SIBLING_TIER_BLOCKED]);
+            }
+        } elseif ($facts->fullSisterCount > 0) {
+            $nominalShares[] = new FardShare(HeirType::FULL_SISTER, $siblingResidue, 'SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001');
+        } elseif ($facts->paternalBrotherCount > 0) {
+            foreach (AsabahResolver::allocateAgnaticPair(HeirType::PATERNAL_BROTHER, $facts->paternalBrotherCount, HeirType::PATERNAL_SISTER, $facts->paternalSisterCount, $siblingResidue) as $typeValue => $share) {
+                $nominalShares[] = new FardShare(HeirType::from($typeValue), $share, 'SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001');
+            }
+        } elseif ($facts->paternalSisterCount > 0) {
+            $nominalShares[] = new FardShare(HeirType::PATERNAL_SISTER, $siblingResidue, 'SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001');
         }
 
-        $caseFlags = ($facts->fullBrotherCount > 0 && $facts->paternalBrotherCount > 0) ? [SpecialCase::MUADAH->value] : [];
+        $nominalTotal = Rational::zero();
+        foreach ($nominalShares as $share) {
+            $nominalTotal = $nominalTotal->add($share->share);
+        }
+
+        if ($nominalTotal->compare(Rational::one()) > 0) {
+            $aulResult = self::buildAulResult($profile, $nominalShares, $nominalTotal, $blockedHeirs, $netEstateSen);
+
+            return new CalculationResult(
+                status: $aulResult->status,
+                profile: $aulResult->profile,
+                profileVersion: $aulResult->profileVersion,
+                heirs: $aulResult->heirs,
+                blockedHeirs: $aulResult->blockedHeirs,
+                caseFlags: [...$aulResult->caseFlags, ...$caseFlags],
+                netEstateSen: $aulResult->netEstateSen,
+            );
+        }
+
+        $heirs = [];
+        foreach ($nominalShares as $share) {
+            $method = match (true) {
+                $share->heirType === HeirType::PATERNAL_GRANDFATHER => ShareMethod::SPECIAL,
+                in_array($share->heirType, [HeirType::FULL_SISTER, HeirType::PATERNAL_SISTER], true) => ShareMethod::ASABAH_BI_AL_GHAIRI,
+                in_array($share->heirType, [HeirType::FULL_BROTHER, HeirType::PATERNAL_BROTHER], true) => ShareMethod::ASABAH_BI_AL_NAFSI,
+                default => ShareMethod::FARD,
+            };
+            $heirs[] = new HeirResult(
+                heirType: $share->heirType,
+                status: HeirStatus::ELIGIBLE,
+                method: $method,
+                originalShare: $share->share,
+                finalShare: $share->share,
+                ruleIds: [$share->ruleId],
+            );
+        }
+
+        $residueRecipient = null;
+        $residueShare = null;
+        if (! $nominalTotal->isOne()) {
+            $allocation = $profile->residuePolicy->allocate(Rational::one()->subtract($nominalTotal), $heirs);
+            $residueRecipient = $allocation->recipient;
+            $residueShare = $allocation->share;
+        }
 
         return new CalculationResult(
             status: CalculationStatus::CALCULATED,
@@ -357,6 +452,8 @@ final class FaraidEngine
             heirs: $heirs,
             blockedHeirs: $blockedHeirs,
             caseFlags: $caseFlags,
+            residueRecipient: $residueRecipient,
+            residueShare: $residueShare,
             netEstateSen: $netEstateSen,
         );
     }
@@ -521,9 +618,9 @@ final class FaraidEngine
         // daughter WITHOUT a son's son is a pure fard heir (FardResolver
         // above already gave her 1/2 or 2/3), never asabah on her own, same
         // asymmetry as DAUGHTER vs SON+DAUGHTER. Only reachable when SON is
-        // absent (hasSonsChildScopeConflict() doesn't exclude SON+son's-
-        // child — HijabResolver's block handles that instead), so this
-        // never double-fires against $sonDaughterAllocation above.
+        // absent — a real SON blocks son's-son/son's-daughter entirely via
+        // HijabResolver, so this never double-fires against
+        // $sonDaughterAllocation above.
         if (! $residueAbsorbed && $facts->sonsSonCount > 0) {
             $allocation = AsabahResolver::allocateAgnaticPair(HeirType::SONS_SON, $facts->sonsSonCount, HeirType::SONS_DAUGHTER, $facts->sonsDaughterCount, $residue);
             self::pushAgnaticPairResult(
@@ -541,6 +638,19 @@ final class FaraidEngine
                 $allocation = AsabahResolver::allocateAgnaticPair(HeirType::FULL_BROTHER, $facts->fullBrotherCount, HeirType::FULL_SISTER, $facts->fullSisterCount, $residue);
                 self::pushAgnaticPairResult($heirs, $allocation, HeirType::FULL_BROTHER, AsabahResolver::RULE_FULL_BROTHER_ALONE, AsabahResolver::RULE_FULL_SIBLING_PAIR);
                 $residueAbsorbed = true;
+
+                // docs/research/faraid-sibling-tier-conflict.md §1/§5/§6 — a
+                // full-tier sibling occupying the asabah role (here, asabah
+                // bi al-nafsi/bi al-ghairi) fully excludes the paternal tier
+                // (either sex) — priority exhaustion, not hijab hirman, but
+                // still recorded so the heir is never silently dropped
+                // (PRD §28.5).
+                if ($facts->paternalBrotherCount > 0) {
+                    $blockedHeirs[] = new HeirResult(HeirType::PATERNAL_BROTHER, HeirStatus::BLOCKED, finalShare: Rational::zero(), blockedBy: HeirType::FULL_BROTHER, ruleIds: [self::RULE_PATERNAL_SIBLING_TIER_BLOCKED]);
+                }
+                if ($facts->paternalSisterCount > 0) {
+                    $blockedHeirs[] = new HeirResult(HeirType::PATERNAL_SISTER, HeirStatus::BLOCKED, finalShare: Rational::zero(), blockedBy: HeirType::FULL_BROTHER, ruleIds: [self::RULE_PATERNAL_SIBLING_TIER_BLOCKED]);
+                }
             } elseif ($facts->paternalBrotherCount > 0) {
                 $allocation = AsabahResolver::allocateAgnaticPair(HeirType::PATERNAL_BROTHER, $facts->paternalBrotherCount, HeirType::PATERNAL_SISTER, $facts->paternalSisterCount, $residue);
                 self::pushAgnaticPairResult($heirs, $allocation, HeirType::PATERNAL_BROTHER, AsabahResolver::RULE_PATERNAL_BROTHER_ALONE, AsabahResolver::RULE_PATERNAL_SIBLING_PAIR);
@@ -554,6 +664,15 @@ final class FaraidEngine
                     ruleIds: [AsabahResolver::RULE_FULL_SISTER_MA_AL_GHAIRI],
                 );
                 $residueAbsorbed = true;
+
+                // docs/research/faraid-sibling-tier-conflict.md §6 — same
+                // full-tier-occupies-the-residue-role exclusion as above,
+                // via Asabah Ma'al Ghairi instead of bi al-nafsi/bi
+                // al-ghairi. paternalBrotherCount is guaranteed 0 here
+                // (the elseif above it already claims that case).
+                if ($facts->paternalSisterCount > 0) {
+                    $blockedHeirs[] = new HeirResult(HeirType::PATERNAL_SISTER, HeirStatus::BLOCKED, finalShare: Rational::zero(), blockedBy: HeirType::FULL_SISTER, ruleIds: [self::RULE_PATERNAL_SIBLING_TIER_BLOCKED]);
+                }
             } elseif ($facts->sonCount === 0 && $facts->daughterCount > 0 && $facts->paternalSisterCount > 0) {
                 $heirs[] = new HeirResult(
                     heirType: HeirType::PATERNAL_SISTER,
@@ -835,43 +954,20 @@ final class FaraidEngine
     }
 
     /**
-     * ADR-055 slice 1 + ADR-059 slice 2 — the daughter interaction is now
-     * verified and built (research scenarios 3/4/5), so `daughterCount` was
-     * removed from the conflict set (ADR-059). FATHER/PATERNAL_GRANDFATHER
-     * coexisting would still need resolveAscendantMale() (FardResolver) to
-     * treat a son's son as a "male descendant" for the ascendant's own
-     * fixed-vs-residue distinction — not verified/built. Full/paternal/
-     * maternal siblings coexisting would need HijabResolver's own
-     * sibling-blocked-by-son check extended to treat a son's son as an
-     * equally-blocking nearer male descendant — same reason. Each of these
-     * is a real correctness risk if left unguarded (silently wrong, not just
-     * unsupported), not merely an unverified nice-to-have — see docs/adr.md
-     * ADR-055/ADR-059 for the full reasoning.
+     * docs/research/faraid-efaraid-comparison.md §4b/§6c + Q5 — when a real
+     * son or a son's son is present, any full/paternal sibling is already
+     * fully hijab-blocked (HijabResolver) before any grandfather-vs-sibling
+     * competition would even arise, so the ordinary fard path (grandfather
+     * gets resolveAscendantMale()'s plain fixed-1/6-male-descendant branch)
+     * already computes it correctly — no muqasamah engine needed.
      */
-    private static function hasSonsChildScopeConflict(Facts $facts): bool
-    {
-        if ($facts->sonsSonCount === 0 && $facts->sonsDaughterCount === 0) {
-            return false;
-        }
-
-        return $facts->hasFather
-            || $facts->hasPaternalGrandfather
-            || $facts->fullBrotherCount > 0 || $facts->fullSisterCount > 0
-            || $facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0
-            || $facts->maternalBrotherCount > 0 || $facts->maternalSisterCount > 0;
-    }
-
-    private static function hasSiblingTierConflict(Facts $facts): bool
-    {
-        $hasFullTier = $facts->fullBrotherCount > 0 || $facts->fullSisterCount > 0;
-        $hasPaternalTier = $facts->paternalBrotherCount > 0 || $facts->paternalSisterCount > 0;
-
-        return $hasFullTier && $hasPaternalTier;
-    }
-
     private static function hasGrandfatherSiblingConflict(Facts $facts): bool
     {
         if ($facts->hasFather || ! $facts->hasPaternalGrandfather) {
+            return false;
+        }
+
+        if ($facts->sonCount > 0 || $facts->sonsSonCount > 0) {
             return false;
         }
 
@@ -880,27 +976,26 @@ final class FaraidEngine
     }
 
     /**
-     * PRD §15.2's "without other fard heirs" branch — the only grandfather
-     * + sibling shape this session has verified numbers for. No sisters
-     * (§15.4's sister-inclusion in the muqasamah pool is undocumented by
-     * any golden test), and nothing else in the case at all.
+     * The one grandfather+sibling shape docs/research/faraid-efaraid-
+     * comparison.md never tested live: Mu'adah (BOTH full and paternal
+     * brother tiers present) combined with a sister ALSO present at the
+     * same time — composing the temporary-counting-then-block mechanic
+     * with sister-weighting simultaneously has no verified number, so it
+     * stays REVIEW_REQUIRED rather than being guessed. Every other
+     * grandfather+sibling shape (either tier alone, with or without a
+     * sister, with or without other fard heirs, or Mu'adah with no sister)
+     * is verified and computed for real via buildGrandfatherMuqasamahResult().
      */
-    private static function isGrandfatherBrotherOnlyMuqasamahCase(CalculationInput $input, Facts $facts): bool
+    private static function hasUnverifiedGrandfatherMuadahSisterCombination(Facts $facts): bool
     {
-        if ($facts->hasFather || ! $facts->hasPaternalGrandfather) {
+        if (! self::hasGrandfatherSiblingConflict($facts)) {
             return false;
         }
 
-        if ($facts->fullSisterCount > 0 || $facts->paternalSisterCount > 0) {
-            return false;
-        }
+        $bothBrotherTiersPresent = $facts->fullBrotherCount > 0 && $facts->paternalBrotherCount > 0;
+        $anySisterPresent = $facts->fullSisterCount > 0 || $facts->paternalSisterCount > 0;
 
-        $siblingCount = $facts->fullBrotherCount + $facts->paternalBrotherCount;
-        if ($siblingCount === 0) {
-            return false;
-        }
-
-        return array_sum($input->heirCounts) === 1 + $siblingCount;
+        return $bothBrotherTiersPresent && $anySisterPresent;
     }
 
     private static function isMusytarikahPattern(Facts $facts): bool

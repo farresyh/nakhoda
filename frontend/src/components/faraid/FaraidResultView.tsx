@@ -4,7 +4,9 @@ import React, { useState } from "react";
 import Badge from "@/components/ui/badge/Badge";
 import FaraidFamilyTree from "./FaraidFamilyTree";
 import FaraidRuleExplanationModal from "./FaraidRuleExplanationModal";
-import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidDeceasedGender, FaraidHeirResult } from "@/lib/api";
+import { FARAID_HEIR_TYPE_LABELS, FaraidCalculationResult, FaraidCaseHeirRow, FaraidDeceasedGender, FaraidHeirResult } from "@/lib/api";
+import { formatSen } from "@/lib/faraid/format";
+import { splitHeirsForDisplay } from "@/lib/faraid/splitHeirsForDisplay";
 
 // PRD §28.5's disclaimer text (ADR-049 #3 — internal/beta, real Syariah
 // sign-off deferred). Always rendered, regardless of result status — the
@@ -34,12 +36,7 @@ const STATUS_COLOR: Record<FaraidCalculationResult["status"], "success" | "warni
   UNSUPPORTED_CASE: "warning",
 };
 
-function formatSen(sen: number | null): string | null {
-  if (sen === null) return null;
-  return `RM ${(sen / 100).toLocaleString("ms-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen: number | null }) {
+function HeirRow({ heir, netEstateSen, indexLabel }: { heir: FaraidHeirResult; netEstateSen: number | null; indexLabel: string | null }) {
   const disqualified = heir.status === "DISQUALIFIED";
   const blocked = heir.status === "BLOCKED" || disqualified;
   const amount = heir.amount_sen !== null ? formatSen(heir.amount_sen) : null;
@@ -50,9 +47,11 @@ function HeirRow({ heir, netEstateSen }: { heir: FaraidHeirResult; netEstateSen:
         <div>
           <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
             {/* docs/adr.md ADR-060 #11 — per-individual results show the
-                person's name first; quick mode stays grouped by type. */}
+                person's name first; quick mode stays grouped by type, split
+                per individual (#1/#2/...) when there's more than one. */}
             {heir.name ? `${heir.name} (` : ""}
             {FARAID_HEIR_TYPE_LABELS[heir.heir_type]}
+            {indexLabel ? ` ${indexLabel}` : ""}
             {heir.name ? ")" : ""}
           </span>
           {blocked && heir.blocked_by && (
@@ -105,6 +104,8 @@ export default function FaraidResultView({
   result,
   netEstateStatus,
   deceasedGender,
+  caseHeirs,
+  mode,
 }: {
   result: FaraidCalculationResult;
   // docs/adr.md ADR-050 #6 — case-level field, not part of the engine's own
@@ -116,8 +117,14 @@ export default function FaraidResultView({
   // doesn't carry it). Optional so callers without it fall back to a neutral
   // label.
   deceasedGender?: FaraidDeceasedGender;
+  // Raw input rows (with `count`) + case mode — lets quick-mode grouped
+  // entries (e.g. 3 daughters sharing one result row) split per individual
+  // for display. Optional so callers without case context (e.g. a bare
+  // preview) degrade to the old grouped rendering.
+  caseHeirs?: FaraidCaseHeirRow[];
+  mode?: "quick" | "named";
 }) {
-  const allHeirs = [...result.heirs, ...result.blocked_heirs];
+  const allHeirs = splitHeirsForDisplay([...result.heirs, ...result.blocked_heirs], caseHeirs, mode);
   // docs/adr.md ADR-056 #2 — the tree is a toggle *alongside* the flat list,
   // never a replacement; flat list stays the default view.
   const [view, setView] = useState<"list" | "tree">("list");
@@ -192,13 +199,13 @@ export default function FaraidResultView({
           </div>
           {view === "list" ? (
             <div className="space-y-2">
-              {allHeirs.map((heir, i) => (
-                <HeirRow key={`${heir.heir_type}-${i}`} heir={heir} netEstateSen={result.net_estate_sen} />
+              {allHeirs.map(({ heir, indexLabel }, i) => (
+                <HeirRow key={`${heir.heir_type}-${i}`} heir={heir} indexLabel={indexLabel} netEstateSen={result.net_estate_sen} />
               ))}
             </div>
           ) : (
             <div className="rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-              <FaraidFamilyTree deceasedGender={deceasedGender} result={result} />
+              <FaraidFamilyTree deceasedGender={deceasedGender} result={result} caseHeirs={caseHeirs} mode={mode} />
             </div>
           )}
         </div>

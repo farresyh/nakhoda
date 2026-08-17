@@ -51,7 +51,7 @@ class RuleExplanationsTest extends TestCase
         }
         $constants[] = SelangorBaitulmalResiduePolicy::RULE_ID;
 
-        // The 10 SPECIAL-* literals the engine emits (FaraidEngine.php):
+        // The 11 SPECIAL-* literals the engine emits (FaraidEngine.php):
         return array_merge($constants, [
             'SPECIAL-AUL-001',
             'SPECIAL-UMARIYYATAIN-MOTHER-001',
@@ -59,6 +59,7 @@ class RuleExplanationsTest extends TestCase
             'SPECIAL-MUSYTARIKAH-POOL-001',
             'SPECIAL-GRANDFATHER-SIBLINGS-MUQASAMAH-001',
             'SPECIAL-GRANDFATHER-SIBLINGS-RESIDUE-001',
+            'SPECIAL-SIBLING-PATERNAL-TIER-BLOCKED-001',
             'SPECIAL-AKDARIYYAH-HUSBAND-001',
             'SPECIAL-AKDARIYYAH-MOTHER-001',
             'SPECIAL-AKDARIYYAH-GRANDFATHER-001',
@@ -81,10 +82,12 @@ class RuleExplanationsTest extends TestCase
         }
     }
 
-    public function test_total_rule_count_is_58(): void
+    public function test_total_rule_count_is_62(): void
     {
-        // 56 (ADR-057) + 2 ADR-059 son's-daughter rules (COMPLEMENT, EXHAUSTED).
-        $this->assertCount(58, RuleExplanations::ALL);
+        // 58 (ADR-057 + ADR-059) + 4 this build: RULE_PATERNAL_SISTER_COMPLEMENT,
+        // RULE_PATERNAL_SISTER_EXHAUSTED, RULE_SIBLING_BLOCKED_BY_SONS_SON,
+        // SPECIAL-SIBLING-PATERNAL-TIER-BLOCKED-001.
+        $this->assertCount(62, RuleExplanations::ALL);
     }
 
     public function test_every_entry_has_name_explanation_and_non_empty_source_ids(): void

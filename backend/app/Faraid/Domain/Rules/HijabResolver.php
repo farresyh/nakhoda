@@ -28,6 +28,13 @@ final class HijabResolver
 
     public const RULE_SIBLING_BLOCKED_BY_SON = 'HIJAB-AGNATE-SON-FULLBROTHER-001';
 
+    // docs/research/faraid-efaraid-comparison.md §4b/§6c — a son's son is a
+    // nearer male-line descendant, same full hijab effect on full/paternal
+    // siblings as a real son. Deliberately NOT mirrored for a son's daughter
+    // (female descendant) below — same asymmetry as a real DAUGHTER, who
+    // also never blocks siblings.
+    public const RULE_SIBLING_BLOCKED_BY_SONS_SON = 'HIJAB-AGNATE-SONSSON-FULLBROTHER-001';
+
     public const RULE_MATERNAL_SIBLING_BLOCKED = 'HIJAB-SIBLING-MATERNAL-001';
 
     public const RULE_SONS_CHILD_BLOCKED_BY_SON = 'HIJAB-DESCENDANT-SONSCHILD-SON-001';
@@ -63,6 +70,8 @@ final class HijabResolver
                 $blocked[] = self::block($type, HeirType::FATHER, self::RULE_SIBLING_BLOCKED_BY_FATHER);
             } elseif ($facts->sonCount > 0) {
                 $blocked[] = self::block($type, HeirType::SON, self::RULE_SIBLING_BLOCKED_BY_SON);
+            } elseif ($facts->sonsSonCount > 0) {
+                $blocked[] = self::block($type, HeirType::SONS_SON, self::RULE_SIBLING_BLOCKED_BY_SONS_SON);
             }
         }
 
@@ -87,8 +96,18 @@ final class HijabResolver
                 $blocked[] = self::block($type, HeirType::PATERNAL_GRANDFATHER, self::RULE_MATERNAL_SIBLING_BLOCKED);
             } elseif ($facts->sonCount > 0) {
                 $blocked[] = self::block($type, HeirType::SON, self::RULE_MATERNAL_SIBLING_BLOCKED);
+            } elseif ($facts->sonsSonCount > 0) {
+                // Any descendant, of any generation and either sex, blocks
+                // maternal siblings (same principle as real DAUGHTER below —
+                // FardResolver::isMaternalSiblingBlocked() already reflects
+                // this via hasQualifyingDescendant(); this branch keeps the
+                // attribution here in sync so the heir is never silently
+                // dropped instead of recorded BLOCKED, PRD §28.5).
+                $blocked[] = self::block($type, HeirType::SONS_SON, self::RULE_MATERNAL_SIBLING_BLOCKED);
             } elseif ($facts->daughterCount > 0) {
                 $blocked[] = self::block($type, HeirType::DAUGHTER, self::RULE_MATERNAL_SIBLING_BLOCKED);
+            } elseif ($facts->sonsDaughterCount > 0) {
+                $blocked[] = self::block($type, HeirType::SONS_DAUGHTER, self::RULE_MATERNAL_SIBLING_BLOCKED);
             }
         }
 

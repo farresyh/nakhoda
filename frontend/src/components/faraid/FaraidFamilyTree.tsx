@@ -1,16 +1,20 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, ArrowDownRight, Ban, ShieldOff, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, Ban, Info, ShieldOff, Sparkles, Users } from "lucide-react";
 import Badge from "@/components/ui/badge/Badge";
 import {
   FARAID_HEIR_TYPE_LABELS,
   FaraidCalculationResult,
+  FaraidCaseHeirRow,
   FaraidDeceasedGender,
   FaraidHeirImpedimentInput,
   FaraidHeirResult,
   FaraidHeirType,
 } from "@/lib/api";
+import FaraidRuleExplanationModal from "./FaraidRuleExplanationModal";
+import { formatSen } from "@/lib/faraid/format";
+import { splitHeirsForDisplay } from "@/lib/faraid/splitHeirsForDisplay";
 
 // docs/adr.md ADR-056 #3 — the faraid tree's shape is fixed and known
 // (grandparents → parents/spouse → deceased → children → grandchildren,
@@ -58,6 +62,15 @@ type TreeNode = {
   impedimentLabel: string | null;
   // docs/adr.md ADR-060 #11 — per-individual nodes carry the person's name.
   name: string | null;
+  // Quick-mode grouped entries split per individual for display (founder
+  // request) — "#1"/"#2"/... when there's more than one of this type, null
+  // for named-mode nodes and singletons.
+  indexLabel: string | null;
+  // Founder request — the node itself is clickable, opening a popup with the
+  // rule explanation ("asbab") + this individual's RM amount, instead of
+  // cluttering the tree with an always-visible amount badge.
+  ruleIds: string[];
+  amountSen: number | null;
 };
 
 function isReduced(heir: FaraidHeirResult): boolean {
@@ -75,10 +88,13 @@ function isAsabahMethod(method: string | null): boolean {
 function buildNodes(
   heirCounts: Record<FaraidHeirType, number> | undefined,
   impedimentRows: FaraidHeirImpedimentInput[] | undefined,
-  result: FaraidCalculationResult | undefined
+  result: FaraidCalculationResult | undefined,
+  caseHeirs: FaraidCaseHeirRow[] | undefined,
+  mode: "quick" | "named" | undefined
 ): TreeNode[] {
   if (result) {
-    return [...result.heirs, ...result.blocked_heirs].map((heir) => ({
+    const split = splitHeirsForDisplay([...result.heirs, ...result.blocked_heirs], caseHeirs, mode);
+    return split.map(({ heir, indexLabel }) => ({
       heirType: heir.heir_type,
       count: 1,
       status: heir.status,
@@ -88,13 +104,16 @@ function buildNodes(
       blockedBy: heir.blocked_by,
       impedimentLabel: null,
       name: heir.name,
+      indexLabel,
+      ruleIds: heir.rule_ids,
+      amountSen: heir.amount_sen,
     }));
   }
 
   const nodes: TreeNode[] = [];
   for (const [type, count] of Object.entries(heirCounts ?? {}) as [FaraidHeirType, number][]) {
     if (count > 0) {
-      nodes.push({ heirType: type, count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: null, name: null });
+      nodes.push({ heirType: type, count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: null, name: null, indexLabel: null, ruleIds: [], amountSen: null });
     }
   }
   for (const row of impedimentRows ?? []) {
@@ -102,7 +121,7 @@ function buildNodes(
       // docs/adr.md ADR-052 #5 — an impediment-declared entry is a separate
       // HeirInput row from the clean grid entry of the same type; shown here as
       // its own (neutral) node so the structure preview reflects the real list.
-      nodes.push({ heirType: row.type, count: row.count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: row.impediment_type, name: null });
+      nodes.push({ heirType: row.type, count: row.count, status: null, shareText: null, reduced: false, isAsabah: false, blockedBy: null, impedimentLabel: row.impediment_type, name: null, indexLabel: null, ruleIds: [], amountSen: null });
     }
   }
   return nodes;
@@ -135,22 +154,27 @@ function TreeBand({ label, nodes }: { label: string; nodes: TreeNode[] }) {
   );
 }
 
-function TreeNodeBox({ node }: { node: TreeNode }) {
+function TreeNodeBody({ node }: { node: TreeNode }) {
   const status = node.status;
   const badge = status ? STATUS_BADGE[status] : null;
   const BadgeIcon = badge?.icon ?? null;
 
   return (
-    <div className={`shrink-0 rounded-lg border px-3 py-2 ${nodeTone(status)}`}>
+    <>
       <div className="flex items-center gap-1.5">
         <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
-          {/* docs/adr.md ADR-060 #11 — named nodes show the person's name. */}
+          {/* docs/adr.md ADR-060 #11 — named nodes show the person's name.
+              Quick-mode nodes split per individual show "#1"/"#2"/... instead. */}
           {node.name ? `${node.name} (` : ""}
           {FARAID_HEIR_TYPE_LABELS[node.heirType]}
+          {node.indexLabel ? ` ${node.indexLabel}` : ""}
           {node.name ? ")" : ""}
         </span>
         {node.count > 1 && (
           <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">× {node.count}</span>
+        )}
+        {node.ruleIds.length > 0 && (
+          <Info size={12} className="text-gray-400 dark:text-obsidian-on-surface-variant" />
         )}
       </div>
 
@@ -185,7 +209,45 @@ function TreeNodeBox({ node }: { node: TreeNode }) {
           Terdinding oleh {FARAID_HEIR_TYPE_LABELS[node.blockedBy]}
         </div>
       )}
-    </div>
+    </>
+  );
+}
+
+/**
+ * Founder request — the family tree shows the RM amount + rule explanation
+ * ("asbab") behind a click rather than an always-visible badge, to keep the
+ * tree readable. Reuses the same rule-explanation popup the flat list uses
+ * (ADR-057), extended with an amount line (`FaraidRuleExplanationModal`'s
+ * `amountLine` prop) — one register, two entry points. Nodes with no rules
+ * at all (structure-mode preview, no result yet) render as a plain
+ * non-interactive box.
+ */
+function TreeNodeBox({ node }: { node: TreeNode }) {
+  const amount = node.amountSen !== null ? formatSen(node.amountSen) : null;
+  const amountLine = [node.shareText, amount].filter(Boolean).join(" · ") || undefined;
+
+  if (node.ruleIds.length === 0) {
+    return (
+      <div className={`shrink-0 rounded-lg border px-3 py-2 ${nodeTone(node.status)}`}>
+        <TreeNodeBody node={node} />
+      </div>
+    );
+  }
+
+  return (
+    <FaraidRuleExplanationModal
+      ruleIds={node.ruleIds}
+      amountLine={amountLine}
+      renderTrigger={(onClick) => (
+        <button
+          type="button"
+          onClick={onClick}
+          className={`shrink-0 rounded-lg border px-3 py-2 text-left transition-shadow hover:shadow-sm ${nodeTone(node.status)}`}
+        >
+          <TreeNodeBody node={node} />
+        </button>
+      )}
+    />
   );
 }
 
@@ -244,13 +306,19 @@ export default function FaraidFamilyTree({
   heirCounts,
   impedimentRows,
   result,
+  caseHeirs,
+  mode,
 }: {
   deceasedGender?: FaraidDeceasedGender;
   heirCounts?: Record<FaraidHeirType, number>;
   impedimentRows?: FaraidHeirImpedimentInput[];
   result?: FaraidCalculationResult;
+  // Same purpose as FaraidResultView's props — lets quick-mode grouped
+  // entries split per individual with a clickable amount+rule popup.
+  caseHeirs?: FaraidCaseHeirRow[];
+  mode?: "quick" | "named";
 }) {
-  const nodes = buildNodes(heirCounts, impedimentRows, result);
+  const nodes = buildNodes(heirCounts, impedimentRows, result, caseHeirs, mode);
   if (nodes.length === 0) return null;
 
   // Explicit visual order: grandparents → parents/spouse → deceased → children
