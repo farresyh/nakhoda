@@ -23,6 +23,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     const savedTheme = localStorage.getItem("theme") as Theme | null;
     const initialTheme = savedTheme || "light"; // Default to light theme
 
+    // Reading localStorage must stay client-only (SSR has no localStorage),
+    // so this can't move to a lazy useState initializer — the effect IS the
+    // hydration-safe read-from-external-system case the rule's own docs
+    // describe as correct.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTheme(initialTheme);
     setIsInitialized(true);
   }, []);
