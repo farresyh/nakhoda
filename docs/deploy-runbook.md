@@ -34,8 +34,16 @@ payment-method prerequisite, required VPC field, build-command validation,
 root-directory default trap). **Not yet done**: push-deploy webhook needs
 re-enabling (registration failed, likely GitHub outage fallout), and no
 `Deploy` has been run yet — deliberately, since `.env` has no real DB/APP_KEY
-until sections 3.3+4 happen. Sections 3.3 onward (Managed Postgres, R2,
-Vercel, domain) **not started**.
+until sections 3.3+4 happen.
+
+**Section 3.3 (Managed Postgres) done**: cluster `nakhoda-prod-db` live
+(PostgreSQL 18, Singapore, same `nakhoda-prod-vpc` as the droplet, $15.15/mo
+— matches ADR-029 exactly), Network Access restricted to the `nakhoda-prod`
+droplet only. Connection values (non-secret ones) recorded in 3.3/4.1 below.
+**Still outstanding on 3.3**: pgvector/pg_trgm extensions not yet created
+(needs to run from the droplet itself now that Network Access is locked
+down — see 3.3's note on why). Sections 3.4 onward (R2, Vercel, domain)
+**not started** — this is where the session stopped.
 
 Sentry is also already done — installed and wired in both apps (backend
 `sentry/sentry-laravel`, frontend `@sentry/nextjs`), DSNs live in local
@@ -120,7 +128,7 @@ remote, so nothing else in this runbook works without it.
   3.3 below, not a local DB engine on the app droplet itself; Forge defaults
   this dropdown to MySQL 8.4, don't leave it there).
 
-### 3.2 Laravel Forge — droplet provisioning in progress (2026-08-18)
+### 3.2 Laravel Forge — ✅ done (2026-08-18), site not yet deployed
 - Forge connects to DigitalOcean via **OAuth** ("Login with DigitalOcean"),
   not a manually-pasted API token as this doc originally assumed — simpler
   in practice, DO's own consent screen handles the authorization.
@@ -178,10 +186,50 @@ remote, so nothing else in this runbook works without it.
   doesn't exist yet, section 4's env vars haven't been set). A deploy run
   now would fail at `migrate`. Come back to this once 3.3 and 4 are done.
 
-### 3.3 DigitalOcean Managed Postgres
-- Create: 1GB tier ($15.15/mo).
-- **Enable pgvector before running migrations**: connect via `psql` or
-  DO's console and run:
+### 3.3 DigitalOcean Managed Postgres — ✅ done (2026-08-18)
+- Engine **PostgreSQL v18** (ADR-029 confirmed pgvector supported on 14-18,
+  v18 is the current default and fine to use), **Standard Edition**, Basic
+  plan, **1GB/1vCPU tier — $15.15/mo total** (shown as $13.00 compute +
+  $2.15 storage on DO's current pricing page, which splits them; the total
+  matches ADR-029 exactly, don't be thrown by the two-line breakdown).
+  Storage autoscaling left ON (default) as a cheap safety net against
+  read-only mode if the 10GiB minimum fills up.
+- **Region: Singapore (SGP1)**, matching the droplet (3.1) for latency.
+- **VPC: `nakhoda-prod-vpc`** — same VPC created for the droplet (3.1),
+  auto-selected by DO once that region+VPC combination already exists.
+  Puts the droplet and DB on the same private network automatically, no
+  extra step needed to enable private connections between them.
+- Cluster named `nakhoda-prod-db` (naming convention: `nakhoda-prod` droplet,
+  `nakhoda-prod-db` database, `nakhoda-prod-vpc` network — consistent prefix
+  makes these three easy to find in DO's resource list later).
+- Provisioning took ~5 minutes. **Network Access already restricted** to
+  trusted sources — added the `nakhoda-prod` droplet via DO's "Quick select
+  Droplets" option (Network Access tab), not a manually-typed IP; DO
+  auto-resolves the droplet's addresses for you. No other source is trusted,
+  including this admin's own laptop — confirmed live, "database is open to
+  all incoming connections" banner replaced with the trusted-sources list
+  immediately after saving.
+- **Connect via the VPC (private) network, not the public one** — DO's
+  cluster Overview page has a toggle between the two; VPC is the default tab
+  after "Connect to this database cluster" but double-check it's selected.
+  Since the droplet and this DB share `nakhoda-prod-vpc` (3.1), the private
+  hostname resolves and is both faster and never touches the public
+  internet. Values captured live (password deliberately **not** recorded
+  here — get it from DO's dashboard directly, `show` link next to the
+  masked password field, when filling in section 4's `.env`):
+  - `DB_HOST` = `private-nakhoda-prod-db-do-user-42401401-0.e.db.ondigitalocean.com`
+  - `DB_PORT` = `25060`
+  - `DB_DATABASE` = `defaultdb`
+  - `DB_USERNAME` = `doadmin`
+  - `DB_PASSWORD` = *(DO dashboard only, never paste into this file or any
+    git-tracked doc)*
+- **pgvector not yet enabled — still outstanding.** Because Network Access
+  is now locked to the droplet only, `CREATE EXTENSION` can't be run from a
+  local machine's `psql` anymore (by design) — it has to run from the
+  `nakhoda-prod` droplet itself (SSH via Forge, already a trusted source) or
+  DO's own web-based console. Not done this session (no real deploy has
+  happened yet either, section 3.2's note). Do this before the first real
+  `php artisan migrate`:
   ```sql
   CREATE EXTENSION IF NOT EXISTS vector;
   CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -193,8 +241,6 @@ remote, so nothing else in this runbook works without it.
   DB if this step is skipped.
 - Default backup retention (7 days) is fine to start — see
   `docs/backup-runbook.md` for the off-provider weekly `pg_dump` supplement.
-- Get the connection string for `DB_HOST`/`DB_PORT`/`DB_DATABASE`/
-  `DB_USERNAME`/`DB_PASSWORD` in section 4.
 
 ### 3.4 Cloudflare R2
 - Create a bucket (any name, e.g. `nakhoda-recordings`).
@@ -252,7 +298,11 @@ Environment tab, never committed)
 | `APP_KEY` | Generate fresh via `php artisan key:generate` on the server — never reuse the local dev key |
 | `APP_URL` | `https://api.app.nakhoda.com` (or whatever the backend domain ends up being) |
 | `DB_CONNECTION` | `pgsql` |
-| `DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` | From DO Managed Postgres connection details (3.3) |
+| `DB_HOST` | `private-nakhoda-prod-db-do-user-42401401-0.e.db.ondigitalocean.com` (VPC/private hostname, 3.3 — not the public one) |
+| `DB_PORT` | `25060` |
+| `DB_DATABASE` | `defaultdb` |
+| `DB_USERNAME` | `doadmin` |
+| `DB_PASSWORD` | From DO dashboard directly (Overview → Connection details → `show`) — never copy this into any git-tracked file, including this one |
 | `SANCTUM_STATEFUL_DOMAINS` | The production frontend domain, e.g. `app.nakhoda.com` (ADR-003) |
 | `FRONTEND_URL` | `https://app.nakhoda.com` |
 | `DEEPSEEK_API_KEY` | Platform completion key (ADR-006) |

@@ -2,7 +2,21 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #3: GitHub repo live, CI green, PR #1 merged — 4 real bugs found and fixed along the way. Branch protection deferred (needs GitHub Pro on a private repo).**
+## Status: **2026-08-18, same-day follow-up #4: Real infra provisioning started — DigitalOcean Droplet + Forge Site + Managed Postgres all live. First infra actually running for this project.**
+
+Founder subscribed Forge Hobby and had DO account ready, asked the agent to drive the DigitalOcean/Forge dashboards directly (browser automation) rather than a manual wizard — agent drove clicks/selections, founder handled the two things agents can't do (payment method entry, OAuth consent approval). Full session detail is in `docs/deploy-runbook.md` sections 3.1-3.3 (now the authoritative source — this entry is a summary, don't duplicate the exact values here, they'll drift).
+
+**What's live now**: droplet `nakhoda-prod` (DigitalOcean, Singapore, 4GB/2vCPU/80GB SSD, PHP 8.4, Ubuntu 24.04, no local DB engine); Forge Site `nakhoda-yukay4tv.on-forge.com` tracking `farresyh/nakhoda:main` with root `/backend` (repo cloned, composer+npm deps installed, no deploy run yet); Managed Postgres cluster `nakhoda-prod-db` (PostgreSQL 18, same VPC as the droplet, Network Access locked to the droplet only) — all three cost exactly what ADR-029 predicted ($24 + $12 + $15.15/mo).
+
+**Four real gotchas hit live that ADR-029/the original runbook draft didn't anticipate** (full detail in deploy-runbook.md, not repeating here): DO requires a payment method before provisioning anything at all (no earlier warning); Forge's server-creation form requires a DigitalOcean VPC as a mandatory field, not optional; Forge's site-creation form won't accept an empty Build Command once a frontend package manager is selected; and the Root Directory field defaults to `/` which silently breaks for this repo's sibling `backend/`+`frontend/` layout (ADR-010) unless set explicitly.
+
+**Two things deliberately left unfinished, both flagged clearly in the runbook so a future session doesn't assume they're done**: (1) the Forge Site's push-to-deploy webhook failed to register (banner: "Forge was unable to enable push deploy for a site") — likely fallout from the GitHub partial outage earlier this same session (see below), needs re-checking before relying on ADR-064 #4's auto-deploy actually firing; (2) pgvector/pg_trgm extensions haven't been created on the new Postgres cluster yet — can't be done from a local machine anymore now that Network Access is locked to the droplet only (by design), needs to run from the droplet itself (SSH) or DO's web console before the first real `migrate`.
+
+**GitHub had a real partial outage mid-session** (confirmed via githubstatus.com, not a local/tooling issue) — every `gh pr create`/`gh pr merge` call failed with 503 for a stretch, resolved itself after DigitalOcean/Forge is a separate outage on those two GitHub-hosted routes; worth remembering if a future session sees the same pattern, it's not necessarily something to debug locally first.
+
+**Next**: sections 3.4 onward (Cloudflare R2, Vercel, domain purchase) — none started. Once those + section 4's env vars are filled in, come back to run pgvector's `CREATE EXTENSION`, re-check the push-deploy webhook, and only then run the first real `Deploy`.
+
+## Status (previous): **2026-08-18, same-day follow-up #3: GitHub repo live, CI green, PR #1 merged — 4 real bugs found and fixed along the way. Branch protection deferred (needs GitHub Pro on a private repo).**
 
 Founder created the actual GitHub repo (`https://github.com/farresyh/nakhoda`) mid-session. Executed ADR-064 end to end: linked `origin`, bootstrap-committed this session's prior work (Sentry + ADR-064 + runbook) straight to `main` (last direct-to-`main` commit, by design — see ADR-064 #5), pushed, then opened PR #1 for `.github/workflows/ci.yml` to test the actual gate.
 
