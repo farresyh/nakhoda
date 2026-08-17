@@ -23,13 +23,25 @@ ADR it references has the reasoning.
 
 ## 0. Current status (2026-08-18)
 
-**Nothing in this runbook has been executed yet.** This is the first time
-it's been written — a prior audit confirmed zero real infrastructure exists
-(no droplet, no Forge site, no Vercel prod project, no R2 bucket, no domain).
-Sentry is the one exception — already installed and wired in both apps
-(backend `sentry/sentry-laravel`, frontend `@sentry/nextjs`), DSNs live in
-local `.env`/`.env.local` only. Section 9 covers moving those DSNs into the
-real hosting dashboards once they exist.
+**Section 2 (git/CI) fully done** — see `docs/progress.md`'s 2026-08-18
+entries. **Section 3.1/3.2 done**: DO account created (payment method
+added), Forge Hobby subscribed, DO↔Forge connected via OAuth, droplet
+`nakhoda-prod` live (Singapore, 4GB/2vCPU/80GB, PHP 8.4, no local DB), Site
+`nakhoda-yukay4tv.on-forge.com` created and pointed at `farresyh/nakhoda:main`
+(root `/backend`) — repo cloned, composer + npm dependencies installed. See
+3.1/3.2 below for exact steps and four undocumented gotchas hit live (DO
+payment-method prerequisite, required VPC field, build-command validation,
+root-directory default trap). **Not yet done**: push-deploy webhook needs
+re-enabling (registration failed, likely GitHub outage fallout), and no
+`Deploy` has been run yet — deliberately, since `.env` has no real DB/APP_KEY
+until sections 3.3+4 happen. Sections 3.3 onward (Managed Postgres, R2,
+Vercel, domain) **not started**.
+
+Sentry is also already done — installed and wired in both apps (backend
+`sentry/sentry-laravel`, frontend `@sentry/nextjs`), DSNs live in local
+`.env`/`.env.local` only. Section 9 covers moving those DSNs into the real
+hosting dashboards once they exist (Vercel env vars, Forge site env — both
+still pending since neither exists as a deployed site yet).
 
 ---
 
@@ -86,28 +98,85 @@ remote, so nothing else in this runbook works without it.
 
 ## 3. Provision infrastructure (ADR-029)
 
-### 3.1 DigitalOcean Droplet
-- Create: Basic Droplet, 4GB RAM / 2vCPU / 80GB SSD, Ubuntu (Forge's
-  supported image).
-- Don't configure manually — Forge provisions everything on top (Nginx,
-  PHP-FPM, Redis, OPcache, SSL) once connected in the next step.
+### 3.1 DigitalOcean Droplet — ✅ done (2026-08-18)
+- Don't create the droplet manually in the DO console — Forge provisions it
+  directly (3.2 below), confirmed the easier path live: one combined "Create
+  server" flow rather than create-droplet-then-connect.
+- **DO account needs a payment method on file before Forge can provision
+  anything** — DO's API rejected the first attempt ("You need to provide a
+  payment method before trying to create resources under your account") with
+  no earlier warning. Add one at DO → Settings → Billing before starting this
+  section if it's a fresh DO account.
+- **A DigitalOcean VPC (private network) is a required field** on Forge's
+  server-creation form, not optional — not mentioned in Forge's own docs
+  copy at the time this was done. Created one named `nakhoda-prod-vpc` in
+  the Singapore region inline from the same form (Forge's "Add network" →
+  "New private network" modal) — no separate DO-console step needed.
+- Result: droplet `nakhoda-prod`, DigitalOcean, **Singapore (SGP1)** region
+  (not specified in ADR-029 — chosen live for latency to the target market,
+  Malaysian insurance agents; revisit if this ever needs to change), `S-2VCPU-4GB`
+  size ($24/mo, matches ADR-029 #1 exactly), Ubuntu 24.04, **Database type:
+  None** (explicit — this app uses DO Managed Postgres as a separate service,
+  3.3 below, not a local DB engine on the app droplet itself; Forge defaults
+  this dropdown to MySQL 8.4, don't leave it there).
 
-### 3.2 Laravel Forge
-- Connect the DigitalOcean droplet (or let Forge provision it directly —
-  either path ends the same place).
+### 3.2 Laravel Forge — droplet provisioning in progress (2026-08-18)
+- Forge connects to DigitalOcean via **OAuth** ("Login with DigitalOcean"),
+  not a manually-pasted API token as this doc originally assumed — simpler
+  in practice, DO's own consent screen handles the authorization.
 - **PHP version: 8.4**, not 8.3 — `composer.json` requires `^8.4` (see
-  section 5's note on why). Set this when creating the server, and confirm
-  the Site's PHP version matches if Forge lets you pick per-site.
-- Create a new **Site**, point it at the GitHub repo's `backend/` directory
-  (Forge supports a sub-directory deploy path for a monorepo-style layout —
-  confirm this setting since this repo has `backend/` and `frontend/` as
-  siblings, not `backend/` at root, ADR-010).
-- Site domain: the production API subdomain (e.g. `api.app.nakhoda.com` or
-  similar — decide alongside the frontend domain in 3.5).
-- Track branch: `main` only (ADR-064 #2 — trunk-based, no `develop`).
-- Enable **Quick Deploy** (auto-deploy on push to the tracked branch) — this
-  is what makes ADR-064 #4's "auto-deploy on merge" actually happen for the
-  backend.
+  section 5's note on why). Set this when creating the server (Forge
+  defaults to whatever its latest supported version is — was 8.5 at the time
+  this was done — don't leave it there), confirm the Site's PHP version
+  matches if Forge lets you pick per-site.
+- Server-level billing is separate from the Forge Hobby subscription: DO
+  bills the connected DO account directly for droplet usage (hourly,
+  prorated), Forge's own fee is for the automation/management layer only.
+- GitHub was **already connected** to this Forge account (shown as "GitHub
+  farresyh" in the site-creation source-control dropdown, no separate OAuth
+  step needed) — likely a side effect of the Forge account itself having
+  been created via GitHub sign-in. If a fresh Forge account doesn't show
+  this, connect it explicitly first (Forge → Settings → Source Control).
+- Created **Site** type **Laravel** (not the generic "PHP" option), repo
+  `farresyh/nakhoda`, branch `main` (auto-selected as the default branch).
+- **`Connect to database` toggle — turned OFF.** It offers to create/attach
+  a *local* database (whatever engine the server has installed), which is
+  wrong for this stack (3.1's `Database type: None` — external DO Managed
+  Postgres only, 3.3 below). Leaving it on with nothing to select against
+  would either error or silently create an unwanted local DB.
+- **Root directory: `/backend`** (Advanced settings) — critical, defaults to
+  `/` which would treat the *repo* root as the Laravel app root and fail
+  immediately (no `artisan`/`composer.json` there, ADR-010's sibling
+  `backend/`+`frontend/` layout). Web directory stayed the default
+  `/public` (relative to root, so resolves correctly to `backend/public`).
+- **Build command — can't be left empty once a frontend package manager is
+  selected**, form validation rejects it ("Please fill out this field").
+  Restored the default `npm run build` rather than fighting the form — it's
+  running Laravel's own unused skeleton Vite config (`resources/js/app.js`,
+  `resources/css/app.css`, harmless, ADR-001's "no product UI" refers to
+  Blade views/routes, not the skeleton's default scaffold assets) since
+  `backend/package.json` genuinely exists and gets installed by the
+  `composer.json` `setup` script anyway. Not worth the friction to fully
+  strip out for a deploy that isn't blocked by it either way.
+- Site domain: left as Forge's auto-generated `nakhoda-yukay4tv.on-forge.com`
+  for now — swap for the real API subdomain once the domain is bought (3.6).
+- **Push to deploy — ON by default** (this is what ADR-064 #4's "auto-deploy
+  on merge" needs; the term in Forge's UI is "Push to deploy", not "Quick
+  Deploy" as this doc originally called it). Zero-downtime deployments also
+  ON by default, and the `storage` shared-path entry Laravel needs across
+  deploys was already pre-populated — neither needed manual setup.
+- **Known gap, not yet resolved**: site creation finished with a red banner
+  "Forge was unable to enable push deploy for a site" — the GitHub webhook
+  registration failed (likely fallout from the GitHub partial outage earlier
+  the same session, see `docs/progress.md`). Site itself was created fine
+  (repo cloned, dependencies installed, npm build ran) — only the
+  auto-deploy-on-push webhook needs re-enabling, check Site → Settings →
+  Deployments (or wherever Forge surfaces a retry) before relying on
+  ADR-064 #4's auto-deploy actually firing.
+- **Do not click "Deploy" yet** at this point in the runbook — the site's
+  `.env` has no real `APP_KEY`/DB connection (section 3.3's Managed Postgres
+  doesn't exist yet, section 4's env vars haven't been set). A deploy run
+  now would fail at `migrate`. Come back to this once 3.3 and 4 are done.
 
 ### 3.3 DigitalOcean Managed Postgres
 - Create: 1GB tier ($15.15/mo).
