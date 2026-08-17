@@ -65,7 +65,11 @@ remote, so nothing else in this runbook works without it.
    git push -u origin main
    ```
 3. Write `.github/workflows/ci.yml` — two jobs, matching ADR-064 #3:
-   - **backend**: checkout, setup PHP 8.3, `composer install`, `composer test`
+   - **backend**: checkout, setup PHP **8.4** (matches `composer.json`'s
+     `php: ^8.4` — bumped from `^8.3` same session this runbook was written,
+     since the local dev machine is actually 8.4.23 and `composer.lock`
+     had already resolved symfony packages requiring `>=8.4.1`; CI caught
+     the mismatch on its first run), `composer install`, `composer test`
      (wraps `php artisan test`).
    - **frontend**: checkout, setup Node, `npm install`, `npx tsc --noEmit`,
      `npm run lint`, `npm run build`.
@@ -91,6 +95,9 @@ remote, so nothing else in this runbook works without it.
 ### 3.2 Laravel Forge
 - Connect the DigitalOcean droplet (or let Forge provision it directly —
   either path ends the same place).
+- **PHP version: 8.4**, not 8.3 — `composer.json` requires `^8.4` (see
+  section 5's note on why). Set this when creating the server, and confirm
+  the Site's PHP version matches if Forge lets you pick per-site.
 - Create a new **Site**, point it at the GitHub repo's `backend/` directory
   (Forge supports a sub-directory deploy path for a monorepo-style layout —
   confirm this setting since this repo has `backend/` and `frontend/` as

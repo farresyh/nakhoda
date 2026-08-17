@@ -44,6 +44,8 @@ export default withSentryConfig(nextConfig, {
   project: "nakhoda-frontend",
   silent: true,
   widenClientFileUpload: true,
-  disableLogger: true,
-  automaticVercelMonitors: true,
+  webpack: {
+    treeshake: { removeDebugLogging: true },
+    automaticVercelMonitors: true,
+  },
 });

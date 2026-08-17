@@ -168,6 +168,11 @@ const AppSidebar: React.FC = () => {
 
     // If no submenu item matches, close the open submenu
     if (!submenuMatched) {
+      // openSubmenu is also independently toggled by handleSubmenuToggle
+      // (user click) below, so it can't be pure derived-from-pathname state
+      // computed during render — syncing it to route changes genuinely
+      // needs an effect.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setOpenSubmenu(null);
     }
   }, [pathname, isActive]);

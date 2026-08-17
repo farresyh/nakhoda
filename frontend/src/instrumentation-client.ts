@@ -7,3 +7,6 @@ Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   tracesSampleRate: 1,
 });
+
+// Required by the SDK to instrument client-side route transitions.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
