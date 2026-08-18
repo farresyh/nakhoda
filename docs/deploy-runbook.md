@@ -21,29 +21,32 @@ ADR it references has the reasoning.
 
 ---
 
-## 0. Current status (2026-08-18, follow-up #7 — current truth, supersedes
+## 0. Current status (2026-08-18, follow-up #12 — current truth, supersedes
 the narrative below it in this section)
 
-**Both apps are live in production and confirmed working end-to-end.**
-Backend `https://nakhoda-yukay4tv.on-forge.com` (`/up` → "Application up",
-first real deploy succeeded — composer install, npm build, full
-`migrate --force`). Frontend `https://nakhoda-seven.vercel.app` (root `/`
-correctly redirects to `/signin`, real Agent Portal UI renders, no errors).
-Still running on default `*.on-forge.com`/`*.vercel.app` domains, not a
-purchased custom domain (deliberate, see 3.6) — everything else in sections
-1-5 is now done. See follow-up #7's full entry (bottom of section 4) for the
-two real bugs hit and fixed to get here (deploy script's `cd` not
-descending into `backend/`, and Vercel's Framework Preset silently stuck on
-"Other") — both are traps a fresh session recreating this site would hit
-again if not read first.
+**Both apps are live in production and confirmed working end-to-end, now on
+the real custom domain.** Backend `https://api.appnakhoda.com` (SSL
+Active, `/up` → "Application up"). Frontend served at
+`account.appnakhoda.com` (agent/leader) and `console.appnakhoda.com`
+(platform admin) — both "Valid Configuration" in Vercel, same Next.js app.
+`nakhoda-seven.vercel.app`/`nakhoda-yukay4tv.on-forge.com` (the original
+default domains) still work too, unchanged, and are what production is
+*actually* serving from right now — see the redeploy caveat below. Full
+domain-attach detail in section 3.6. See follow-up #7's full entry (bottom
+of section 4) for the two real bugs hit getting the *first* deploy live
+(deploy script's `cd` not descending into `backend/`, and Vercel's Framework
+Preset silently stuck on "Other") — both are traps a fresh session
+recreating this site would hit again if not read first.
 
-**What's still outstanding**: section 3.6 (custom domain, deliberately
-deferred), R2 CORS production origin (blocked on 3.6), section 7 (one-time
-seed — platform admin + Faraid rule-source), section 10 (full post-deploy
-verification checklist), and Sentry hasn't yet been confirmed receiving a
-real production event (DSNs are live in both `.env`s, just unverified
-against actual traffic). **Section 6 (server one-time setup — ffmpeg,
-queue worker, scheduler) is now done, see follow-up #8 in that section.**
+**What's still outstanding**: a Vercel production redeploy (`BACKEND_URL`'s
+new value needs one to take effect — deliberately not yet triggered, bundled
+with ADR-065's next slices instead, see 3.6), Plunk SMTP credentials not yet
+in Forge's production `.env` (`MAIL_MAILER` still `log`, see section 4.1),
+section 10 (full post-deploy verification checklist — only login and the
+Faraid seed are checked off), and Sentry hasn't yet been confirmed receiving
+a real production event (DSNs are live in both `.env`s, just unverified
+against actual traffic). **Section 6 (server one-time setup — ffmpeg, queue
+worker, scheduler, SSL) is now done, see follow-up #8/#12 in that section.**
 
 <details>
 <summary>Superseded narrative (kept for the gotchas it documents, not for
@@ -281,7 +284,7 @@ session should continue with **3.5 Vercel**, then **3.6 Domain**, then
 section 4's env vars (which unblocks 3.4's CORS + 3.3's pgvector + the first
 real Forge `Deploy`).
 
-### 3.4 Cloudflare R2 — ✅ bucket/token already existed (confirmed 2026-08-18), CORS still pending domain
+### 3.4 Cloudflare R2 — ✅ bucket/token already existed (confirmed 2026-08-18), CORS production origin added (follow-up #12)
 - **Turns out already done** — not a fresh provisioning step. Bucket
   `nakhoda-recordings` has existed since **2026-08-09** (created during
   ADR-040's recording-analysis dev/build work, before this deploy session),
@@ -300,17 +303,15 @@ real Forge `Deploy`).
   values to carry into section 4's Forge `.env` — no need to mint a new
   token, reusing the existing one is fine (small single-environment project,
   no dev/prod credential split decided anywhere).
-- **CORS policy — still only has `http://localhost:3000`**, no production
-  origin yet (checked live, R2 → bucket → Settings → CORS Policy). This is
-  correctly blocked on 3.6 (domain not bought yet) — come back and add the
-  real `https://app.nakhoda.com`-equivalent origin once 3.5/3.6 are done:
+- **CORS policy — updated 2026-08-18 (follow-up #12)**, now that 3.6's real
+  domain exists. Live policy (R2 → bucket → Settings → CORS Policy):
   ```json
-  [{"AllowedOrigins": ["https://app.nakhoda.com"], "AllowedMethods": ["PUT"],
+  [{"AllowedOrigins": ["http://localhost:3000", "https://account.appnakhoda.com",
+     "https://console.appnakhoda.com"], "AllowedMethods": ["PUT"],
     "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600}]
   ```
-  Keep `http://localhost:3000` in the same array alongside the prod origin
-  if local dev should keep working against the prod bucket — not required,
-  founder's call.
+  `localhost:3000` kept alongside the two prod origins so local dev keeps
+  working against the prod bucket (founder's call, not required).
 - **Local `backend/.env` still has `FILESYSTEM_DISK=local`**, not `r2` — that
   file is local dev config and does not need to change; it's section 4's
   Forge-side `.env` that must set `FILESYSTEM_DISK=r2` for production.
@@ -351,36 +352,66 @@ real Forge `Deploy`).
 - **Confirmed live (follow-up #7)**: env vars filled (section 4), Framework
   Preset fixed, redeployed — root `/` at `https://nakhoda-seven.vercel.app`
   correctly redirects to `/signin` and renders the real Agent Portal UI.
-  Production domain under Project Settings → Domains remains on the
-  default `nakhoda-seven.vercel.app` — a custom domain is deliberately
-  deferred (3.6), not an oversight.
+  `nakhoda-seven.vercel.app` still works and is still the deployment's
+  underlying Vercel-assigned domain — `account.appnakhoda.com`/
+  `console.appnakhoda.com` (3.6) were added as additional domains on the
+  same project, not a swap. A production redeploy is still needed before
+  `BACKEND_URL`'s new value (pointing at `api.appnakhoda.com`) actually
+  takes effect — deliberately not yet triggered, see 3.6.
 
-### 3.6 Domain — deferred, launching on default domains first (2026-08-18 decision)
-- **Not yet purchased — decided to launch on the free default domains first**,
-  not blocking (founder asked, confirmed technically sound before agreeing):
-  stable production hostnames are **`nakhoda-seven.vercel.app`** (frontend,
-  confirmed live under Project Settings → Domains) and
-  **`nakhoda-yukay4tv.on-forge.com`** (backend, 3.2). Both already have valid
-  HTTPS out of the box (Vercel/Forge both auto-provision it), no SSL step
-  needed to go live this way.
-- **Why this doesn't break Sanctum/cookies despite the two domains being
-  totally unrelated** (`vercel.app` vs `on-forge.com`, not subdomains of one
-  parent — worth recording since it's not obvious): the browser **never
-  calls the Laravel domain directly**. Per ADR-003, all API calls go through
-  Next.js Route Handlers on the frontend's own origin, which server-side
-  `fetch()` the Laravel backend (`backendFetch.ts`, ADR-022's implementation
-  note) and pipe the response — including `Set-Cookie` — back through. Since
-  the browser only ever talks to one origin (the frontend's), the session
-  cookie is first-party there regardless of what the backend's own domain
-  is. `SANCTUM_STATEFUL_DOMAINS` only needs to list the frontend origin so
-  Sanctum's `EnsureFrontendRequestsAreStateful` accepts the forwarded
-  Referer/Origin header — it does not require a shared parent domain. Real
-  custom domains later won't change this mechanism, just the hostnames.
-- **Once the real domain is bought**, update in order: `SANCTUM_STATEFUL_DOMAINS`/
-  `FRONTEND_URL`/`APP_URL`/`BACKEND_URL` (section 4), the R2 CORS origin
-  (3.4), then attach the domain in Vercel (Project Settings → Domains) and
-  Forge (Site → Domain, triggers Let's Encrypt) — swap Vercel first since it
-  has no downtime step, Forge's SSL provisioning needs DNS to resolve first.
+### 3.6 Domain — ✅ done (2026-08-18, follow-up #12): `appnakhoda.com` attached, SSL live on all three hostnames
+- **Purchased mid-ADR-065-design-lock session (follow-up #11)**, attached
+  follow-up #12. Three-way subdomain split (founder's call, not the
+  originally-drafted single `app.`/`api.` scheme): **`account.appnakhoda.com`**
+  (agent + leader portal), **`console.appnakhoda.com`** (platform admin) —
+  both aliases on the *same* Vercel project/Next.js app (the app already
+  gates `/platform` by role, so this is a DNS-only alias, zero routing code
+  change) — and **`api.appnakhoda.com`** (backend, Forge). Root apex
+  (`appnakhoda.com`) deliberately left unattached — reserved for a future
+  marketing/landing page that doesn't exist yet, not a gap.
+- **Cloudflare DNS records** (all "DNS only"/proxy **off** — required, see
+  gotcha below): `account` and `console` CNAME → Vercel's per-domain target
+  (`22f9152ea1f0b1f8.vercel-dns-016.com`, fetched live from Vercel's "View
+  DNS configuration" panel per domain, not the generic `cname.vercel-dns.com`
+  legacy value); `api` A → the droplet's public IP (`152.42.162.192`, 3.1).
+- **Gotcha: Cloudflare's proxy toggle must be off.** Cloudflare defaults new
+  records to "Proxied" (orange cloud) — leaving that on breaks both Vercel's
+  and Forge's own SSL issuance/verification, since they need to see the real
+  DNS target, not Cloudflare's edge IP. Switch to "DNS only" (grey cloud)
+  before saving each record.
+- **Gotcha: Forge's Let's Encrypt HTTP-01 challenge failed once** with
+  `api.appnakhoda.com`'s domain-edit default of "Redirect from www." left
+  on — that setting silently adds `www.api.appnakhoda.com` to the
+  certificate request, and that subdomain has no DNS record, so the whole
+  cert request failed ("We were unable to obtain a LetsEncrypt SSL
+  certificate"). Fixed by editing the domain (Forge → Site → Domains →
+  domain's "..." menu → Edit) to **"No redirect"** before deleting the
+  failed cert and requesting a fresh one — the retry succeeded immediately
+  (cert `api.appnakhoda.com` only, no `+1 more`, status **Active**).
+- **Vercel**: both `account.appnakhoda.com`/`console.appnakhoda.com` added
+  under Project Settings → Domains, both show **"Valid Configuration"**
+  (SSL auto-issued once DNS resolved, no separate step).
+- Confirms the same Sanctum/cookie mechanism this section's prior text
+  already documented still holds with real custom domains: the browser only
+  ever talks to the frontend origin (`account.appnakhoda.com` or
+  `console.appnakhoda.com`), never the backend domain directly (ADR-003)
+  — `SANCTUM_STATEFUL_DOMAINS` just needs both frontend hostnames listed
+  (comma-separated), no shared parent domain required.
+- **Env vars updated** (section 4): `SANCTUM_STATEFUL_DOMAINS=account.appnakhoda.com,console.appnakhoda.com`,
+  `FRONTEND_URL=https://account.appnakhoda.com`, `APP_URL=https://api.appnakhoda.com`
+  (Forge), `BACKEND_URL=https://api.appnakhoda.com` (Vercel) — done by the
+  founder directly in each dashboard (an auto-mode permission classifier
+  blocked the agent's own attempt, likely because `DB_PASSWORD` was
+  on-screen in the same Forge editor at the time), agent-verified correct
+  afterward via Monaco's in-editor find. R2 CORS updated too (3.4).
+- **Vercel redeploy deliberately not yet triggered** — `BACKEND_URL`'s new
+  value needs a fresh deploy to actually apply (Vercel env vars are baked in
+  at deploy time, not read fresh per-request), but the *old* domain +
+  *old* `BACKEND_URL` value are both still fully live and working, so
+  nothing is broken by waiting. Founder chose to bundle this redeploy with
+  ADR-065 slice (2)/(3) instead of spending an extra deploy cycle now —
+  **do this before/alongside whatever session builds those slices**, don't
+  forget it's still pending.
 
 ---
 
@@ -394,15 +425,21 @@ Environment tab, never committed)
 | `APP_ENV` | `production` |
 | `APP_DEBUG` | `false` |
 | `APP_KEY` | Generate fresh via `php artisan key:generate` on the server — never reuse the local dev key |
-| `APP_URL` | `https://nakhoda-yukay4tv.on-forge.com` for now (3.6 — no custom domain yet; swap to the real API subdomain once bought) |
+| `APP_URL` | `https://api.appnakhoda.com` (3.6, done — was `https://nakhoda-yukay4tv.on-forge.com`) |
 | `DB_CONNECTION` | `pgsql` |
 | `DB_HOST` | `private-nakhoda-prod-db-do-user-42401401-0.e.db.ondigitalocean.com` (VPC/private hostname, 3.3 — not the public one) |
 | `DB_PORT` | `25060` |
 | `DB_DATABASE` | `defaultdb` |
 | `DB_USERNAME` | `doadmin` |
 | `DB_PASSWORD` | From DO dashboard directly (Overview → Connection details → `show`) — never copy this into any git-tracked file, including this one |
-| `SANCTUM_STATEFUL_DOMAINS` | `nakhoda-seven.vercel.app` for now (3.6 — the frontend's stable production hostname; browser only ever talks to this origin per ADR-003's proxy pattern, so this works fine without a custom domain) |
-| `FRONTEND_URL` | `https://nakhoda-seven.vercel.app` for now (3.6) |
+| `SANCTUM_STATEFUL_DOMAINS` | `account.appnakhoda.com,console.appnakhoda.com` (3.6, done — comma-separated, both frontend hostnames the browser actually talks to; was `nakhoda-seven.vercel.app`) |
+| `FRONTEND_URL` | `https://account.appnakhoda.com` (3.6, done — was `https://nakhoda-seven.vercel.app`) |
+| `MAIL_MAILER` | `smtp` (ADR-065 — **not yet set in production**, still `log`; needed before credential-delivery email actually sends) |
+| `MAIL_HOST` | `next-smtp.useplunk.com` |
+| `MAIL_PORT` | `2587` (STARTTLS) |
+| `MAIL_USERNAME` | `plunk` (always this literal value, not a real username) |
+| `MAIL_PASSWORD` | The Plunk project's secret key (Plunk dashboard → Settings → SMTP) — never copy this into any git-tracked file, including this one |
+| `MAIL_FROM_ADDRESS` | `accounts@appnakhoda.com` (ADR-065 #4) |
 | `DEEPSEEK_API_KEY` | Platform completion key (ADR-006) |
 | `OPENAI_API_KEY` | Embeddings |
 | `GROQ_API_KEY` | Long-recording transcription (ADR-040 #2) |
@@ -421,7 +458,7 @@ Production scope)
 
 | Variable | Production value |
 |---|---|
-| `BACKEND_URL` | `https://nakhoda-yukay4tv.on-forge.com` for now (3.6 — points `next.config.ts`'s rewrite proxy at the real backend, ADR-003; swap once the API subdomain is bought) |
+| `BACKEND_URL` | `https://api.appnakhoda.com` (3.6, done in Vercel's dashboard — was `https://nakhoda-yukay4tv.on-forge.com` — **needs a redeploy to actually take effect**, deliberately not yet triggered, see 3.6) |
 | `DEEPSEEK_API_KEY` | Same key as backend's (or a separate one — founder's call on cost-tracking granularity) |
 | `OPENAI_ROLEPLAY_API_KEY` | GPT-4o roleplay-turn only (ADR-027) — deliberately separate from any embeddings key |
 | `INTERNAL_API_SECRET` | **Must exactly match** backend's value above |
@@ -540,11 +577,14 @@ pending.
 ## 5. Forge deploy script
 
 Forge's Site → Deploy Script — replace the default with (or append). Forge
-pre-populates this editor with the correct `cd` path for whatever the site's
-actual domain is (currently the auto-generated `nakhoda-yukay4tv.on-forge.com`
-from 3.2, not the placeholder `api.app.nakhoda.com` below — check the
-existing default script's first line rather than pasting this verbatim,
-it'll change again once the real domain (3.6) is attached):
+pre-populates this editor with the correct `cd` path for whatever the
+**Site's primary domain** is set to — as of this session that's still the
+auto-generated `nakhoda-yukay4tv.on-forge.com` from 3.2 (`api.appnakhoda.com`
+was added as a *custom domain*, 3.6, but never explicitly set as primary via
+the domain's "..." menu → "Set as primary") — not the placeholder
+`api.app.nakhoda.com` below. Check the existing default script's first line
+rather than pasting this verbatim; it'll change if/when someone sets the
+custom domain as primary:
 
 ```bash
 cd /home/forge/api.app.nakhoda.com
@@ -618,9 +658,9 @@ steps that worked, live:**
    and the server-level one (labeled "Laravel Scheduler", `forge`-owned,
    Every minute, Installed). Drives `SweepStuckMessages` (every 5 min) and
    `ExpireTrials` (daily) from `routes/console.php`.
-4. **SSL** — Forge → Site → SSL tab → Let's Encrypt, once DNS for the
-   backend domain resolves (3.6). Not done this session — still blocked on
-   3.6, unchanged.
+4. **SSL** — ✅ done (follow-up #12, 3.6): `api.appnakhoda.com`'s Let's
+   Encrypt cert is Active. The `.on-forge.com` domain (3.2) already had its
+   own free auto-provisioned cert regardless.
 5. Redis, OPcache, Nginx reverse proxy, HTTP/2 — all automatic on any fresh
    Forge-provisioned server (ADR-031 A#1/#2/#3/#5), nothing to configure,
    just don't skip verifying they're actually on after first provision.

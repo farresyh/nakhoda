@@ -102,4 +102,29 @@ class AuthController extends Controller
             'user' => $user->load('organization'),
         ]);
     }
+
+    /**
+     * docs/adr.md ADR-065 #5/#6 — the force-change-on-first-login step for a
+     * temporary password issued at account creation or via an admin reset.
+     * The flag is only ever cleared by setting a real password here; login
+     * and /me both serialize it so the frontend can route the user to the
+     * change page. Self-service, any role (leader/agent/platform_admin).
+     */
+    public function changePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'new_password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = $request->user();
+        $user->forceFill([
+            'password' => $validated['new_password'],
+            'must_change_password' => false,
+        ])->save();
+
+        return response()->json([
+            'user' => $user->load('organization'),
+        ]);
+    }
 }

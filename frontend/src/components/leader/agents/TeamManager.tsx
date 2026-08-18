@@ -23,6 +23,7 @@ import {
   ApiError,
   createAgent,
   listAgents,
+  resetAgentPassword,
   setAgentStatus,
   updateAgent,
 } from "@/lib/api";
@@ -42,10 +43,10 @@ export default function TeamManager() {
   const [isSaving, setIsSaving] = useState(false);
   const [pendingStatusId, setPendingStatusId] = useState<number | null>(null);
 
-  // USER-1 — the temporary password is only ever returned once, in the
-  // create response. Shown in its own confirmation modal so it isn't lost
-  // the moment the create modal closes.
-  const [createdCredential, setCreatedCredential] = useState<{ email: string; password: string } | null>(null);
+  // USER-1/ADR-065 #7 — the temporary password is only ever returned once,
+  // in the create/reset response. Shown in its own confirmation modal so it
+  // isn't lost the moment the action modal closes.
+  const [credential, setCredential] = useState<{ title: string; email: string; password: string } | null>(null);
 
   async function refresh() {
     setIsLoading(true);
@@ -90,13 +91,28 @@ export default function TeamManager() {
       } else {
         const result = await createAgent(form);
         closeModal();
-        setCreatedCredential({ email: result.agent.email, password: result.temporary_password });
+        setCredential({ title: "Agent Added", email: result.agent.email, password: result.temporary_password });
       }
       await refresh();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Unable to save agent.");
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  // docs/adr.md ADR-065 #5 — leader resets an own-org agent's password; the
+  // new temporary password is returned once and shown the same way as a
+  // freshly-created account's.
+  async function handleResetPassword(agent: Agent) {
+    setPendingStatusId(agent.id);
+    try {
+      const { temporary_password } = await resetAgentPassword(agent.id);
+      setCredential({ title: "Password Reset", email: agent.email, password: temporary_password });
+    } catch {
+      // best-effort — retry is one click away.
+    } finally {
+      setPendingStatusId(null);
     }
   }
 
@@ -198,6 +214,14 @@ export default function TeamManager() {
                         >
                           {agent.status === "active" ? "Deactivate" : "Activate"}
                         </button>
+                        <button
+                          onClick={() => handleResetPassword(agent)}
+                          disabled={pendingStatusId === agent.id}
+                          title="Reset password"
+                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
+                        >
+                          Reset password
+                        </button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -273,6 +297,13 @@ export default function TeamManager() {
               >
                 {agent.status === "active" ? "Deactivate" : "Activate"}
               </button>
+              <button
+                onClick={() => handleResetPassword(agent)}
+                disabled={pendingStatusId === agent.id}
+                className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
+              >
+                Reset password
+              </button>
             </div>
             {expandedId === agent.id && (
               <div className="mt-3 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
@@ -336,20 +367,20 @@ export default function TeamManager() {
       </Modal>
 
       <Modal
-        isOpen={createdCredential !== null}
-        onClose={() => setCreatedCredential(null)}
+        isOpen={credential !== null}
+        onClose={() => setCredential(null)}
         size="md"
         className="p-6"
       >
-        <h4 className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">Agent Added</h4>
+        <h4 className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">{credential?.title}</h4>
         <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Share this temporary password with {createdCredential?.email} — it will not be shown again.
+          Share this temporary password with {credential?.email} — it will not be shown again.
         </p>
         <div className="mb-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
-          {createdCredential?.password}
+          {credential?.password}
         </div>
         <div className="flex justify-end">
-          <Button size="sm" onClick={() => setCreatedCredential(null)}>
+          <Button size="sm" onClick={() => setCredential(null)}>
             Done
           </Button>
         </div>

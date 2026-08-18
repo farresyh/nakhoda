@@ -17,6 +17,7 @@ import { Modal } from "@/components/ui/modal";
 import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
+import RadioSm from "@/components/form/input/RadioSm";
 import Select from "@/components/form/Select";
 import { PlusIcon } from "@/icons";
 import {
@@ -32,6 +33,7 @@ const emptyForm: CreatePlatformOrganizationInput = {
   code: "",
   leader_name: "",
   leader_email: "",
+  billing_mode: "trial",
   trial_duration_days: 14,
 };
 
@@ -97,8 +99,13 @@ export default function PlatformOrganizationsManager() {
     }
   }
 
+  const paid = form.billing_mode === "paid";
   const canSubmit =
-    form.name.trim() && form.code.trim() && form.leader_name.trim() && form.leader_email.trim();
+    form.name.trim() &&
+    form.code.trim() &&
+    form.leader_name.trim() &&
+    form.leader_email.trim() &&
+    (paid ? !!form.period_start && !!form.period_end && !!form.tier_at_payment : !!form.trial_duration_days);
 
   return (
     <div className="space-y-4">
@@ -254,17 +261,102 @@ export default function PlatformOrganizationsManager() {
               onChange={(e) => setForm({ ...form, leader_email: e.target.value })}
             />
           </div>
+          {/* docs/adr.md ADR-065 #10 — Trial vs "Bayar Terus", discriminated
+              by billing_mode. Trial is the legacy 7/14-day path; paid
+              provisions the org active with a tier + payment record in one
+              action. Receipt is uploaded later from the org detail page
+              (ADR-065 #11) — a presigned upload needs the org ID, which only
+              exists after creation. */}
           <div>
-            <Label htmlFor="org-trial-duration">Trial length</Label>
-            <Select
-              options={[
-                { value: "7", label: "7 days" },
-                { value: "14", label: "14 days" },
-              ]}
-              defaultValue={String(form.trial_duration_days)}
-              onChange={(value) => setForm({ ...form, trial_duration_days: value === "7" ? 7 : 14 })}
-            />
+            <Label>Billing</Label>
+            <div className="mt-2 flex items-center gap-6">
+              <RadioSm
+                id="billing-trial"
+                name="billing_mode"
+                value="trial"
+                checked={form.billing_mode === "trial"}
+                onChange={() => setForm({ ...form, billing_mode: "trial" })}
+                label="Trial (7 / 14 days)"
+              />
+              <RadioSm
+                id="billing-paid"
+                name="billing_mode"
+                value="paid"
+                checked={form.billing_mode === "paid"}
+                onChange={() => setForm({ ...form, billing_mode: "paid" })}
+                label="Bayar Terus"
+              />
+            </div>
           </div>
+
+          {!paid && (
+            <div>
+              <Label htmlFor="org-trial-duration">Trial length</Label>
+              <Select
+                options={[
+                  { value: "7", label: "7 days" },
+                  { value: "14", label: "14 days" },
+                ]}
+                defaultValue={String(form.trial_duration_days)}
+                onChange={(value) => setForm({ ...form, trial_duration_days: value === "7" ? 7 : 14 })}
+              />
+            </div>
+          )}
+
+          {paid && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="paid-period-start">
+                    Period start <span className="text-error-500">*</span>
+                  </Label>
+                  <Input
+                    id="paid-period-start"
+                    type="date"
+                    value={form.period_start ?? ""}
+                    onChange={(e) => setForm({ ...form, period_start: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="paid-period-end">
+                    Period end <span className="text-error-500">*</span>
+                  </Label>
+                  <Input
+                    id="paid-period-end"
+                    type="date"
+                    value={form.period_end ?? ""}
+                    onChange={(e) => setForm({ ...form, period_end: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="paid-tier">Tier</Label>
+                  <Select
+                    options={[
+                      { value: "1", label: "Tier 1" },
+                      { value: "2", label: "Tier 2" },
+                      { value: "3", label: "Tier 3" },
+                      { value: "custom", label: "Unlimited" },
+                    ]}
+                    defaultValue={form.tier_at_payment ?? ""}
+                    onChange={(value) =>
+                      setForm({ ...form, tier_at_payment: value as CreatePlatformOrganizationInput["tier_at_payment"] })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="paid-amount">Amount (RM, optional)</Label>
+                  <Input
+                    id="paid-amount"
+                    type="number"
+                    value={form.amount ?? ""}
+                    onChange={(e) => setForm({ ...form, amount: e.target.value ? Number(e.target.value) : null })}
+                  />
+                </div>
+              </div>
+            </>
+          )}
           <div className="flex items-center justify-end gap-3">
             <Button size="sm" variant="outline" onClick={closeModal}>
               Cancel

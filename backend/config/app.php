@@ -54,6 +54,13 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // docs/adr.md ADR-065 — the SPA origin, used to build absolute links in
+    // outbound credential-delivery email. Must come from config (not a raw
+    // env() call in a Mailable/Service), since `php artisan config:cache`
+    // (auto-run on every Forge env-var save) makes bare env() calls outside
+    // config files return null in production.
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

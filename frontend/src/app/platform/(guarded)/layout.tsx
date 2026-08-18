@@ -43,10 +43,13 @@ export default function PlatformGuardedLayout({ children }: { children: React.Re
     }
     if (user.role !== "platform_admin") {
       router.replace("/");
+    } else if (user.must_change_password) {
+      // docs/adr.md ADR-065 #6 — same force-change catch as (admin)/layout.
+      router.replace("/change-password");
     }
   }, [user, isLoading, router, logout]);
 
-  if (isLoading || !user || user.role !== "platform_admin") {
+  if (isLoading || !user || user.role !== "platform_admin" || user.must_change_password) {
     return null;
   }
 

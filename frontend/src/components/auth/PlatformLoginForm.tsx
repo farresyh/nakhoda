@@ -33,6 +33,12 @@ export default function PlatformLoginForm() {
         setError("This account isn't a platform admin account.");
         return;
       }
+      // docs/adr.md ADR-065 #6 — platform admin reset password also sets the
+      // temporary-password flag; same force-change flow as the product side.
+      if (loggedInUser.must_change_password) {
+        window.location.href = "/change-password";
+        return;
+      }
       // Hard navigation — see SignInForm.tsx's identical comment on
       // proxy.ts + Router Cache.
       window.location.href = "/platform/organizations";

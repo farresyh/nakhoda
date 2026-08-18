@@ -67,6 +67,28 @@ class PlatformAdminTest extends TestCase
         $response->assertJsonPath('organization.id', $organization->id);
     }
 
+    public function test_platform_admin_can_list_a_single_organization(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $agent = User::factory()->create(['organization_id' => $organization->id, 'role' => 'agent']);
+        $leader = $this->leader($organization);
+
+        $response = $this->actingAs($admin)->getJson("/api/platform/organizations/{$organization->id}/users");
+
+        $response->assertOk();
+        $response->assertJsonCount(2, 'users');
+        // Ordered by name (random per run) — assert membership, not position.
+        $ids = collect($response->json('users'))->pluck('id');
+        $this->assertTrue($ids->contains($agent->id));
+        $this->assertTrue($ids->contains($leader->id));
+        // must_change_password rides along so the org-detail page can offer
+        // the reset action (docs/adr.md ADR-065 #5).
+        $this->assertTrue(
+            collect($response->json('users'))->every(fn ($user) => $user['must_change_password'] === false)
+        );
+    }
+
     public function test_leader_cannot_access_platform_routes(): void
     {
         $organization = Organization::factory()->create();

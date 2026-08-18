@@ -56,6 +56,10 @@ export type AuthUser = {
   email: string;
   role: "leader" | "agent" | "platform_admin";
   status: "active" | "inactive";
+  // docs/adr.md ADR-065 #5/#6 — set while the account still owes a
+  // password change (temporary password from creation/reset). The frontend
+  // routes such a user to /change-password on login.
+  must_change_password: boolean;
   organization: {
     id: number;
     name: string;
@@ -72,6 +76,22 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   const res = await apiFetch("/api/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) await parseErrorResponse(res);
+  const data = await res.json();
+  return data.user;
+}
+
+// docs/adr.md ADR-065 #6 — force-change-on-first-login; clears the
+// must_change_password flag server-side. Any authenticated role.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<AuthUser> {
+  const res = await apiFetch("/api/change-password", {
+    method: "POST",
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+      new_password_confirmation: newPassword,
+    }),
   });
   if (!res.ok) await parseErrorResponse(res);
   const data = await res.json();
@@ -813,6 +833,14 @@ export async function setAgentStatus(id: number, status: "active" | "inactive"):
   return data.agent;
 }
 
+// docs/adr.md ADR-065 #5 — leader resets an own-org agent's password; the
+// temp password is returned once for the confirmation modal (fail-safe #7).
+export async function resetAgentPassword(id: number): Promise<{ agent: Agent; temporary_password: string }> {
+  return leaderFetch<{ agent: Agent; temporary_password: string }>(`/api/leader/agents/${id}/reset-password`, {
+    method: "POST",
+  });
+}
+
 // DASH-1..4 (docs/prd.md §8.1, docs/adr.md ADR-028 #14..16, #21). Fetch-on-
 // load only, no polling — the page's refresh button just calls this again.
 export type LeaderDashboardCounts = {
@@ -1290,7 +1318,11 @@ export type UsagePoolUserUsage = { agent_id: number; name: string; role: "agent"
 export type UsagePool = {
   pool: "chat" | "roleplay";
   used: number;
-  limit: number;
+  // docs/adr.md ADR-044 #11 / ADR-065 #12 — null = "Unlimited" (tier
+  // custom's quota columns are null, not a sentinel number). The legacy
+  // 99999 sentinel (ADR-032 #6, demo/dev seeding) is handled separately in
+  // UsageManager — don't collapse the two in the UI.
+  limit: number | null;
   status: UsagePoolStatus;
   users: UsagePoolUserUsage[];
 };
@@ -1437,7 +1469,24 @@ export type CreatePlatformOrganizationInput = {
   code: string;
   leader_name: string;
   leader_email: string;
-  trial_duration_days: 7 | 14;
+  // docs/adr.md ADR-065 #10 — trial (legacy, default) vs paid ("Bayar
+  // Terus"). Paid requires the payment fields below; trial requires
+  // trial_duration_days.
+  billing_mode: "trial" | "paid";
+  trial_duration_days?: 7 | 14;
+  period_start?: string;
+  period_end?: string;
+  amount?: number | null;
+  tier_at_payment?: "1" | "2" | "3" | "custom";
+};
+
+export type PlatformOrgUser = {
+  id: number;
+  name: string;
+  email: string;
+  role: "leader" | "agent";
+  status: "active" | "inactive";
+  must_change_password: boolean;
 };
 
 export type SubscriptionPayment = {
@@ -1477,6 +1526,19 @@ export async function createPlatformOrganization(
 export async function getPlatformOrganization(id: number): Promise<PlatformOrganization> {
   const data = await leaderFetch<{ organization: PlatformOrganization }>(`/api/platform/organizations/${id}`);
   return data.organization;
+}
+
+// docs/adr.md ADR-065 #5 — the org-detail page's roster, so the platform
+// admin can pick who to reset.
+export async function listPlatformOrgUsers(id: number): Promise<PlatformOrgUser[]> {
+  const data = await leaderFetch<{ users: PlatformOrgUser[] }>(`/api/platform/organizations/${id}/users`);
+  return data.users;
+}
+
+export async function resetPlatformUserPassword(id: number): Promise<{ user: PlatformOrgUser; temporary_password: string }> {
+  return leaderFetch<{ user: PlatformOrgUser; temporary_password: string }>(`/api/platform/users/${id}/reset-password`, {
+    method: "POST",
+  });
 }
 
 export async function suspendPlatformOrganization(id: number): Promise<PlatformOrganization> {
