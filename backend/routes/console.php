@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
 use App\Console\Commands\SweepStuckMessages;
 use Illuminate\Foundation\Inspiring;
@@ -19,3 +20,8 @@ Schedule::command(SweepStuckMessages::class)->everyFiveMinutes();
 // hour-granularity enforcement, and this keeps it out of the same
 // every-five-minutes cadence as the message-sweep above.
 Schedule::command(ExpireTrials::class)->daily();
+
+// docs/backup-runbook.md "Scheduled backups" — off-provider copy of DO
+// Managed Postgres's own daily backups. Sunday 3am: low-traffic window,
+// doesn't collide with SweepStuckMessages/ExpireTrials.
+Schedule::command(BackupDatabaseToR2::class)->weeklyOn(0, '3:00');
