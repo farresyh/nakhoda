@@ -15,6 +15,7 @@ use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\PlatformSharingGroupController;
+use App\Http\Controllers\PlatformUserController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RecordingAnalysisController;
 use App\Http\Controllers\RetrievalController;
@@ -213,6 +214,8 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::put('/agents/{agent}', [AgentController::class, 'update']);
         Route::post('/agents/{agent}/deactivate', [AgentController::class, 'deactivate']);
         Route::post('/agents/{agent}/reactivate', [AgentController::class, 'reactivate']);
+        // docs/adr.md ADR-065 #5 — own-org agent only.
+        Route::post('/agents/{agent}/reset-password', [AgentController::class, 'resetPassword']);
 
         // PROD-1, PROD-2.
         Route::get('/products', [ProductController::class, 'index']);
@@ -290,6 +293,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/organizations/{organization}', [PlatformOrganizationController::class, 'show']);
         Route::post('/organizations/{organization}/suspend', [PlatformOrganizationController::class, 'suspend']);
         Route::post('/organizations/{organization}/reactivate', [PlatformOrganizationController::class, 'reactivate']);
+
+        // docs/adr.md ADR-065 #5 — platform admin can reset any user
+        // (leader/agent, cross-org).
+        Route::post('/users/{user}/reset-password', [PlatformUserController::class, 'resetPassword']);
 
         // docs/adr.md ADR-044 #4/#5/#6.
         Route::get('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'index']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\CredentialDeliveryService;
 use App\Support\FeatureModules;
 use App\Support\SubscriptionTierDefaults;
 use Illuminate\Http\Request;
@@ -23,6 +24,8 @@ use Illuminate\Support\Str;
  */
 class PlatformOrganizationController extends Controller
 {
+    public function __construct(private readonly CredentialDeliveryService $credentialDelivery) {}
+
     public function index()
     {
         $organizations = Organization::query()
@@ -42,13 +45,14 @@ class PlatformOrganizationController extends Controller
     }
 
     /**
-     * docs/adr.md ADR-044 #12/#13/#19/#21 — creates the org AND its first
-     * leader account together (this panel is the only way an org comes into
-     * existence at all, there's no self-serve signup). Trial always starts
-     * on Tier 2 numbers (fixed, ADR-044 #21) regardless of what tier a
-     * later real payment ends up on — same generated-temp-password pattern
-     * AgentController::store() already uses for USER-1 invites, not a
-     * password the platform admin types on the org's behalf.
+     * docs/adr.md ADR-044 #12/#13/#19/#21, ADR-065 #1/#2 — creates the org
+     * AND its first leader account together (this panel is the only way an
+     * org comes into existence at all, there's no self-serve signup). Trial
+     * always starts on Tier 2 numbers (fixed, ADR-044 #21) regardless of
+     * what tier a later real payment ends up on. Credential delivery
+     * (generate + email + force-change-on-first-login) goes through the same
+     * shared service AgentController::store() uses for USER-1 invites — not
+     * a password the platform admin types on the org's behalf.
      */
     public function store(Request $request)
     {
@@ -73,16 +77,16 @@ class PlatformOrganizationController extends Controller
             ...SubscriptionTierDefaults::quotaFor('2'),
         ]);
 
-        $temporaryPassword = Str::password(12);
-
         $leader = User::create([
             'organization_id' => $organization->id,
             'name' => $data['leader_name'],
             'email' => $data['leader_email'],
-            'password' => $temporaryPassword,
+            'password' => Str::random(32), // overwritten below by issueTemporaryPassword(); users.password is NOT NULL
             'role' => 'leader',
             'status' => 'active',
         ]);
+
+        $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($leader);
 
         return response()->json([
             'organization' => $organization,

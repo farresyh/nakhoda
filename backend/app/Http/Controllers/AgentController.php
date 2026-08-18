@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\CredentialDeliveryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -12,13 +13,15 @@ use Illuminate\Validation\Rule;
  * BelongsToOrganization (see that trait's docblock) — every query here is
  * scoped to auth()->user()->organization_id explicitly instead.
  *
- * USER-1's "invite" is a stub for Phase 1: creates the account directly with
- * a generated password returned once in the response for the leader to relay
- * manually. Real email delivery is NOTI-6 / Future Phase — no email service
- * exists yet.
+ * docs/adr.md ADR-065 #1/#2 — USER-1's "invite" creates the account and
+ * delivers the temp password via the shared CredentialDeliveryService
+ * (generate + email + force-change-on-first-login), also still returned
+ * once in the response as a fail-safe (ADR-065 #7).
  */
 class AgentController extends Controller
 {
+    public function __construct(private readonly CredentialDeliveryService $credentialDelivery) {}
+
     public function index(Request $request)
     {
         // USER-4 (docs/adr.md ADR-028 #12) — basic per-agent summary counts,
@@ -74,16 +77,16 @@ class AgentController extends Controller
             "Your team's agent limit for your current plan has been reached. Contact your leader or account manager to increase it."
         );
 
-        $temporaryPassword = Str::password(12);
-
         $agent = User::create([
             'organization_id' => $request->user()->organization_id,
             'name' => $data['name'],
             'email' => $data['email'],
-            'password' => $temporaryPassword,
+            'password' => Str::random(32), // overwritten below by issueTemporaryPassword(); users.password is NOT NULL
             'role' => 'agent',
             'status' => 'active',
         ]);
+
+        $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($agent);
 
         return response()->json([
             'agent' => $agent,
@@ -121,6 +124,21 @@ class AgentController extends Controller
         $agent->update(['status' => 'active']);
 
         return response()->json(['agent' => $agent]);
+    }
+
+    // docs/adr.md ADR-065 #5 — leader can reset a password for an agent in
+    // their own org only (cross-org/leader-on-leader is platform-admin-only,
+    // see PlatformUserController::resetPassword).
+    public function resetPassword(Request $request, User $agent)
+    {
+        $this->authorizeSameOrganizationAgent($request, $agent);
+
+        $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($agent);
+
+        return response()->json([
+            'agent' => $agent,
+            'temporary_password' => $temporaryPassword,
+        ]);
     }
 
     private function authorizeSameOrganizationAgent(Request $request, User $agent): void
