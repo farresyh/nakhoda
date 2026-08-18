@@ -1318,7 +1318,11 @@ export type UsagePoolUserUsage = { agent_id: number; name: string; role: "agent"
 export type UsagePool = {
   pool: "chat" | "roleplay";
   used: number;
-  limit: number;
+  // docs/adr.md ADR-044 #11 / ADR-065 #12 — null = "Unlimited" (tier
+  // custom's quota columns are null, not a sentinel number). The legacy
+  // 99999 sentinel (ADR-032 #6, demo/dev seeding) is handled separately in
+  // UsageManager — don't collapse the two in the UI.
+  limit: number | null;
   status: UsagePoolStatus;
   users: UsagePoolUserUsage[];
 };

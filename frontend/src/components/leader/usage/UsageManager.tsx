@@ -40,8 +40,13 @@ function barColor(status: UsagePoolStatus) {
 }
 
 function PoolCard({ title, pool, bypassed }: { title: string; pool: UsagePool; bypassed: boolean }) {
-  const isUnlimited = pool.limit >= UNLIMITED_SENTINEL;
-  const pct = bypassed ? 0 : Math.min(100, pool.limit > 0 ? Math.round((pool.used / pool.limit) * 100) : 100);
+  // docs/adr.md ADR-065 #12 — tier `custom`'s quota columns are NULL, which
+  // is "Unlimited" (real null, not a sentinel). Both representations count
+  // here: null (custom tier, ADR-044 #11) and the legacy 99999 sentinel
+  // (ADR-032 #6 demo/dev). Everything that reads `pool.limit` as a real
+  // number is guarded by `!isUnlimited`, so it only ever runs on a number.
+  const isUnlimited = pool.limit === null || pool.limit >= UNLIMITED_SENTINEL;
+  const pct = bypassed ? 0 : Math.min(100, pool.limit !== null && pool.limit > 0 ? Math.round((pool.used / pool.limit) * 100) : 100);
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
@@ -55,7 +60,7 @@ function PoolCard({ title, pool, bypassed }: { title: string; pool: UsagePool; b
           statusBadge(pool.status)
         )}
       </div>
-      {!bypassed && !isUnlimited && (
+      {!bypassed && pool.limit !== null && pool.limit < UNLIMITED_SENTINEL && (
         <>
           <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-obsidian-surface-container-high">
             <div className={`h-full rounded-full ${barColor(pool.status)}`} style={{ width: `${pct}%` }} />
@@ -176,9 +181,9 @@ export default function UsageManager() {
                     )}
                     {usage.pools.chat.users.map((user) => {
                       const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
-                      const chatFairUse = usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+                      const chatFairUse = usage.pools.chat.limit !== null && usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
                       const roleplayFairUse =
-                        usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
+                        usage.pools.roleplay.limit !== null && usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
 
                       return (
                         <TableRow key={user.agent_id}>
@@ -220,9 +225,9 @@ export default function UsageManager() {
               )}
               {usage.pools.chat.users.map((user) => {
                 const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
-                const chatFairUse = usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+                const chatFairUse = usage.pools.chat.limit !== null && usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
                 const roleplayFairUse =
-                  usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
+                  usage.pools.roleplay.limit !== null && usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
 
                 return (
                   <div key={user.agent_id} className="rounded-lg border border-gray-200 p-4 dark:border-obsidian-outline-variant">

@@ -17,6 +17,8 @@ Read this first in a new session, then `prd.md` (what to build) and `adr.md` (wh
 
 **Verification:** backend **856/856** (naik dari 850; +5 PasswordChangeTest, +1 PlatformAdminTest users-list), pint clean semua fail tersentuh. Frontend `tsc` clean, `lint` clean, `npm run build` exit 0 (`/change-password` compiled). Satu test flaky ditemui + difix (users-list test rely pada order nama rawak → membership assertion).
 
+**Bug knock-on ditemui masa founder run SOP local (follow-up yang sama)**: page **Usage crash** (`Cannot read properties of null (reading 'toLocaleString')` di `UsageManager.tsx`) untuk org tier `custom`/Unlimited — frontend Usage tak pernah dibina untuk `limit=null` (ADR-065 #12 baru dedah jalan buat custom tier terus via UI). Fix: `UsagePool.limit` type → `number | null`, `isUnlimited` kenal null (bukan cuma sentinel legacy 99999), numbered-block guard + fair-use calc null-safe. tsc + lint clean. Founder sahkan page Usage jalan untuk org test (JW Core, custom, semua quota null).
+
 **Belum dibina**: slice (4) verify production — Plunk SMTP secret masih belum dalam Forge `.env` (founder kena paste), test org disposable, semak email sebenar sampai, padam test org. Vercel redeploy masih deferred, bundle dengan merge PR. PR #11 masih terbuka (`feat/adr-065-credential-delivery-domain-attach`), belum merge — sengaja, supaya redeploy kekal satu kitaran.
 
 ## Status (previous): **2026-08-18, same-day follow-up #13: ADR-065 slice (2) backend trial-vs-bayar-terus org creation — built and verified. Full detail below, `docs/adr.md` ADR-065 status line back-filled.**
