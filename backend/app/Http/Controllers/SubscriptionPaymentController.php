@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Models\SubscriptionPayment;
-use App\Support\SubscriptionTierDefaults;
+use App\Services\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -51,8 +51,11 @@ class SubscriptionPaymentController extends Controller
      * Recording a payment is also the moment tier is (re)confirmed
      * (ADR-044 #21) and the org's billing state moves to `active` — whether
      * it was previously `trial` (converted) or `overdue` (caught up).
+     * Shared tier+quota-setting logic lives in SubscriptionService (ADR-065
+     * #10) — the same service PlatformOrganizationController::store() uses
+     * for paid-at-creation, so the two never drift apart.
      */
-    public function store(Request $request, Organization $organization)
+    public function store(Request $request, Organization $organization, SubscriptionService $subscriptions)
     {
         $data = $request->validate([
             'period_start' => ['required', 'date'],
@@ -62,29 +65,7 @@ class SubscriptionPaymentController extends Controller
             'tier_at_payment' => ['required', 'in:1,2,3,custom'],
         ]);
 
-        if (! empty($data['receipt_path'])) {
-            $expectedPrefix = sprintf('receipts/%d/', $organization->id);
-            abort_unless(str_starts_with($data['receipt_path'], $expectedPrefix), 403, 'Invalid receipt reference.');
-        }
-
-        $payment = SubscriptionPayment::create([
-            'organization_id' => $organization->id,
-            'period_start' => $data['period_start'],
-            'period_end' => $data['period_end'],
-            'amount' => $data['amount'] ?? null,
-            'receipt_path' => $data['receipt_path'] ?? null,
-            'tier_at_payment' => $data['tier_at_payment'],
-            'recorded_by' => $request->user()->id,
-        ]);
-
-        // ADR-044 #10 — tier and its quota numbers are always set together,
-        // never drift apart. Still editable after the fact (a direct update
-        // to organizations.*_quota) — this just sets the default.
-        $organization->update([
-            'tier' => $data['tier_at_payment'],
-            'subscription_status' => 'active',
-            ...SubscriptionTierDefaults::quotaFor($data['tier_at_payment']),
-        ]);
+        $payment = $subscriptions->recordPayment($organization, $data, $request->user()->id);
 
         return response()->json(['subscription_payment' => $payment], 201);
     }
