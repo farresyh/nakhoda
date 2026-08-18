@@ -2,11 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #9: Faraid rule-source register seeded (16 sources). Full detail in `docs/deploy-runbook.md` section 7, summary here.**
+## Status: **2026-08-18, same-day follow-up #10: Platform admin bootstrapped, founder confirmed login works. Section 7 (one-time seed) fully closed. Full detail in `docs/deploy-runbook.md` sections 7/10, summary here.**
+
+Founder ran `php artisan platform:create-admin` directly via Forge's Commands tab (password typed by founder, not the agent) and confirmed logging into `/platform` successfully — production has its first real account. This also closes section 10's "Login works" checklist item (a `SANCTUM_STATEFUL_DOMAINS` mismatch would have surfaced as a 401 loop here, and didn't).
+
+**Still outstanding**: the rest of section 10's post-deploy verification checklist (chat completion round-trip, recording upload, BYOK routing, Sentry test event, queue/scheduler confirmation — login is now the only item checked off), custom domain + R2 CORS (deliberately deferred), weekly off-provider backup cron (section 8).
+
+## Status (previous): **2026-08-18, same-day follow-up #9: Faraid rule-source register seeded (16 sources). Full detail in `docs/deploy-runbook.md` section 7, summary here.**
 
 Ran `php artisan db:seed --class=FaraidRuleSourceSeeder --force` via Forge's Site → Commands tab (agent-safe, no secrets) — output confirmed `Seeded 16 Faraid rule sources (PRD-faraid.md §38)`. This populates `faraid_rule_sources`, the citation/governance register (MAIS/JAKIM/Mufti WP source names) shown in the "Mengapa bahagian ini?" explanation popup (ADR-057) — it does **not** contain the calculation rules themselves, those are hardcoded PHP (`SelangorMaisSyafiiV1` rule profile) and need no seed. Idempotent, safe to re-run.
-
-**Still outstanding**: the platform admin bootstrap (`php artisan platform:create-admin`) — founder-only, takes a real password as a CLI arg the agent is hard-blocked from typing — remains the one blocker before anyone can log in and before section 10's post-deploy verification checklist can run (login check needs an account to exist). Beyond that: custom domain + R2 CORS (deliberately deferred), Sentry real-event confirmation.
 
 ## Status (previous): **2026-08-18, same-day follow-up #8: Server one-time setup done — ffmpeg installed, queue worker running, Laravel scheduler enabled. Full detail in `docs/deploy-runbook.md` section 6, summary here.**
 
