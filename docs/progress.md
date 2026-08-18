@@ -2,7 +2,24 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #13: ADR-065 slice (2) backend trial-vs-bayar-terus org creation — built and verified. Full detail below, `docs/adr.md` ADR-065 status line back-filled.**
+## Status: **2026-08-18, same-day follow-up #14: ADR-065 slice (3) frontend + backend gaps ditutup — Trial/Bayar-Terus create-org UI, force-change-password page, reset-password buttons. Full detail below, `docs/adr.md` ADR-065 status line back-filled.**
+
+**Slice (3) — frontend + 2 backend gaps, done.** TDD untuk bahagian backend baharu, frontend TDD-tidak-sesuai (UI) guna tsc/lint/build sebagai gate.
+
+**Backend gaps yang dikesan masa review slice 3 (dulu):**
+- `POST /api/change-password`** (`AuthController::changePassword`, auth+account.active, mana-mana role) — wajib `current_password` (rule Laravel `current_password`), `new_password` min 8 + confirmed; set password + clear `must_change_password` flag (ADR-065 #6). Flag memang dah serialize dalam login/me response (User model takda `$hidden`), disahkan dengan test.
+- `GET /api/platform/organizations/{org}/users`** (`PlatformUserController::users`) — roster org (id/name/email/role/status/must_change_password), explicit `organization_id` filter (User tiada BelongsToOrganization scope, pattern sama AgentController), untuk platform reset-password button. `PlatformAdminTest` +5 → 856/856.
+
+**Frontend:**
+- **Trial/Bayar-Terus toggle** dalam create-org modal (`PlatformOrganizationsManager.tsx`) — `RadioSm` (TailAdmin form set sedia ada), `billing_mode` trial (default, legacy) vs paid; paid dedah period dates + tier picker (1/2/3/custom, "Unlimited" = custom) + amount optional. `canSubmit` mode-aware. Resit upload **tiada dalam modal create** — documented dalam UI comment: presign perlukan org ID yang cuma wujud lepas creation, jadi resit lepas upload dari org detail page (ADR-065 #11 jalan realistik).
+- **Force-change-password page** `/change-password` (di bawah `(full-width-pages)/(auth)` shell) — `ChangePasswordForm` (current/new/confirm, error match-check client-side); success → hard-nav ikut role (`/` leader/agent, `/platform/organizations` platform_admin). Redirect masuk dari: `SignInForm` + `PlatformLoginForm` (lepas login, kalau `must_change_password`), plus guard dalam `(admin)/layout.tsx` + `platform/(guarded)/layout.tsx` (sessions yang dah wujud tapi flag belum cleared → redirect, bukan logout).
+- **Reset-password buttons** — leader `TeamManager.tsx` agent row (desktop + mobile): `POST /api/leader/agents/{id}/reset-password`, modal tunjuk temp password (generalize `createdCredential` → `credential` dengan title untuk create + reset); platform org detail (`PlatformOrganizationDetailClient.tsx`): section "Users" baharu (roster + role/status badge + reset button, label "Reset (temp password pending)" kalau flag set), `POST /api/platform/users/{id}/reset-password`, modal sama.
+
+**Verification:** backend **856/856** (naik dari 850; +5 PasswordChangeTest, +1 PlatformAdminTest users-list), pint clean semua fail tersentuh. Frontend `tsc` clean, `lint` clean, `npm run build` exit 0 (`/change-password` compiled). Satu test flaky ditemui + difix (users-list test rely pada order nama rawak → membership assertion).
+
+**Belum dibina**: slice (4) verify production — Plunk SMTP secret masih belum dalam Forge `.env` (founder kena paste), test org disposable, semak email sebenar sampai, padam test org. Vercel redeploy masih deferred, bundle dengan merge PR. PR #11 masih terbuka (`feat/adr-065-credential-delivery-domain-attach`), belum merge — sengaja, supaya redeploy kekal satu kitaran.
+
+## Status (previous): **2026-08-18, same-day follow-up #13: ADR-065 slice (2) backend trial-vs-bayar-terus org creation — built and verified. Full detail below, `docs/adr.md` ADR-065 status line back-filled.**
 
 **Slice (2) — backend "Bayar Terus" org creation, done.** `PlatformOrganizationController::store()` kini terima discriminant `billing_mode` (`trial` = default, flow sedia ada 7/14-hari tak berubah; `paid` = "Bayar Terus") — dibina TDD (5 test baharu dulu, red → green). Paid mode wajib `period_start`/`period_end`/`tier_at_payment` (1/2/3/custom), optional `amount` + `receipt_path` (ADR-065 #11 — resit lepas boleh upload dari org detail page), cipta org `subscription_status='active'` + tier+quota + `SubscriptionPayment` row dalam SATU create-action (ADR-065 #10, bukan dua langkah). `custom` → quota columns `NULL` (ADR-065 #12, test explicit). Tier+quota+status application dipindah ke service baharu `App\Services\SubscriptionService::recordPayment()` — `SubscriptionPaymentController::store()` (standalone record-payment) sekarang delegate ke service yang SAMA (tiada duplikasi; ADR-065 #10 "reuse, bukan reka semula"). Org+leader+payment dibalut `DB::transaction` — receipt prefix cross-org kena 403, semua rollback (test assert org tak wujud).
 

@@ -12,6 +12,7 @@ import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import FileInput from "@/components/form/input/FileInput";
@@ -19,6 +20,7 @@ import Select from "@/components/form/Select";
 import {
   ApiError,
   FEATURE_MODULES,
+  PlatformOrgUser,
   PlatformOrganization,
   PlatformSharingGroup,
   RecordSubscriptionPaymentInput,
@@ -27,11 +29,13 @@ import {
   assignSharingGroup,
   getPlatformOrganization,
   getReceiptDownloadUrl,
+  listPlatformOrgUsers,
   listSharingGroups,
   listSubscriptionPayments,
   presignReceiptUpload,
   reactivatePlatformOrganization,
   recordSubscriptionPayment,
+  resetPlatformUserPassword,
   suspendPlatformOrganization,
   uploadReceiptToR2,
 } from "@/lib/api";
@@ -49,9 +53,16 @@ const emptyPaymentForm = {
 export default function PlatformOrganizationDetailClient({ organizationId }: { organizationId: number }) {
   const [org, setOrg] = useState<PlatformOrganization | null>(null);
   const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
+  const [users, setUsers] = useState<PlatformOrgUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
+
+  // docs/adr.md ADR-065 #5/#7 — admin-mediated reset; the new temporary
+  // password is returned once and shown in its own modal (fail-safe, same
+  // pattern as TeamManager).
+  const [resetCredential, setResetCredential] = useState<{ title: string; email: string; password: string } | null>(null);
+  const [pendingResetId, setPendingResetId] = useState<number | null>(null);
 
   const [sharingGroups, setSharingGroups] = useState<PlatformSharingGroup[]>([]);
   const [isAssigningGroup, setIsAssigningGroup] = useState(false);
@@ -70,14 +81,16 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [orgData, paymentsData, sharingGroupsData] = await Promise.all([
+      const [orgData, paymentsData, sharingGroupsData, usersData] = await Promise.all([
         getPlatformOrganization(organizationId),
         listSubscriptionPayments(organizationId),
         listSharingGroups(),
+        listPlatformOrgUsers(organizationId),
       ]);
       setOrg(orgData);
       setPayments(paymentsData);
       setSharingGroups(sharingGroupsData);
+      setUsers(usersData);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "Unable to load this organization.");
     } finally {
@@ -184,6 +197,20 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
     }
   }
 
+  // docs/adr.md ADR-065 #5 — platform admin can reset any user (leader or
+  // agent) of this org, cross-org included.
+  async function handleResetPassword(user: PlatformOrgUser) {
+    setPendingResetId(user.id);
+    try {
+      const { temporary_password } = await resetPlatformUserPassword(user.id);
+      setResetCredential({ title: "Password Reset", email: user.email, password: temporary_password });
+    } catch {
+      // best-effort — retry is one click away.
+    } finally {
+      setPendingResetId(null);
+    }
+  }
+
   if (isLoading) {
     return <div className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Loading…</div>;
   }
@@ -259,6 +286,38 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
           </div>
           {isAssigningModules && <p className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">Saving…</p>}
           {assignModulesError && <p className="mt-1 text-theme-xs text-error-500">{assignModulesError}</p>}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+        <h4 className="mb-4 text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">Users</h4>
+        <div className="space-y-3">
+          {users.length === 0 && (
+            <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No users yet.</p>
+          )}
+          {users.map((user) => (
+            <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-100 px-4 py-3 dark:border-obsidian-outline-variant">
+              <div className="min-w-0">
+                <span className="block truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                  {user.name}
+                </span>
+                <span className="block truncate text-theme-xs text-gray-400 dark:text-obsidian-outline">{user.email}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge size="sm" color={user.status === "active" ? "success" : "light"}>
+                  {user.role === "leader" ? "Leader" : "Agent"}
+                </Badge>
+                <button
+                  onClick={() => handleResetPassword(user)}
+                  disabled={pendingResetId === user.id}
+                  title="Reset password"
+                  className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
+                >
+                  {user.must_change_password ? "Reset (temp password pending)" : "Reset password"}
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -444,6 +503,21 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
           ))}
         </div>
       </div>
+
+      <Modal isOpen={resetCredential !== null} onClose={() => setResetCredential(null)} size="md" className="p-6">
+        <h4 className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">{resetCredential?.title}</h4>
+        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
+          Share this temporary password with {resetCredential?.email} — it will not be shown again.
+        </p>
+        <div className="mb-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
+          {resetCredential?.password}
+        </div>
+        <div className="flex justify-end">
+          <Button size="sm" onClick={() => setResetCredential(null)}>
+            Done
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

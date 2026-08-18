@@ -35,6 +35,12 @@ export default function SignInForm() {
         setError("This account uses the admin console — sign in at /platform/login instead.");
         return;
       }
+      // docs/adr.md ADR-065 #6 — temporary password still in force: send
+      // them to set a real one before anything else.
+      if (loggedInUser.must_change_password) {
+        window.location.href = "/change-password";
+        return;
+      }
       // Hard navigation, not router.push: proxy.ts's optimistic auth check
       // reads the just-set cookie, and Next's client-side Router Cache can
       // otherwise serve a stale pre-login redirect decision for "/".

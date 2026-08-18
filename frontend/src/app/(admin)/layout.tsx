@@ -24,14 +24,18 @@ export default function AdminLayout({
   // that role. Their own session is still valid, just on the wrong side —
   // redirect only, no logout (compare SignInForm.tsx's stricter reject,
   // which undoes a session it JUST created rather than one already valid
-  // elsewhere).
+  // elsewhere). Same non-destructive redirect for a user who still owes a
+  // password change (ADR-065 #6) — catch a session that landed here before
+  // the flag was cleared.
   useEffect(() => {
     if (!isLoading && user?.role === "platform_admin") {
       router.replace("/platform/organizations");
+    } else if (!isLoading && user?.must_change_password) {
+      router.replace("/change-password");
     }
   }, [isLoading, user, router]);
 
-  if (!isLoading && user?.role === "platform_admin") {
+  if (!isLoading && (user?.role === "platform_admin" || user?.must_change_password)) {
     return null;
   }
 

@@ -46,6 +46,8 @@ Route::post('/logout', [AuthController::class, 'logout']);
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me', [AuthController::class, 'update']);
+    // docs/adr.md ADR-065 #5/#6 — force-change-on-first-login; any role.
+    Route::post('/change-password', [AuthController::class, 'changePassword']);
 
     // Phase 7 (docs/prd.md HOME-3..6, docs/adr.md ADR-028 #3) — Agent Home
     // Dashboard. Bare path, not /agent/* — no such prefix exists anywhere
@@ -295,7 +297,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/organizations/{organization}/reactivate', [PlatformOrganizationController::class, 'reactivate']);
 
         // docs/adr.md ADR-065 #5 — platform admin can reset any user
-        // (leader/agent, cross-org).
+        // (leader/agent, cross-org). The org-scoped roster powers the
+        // org-detail page's reset buttons.
+        Route::get('/organizations/{organization}/users', [PlatformUserController::class, 'users']);
         Route::post('/users/{user}/reset-password', [PlatformUserController::class, 'resetPassword']);
 
         // docs/adr.md ADR-044 #4/#5/#6.
