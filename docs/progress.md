@@ -2,7 +2,17 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #17: runbook section 10 post-deploy checklist — all 5 items verified live in production. One real bug found + fixed along the way (Sentry wasn't capturing any real exceptions). Full detail below.**
+## Status: **2026-08-18, same-day follow-up #18: weekly off-provider DB backup to R2 — built, deployed, and verified live (real dump landed in the bucket). `docs/backup-runbook.md` section 8 closed. Full detail below.**
+
+New `backup:database` Artisan command (`BackupDatabaseToR2`) — pg_dumps production Postgres, uploads straight to the existing R2 disk (`Storage::disk('r2')`, same credentials/bucket recordings already use, `backups/` prefix, no new secrets) and prunes down to the last 8 weekly dumps. Scheduled `weeklyOn(0, '3:00')` in `routes/console.php`, riding the Laravel scheduler already running on Forge — no new cron entry needed. 3 new Feature tests (`Process::fake`/`Storage::fake('r2')`, success/failure/pruning) — 859/859 passing. PR #16, CI green, founder squash-merged, Forge auto-deployed.
+
+**Live verification hit the expected gap and got fixed same-session**: first manual trigger (`php artisan backup:database` via Forge Commands) failed — `pg_dump: not found`. Same class of gap ffmpeg had (deploy-runbook follow-up #8): the droplet never had Postgres client tools installed (Postgres itself is a separate DO Managed instance). Fixed with the identical one-time pattern — a root-level Scheduled Job (`apt-get update && apt-get install -y postgresql-client`, "Every minute" frequency since Forge has no "once" option, deleted immediately after it fired once) — founder ran this step directly (Forge server-config actions are blocked for the agent by the auto-mode classifier, same boundary as typing secrets). Re-ran `backup:database` — **Finished**. Confirmed directly in the Cloudflare R2 dashboard: `nakhoda-recordings/backups/nakhoda-20260818-123231.dump`, 177.28 KB, present.
+
+`docs/backup-runbook.md` section 8 ("Scheduled backups") is now actually running in production, not just documented.
+
+**Noticed but not investigated this session**: Forge is showing a persistent server alert — "We were unable to obtain a LetsEncrypt SSL certificate on your server (nakhoda-prod)", first logged Aug 18, 2026 04:14 PM, plus a second "We were unable to run a custom command" alert (likely just this session's deliberate `pg_dump: not found` failure surfacing as an alert, not a new issue). The SSL alert is probably about the old default `nakhoda-yukay4tv.on-forge.com` domain no longer being the primary cert target now that the custom domain (`api.appnakhoda.com`) is live and working — worth a quick look next session to confirm it's stale/harmless rather than actually broken.
+
+## Status (previous): **2026-08-18, same-day follow-up #17: runbook section 10 post-deploy checklist — all 5 items verified live in production. One real bug found + fixed along the way (Sentry wasn't capturing any real exceptions). Full detail below.**
 
 Ran the remaining runbook section 10 checklist (chat completion round-trip, recording upload end-to-end, BYOK routing, real Sentry event, queue-worker actually-processing confirmation) against the disposable test org founder created (`Org Test`, `faris9745@gmail.com`) — founder logged in manually (agent-safety rule: agent never types/submits credentials, even the app's own login), agent drove everything else via Chrome automation once the session existed.
 
