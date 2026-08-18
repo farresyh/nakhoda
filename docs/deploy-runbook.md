@@ -664,8 +664,14 @@ Faraid rule sources (PRD-faraid.md §38)`. This is the governance/citation
 register (MAIS/JAKIM/Mufti WP source names shown in the "Mengapa bahagian
 ini?" explanation popup, ADR-057) — not the calculation logic itself, which
 is hardcoded PHP (`SelangorMaisSyafiiV1` rule profile) and needs no seed.
-**Platform admin bootstrap (the command above this one) is still
-outstanding** — founder-only, not done this session.
+
+**Platform admin bootstrap — done (2026-08-18, follow-up #10).** Founder ran
+`php artisan platform:create-admin` directly via the Commands tab (password
+typed by founder, not the agent) and **confirmed logging into `/platform`
+successfully** — production now has its first real account, and this doubles
+as a live confirmation of section 10's "Login works" checklist item
+(`SANCTUM_STATEFUL_DOMAINS` mismatch would have surfaced as a 401 loop here).
+Section 7 is now fully closed — nothing left in this section.
 
 ---
 
@@ -696,9 +702,11 @@ no setup needed beyond having a Forge account.
 Run through this live against the real production URLs before calling the
 deploy done — don't just trust that every step above was followed correctly:
 
-- [ ] Login works (Sanctum SPA cookie auth across the real domain — this is
+- [x] Login works (Sanctum SPA cookie auth across the real domain — this is
       where a `SANCTUM_STATEFUL_DOMAINS` mismatch would surface as a silent
-      401 loop, ADR-020).
+      401 loop, ADR-020). **Confirmed 2026-08-18 (follow-up #10)** — founder
+      logged into `/platform` with the newly-bootstrapped platform admin
+      account, no 401 loop.
 - [ ] A chat completion round-trip works end-to-end (tests `DEEPSEEK_API_KEY`
       + retrieval + R2-independent path).
 - [ ] Upload a recording end-to-end (tests R2 credentials + CORS +
@@ -714,8 +722,9 @@ deploy done — don't just trust that every step above was followed correctly:
       shows active workers, not just configured-but-stopped).
 - [ ] Confirm `schedule:run` is firing (check `SweepStuckMessages` logs after
       5+ minutes, or `php artisan schedule:list` on the server).
-- [ ] Run `php artisan db:seed --class=FaraidRuleSourceSeeder` (section 7) if
-      Faraid will be used by the first real org.
+- [x] Run `php artisan db:seed --class=FaraidRuleSourceSeeder` (section 7) if
+      Faraid will be used by the first real org. **Done (follow-up #9)** —
+      16 sources seeded.
 
 ---
 
