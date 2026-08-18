@@ -46,7 +46,7 @@ Agents ask questions in Bahasa Melayu, English, or mixed language. The leader up
 
 # 3. Users & Roles
 
-- **Leader / Admin:** Manages agents, products, categories, documents, structured knowledge, unanswered questions, announcements, and system settings. Teaches the assistant through chat, reviews AI-generated content, explicitly approves or publishes knowledge.
+- **Leader / Admin:** Manages agents, products, categories, documents, structured knowledge, unanswered questions, and system settings. Teaches the assistant through chat, reviews AI-generated content, explicitly approves or publishes knowledge.
 - **Agent:** Uses the Knowledge Assistant, submits customer scenarios, participates in Sales Role-play, views personal conversations and role-play history, provides answer feedback, reports incorrect answers, receives notifications when the leader resolves a question.
 
 One leader (or a small number of leader accounts) + many agents. Agents see only their own conversations/role-plays; leader sees everything within their organisation.
@@ -90,7 +90,7 @@ This scope was chosen deliberately for day-one generality even without a validat
 
 ## 5.2 Out of Initial Scope / Future Phases
 
-Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans, voice-based role-play, automated CRM integration, principal/insurer system integration, official underwriting/suitability/claim decisions, advanced employee performance analytics, OCR, PowerPoint/Excel interpretation, website crawling, WhatsApp import, audio/video transcription, automated product recommendation, payment features, any principal's official branding without authorisation, full role-play "Scenario Authoring" (custom behaviour/difficulty rule engine — only a basic leader CRUD for scenarios is in MVP, see ADR-017). See Section 15.
+Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans, voice-based role-play, automated CRM integration, principal/insurer system integration, official underwriting/suitability/claim decisions, advanced employee performance analytics, OCR, PowerPoint/Excel interpretation, website crawling, WhatsApp import, automated product recommendation, payment features, any principal's official branding without authorisation, full role-play "Scenario Authoring" (custom behaviour/difficulty rule engine — only a basic leader CRUD for scenarios is in MVP, see ADR-017). See Section 15. (Audio/video transcription was originally out of scope here but was later built as the "Analyze a Recording" feature under Sales Role-play — see ADR-040/042/062; this PRD's Section 8 was never updated to add a requirement entry for it.)
 
 ---
 
@@ -155,7 +155,7 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 | HOME-2 | Prominent action to start a Knowledge Assistant conversation. | Mandatory |
 | HOME-3 | Configurable quick-start prompts (stored as JSON in `system_settings`, key `quick_start_prompts` — no dedicated table). | Important |
 | HOME-4 | Recent conversations and role-play sessions. | Important |
-| HOME-5 | Leader announcements and unread notifications. | Important — announcements section depends on Section 11.2 (Phase 8); notifications available from Phase 5 onward. |
+| HOME-5 | Unread notifications. (Leader announcements were built then fully reverted before commit at founder's request — adr.md's ADR-035 notes — no `announcements` table/feature exists; dropped from this requirement.) | Important — notifications available from Phase 5 onward. |
 | HOME-6 | Status of agent questions awaiting/receiving leader responses. | Important |
 
 ## 8.3 Agent — Knowledge Assistant
@@ -226,13 +226,13 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 | KNOW-3 | Statuses: `Draft`, `Published`, `Archived`. | Mandatory |
 | KNOW-4 | Published item available to the assistant's retrieval process. | Mandatory |
 | KNOW-5 | Draft/archived knowledge never used for agent answers — enforced by the retrieval query joining on `current_version_id` + `status='published'`, not just a UI filter. | Mandatory |
-| KNOW-6 | Create, open, edit, duplicate, archive, publish, unpublish, delete a knowledge item. | Mandatory |
+| KNOW-6 | Create, open, edit, archive, publish, unpublish, delete a knowledge item. ("Duplicate" was cut, ADR-021 #5 — never built.) | Mandatory |
 | KNOW-7 | Item stores title, approved content, category, product, language, tags, status, version, effective date, source type, update details. | Mandatory |
 | KNOW-8 | Question variations and a customer-facing response example — **also functions as the exact-match cache for the gatekeeper**, see CHAT-15/Section 13. | Important |
 | KNOW-9 | Version history when published knowledge changes; superseded versions' embeddings excluded from retrieval (Section 10). | Mandatory |
 | KNOW-10 | Preview how an agent would receive the knowledge before publishing. | Important |
 | KNOW-11 | Support general and product-specific knowledge. | Mandatory |
-| KNOW-12 | When product facts conflict with sales guidance, prioritise the official product source — enforced via the `content_type` field (new, see ADR-013) tagging each version as `product_fact`/`sales_guidance`/`general`, surfaced in retrieval ordering and system-prompt instruction. | Mandatory |
+| KNOW-12 | When product facts conflict with sales guidance, prioritise the official product source — enforced via the `is_official_fact` boolean field (originally a 3-value `content_type` enum per ADR-013, simplified to this boolean by ADR-036 #3) tagging each version/chunk, surfaced in retrieval ordering and system-prompt instruction. | Mandatory |
 
 ## 8.8 Leader — Document & Text Ingestion
 
@@ -301,16 +301,17 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 | USER-5 | One agent's private conversations never exposed to another agent. | Mandatory |
 | USER-6 | No detailed ranking, formal performance scoring, or automated disciplinary decisions in MVP — this constraint also governs how ROLE-9's score is labelled. | Mandatory |
 
-## 8.13 Notifications & Announcements
+## 8.13 Notifications
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | NOTI-1 | In-app notifications for relevant agent/leader events. | Mandatory |
 | NOTI-2 | Leader notified of new unanswered questions (Phase 5) and incorrect-answer reports (Phase 8). | Mandatory |
 | NOTI-3 | Agent notified when a submitted question is resolved (Phase 5). | Mandatory |
-| NOTI-4 | Leader can publish, edit, archive internal announcements (new `announcements` table, Phase 8). | Important |
 | NOTI-5 | Mark notifications as read individually or in bulk (individual from Phase 5, bulk added Phase 8). | Important |
-| NOTI-6 | Email/messaging notifications may be enabled later without replacing in-app — the notification-creation logic lives in one `NotificationService` so a channel can plug in later without touching callers. | Important |
+| NOTI-6 | Email/messaging notifications may be enabled later without replacing in-app — the notification-creation logic lives in one `NotificationService` so a channel can plug in later without touching callers. Still true today: delivery is in-app-only (60s polling), no channel plugged in yet. | Important |
+
+(NOTI-4, internal announcements CRUD, was built during Phase 8 then fully reverted before commit at founder's explicit request — ADR-035's Consequence note. No `announcements` table exists; removed from this requirement list.)
 
 ## 8.14 Audit, Governance & Settings
 
@@ -339,7 +340,7 @@ This section makes the retrieval mechanics explicit — the PRD v1.0 data model 
 
 **Chunking + embedding pipeline:** When a `knowledge_version` is published, a queued job splits `approved_content` (+ question variations, customer-response example) into ~300–500 token chunks with overlap, embeds each via OpenAI, and stores them in `knowledge_chunks`. When a knowledge item gets a new version, the **old version's chunks are excluded from retrieval** (query always joins on `current_version_id`, not just `status='published'`) — otherwise answers could mix stale and current content.
 
-**Retrieval endpoint (`POST /api/retrieve`, Laravel):** Embeds the query, runs a pgvector similarity search scoped by `organization_id` (mandatory), `status='published'`, `current_version_id`, and optional product/category filter. Returns top-N chunks ordered with `content_type='product_fact'` chunks first (KNOW-12). Returns a `sufficient: true/false` flag based on a similarity threshold — **this flag is the actual enforcement mechanism for CHAT-6/CHAT-8**, not merely a prompt instruction. When `sufficient=false`, the LLM is not called for a factual answer at all; an unanswered-question record is created instead (Section 8.10).
+**Retrieval endpoint (`POST /api/retrieve`, Laravel):** Embeds the query, runs a pgvector similarity search scoped by `organization_id` (mandatory), `status='published'`, `current_version_id`, and optional product/category filter. Returns top-N chunks ordered with `is_official_fact=true` chunks first (KNOW-12) — selection for the top-N itself is by relevance/distance alone, this reordering happens only after selection (ADR-036 #1's ordering-bug fix). Returns a `sufficient: true/false` flag based on a similarity threshold — **this flag is the actual enforcement mechanism for CHAT-6/CHAT-8**, not merely a prompt instruction. When `sufficient=false`, the LLM is not called for a factual answer at all; an unanswered-question record is created instead (Section 8.10).
 
 **Reliability note (carried from the architecture session, not yet resolved into code):** the LLM completion happens in Next.js and streams directly to the user; the transcript and `message_sources` are persisted to Laravel in a follow-up call *after* the user has already seen the answer. If that follow-up call fails, the answer still reached the user but traceability could silently disappear. This must be retried with backoff and, on repeated failure, logged as `sync_failed` for reconciliation — never dropped silently (NFR Reliability).
 
@@ -355,7 +356,7 @@ The post-session coaching report (ROLE-8/9) is generated via structured output (
 
 # 12. LLM Cost Model
 
-Default: **platform-borne**. The organisation's `system_settings` carries `llm_mode` (`platform`|`byok`) and, when BYOK, an encrypted `byok_api_key_encrypted`. Leaders switch mode from Settings (Section 8.14/AUDIT-4). This exists specifically because the target buyer (a non-technical agency leader) would be deterred by having to set up their own LLM provider account as a precondition of using the product — see ADR-007.
+Default: **platform-borne**. The `organizations` table (not `system_settings` — moved there as BYOK grew) carries `llm_mode` (`platform`|`byok`) and, when BYOK, four separate encrypted columns — `byok_deepseek_api_key_encrypted`, `byok_openai_api_key_encrypted`, `byok_groq_api_key_encrypted`, `byok_deepinfra_api_key_encrypted` — one per provider, added incrementally as each provider was wired in (ADR-035/040/042), not the single field originally envisioned here. Leaders switch mode from Settings (Section 8.14/AUDIT-4). This exists specifically because the target buyer (a non-technical agency leader) would be deterred by having to set up their own LLM provider account as a precondition of using the product — see ADR-007.
 
 ---
 
@@ -390,7 +391,7 @@ High-level sequencing locked during the architecture session. Each phase's full 
 | 5 | Unanswered Questions | Queue, similar-question grouping (reuses Phase 4 pgvector), leader resolution (publish or resolve-without-knowledge), minimum notification infra |
 | 6 | Sales Role-play | Scenarios (+ leader CRUD), simulated-customer sessions grounded via `/api/retrieve`, pause/restart/end, coaching report generation, history |
 | 7 | Feedback & Dashboard | Leader/agent dashboard aggregation endpoints, reuse of Phase 4's `answer_feedback` as the review-item mechanism |
-| 8 | Notifications, Announcements, Settings, Knowledge Builder, White-label hardening | Full notification polish, `announcements` CRUD, Settings UI (incl. BYOK toggle), Knowledge Builder (reuses `conversations`/Phase 2 publish), sweep of hardcoded strings into configuration |
+| 8 | Notifications, Settings, Knowledge Builder, White-label hardening | Full notification polish, Settings UI (incl. BYOK toggle), Knowledge Builder (reuses `conversations`/Phase 2 publish), sweep of hardcoded strings into configuration (Announcements CRUD was built then reverted before commit, ADR-035 — not part of the shipped Phase 8 scope) |
 | 9 | QA | Consolidated regression, dedicated org-isolation matrix, dedicated RBAC matrix, language test (BM/EN/mixed), performance pass under realistic data volume, security pass, reliability/retry simulation, backup/restore drill, accessibility spot-check |
 
 **Standing note carried into Phase 9 explicitly:** if time pressure forces cuts to the QA phase, the org-isolation matrix and the reliability/retry simulation are the two items that must not be dropped — they are the two failure modes most likely to break trust during the first real pilot demo (data leaking across organisations, or an answer silently losing its source trail).
