@@ -2,7 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #10: Platform admin bootstrapped, founder confirmed login works. Section 7 (one-time seed) fully closed. Full detail in `docs/deploy-runbook.md` sections 7/10, summary here.**
+## Status: **2026-08-18, same-day follow-up #11: ADR-065 locked (design-lock only) — credential delivery via Plunk email + trial-vs-paid-at-creation for org provisioning. Full detail in `docs/adr.md` ADR-065, summary here.**
+
+While testing the freshly-bootstrapped platform admin console (follow-up #10), founder spotted two real gaps in the "Create Organization" flow: (1) leader/agent accounts get an auto-generated password shown once in a modal, never emailed, with no forgot-password flow anywhere in the codebase — genuinely no self-service recovery if the password is lost; (2) org creation only supports a trial (7/14 days), no way to set a paid tier directly at creation, only via a separate post-creation "record payment" step. Ran a full `grilling` session (2 rounds, Q1-Q12) to lock scope before building — this is deliberately the founder's first production build since go-live, framed as a learning exercise for building safely against a live system with no staging environment.
+
+**Key outcomes**: email delivery via Plunk (founder's own suggestion), which turned out to hard-require domain verification (SPF/DKIM DNS records, confirmed live against Plunk's own docs — no sandbox bypass) — this made the previously-deferred custom-domain purchase (`docs/deploy-runbook.md` §3.6) a blocking prerequisite rather than a branding nice-to-have. **Founder bought `appnakhoda.com`** mid-session to unblock it. Full locked scope (12 decisions) is in ADR-065 — nothing built yet, this session was design-lock only.
+
+**Next session's work, in order**: (0) domain-attach `appnakhoda.com` to Vercel+Forge + update Sanctum/URL env vars + R2 CORS + Plunk DNS verification, all in one DNS-touching pass; (1) backend credential-delivery service + force-password-change-on-first-login + admin-mediated reset endpoints, tested locally with `Mail::fake()` before touching production; (2) backend trial-vs-paid org creation (reuses existing `SubscriptionPaymentController` tier/quota logic); (3) frontend forms; (4) verify against a disposable test org in production, not a real client org.
+
+## Status (previous): **2026-08-18, same-day follow-up #10: Platform admin bootstrapped, founder confirmed login works. Section 7 (one-time seed) fully closed. Full detail in `docs/deploy-runbook.md` sections 7/10, summary here.**
 
 Founder ran `php artisan platform:create-admin` directly via Forge's Commands tab (password typed by founder, not the agent) and confirmed logging into `/platform` successfully — production has its first real account. This also closes section 10's "Login works" checklist item (a `SANCTUM_STATEFUL_DOMAINS` mismatch would have surfaced as a 401 loop here, and didn't).
 
