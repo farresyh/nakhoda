@@ -21,8 +21,16 @@ import { NextRequest, NextResponse } from "next/server";
 const AUTH_INDICATOR_COOKIE = "nakhoda_authed";
 const PUBLIC_ROUTES = ["/signin", "/platform/login"];
 
+// docs/progress.md follow-up #12/#15 — the platform console is an alias of
+// the same app (no separate deployment), so a bare visit to its root would
+// otherwise land on the product side (/signin). This host check only reroutes
+// the ROOT path of the console domain to the platform side; everything else
+// keeps its normal routing (role gating is client-side, ADR-044 #3/#5).
+const CONSOLE_HOST = "console.appnakhoda.com";
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const hostname = request.nextUrl.hostname;
   const isAuthed = request.cookies.has(AUTH_INDICATOR_COOKIE);
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
 
@@ -34,7 +42,8 @@ export function proxy(request: NextRequest) {
   // have role=platform_admin, and the reverse) happens client-side in
   // (guarded)/layout.tsx and (admin)/layout.tsx — this is coarse routing,
   // not the real gate.
-  const isPlatformRoute = pathname.startsWith("/platform");
+  const consoleLanding = hostname === CONSOLE_HOST && pathname === "/";
+  const isPlatformRoute = pathname.startsWith("/platform") || consoleLanding;
   const signInPath = isPlatformRoute ? "/platform/login" : "/signin";
   const authedHomePath = isPlatformRoute ? "/platform/organizations" : "/";
 
