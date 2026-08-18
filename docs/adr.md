@@ -1784,3 +1784,75 @@ Founder confirm ni bukan bug — `AgentController`'s docblock sendiri dah label 
 - `docs/prd.md` NOTI-6 ("Email/messaging notifications... Important, not Mandatory... Future phase") kekal reference untuk notification channel am; ADR ni authoritative khusus untuk skop "credential delivery" dan "trial-vs-paid org creation" — bukan notification system penuh.
 
 ---
+
+## ADR-066: List-manager UI standard app-wide — breakpoint iPad, stale-while-refetch, touch-target/a11y icon-action
+
+**Status:** Accepted — **design-lock sahaja, belum dibina** (2026-08-19).
+
+**Konteks:** Founder reported UI/UX terasa "card terlalu besar/tak praktikal" dan "motion tak bagus, buat rasa website lambat" pada panel (Agent Portal + Leader/Admin Portal, satu Next.js app, ADR-010). Skill `impeccable` dijalankan (3 sub-agent parallel: design-review critique, detector+browser-evidence critique, technical audit) atas satu representative page dulu, `leader/knowledge-items` (`KnowledgeItemsListManager.tsx`) — skor 21/40 heuristic (Acceptable), 15/20 technical audit (Good). Punca akar dua keluhan founder **bukan** apa yang dijangka:
+
+1. **"Card besar"** — card sebenar padat (574×121px, ~2-3 baris content, `p-4` + satu divider). Punca sebenar: card view cuma render `md:hidden` (<768px Tailwind default), manakala device utama founder/agent ialah phone/iPad in-field ([[project_mobile_ipad_primary_device]]) — iPad portrait/landscape (768-1024px+) jatuh pada **table** sempit yang tak dibina untuk touch, bukan card yang sebenarnya berfungsi baik.
+2. **"Rasa lambat"** — page ni sendiri tiada motion berat (tiada Framer Motion, tiada blur/filter unbounded, cuma `animate-pulse` skeleton standard). Punca konkrit: `refresh()`/search-debounce set `isLoading(true)` pada **setiap keystroke**, unmount seluruh result list ke skeleton walau cuma narrow satu huruf — confirmed live (taip "F"→"W", seluruh list blank-refresh).
+3. Audit tambahan jumpa: icon-only action (Edit/Delete, `PencilIcon`/`TrashIcon`/`EyeIcon`) bergantung `title=` hover-only, tiada `aria-label`/`aria-hidden` — tak boleh dicapai touch langsung (WCAG 4.1.2), dan tap target ~18-21px, bawah floor WCAG 2.5.8 (24px minimum).
+
+Grep pattern-confirmation (bukan full critique) merentas seluruh `frontend/src/components/` confirm ini **bukan isolated bug satu page** — repeat pada 17 manager component merentas Leader Portal, Agent Portal, dan Platform Console sekali (satu shared codebase, TailAdmin base ADR-011):
+
+- **Breakpoint `md:hidden` card/table split** (10 leader + 7 bukan-leader): `RoleplayTrainingTypesManager`, `SourceDocumentsManager`, `UsageManager`, `TeamManager` (agents), `ProductsManager`, `AuditLogManager`, `AnswerFeedbackListManager`, `KnowledgeCategoriesManager`, `KnowledgeItemsListManager`, `UnansweredQuestionsListManager` (leader); `ConversationHistoryManager` (chat), `PlatformOrganizationsManager`, `RoleplayScenariosManager`, `PlatformOrganizationDetailClient`, `FaraidCasesManager`, `RoleplayHistoryManager`, `RecordingAnalysisHistoryManager` (bukan-leader).
+- **Full-remount refetch (`isLoading(true)` on every refresh/search call)** (11 leader + 10 bukan-leader): 10 fail atas + `SettingsManager`, `LeaderDashboard` (leader); `RoleplayScenariosManager`, `PlatformSharingGroupsManager`, `PlatformOrganizationsManager`, `PlatformOrganizationDetailClient`, `AgentHomeDashboard`, `FaraidReviewQueueManager`, `FaraidCasesManager`, `RecordingAnalysisHistoryManager`, `RoleplayHistoryManager`, `RoleplaySessionChat` (bukan-leader).
+- **Icon-only action tanpa `aria-label`** (4/5 leader manager yang guna icon action; roleplay-training-types dah betul): `TeamManager`, `ProductsManager`, `KnowledgeCategoriesManager`, `KnowledgeItemsListManager`; plus `ConversationHistoryManager`, `RoleplayScenariosManager` (bukan-leader). Auth form (`SignInForm`/`ChangePasswordForm`/`PlatformLoginForm`) punya icon (show/hide password toggle) **dikecualikan** — pattern lain, bukan list-action icon.
+
+Founder confirm (grilling ringkas): keputusan ini scope **app-wide, satu ADR** — bukan pisah leader-ADR/agent-ADR — sebab punca dia component-pattern-level (copy-paste merentas manager), bukan logic khusus satu portal; pisah 2 ADR untuk keputusan sama berisiko duplicate + kena supersede 2× bila standard berubah nanti.
+
+**Decision:**
+
+1. **Card-view breakpoint diperluas cover iPad** — bukan kekal default Tailwind `md:768px`. Card/compact-list view mesti render pada iPad portrait+landscape (768-1024px+), bukan cuma <768px; table penuh (dengan sticky column) kekal untuk desktop sahaja (≥1280px atau breakpoint baharu yang ditetapkan semasa implementation).
+2. **Refetch pattern jadi "stale-while-revalidate"** — row/card sedia ada kekal visible (dim ~60% opacity) semasa refetch akibat search/filter; skeleton penuh cuma untuk **first load** sebenar, bukan setiap keystroke/filter-change.
+3. **Icon-only action button wajib `aria-label` (pada element interaktif) + `aria-hidden="true"` (pada SVG icon)**, dan tap target minimum **44×44px** (WCAG 2.5.8, lebih ketat dari floor 24px) — padding hit-area, bukan ubah saiz visual icon.
+4. **3 standard ni jadi rule design-system app-wide**, applicable kepada semua manager component sedia ada (17 fail dikenalpasti di atas) DAN mana-mana list/card component baharu akan datang — bukan cuma fix `knowledge-items`.
+5. **Rollout guna shared primitive, bukan fix satu-satu 17× copy-paste** — extract hook (contoh `useStaleWhileRefetch`) dan/atau component (`IconActionButton`) sekali, apply merentas semua fail, supaya standard ni enforced secara struktur (satu tempat ubah = semua page ikut), bukan disiplin manual yang boleh drift lagi.
+
+**Rationale:** Root-cause analysis (bukan symptom-patch) — punca sebenar dua keluhan founder ialah breakpoint choice dan refetch pattern, bukan "card design" atau "motion design" itu sendiri (card & motion existing sebenarnya reasonable bila diperiksa berasingan). Fix kat symptom-level (contoh: kecilkan padding card manual satu page) akan miss punca dan tak selesaikan keluhan sebenar pada 16 page lain yang share pattern sama. App-wide scope (bukan pisah portal) ikut fakta struktur — satu shared component tree, satu design-system dokumen (`design-system/MASTER.md` §6/§9/§11 wujud tapi sticky-column spec dia sendiri belum dibina di `knowledge-items`, bukti spec-drift juga isu berasingan yang perlu ditangani semasa rollout). Shared-primitive rollout (#5) ikut disiplin sedia ada projek ni (contoh `DataTableContainer` extraction) — elak 17× manual fix yang boleh drift semula dalam masa terdekat.
+
+**Consequence:**
+- **Belum dibina — design-lock sahaja**, sama pattern ADR sebelum build. Kerja akan datang (cadangan urutan): (0) extract `useStaleWhileRefetch` hook + `IconActionButton` primitive (component baharu, design-system §-rujukan ditambah); (1) tentukan breakpoint token sebenar untuk "tablet/iPad" (custom Tailwind breakpoint atau logic device-aware) dan wire ke card/table split; (2) rollout kedua-dua primitive + breakpoint baharu merentas 17 fail dikenalpasti di atas (leader dulu ikut keutamaan founder, kemudian agent-facing + platform); (3) audit susulan (`impeccable critique`/`audit`) atas 1-2 page selepas rollout untuk verify skor naik, sebelum dianggap selesai.
+- **Sticky-column spec (`design-system/MASTER.md` §9)** yang sedia terdokumen tapi belum dibina pada `knowledge-items` **bukan** keputusan baharu ADR ni — ia non-compliance kat spec sedia ada, ditangani sebagai bug-fix biasa semasa rollout #2 di atas, bukan decision berasingan.
+- `AppSidebar.tsx` punya `transition-all duration-300 ease-in-out` (app-shell, bukan list-manager) dikenalpasti sebagai kontributor berasingan kepada "rasa lambat" semasa audit — **luar skop ADR ni** (bukan list-manager pattern), calon `impeccable optimize`/`animate` follow-up berasingan.
+- Snapshot critique penuh: `frontend/.impeccable/critique/2026-08-18T17-35-25Z__admin-others-pages-leader-knowledge-items-page-tsx.md`.
+
+---
+
+## ADR-067: Card/table split-point dikunci `lg:1024px` (bukan `md:768px`) — implementation-detail correction ADR-066 #1, evidence device-viewport sebenar
+
+**Status:** Accepted — **design-lock sahaja, belum dibina** (2026-08-19).
+
+**Konteks:** Sebelum mula build ADR-066, `design-system/MASTER.md` dibaca (patut dibaca dulu sebelum draft ADR-066, terlepas — dicatat sebagai proses-gap, bukan kod-gap). Jumpa dua fakta locked sedia ada yang ADR-066 #1's wording ("custom breakpoint token untuk iPad") berisiko langgar:
+
+1. **§2 breakpoint scale** (`2xsm:375 → xsm:425 → sm:640 → md:768 → lg:1024 → xl:1280 → 2xl:1536 → 3xl:2000`) explicitly locked, **"jangan tambah scale bersaing"**.
+2. **§9/§11** (ADR-041 amend + ADR-047 adopt) dah putuskan table kekal horizontal-scroll touch-hardened ATAU stacked-card "bila-bila table disentuh" (ADR-047) — tapi **tak pernah nyatakan tier mana** (`md` atau `lg`) jadi split-point card-vs-table. Setiap fail pilih `md:hidden` secara ad hoc (default konvensyen "mobile-first" generik, bukan keputusan device-aware).
+
+Founder tanya: patut challenge MASTER.md punya locked breakpoint scale, atau terima bulat-bulat? Verify guna real device CSS-viewport width (bukan andaian) — carian web, cross-check `dev-toolbox.tech`/`yesviz.com`/Apple dev docs:
+
+| iPad model | Portrait (pt) | Landscape (pt) |
+|---|---|---|
+| iPad mini (6th gen) | 744 | 1133 |
+| iPad / iPad Air | 820 | 1180 |
+| iPad Pro 11" | 834 | 1194 |
+| iPad Pro 12.9"/13" (M4) | 1024/1032 | 1366/1376 |
+
+**Verdict scale §2: TAK salah, tak perlu challenge.** 768 duduk tepat antara mini-portrait (744) dan regular-portrait (820); 1024 duduk tepat kat sempadan Pro-12.9 portrait. Scale sedia ada dah align dengan real device boundary — tiada tier hilang, tiada sebab tambah scale baharu.
+
+**Bug sebenar ialah tier CHOICE, bukan tier EXISTENCE**: split kat `md:768` (current, semua 10/12 fail leader) — cuma iPad mini portrait (744<768) dapat card; **iPad/Air/Pro-11 portrait (820-834, majoriti device sebenar founder guna) jatuh table** — match tepat apa Assessment B (critique ADR-066) jumpa live pada 820px. Split kat `lg:1024` — semua iPad portrait (744-1032) dapat card **kecuali** Pro 12.9"/13" (tepat sempadan 1024, kekal table — boleh terima, tablet paling besar/ruang paling banyak). Landscape semua iPad (1133-1376) kekal table di kedua-dua pilihan — munasabah, ruang cukup luas untuk table biasa.
+
+**Decision:**
+1. **Split-point card/table dikunci `lg:hidden`/`lg:block` (1024px), bukan `md:hidden`/`md:block` (768px)** — guna tier sedia ada dalam scale locked §2, bukan cipta baharu. Ini betulkan ADR-066 Decision #1's wording ("custom breakpoint token") — intent (card cover iPad) tak berubah, implementation detail sahaja dikunci lebih tepat.
+2. **Icon-only action button (ADR-066 Decision #3) reuse `Button.tsx`'s `icon` size variant (MASTER.md §6, `h-9 w-9`/`h-11 w-11`)** — bukan invent padding wrapper `p-2`/`min-h-11` ad hoc macam wording asal ADR-066. `Button` dah declare touch-target 44px kat size `md` + convention `aria-label` wajib untuk icon-only (§12).
+3. **MASTER.md §9/§11 backfill** — tambah baris eksplisit "card/table split-point = `lg:1024px`, dikunci ADR-067" supaya gap "bila-bila table disentuh" (ADR-047) tak lagi ad hoc per-fail.
+
+**Rationale:** Evidence-based (device-viewport sebenar), bukan preference — `lg:1024` bukan pilihan sebarangan, ia titik di mana majoriti iPad portrait (yang founder confirm device utama, [[project_mobile_ipad_primary_device]]) genuinely dapat manfaat card, sementara landscape (ruang cukup) dan Pro 12.9"/13" (paling besar) kekal table tanpa kerugian UX sebenar. Reuse `Button` `icon` size (bukan wrapper baharu) ikut disiplin "reuse, jangan reka semula" projek ni (sama pattern ADR-065 #10-11). Ini correction implementation-detail sahaja — ADR-066 append-only, tak diedit; ADR-067 narrow #1 dan #3 sahaja, #2/#4/#5 ADR-066 kekal tak berubah.
+
+**Consequence:**
+- ADR-066's rollout plan (Consequence #(0)-(3)) kekal sama, cuma langkah (1) "tentukan breakpoint token" sekarang settled: guna `lg:1024` terus, tiada keputusan tambahan diperlukan semasa build.
+- `MASTER.md` §9/§11 dikemas kini (bukan ADR, living doc, boleh edit terus) untuk rekod split-point ni sebagai locked rule, rujuk ADR-067.
+- Tiada kod ditulis lagi — design-lock sahaja, sama macam ADR-066.
+
+---
