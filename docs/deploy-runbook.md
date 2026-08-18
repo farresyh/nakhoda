@@ -54,10 +54,13 @@ again.
 
 **What's still outstanding**: section 10's remaining post-deploy checks (chat
 completion round-trip, recording upload, BYOK routing, a real Sentry event,
-queue worker / scheduler confirmation — login + Faraid seed are checked off),
-and confirming the credential email actually arrives from production (Plunk
-SMTP is set in Forge — `MAIL_MAILER=smtp`, section 4.1 — but the slice-4
-disposable-test-org send hasn't been verified against a real inbox yet).
+queue worker actually-processing confirmation — login, Faraid seed, console
+root redirect, and the credential email are now checked off) and the weekly
+off-provider backup cron (`docs/backup-runbook.md` section 8 — still not set
+up). **Credential email — verified (follow-up #16)**: a disposable test org
+created in production received the `accounts@appnakhoda.com` email with the
+temp password (real inbox, not spam), and the force-change flow worked live —
+slice-4 of ADR-065 is closed.
 **Section 6 (server one-time setup — ffmpeg, queue worker, scheduler, SSL) is
 done, see follow-up #8/#12 in that section.**
 
@@ -768,9 +771,9 @@ deploy done — don't just trust that every step above was followed correctly:
       `config:cache` broke login with a 500 first; cleared via
       `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear`
       (section 0's follow-up #13 has the full story).
-- [ ] Console subdomain root redirect (follow-up #13): `console.appnakhoda.com/`
-      should land on `/platform/login` (host-aware proxy rule) — change is in
-      `frontend/src/proxy.ts`, deploys on its own PR's merge.
+- [x] Console subdomain root redirect (follow-up #13): `console.appnakhoda.com/`
+      lands on `/platform/login` (host-aware proxy rule). **Confirmed live
+      (follow-up #16, PR #12 merge)**.
 - [ ] A chat completion round-trip works end-to-end (tests `DEEPSEEK_API_KEY`
       + retrieval + R2-independent path).
 - [ ] Upload a recording end-to-end (tests R2 credentials + CORS +

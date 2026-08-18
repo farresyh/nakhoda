@@ -2,7 +2,18 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #15: ADR-065 slices 0-3 merged + deployed; production config-cache bug found + fixed; console root redirect; docs cleanup. Full detail below, `docs/deploy-runbook.md` section 0 follow-up #13 + `docs/adr.md` ADR-065 status line back-filled.**
+## Status: **2026-08-18, same-day follow-up #16: ADR-065 slice (4) verify production — DONE. Credential email live + force-change flow verified. ADR-065 fully closed (slices 0-4). Full detail below.**
+
+**Slice (4) — verify production, done.** Founder ran the SOP against production: created a disposable test org via the new Bayar-Terus flow, **credential email actually arrived** from `accounts@appnakhoda.com` (temp password, not spam — live proof Plunk SMTP + SPF/DKIM work end-to-end), logged in with the temp password → routed to `/change-password` → set a real password → entered the portal. Nothing weird surfaced. Test org cleaned up per the platform's only available mechanism (no delete-org endpoint exists — suspend, ADR-065's "padam" maps to that).
+
+**ADR-065 is now fully closed** — all 4 slices built, tested (856/856 backend), merged, and verified live in production: credential delivery (Plunk email + force-change-on-first-login + admin-mediated reset), trial-vs-bayar-terus org creation (single create-action, custom = null quotas), and the frontend (toggle, reset buttons, `/change-password` page). Status line in `docs/adr.md` updated.
+
+**Masih terbuka (LUAR skop ADR-065 — bukan sebahagian feature ni):**
+1. **Runbook section 10** remaining post-deploy checks: chat completion round-trip, recording upload end-to-end, BYOK routing, real Sentry event, queue worker actually-processing confirmation (worker/scheduler *configured* done, follow-up #8; "actually processing a job" unconfirmed).
+2. **Weekly off-provider backup cron** (`docs/backup-runbook.md` section 8) — the `pg_dump`-to-R2 weekly job on the droplet is still not set up.
+3. **Self-service forgot-password** — deliberately out of ADR-065 scope (ADR-065 #5/#6 Consequence), candidate for a future build once production workflow confidence grows.
+
+## Status (previous): **2026-08-18, same-day follow-up #15: ADR-065 slices 0-3 merged + deployed; production config-cache bug found + fixed; console root redirect; docs cleanup. Full detail below, `docs/deploy-runbook.md` section 0 follow-up #13 + `docs/adr.md` ADR-065 status line back-filled.**
 
 **PR #11 merged (squash `d055b08` → main) — the long-deferred Vercel/Forge redeploy finally happened in one cycle.** Both apps now actually serve from the custom domains (`api.appnakhoda.com` backend, `account.`/`console.` frontend). Founder completed the full **local SOP** (create-org Trial/Bayar-Terus, force-change-password, agent/platform reset buttons, Usage page on custom tier) — all OK. **`MAIL_MAILER=smtp` + Plunk SMTP creds confirmed set** in Forge production `.env` (credential emails now actually send).
 
