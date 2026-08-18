@@ -162,6 +162,8 @@ What **is** in scope: keep horizontal-scroll inside `DataTableContainer` (§6) a
 
 Still bounded-container scroll, never page-level scroll — the "no accidental horizontal page scroll" requirement holds either way.
 
+**Card/table split-point locked at `lg:1024px`** (`docs/adr.md` ADR-067, 2026-08-19) — use `lg:hidden` (card) / `lg:block` (table), **not** `md:hidden`/`md:block`. Verified against real device CSS-viewport widths: iPad mini portrait 744px, iPad/Air portrait 820px, iPad Pro 11" portrait 834px all fall under 1024 and correctly get the card view; only iPad Pro 12.9"/13" portrait (1024/1032px) and all iPad landscape widths (1133-1376px) stay on the table, where the extra width earns it. `md:768` under-serves the common case (iPad/Air/Pro-11 portrait all landed on the table despite being tablet-width, not desktop). This is the one rule §11's "named follow-up, decided per-file when touched" (ADR-047) left unpinned — now pinned for every file, existing and new.
+
 ---
 
 ## 10. Icons
@@ -172,7 +174,7 @@ Two systems coexist by design (ADR-025): `src/icons/` (hand-rolled SVG, TailAdmi
 
 ## 11. Intentionally retained exceptions
 
-- **Tables stay horizontal-scroll (touch-hardened), not stacked-card, on mobile** (§9) — scope/effort tradeoff, not an oversight. **Named follow-up**: a full stacked-card mobile table alternative is real feature work (11 tables × individual field-priority decisions) — worth its own scoped/grilled session later, especially now that mobile/iPad is confirmed the primary device (ADR-041).
+- **Tables stay horizontal-scroll (touch-hardened) below the `lg:1024px` split-point only where a card view hasn't been built yet** (§9) — the stacked-card alternative named as a follow-up here was adopted going-forward by ADR-047 ("apply whenever a table is next touched, not a one-session retrofit of all 11") and is now live on 10 of 12 leader manager components. The remaining gap is not "card vs table" as a concept — it's rolling the same pattern (plus the `lg:1024` split-point, ADR-067) to the files that haven't been touched since ADR-047, tracked as ADR-066/067's rollout, not a fresh scoping session.
 - **Dropdown panel widths** (`NotificationDropdown` 350/361px, `UserDropdown` 260px) — left as-is. Low risk, cosmetic-only, not part of the page-layout consistency problem the founder flagged.
 - **`content_type`/domain-specific business fields** — untouched, this is a UI pass only (AGENTS.md §9).
 - **Sign-in page marketing copy + demo dashboard chart pages** (`(chart)/bar-chart`, `(chart)/line-chart`) — same boundary ADR-025 already drew; not real product pages, left alone unless they cause a broken build.

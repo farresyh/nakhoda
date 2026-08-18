@@ -32,6 +32,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# impeccable audit snapshots (local bookkeeping, not build output)
+/.impeccable/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Table,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer from "@/components/common/DataTableContainer";
+import IconActionButton from "@/components/common/IconActionButton";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
@@ -24,6 +25,11 @@ import {
   listKnowledgeItems,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
+}
 
 const STATUS_OPTIONS = [
   { value: "draft", label: "Draft" },
@@ -39,47 +45,39 @@ const STATUS_BADGE: Record<KnowledgeItemStatus, "light" | "success" | "warning">
 
 export default function KnowledgeItemsListManager() {
   const { user } = useAuth();
-  const [items, setItems] = useState<KnowledgeItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  async function refresh() {
-    setIsLoading(true);
-    setListError(null);
-    try {
+  const {
+    data: items,
+    isLoading,
+    isRefetching,
+    error: listError,
+    refetch,
+  } = useStaleWhileRefetch<KnowledgeItem[]>(
+    async () => {
       const result = await listKnowledgeItems({
         search: search || undefined,
         status: (status as KnowledgeItemStatus) || undefined,
       });
-      setItems(result.data);
-    } catch (err) {
-      setListError(err instanceof ApiError ? err.message : "Unable to load knowledge items.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    const timeout = setTimeout(refresh, 250);
-    return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status]);
+      return result.data;
+    },
+    [search, status],
+    [],
+    (err) => errorMessage(err, "Unable to load knowledge items.")
+  );
 
   async function handleDelete(item: KnowledgeItem) {
     if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
     setPendingDeleteId(item.id);
+    setDeleteError(null);
     try {
       await deleteKnowledgeItem(item.id);
-      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      refetch();
     } catch (err) {
-      setListError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to delete this item."
-      );
+      setDeleteError(errorMessage(err, "Unable to delete this item."));
     } finally {
       setPendingDeleteId(null);
     }
@@ -112,13 +110,14 @@ export default function KnowledgeItemsListManager() {
         </Link>
       </div>
 
-      {listError && (
+      {(listError || deleteError) && (
         <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-          {listError}
+          {listError || deleteError}
         </div>
       )}
 
-      <div className="hidden md:block">
+      {/* Desktop/large-tablet table, ADR-067: lg:1024px split-point, not md:768px — iPad portrait (744-834px) gets the card view below instead. */}
+      <div className="hidden lg:block">
         <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -143,7 +142,7 @@ export default function KnowledgeItemsListManager() {
                 </TableCell>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+            <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
               {isLoading && <TableSkeletonRows columns={6} />}
               {!isLoading && items.length === 0 && (
                 <TableRow>
@@ -157,7 +156,7 @@ export default function KnowledgeItemsListManager() {
                 return (
                 <TableRow key={item.id}>
                   <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                    <span className="block max-w-xs truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface" title={item.title}>
                       {item.title}
                     </span>
                     {isShared && (
@@ -182,31 +181,27 @@ export default function KnowledgeItemsListManager() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     {isShared ? (
-                      <Link
+                      <IconActionButton
                         href={`/leader/knowledge-items/${item.id}/edit`}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                        title="View (read-only — owned by another organization in your sharing group)"
-                      >
-                        <EyeIcon className="size-4" /> View
-                      </Link>
+                        icon={<EyeIcon className="size-4" />}
+                        label="View (read-only — owned by another organization in your sharing group)"
+                        showLabel
+                      />
                     ) : (
-                      <div className="flex items-center gap-3">
-                        <Link
+                      <div className="flex items-center gap-1">
+                        <IconActionButton
                           href={`/leader/knowledge-items/${item.id}/edit`}
-                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
-                          title="Edit"
-                        >
-                          <PencilIcon />
-                        </Link>
+                          icon={<PencilIcon className="size-4" />}
+                          label="Edit"
+                        />
                         {item.current_version_id === null && (
-                          <button
+                          <IconActionButton
                             onClick={() => handleDelete(item)}
                             disabled={pendingDeleteId === item.id}
-                            className="text-gray-500 hover:text-error-500 disabled:opacity-50 dark:text-obsidian-on-surface-variant"
-                            title="Delete (only available for items never published)"
-                          >
-                            <TrashBinIcon />
-                          </button>
+                            icon={<TrashBinIcon className="size-4" />}
+                            label="Delete (only available for items never published)"
+                            tone="danger"
+                          />
                         )}
                       </div>
                     )}
@@ -219,8 +214,8 @@ export default function KnowledgeItemsListManager() {
         </DataTableContainer>
       </div>
 
-      {/* Mobile: stacked cards, same pattern as ProductsManager (MASTER.md §11). */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067) — covers phone AND iPad portrait/landscape up to the Pro 12.9"/13" boundary, same pattern as ProductsManager (MASTER.md §11). */}
+      <div className={`space-y-3 lg:hidden ${isRefetching ? "opacity-60" : ""}`}>
         {isLoading &&
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
@@ -253,31 +248,31 @@ export default function KnowledgeItemsListManager() {
                   </Badge>
                 </div>
               )}
-              <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+              <div className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-1 dark:border-obsidian-outline-variant">
                 {isShared ? (
-                  <Link
+                  <IconActionButton
                     href={`/leader/knowledge-items/${item.id}/edit`}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                    title="View (read-only — owned by another organization in your sharing group)"
-                  >
-                    <EyeIcon className="size-4" /> View
-                  </Link>
+                    icon={<EyeIcon className="size-4" />}
+                    label="View (read-only — owned by another organization in your sharing group)"
+                    showLabel
+                  />
                 ) : (
                   <>
-                    <Link
+                    <IconActionButton
                       href={`/leader/knowledge-items/${item.id}/edit`}
-                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                    >
-                      <PencilIcon className="size-4" /> Edit
-                    </Link>
+                      icon={<PencilIcon className="size-4" />}
+                      label="Edit"
+                      showLabel
+                    />
                     {item.current_version_id === null && (
-                      <button
+                      <IconActionButton
                         onClick={() => handleDelete(item)}
                         disabled={pendingDeleteId === item.id}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-error-500 disabled:opacity-50 text-theme-xs dark:text-obsidian-on-surface-variant"
-                      >
-                        <TrashBinIcon className="size-4" /> Delete
-                      </button>
+                        icon={<TrashBinIcon className="size-4" />}
+                        label="Delete"
+                        showLabel
+                        tone="danger"
+                      />
                     )}
                   </>
                 )}
