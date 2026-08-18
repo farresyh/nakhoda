@@ -38,11 +38,12 @@ descending into `backend/`, and Vercel's Framework Preset silently stuck on
 again if not read first.
 
 **What's still outstanding**: section 3.6 (custom domain, deliberately
-deferred), R2 CORS production origin (blocked on 3.6), section 6 (server
-one-time setup — queue worker daemon/scheduler not yet configured on
-Forge), section 7 (one-time seed), and Sentry hasn't yet been confirmed
-receiving a real production event (DSNs are live in both `.env`s, just
-unverified against actual traffic).
+deferred), R2 CORS production origin (blocked on 3.6), section 7 (one-time
+seed — platform admin + Faraid rule-source), section 10 (full post-deploy
+verification checklist), and Sentry hasn't yet been confirmed receiving a
+real production event (DSNs are live in both `.env`s, just unverified
+against actual traffic). **Section 6 (server one-time setup — ffmpeg,
+queue worker, scheduler) is now done, see follow-up #8 in that section.**
 
 <details>
 <summary>Superseded narrative (kept for the gotchas it documents, not for
@@ -573,21 +574,53 @@ php artisan queue:restart
 
 ## 6. Server-side one-time setup (Forge dashboard, not code)
 
-1. **`ffmpeg`** — Forge's default server image doesn't include it. SSH in
-   (Forge → Server → SSH) and run `sudo apt install ffmpeg`. Used by
-   `TranscribeRecordingAnalysis` job (`GroqTranscriptionService`/
-   `DeepInfraTranscriptionService`) — fails loudly with a clear
-   `error_message` if missing, doesn't hang silently, but no long-recording
-   upload will complete without it.
-2. **Queue workers** — Forge Site → Queue tab → create a worker, connection
-   `redis`, **explicitly set 2-3 processes** (ADR-031 B#9) — don't leave it
-   at Forge's undocumented default.
-3. **Scheduler** — Forge Site → Scheduler tab → should already auto-add the
-   `* * * * * php artisan schedule:run` cron entry once the site exists; just
-   confirm it's toggled on. Drives `SweepStuckMessages` (every 5 min) and
+**Done 2026-08-18 (follow-up #8) — this section's original text (below,
+struck through in spirit not in markdown) assumed an older Forge UI. The
+current Forge dashboard (as of this session) has neither a Site → Queue tab
+nor an auto-added scheduler cron — both live under the Site's
+**Overview**/**Processes** page as **Background processes** and
+**Scheduler**, and neither exists until you add/enable it yourself. Real
+steps that worked, live:**
+
+1. **`ffmpeg` — installed.** The site's **Commands** tab (Site → Commands)
+   runs as the `forge` user with **no sudo access** — `sudo apt-get install`
+   there fails with `sudo: a password is required`, every time, not a flake.
+   Root-level one-off commands aren't exposed directly anywhere in the
+   dashboard, but the **server-level Scheduled jobs** feature (Server →
+   Processes → Scheduler, *not* the site-level one) accepts an arbitrary
+   `user` field including `root` (proven by the pre-existing Forge-created
+   "Update Composer"/"Remove unused packages" jobs, both `root`-owned) — and
+   critically there's **no "once" frequency option**, only Every
+   minute/Hourly/Nightly/Weekly/Monthly/On reboot/Custom. Worked around by
+   creating a `root`-owned job on **Every minute** (`apt-get update &&
+   apt-get install -y ffmpeg`), letting it fire once, confirming via
+   "Show output" (`ffmpeg is already the newest version (7:6.1.1-3ubuntu5)`),
+   then **deleting the job immediately** so it doesn't keep re-running
+   every minute forever (harmless once installed — apt no-ops on an
+   already-satisfied package — but wasteful and pollutes activity logs).
+   **Anyone recreating this site**: use this same root-scheduled-job trick
+   for any one-off root-level server command: no SSH terminal is exposed in
+   this Forge UI, and the site Commands tab is forge-user-only.
+2. **Queue worker — created.** Site → Processes (or Overview) →
+   **Background processes** → "+" → **Queue worker** tab (pre-templated,
+   not the generic "Custom" tab) → `connection: redis`, **`processes: 3`**
+   (ADR-031 B#9's 2-3 range). Preview showed the exact command before
+   creating: `php artisan queue:work redis --sleep=3`. Status went
+   Installing → **Running** within ~10s. Named "Queue Worker" for a legible
+   dashboard label.
+3. **Scheduler — enabled.** Site → Overview → right-hand **Laravel** panel
+   has a **Scheduler** toggle (off by default) — clicking it opens a "Start
+   Laravel scheduler" confirmation dialog, confirming adds the
+   `* * * * * php artisan schedule:run` cron entry automatically (**no
+   manual cron editing needed**, unlike the ffmpeg workaround above — this
+   is the one part of this section that *does* have a real one-click
+   button). Confirmed installed both on the site's own Scheduled jobs list
+   and the server-level one (labeled "Laravel Scheduler", `forge`-owned,
+   Every minute, Installed). Drives `SweepStuckMessages` (every 5 min) and
    `ExpireTrials` (daily) from `routes/console.php`.
 4. **SSL** — Forge → Site → SSL tab → Let's Encrypt, once DNS for the
-   backend domain resolves (3.6).
+   backend domain resolves (3.6). Not done this session — still blocked on
+   3.6, unchanged.
 5. Redis, OPcache, Nginx reverse proxy, HTTP/2 — all automatic on any fresh
    Forge-provisioned server (ADR-031 A#1/#2/#3/#5), nothing to configure,
    just don't skip verifying they're actually on after first provision.

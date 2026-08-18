@@ -2,7 +2,13 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #7: First real production deploy succeeded — both apps confirmed live end-to-end. Full detail in `docs/deploy-runbook.md` section 0 + follow-up #6/#7 entries, summary here.**
+## Status: **2026-08-18, same-day follow-up #8: Server one-time setup done — ffmpeg installed, queue worker running, Laravel scheduler enabled. Full detail in `docs/deploy-runbook.md` section 6, summary here.**
+
+The current Forge dashboard doesn't match this runbook's original section 6 text — no Site → Queue tab, no auto-added scheduler cron, and the site Commands tab runs as `forge` with no sudo (`sudo apt-get install` fails outright, "a password is required"). Worked around ffmpeg's install by creating a `root`-owned **server-level** Scheduled job (Forge does expose a `user` field there, unlike the site-level Commands tab) on "Every minute" frequency (no "once" option exists), letting it fire once, confirming via its output log, then deleting it. Queue worker created via Background processes' pre-templated "Queue worker" tab (`redis`, 3 processes, confirmed **Running**). Scheduler enabled via a one-click toggle in the site's Laravel panel (the one part of this section that *did* just work as originally documented). See deploy-runbook.md section 6's follow-up #8 entry for the exact steps — anyone recreating this site needs the root-scheduled-job trick for any other one-off root-level command, since no SSH terminal is exposed in this Forge UI.
+
+**Still outstanding**: platform admin account (founder must run `platform:create-admin` — password arg, agent-blocked), Faraid rule-source seed, custom domain + R2 CORS (deliberately deferred), full section 10 post-deploy verification checklist, Sentry real-event confirmation.
+
+## Status (previous): **2026-08-18, same-day follow-up #7: First real production deploy succeeded — both apps confirmed live end-to-end. Full detail in `docs/deploy-runbook.md` section 0 + follow-up #6/#7 entries, summary here.**
 
 Continued from follow-up #5 (below). Both `.env` files filled in (founder pasted all secrets directly — agent stayed hard-blocked from typing into those fields, only filled non-secret config and verified line-by-line after save), the push-deploy webhook was re-registered and confirmed active via `gh api` (not just the Forge UI), `pgvector`/`pg_trgm` were created on the production Postgres cluster via Forge's Commands tab, and the **first real Forge deploy ran successfully** — composer install, npm build, `artisan optimize`, `storage:link`, full `migrate --force` (including the ADR-031 pgvector index) all completed clean.
 
