@@ -657,6 +657,16 @@ whether it already ran. Deliberately not part of `DatabaseSeeder` (that's
 local-dev-only fixtures) or the deploy script above (a one-time content seed,
 not a schema migration) — run it manually once per environment.
 
+**Done 2026-08-18 (follow-up #9)** — ran via Site → Commands tab (agent-safe,
+no secrets involved): `php artisan db:seed --class=FaraidRuleSourceSeeder
+--force` (`--force` needed since `APP_ENV=production`). Output: `Seeded 16
+Faraid rule sources (PRD-faraid.md §38)`. This is the governance/citation
+register (MAIS/JAKIM/Mufti WP source names shown in the "Mengapa bahagian
+ini?" explanation popup, ADR-057) — not the calculation logic itself, which
+is hardcoded PHP (`SelangorMaisSyafiiV1` rule profile) and needs no seed.
+**Platform admin bootstrap (the command above this one) is still
+outstanding** — founder-only, not done this session.
+
 ---
 
 ## 8. Backups
