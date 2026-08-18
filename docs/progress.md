@@ -2,7 +2,26 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #16: ADR-065 slice (4) verify production — DONE. Credential email live + force-change flow verified. ADR-065 fully closed (slices 0-4). Full detail below.**
+## Status: **2026-08-18, same-day follow-up #17: runbook section 10 post-deploy checklist — all 5 items verified live in production. One real bug found + fixed along the way (Sentry wasn't capturing any real exceptions). Full detail below.**
+
+Ran the remaining runbook section 10 checklist (chat completion round-trip, recording upload end-to-end, BYOK routing, real Sentry event, queue-worker actually-processing confirmation) against the disposable test org founder created (`Org Test`, `faris9745@gmail.com`) — founder logged in manually (agent-safety rule: agent never types/submits credentials, even the app's own login), agent drove everything else via Chrome automation once the session existed.
+
+**All 5 verified**:
+1. **Chat completion round-trip** — asked Knowledge Assistant a question with zero published knowledge; got the correct "I don't have approved knowledge" fallback (not an error/timeout), question logged to Pending Questions. Confirms the full DeepSeek completion path works end-to-end in production.
+2. **Recording upload end-to-end** — generated a 5-second test clip locally (`say` + `ffmpeg`), uploaded via "Analyze a Recording", transcription came back byte-accurate, then ran the coaching-breakdown analysis (GPT-4o) — full scored report generated. Confirms R2 upload, DeepInfra transcription, and GPT-4o analysis all work live.
+3. **Queue worker actually processing** — the recording-upload test above only completes if the queue worker picks up and finishes the `TranscribeRecordingAnalysis` job; it did (twice — once success, once a deliberate failure below), closing the gap follow-up #8 left open ("Running" status was confirmed then, not "processing a real job").
+4. **BYOK routing** — toggled the test org to BYOK in Settings with a real DeepSeek key + two deliberately-dummy keys (OpenAI/DeepInfra, founder pasted — agent never types API keys into fields, same rule as passwords). Re-ran the recording upload: transcription failed with a 401 from DeepInfra — proves the org's own (here, invalid) key is actually used per-call, not silently falling back to the platform's working key. `AI cost mode` reverted to Platform (default) afterward as cleanup, since this is meant to stay a demo/test org.
+5. **Real Sentry event** — the BYOK-failure above should have thrown `Illuminate\Http\Client\RequestException` (from `->throw()` in `DeepInfraTranscriptionService::transcribeChunk()`) straight into the job's uncaught-exception path. First attempt: **nothing appeared in Sentry** at all (checked 1h/24h/14d windows, all empty except the old manual `sentry:test` event from follow-up #6/#7). Root-caused to a real bug — see below.
+
+**Real bug found + fixed**: `backend/bootstrap/app.php`'s `withExceptions()` never called `Sentry\Laravel\Integration::handles($exceptions)` — required by Laravel 11's new exception-handling API for `sentry/sentry-laravel` (^4.27) to actually receive anything Laravel's exception handler reports. Without it, only a **manual** `Sentry::captureException()` call (i.e. the `sentry:test` artisan command) ever reached Sentry — every real request/queue-job exception in production was silently dropped, undetected until this session's live BYOK-failure test surfaced it. **Every error since first deploy (follow-up #7, 2026-08-18) through this fix was invisible to Sentry** — worth knowing if anyone goes looking for historical incidents that should have alerted but didn't.
+
+Fixed with a one-line addition (`Integration::handles($exceptions);` inside the `withExceptions()` closure) — `php -l`/`pint --test`/`composer test` all clean. Branch `fix/sentry-exception-handler-wiring`, PR #14, CI green (Backend/Frontend/Vercel all pass), founder squash-merged, Forge auto-deployed. **Re-ran the exact same BYOK-failure test post-deploy — the exception now appears in Sentry within seconds** (`Illuminate\Http\Client\RequestException`, `NAKHODA-BACKEND-2`, `App\Services\DeepInfraTranscriptionService.php`). Confirmed fixed, not just theoretically correct.
+
+**Runbook section 10 is now fully closed** — every checklist item confirmed live (login was already done in follow-up #10).
+
+**Still open** (unrelated to section 10): weekly off-provider backup cron (`docs/backup-runbook.md` section 8), self-service forgot-password (deliberately out of ADR-065 scope).
+
+## Status (previous): **2026-08-18, same-day follow-up #16: ADR-065 slice (4) verify production — DONE. Credential email live + force-change flow verified. ADR-065 fully closed (slices 0-4). Full detail below.**
 
 **Slice (4) — verify production, done.** Founder ran the SOP against production: created a disposable test org via the new Bayar-Terus flow, **credential email actually arrived** from `accounts@appnakhoda.com` (temp password, not spam — live proof Plunk SMTP + SPF/DKIM work end-to-end), logged in with the temp password → routed to `/change-password` → set a real password → entered the portal. Nothing weird surfaced. Test org cleaned up per the platform's only available mechanism (no delete-org endpoint exists — suspend, ADR-065's "padam" maps to that).
 
