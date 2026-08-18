@@ -2,7 +2,19 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #14: ADR-065 slice (3) frontend + backend gaps ditutup — Trial/Bayar-Terus create-org UI, force-change-password page, reset-password buttons. Full detail below, `docs/adr.md` ADR-065 status line back-filled.**
+## Status: **2026-08-18, same-day follow-up #15: ADR-065 slices 0-3 merged + deployed; production config-cache bug found + fixed; console root redirect; docs cleanup. Full detail below, `docs/deploy-runbook.md` section 0 follow-up #13 + `docs/adr.md` ADR-065 status line back-filled.**
+
+**PR #11 merged (squash `d055b08` → main) — the long-deferred Vercel/Forge redeploy finally happened in one cycle.** Both apps now actually serve from the custom domains (`api.appnakhoda.com` backend, `account.`/`console.` frontend). Founder completed the full **local SOP** (create-org Trial/Bayar-Terus, force-change-password, agent/platform reset buttons, Usage page on custom tier) — all OK. **`MAIL_MAILER=smtp` + Plunk SMTP creds confirmed set** in Forge production `.env` (credential emails now actually send).
+
+**One real production bug found + fixed post-deploy**: login 500'd (`{"message":"Server Error"}`) on the new domains. Root cause = **stale production `config:cache`** — cached config still held the old `FRONTEND_URL` even though Forge's `.env` was correct. Proven tell: `Access-Control-Allow-Origin` on every backend response echoed `https://nakhoda-seven.vercel.app` (fruitcake CORS sets ACAO = `config('cors.allowed_origins')[0]` = cached `FRONTEND_URL`). Sentry stayed silent because the stale cache broke config reads outside the request lifecycle. Fix: `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` via Forge Commands (**the bare command silently no-ops — Commands tab starts at repo root, same trap as deploy-script follow-up #7**) + re-save env. Verified fixed — ACAO now `account.appnakhoda.com`, login works.
+
+**Console root redirect** (`frontend/src/proxy.ts`): host-aware rule — `console.appnakhoda.com/` → `/platform/login` (unauthed) / `/platform/organizations` (authed); product domain root unchanged. Dev-test artifact (Next dev normalizes hostname to localhost) — verified via tsc/lint/build; production check pending this change's own merge.
+
+**Docs cleanup (this entry)**: runbook section 0 → follow-up #13 current truth (redeploy done, config-cache gotcha documented with the ACAO tell, MAIL_MAILER done, section 10 updated), stale "redeploy not yet triggered" bullets in §3.5/§3.6/§4.2 fixed, MAIL_MAILER row updated. ADR-065 status line back-filled.
+
+**Belum dibina / pending**: (a) console root redirect PR + merge + production check; (b) slice (4) remaining — disposable test org in production, verify credential email actually arrives in a real inbox (not spam), force-change flow live, then clean up the test org; (c) runbook section 10's other checks (chat round-trip, recording upload, BYOK routing, real Sentry event, queue/scheduler confirmation).
+
+## Status (previous): **2026-08-18, same-day follow-up #14: ADR-065 slice (3) frontend + backend gaps ditutup — Trial/Bayar-Terus create-org UI, force-change-password page, reset-password buttons. Full detail below, `docs/adr.md` ADR-065 status line back-filled.**
 
 **Slice (3) — frontend + 2 backend gaps, done.** TDD untuk bahagian backend baharu, frontend TDD-tidak-sesuai (UI) guna tsc/lint/build sebagai gate.
 

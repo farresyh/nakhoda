@@ -21,36 +21,54 @@ ADR it references has the reasoning.
 
 ---
 
-## 0. Current status (2026-08-18, follow-up #12 — current truth, supersedes
+## 0. Current status (2026-08-18, follow-up #13 — current truth, supersedes
 the narrative below it in this section)
 
-**Both apps are live in production and confirmed working end-to-end, now on
-the real custom domain.** Backend `https://api.appnakhoda.com` (SSL
-Active, `/up` → "Application up"). Frontend served at
-`account.appnakhoda.com` (agent/leader) and `console.appnakhoda.com`
-(platform admin) — both "Valid Configuration" in Vercel, same Next.js app.
-`nakhoda-seven.vercel.app`/`nakhoda-yukay4tv.on-forge.com` (the original
-default domains) still work too, unchanged, and are what production is
-*actually* serving from right now — see the redeploy caveat below. Full
-domain-attach detail in section 3.6. See follow-up #7's full entry (bottom
-of section 4) for the two real bugs hit getting the *first* deploy live
-(deploy script's `cd` not descending into `backend/`, and Vercel's Framework
-Preset silently stuck on "Other") — both are traps a fresh session
-recreating this site would hit again if not read first.
+**Both apps are live in production on the real custom domains — actually
+serving from them now, not just configured.** Backend `https://api.appnakhoda.com`
+(`/up` → "Application up"). Frontend `account.appnakhoda.com` (agent/leader)
+and `console.appnakhoda.com` (platform admin) — same Next.js app, two DNS
+aliases; **root `/` on the console domain now redirects to `/platform/login`**
+(host-aware proxy change, follow-up #13; product domain root keeps routing
+to the product side). The merge of PR #11 (ADR-065 slices 0-3) triggered the
+long-deferred Vercel + Forge redeploy — `BACKEND_URL=https://api.appnakhoda.com`
+is live, custom domains are what production serves. Login confirmed working
+on the new domains — see the config-cache gotcha below, which was the only
+real blocker found live.
 
-**What's still outstanding**: a Vercel production redeploy (`BACKEND_URL`'s
-new value needs one to take effect — deliberately not yet triggered, bundled
-with ADR-065's next slices instead, see 3.6), Plunk SMTP credentials not yet
-in Forge's production `.env` (`MAIL_MAILER` still `log`, see section 4.1),
-section 10 (full post-deploy verification checklist — only login and the
-Faraid seed are checked off), and Sentry hasn't yet been confirmed receiving
-a real production event (DSNs are live in both `.env`s, just unverified
-against actual traffic). **Section 6 (server one-time setup — ffmpeg, queue
-worker, scheduler, SSL) is now done, see follow-up #8/#12 in that section.**
+**One real production bug found + fixed (follow-up #13)**: login 500'd with
+`{"message":"Server Error"}` after the domain switch. Root cause: **stale
+`config:cache` in production** — the cached config still held the *old*
+`FRONTEND_URL`/domain values even though Forge's `.env` was correct (the
+proven tell: `Access-Control-Allow-Origin` on every backend response echoed
+`https://nakhoda-seven.vercel.app`, which fruitcake's CORS middleware sets
+from `config('cors.allowed_origins')[0]` = the cached `FRONTEND_URL`). Sentry
+stayed silent for the same reason — the stale cache broke config reads at a
+point outside the request lifecycle. Fixed by running
+`cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` via the
+Site → Commands tab (**note the `cd` — the Commands tab starts at the repo
+root, same trap as the deploy script in follow-up #7**; the first bare
+`optimize:clear` run silently did nothing) + re-saving the env in Forge. If
+the ACAO header ever regresses to an old domain, the config cache is stale
+again.
+
+**What's still outstanding**: section 10's remaining post-deploy checks (chat
+completion round-trip, recording upload, BYOK routing, a real Sentry event,
+queue worker / scheduler confirmation — login + Faraid seed are checked off),
+and confirming the credential email actually arrives from production (Plunk
+SMTP is set in Forge — `MAIL_MAILER=smtp`, section 4.1 — but the slice-4
+disposable-test-org send hasn't been verified against a real inbox yet).
+**Section 6 (server one-time setup — ffmpeg, queue worker, scheduler, SSL) is
+done, see follow-up #8/#12 in that section.**
 
 <details>
 <summary>Superseded narrative (kept for the gotchas it documents, not for
-its status claims — read follow-up #7 above for current truth)</summary>
+its status claims — read follow-up #13 above for current truth)</summary>
+
+**Follow-up #12's truth**: both apps were live but *configured* on the custom
+domains while still actually serving from the default domains pending the
+redeploy. The redeploy has since happened (follow-up #13, PR #11 merge) —
+don't treat this paragraph's "not yet triggered" as still true.
 
 Section 2 (git/CI) fully done — see `docs/progress.md`'s 2026-08-18 entries.
 Section 3.1/3.2 done: DO account created (payment method added), Forge
@@ -355,9 +373,9 @@ real Forge `Deploy`).
   `nakhoda-seven.vercel.app` still works and is still the deployment's
   underlying Vercel-assigned domain — `account.appnakhoda.com`/
   `console.appnakhoda.com` (3.6) were added as additional domains on the
-  same project, not a swap. A production redeploy is still needed before
-  `BACKEND_URL`'s new value (pointing at `api.appnakhoda.com`) actually
-  takes effect — deliberately not yet triggered, see 3.6.
+  same project, not a swap. **Follow-up #13: PR #11's merge triggered the
+  production redeploy — `BACKEND_URL`'s new value (api.appnakhoda.com) is
+  live and the custom domains are what production actually serves.**
 
 ### 3.6 Domain — ✅ done (2026-08-18, follow-up #12): `appnakhoda.com` attached, SSL live on all three hostnames
 - **Purchased mid-ADR-065-design-lock session (follow-up #11)**, attached
@@ -404,14 +422,13 @@ real Forge `Deploy`).
   blocked the agent's own attempt, likely because `DB_PASSWORD` was
   on-screen in the same Forge editor at the time), agent-verified correct
   afterward via Monaco's in-editor find. R2 CORS updated too (3.4).
-- **Vercel redeploy deliberately not yet triggered** — `BACKEND_URL`'s new
-  value needs a fresh deploy to actually apply (Vercel env vars are baked in
-  at deploy time, not read fresh per-request), but the *old* domain +
-  *old* `BACKEND_URL` value are both still fully live and working, so
-  nothing is broken by waiting. Founder chose to bundle this redeploy with
-  ADR-065 slice (2)/(3) instead of spending an extra deploy cycle now —
-  **do this before/alongside whatever session builds those slices**, don't
-  forget it's still pending.
+- **Vercel redeploy — done (follow-up #13).** The PR #11 merge (ADR-065
+  slices 0-3) triggered Vercel's production redeploy; `BACKEND_URL`'s new
+  value (api.appnakhoda.com) is now baked in and the custom domains are what
+  production serves. A real bug surfaced right after the switch — stale
+  production `config:cache` broke login with a 500 — see section 0's
+  follow-up #13 entry for the full root-cause and fix (and the ACAO-header
+  tell to watch for).
 
 ---
 
@@ -434,7 +451,7 @@ Environment tab, never committed)
 | `DB_PASSWORD` | From DO dashboard directly (Overview → Connection details → `show`) — never copy this into any git-tracked file, including this one |
 | `SANCTUM_STATEFUL_DOMAINS` | `account.appnakhoda.com,console.appnakhoda.com` (3.6, done — comma-separated, both frontend hostnames the browser actually talks to; was `nakhoda-seven.vercel.app`) |
 | `FRONTEND_URL` | `https://account.appnakhoda.com` (3.6, done — was `https://nakhoda-seven.vercel.app`) |
-| `MAIL_MAILER` | `smtp` (ADR-065 — **not yet set in production**, still `log`; needed before credential-delivery email actually sends) |
+| `MAIL_MAILER` | `smtp` (ADR-065 — **done, follow-up #13**: set in Forge with the Plunk SMTP host/port/username/password, see rows below) |
 | `MAIL_HOST` | `next-smtp.useplunk.com` |
 | `MAIL_PORT` | `2587` (STARTTLS) |
 | `MAIL_USERNAME` | `plunk` (always this literal value, not a real username) |
@@ -458,7 +475,7 @@ Production scope)
 
 | Variable | Production value |
 |---|---|
-| `BACKEND_URL` | `https://api.appnakhoda.com` (3.6, done in Vercel's dashboard — was `https://nakhoda-yukay4tv.on-forge.com` — **needs a redeploy to actually take effect**, deliberately not yet triggered, see 3.6) |
+| `BACKEND_URL` | `https://api.appnakhoda.com` (3.6 — **live since follow-up #13's PR #11 merge redeploy**; was `https://nakhoda-yukay4tv.on-forge.com`) |
 | `DEEPSEEK_API_KEY` | Same key as backend's (or a separate one — founder's call on cost-tracking granularity) |
 | `OPENAI_ROLEPLAY_API_KEY` | GPT-4o roleplay-turn only (ADR-027) — deliberately separate from any embeddings key |
 | `INTERNAL_API_SECRET` | **Must exactly match** backend's value above |
@@ -746,7 +763,14 @@ deploy done — don't just trust that every step above was followed correctly:
       where a `SANCTUM_STATEFUL_DOMAINS` mismatch would surface as a silent
       401 loop, ADR-020). **Confirmed 2026-08-18 (follow-up #10)** — founder
       logged into `/platform` with the newly-bootstrapped platform admin
-      account, no 401 loop.
+      account, no 401 loop. **Re-confirmed on the custom domains
+      (follow-up #13)** after the PR #11 redeploy — a stale production
+      `config:cache` broke login with a 500 first; cleared via
+      `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear`
+      (section 0's follow-up #13 has the full story).
+- [ ] Console subdomain root redirect (follow-up #13): `console.appnakhoda.com/`
+      should land on `/platform/login` (host-aware proxy rule) — change is in
+      `frontend/src/proxy.ts`, deploys on its own PR's merge.
 - [ ] A chat completion round-trip works end-to-end (tests `DEEPSEEK_API_KEY`
       + retrieval + R2-independent path).
 - [ ] Upload a recording end-to-end (tests R2 credentials + CORS +
