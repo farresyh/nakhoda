@@ -21,35 +21,52 @@ ADR it references has the reasoning.
 
 ---
 
-## 0. Current status (2026-08-18)
+## 0. Current status (2026-08-18, follow-up #7 — current truth, supersedes
+the narrative below it in this section)
 
-**Section 2 (git/CI) fully done** — see `docs/progress.md`'s 2026-08-18
-entries. **Section 3.1/3.2 done**: DO account created (payment method
-added), Forge Hobby subscribed, DO↔Forge connected via OAuth, droplet
-`nakhoda-prod` live (Singapore, 4GB/2vCPU/80GB, PHP 8.4, no local DB), Site
+**Both apps are live in production and confirmed working end-to-end.**
+Backend `https://nakhoda-yukay4tv.on-forge.com` (`/up` → "Application up",
+first real deploy succeeded — composer install, npm build, full
+`migrate --force`). Frontend `https://nakhoda-seven.vercel.app` (root `/`
+correctly redirects to `/signin`, real Agent Portal UI renders, no errors).
+Still running on default `*.on-forge.com`/`*.vercel.app` domains, not a
+purchased custom domain (deliberate, see 3.6) — everything else in sections
+1-5 is now done. See follow-up #7's full entry (bottom of section 4) for the
+two real bugs hit and fixed to get here (deploy script's `cd` not
+descending into `backend/`, and Vercel's Framework Preset silently stuck on
+"Other") — both are traps a fresh session recreating this site would hit
+again if not read first.
+
+**What's still outstanding**: section 3.6 (custom domain, deliberately
+deferred), R2 CORS production origin (blocked on 3.6), section 6 (server
+one-time setup — queue worker daemon/scheduler not yet configured on
+Forge), section 7 (one-time seed), and Sentry hasn't yet been confirmed
+receiving a real production event (DSNs are live in both `.env`s, just
+unverified against actual traffic).
+
+<details>
+<summary>Superseded narrative (kept for the gotchas it documents, not for
+its status claims — read follow-up #7 above for current truth)</summary>
+
+Section 2 (git/CI) fully done — see `docs/progress.md`'s 2026-08-18 entries.
+Section 3.1/3.2 done: DO account created (payment method added), Forge
+Hobby subscribed, DO↔Forge connected via OAuth, droplet `nakhoda-prod` live
+(Singapore, 4GB/2vCPU/80GB, PHP 8.4, no local DB), Site
 `nakhoda-yukay4tv.on-forge.com` created and pointed at `farresyh/nakhoda:main`
 (root `/backend`) — repo cloned, composer + npm dependencies installed. See
 3.1/3.2 below for exact steps and four undocumented gotchas hit live (DO
 payment-method prerequisite, required VPC field, build-command validation,
-root-directory default trap). **Not yet done**: push-deploy webhook needs
-re-enabling (registration failed, likely GitHub outage fallout), and no
-`Deploy` has been run yet — deliberately, since `.env` has no real DB/APP_KEY
-until sections 3.3+4 happen.
+root-directory default trap).
 
-**Section 3.3 (Managed Postgres) done**: cluster `nakhoda-prod-db` live
+Section 3.3 (Managed Postgres) done: cluster `nakhoda-prod-db` live
 (PostgreSQL 18, Singapore, same `nakhoda-prod-vpc` as the droplet, $15.15/mo
 — matches ADR-029 exactly), Network Access restricted to the `nakhoda-prod`
 droplet only. Connection values (non-secret ones) recorded in 3.3/4.1 below.
-**Still outstanding on 3.3**: pgvector/pg_trgm extensions not yet created
-(needs to run from the droplet itself now that Network Access is locked
-down — see 3.3's note on why). Sections 3.4 onward (R2, Vercel, domain)
-**not started** — this is where the session stopped.
 
 Sentry is also already done — installed and wired in both apps (backend
-`sentry/sentry-laravel`, frontend `@sentry/nextjs`), DSNs live in local
-`.env`/`.env.local` only. Section 9 covers moving those DSNs into the real
-hosting dashboards once they exist (Vercel env vars, Forge site env — both
-still pending since neither exists as a deployed site yet).
+`sentry/sentry-laravel`, frontend `@sentry/nextjs`).
+
+</details>
 
 ---
 
@@ -137,7 +154,7 @@ remote, so nothing else in this runbook works without it.
   3.3 below, not a local DB engine on the app droplet itself; Forge defaults
   this dropdown to MySQL 8.4, don't leave it there).
 
-### 3.2 Laravel Forge — ✅ done (2026-08-18), site not yet deployed
+### 3.2 Laravel Forge — ✅ done (2026-08-18), site live and deployed (follow-up #7)
 - Forge connects to DigitalOcean via **OAuth** ("Login with DigitalOcean"),
   not a manually-pasted API token as this doc originally assumed — simpler
   in practice, DO's own consent screen handles the authorization.
@@ -182,18 +199,21 @@ remote, so nothing else in this runbook works without it.
   Deploy" as this doc originally called it). Zero-downtime deployments also
   ON by default, and the `storage` shared-path entry Laravel needs across
   deploys was already pre-populated — neither needed manual setup.
-- **Known gap, not yet resolved**: site creation finished with a red banner
-  "Forge was unable to enable push deploy for a site" — the GitHub webhook
-  registration failed (likely fallout from the GitHub partial outage earlier
-  the same session, see `docs/progress.md`). Site itself was created fine
-  (repo cloned, dependencies installed, npm build ran) — only the
-  auto-deploy-on-push webhook needs re-enabling, check Site → Settings →
-  Deployments (or wherever Forge surfaces a retry) before relying on
-  ADR-064 #4's auto-deploy actually firing.
-- **Do not click "Deploy" yet** at this point in the runbook — the site's
-  `.env` has no real `APP_KEY`/DB connection (section 3.3's Managed Postgres
-  doesn't exist yet, section 4's env vars haven't been set). A deploy run
-  now would fail at `migrate`. Come back to this once 3.3 and 4 are done.
+- **Push-deploy webhook gap — fixed (follow-up #7).** Site creation
+  originally finished with a red banner "Forge was unable to enable push
+  deploy for a site" (GitHub webhook registration failed, likely fallout
+  from a GitHub partial outage earlier the same session). Fixed by toggling
+  "Push to deploy" off/on in Site → Settings → Deployments, which
+  re-triggered registration — confirmed via `gh api repos/farresyh/nakhoda/hooks`
+  (`active: true`, `last_response: 200 OK`), not just trusting the Forge UI.
+- **First deploy — done, took two attempts (follow-up #7).** First attempt
+  failed (`Composer could not find a composer.json file` — the deploy
+  script's `cd $FORGE_RELEASE_DIRECTORY` doesn't respect this Root Directory
+  setting, that setting only controls the web server document root). Fixed
+  by editing the deploy script itself (section 5) to
+  `cd $FORGE_RELEASE_DIRECTORY/backend`. Second attempt fully succeeded —
+  see section 0's follow-up #7 entry for full detail. Site is live now,
+  confirmed via `/up` → "Application up".
 
 ### 3.3 DigitalOcean Managed Postgres — ✅ done (2026-08-18)
 - Engine **PostgreSQL v18** (ADR-029 confirmed pgvector supported on 14-18,
@@ -251,47 +271,115 @@ remote, so nothing else in this runbook works without it.
 - Default backup retention (7 days) is fine to start — see
   `docs/backup-runbook.md` for the off-provider weekly `pg_dump` supplement.
 
-### 3.4 Cloudflare R2
-- Create a bucket (any name, e.g. `nakhoda-recordings`).
-- R2 → Manage API Tokens → Create **Account API Token** (not "User API
-  Token" — that's Cloudflare's own REST API, different thing) → permission
-  "Object Read & Write", scoped to this bucket only.
-- Note down: Access Key ID, Secret Access Key (**shown once** — if lost,
-  create a new token), bucket name, and the account-specific endpoint
-  (`https://<account_id>.r2.cloudflarestorage.com` — not a public bucket
-  URL).
-- **CORS policy** (R2 → bucket → Settings → CORS Policy) — required or the
-  browser's presigned upload `PUT` fails with a CORS preflight 403 (this bit
-  a real test upload during dev, per `docs/progress.md`):
+---
+
+**Session checkpoint (2026-08-18, follow-up #5)**: Cloudflare R2 (3.4)
+checked live and found already provisioned from an earlier dev session —
+no action needed there beyond the CORS update once a domain exists. Next
+session should continue with **3.5 Vercel**, then **3.6 Domain**, then
+section 4's env vars (which unblocks 3.4's CORS + 3.3's pgvector + the first
+real Forge `Deploy`).
+
+### 3.4 Cloudflare R2 — ✅ bucket/token already existed (confirmed 2026-08-18), CORS still pending domain
+- **Turns out already done** — not a fresh provisioning step. Bucket
+  `nakhoda-recordings` has existed since **2026-08-09** (created during
+  ADR-040's recording-analysis dev/build work, before this deploy session),
+  with two prefixes already in real use: `receipts/` and
+  `recording-analyses/` (single bucket + prefix separation, not the separate
+  `nakhoda-receipts` bucket ADR-035 §5's text floated as an example — this is
+  the actual implementation, matches this section's "any name" guidance).
+  Location: Asia-Pacific (APAC).
+- **Account API Token already exists too**: "Nakhoda Recordings", scoped to
+  `nakhoda-recordings` only, Object Read & Write, Active since 2026-08-09 —
+  exactly the token type/scope this section calls for. Real credentials are
+  already sitting in local `backend/.env` (confirmed present, values not
+  copied into this doc per this file's own secret-handling rule):
+  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=nakhoda-recordings`,
+  `R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com`. These are the
+  values to carry into section 4's Forge `.env` — no need to mint a new
+  token, reusing the existing one is fine (small single-environment project,
+  no dev/prod credential split decided anywhere).
+- **CORS policy — still only has `http://localhost:3000`**, no production
+  origin yet (checked live, R2 → bucket → Settings → CORS Policy). This is
+  correctly blocked on 3.6 (domain not bought yet) — come back and add the
+  real `https://app.nakhoda.com`-equivalent origin once 3.5/3.6 are done:
   ```json
   [{"AllowedOrigins": ["https://app.nakhoda.com"], "AllowedMethods": ["PUT"],
     "AllowedHeaders": ["*"], "MaxAgeSeconds": 3600}]
   ```
-  Replace `https://app.nakhoda.com` with the real production frontend origin
-  from 3.5. Local dev's `http://localhost:3000` origin can stay in the same
-  array alongside it if you want CORS to keep working from a local machine
-  against the prod bucket — not required, founder's call.
+  Keep `http://localhost:3000` in the same array alongside the prod origin
+  if local dev should keep working against the prod bucket — not required,
+  founder's call.
+- **Local `backend/.env` still has `FILESYSTEM_DISK=local`**, not `r2` — that
+  file is local dev config and does not need to change; it's section 4's
+  Forge-side `.env` that must set `FILESYSTEM_DISK=r2` for production.
 
-### 3.5 Vercel
-- Import the GitHub repo, set root directory to `frontend/` (ADR-010's
-  sibling-app layout).
-- Framework preset: Next.js (auto-detected).
-- Production branch: `main` (ADR-064 #2/#4 — auto-deploy on merge).
-- Plan: **Pro**, not Hobby (ADR-029 #1 — Hobby's ToS is non-commercial only).
+### 3.5 Vercel — ✅ done, live in production (2026-08-18, follow-up #7)
+- **Team: `JW Brothers` (Pro plan) — already existed**, not the personal
+  `farresyh's projects` (Hobby) team the account defaults to. Founder
+  corrected this mid-import — double check the Vercel Team dropdown shows
+  "JW Brothers" (Pro badge) before importing, the default selection is wrong.
+  Same org umbrella as the Sentry `jw-brothers` org from the earlier
+  observability session.
+- Imported `farresyh/nakhoda` via the newer multi-service import UI (Vercel
+  now auto-detects both `frontend` (Next.js) and `backend` (mis-detected as
+  a deployable Vite service, which it is **not** — that's the Laravel API,
+  deployed via Forge, not Vercel). Selected the **Next.js** application
+  preset (not "Services") to get the classic single-app import flow, then
+  set **Root Directory: `frontend`** explicitly via the Edit button — don't
+  leave it on the multi-service detection default, it would try to build the
+  Laravel backend as a Vite site.
+- Project name `nakhoda`, framework Next.js auto-detected once root
+  directory was set correctly.
+- **First deploy ran and built** — dependencies installed, `next build`
+  completed, deployment URL live. Visiting it showed a 404 at that point —
+  *partly* expected (env vars weren't filled in yet), but turned out to
+  have a **second, real cause** found later (follow-up #7): the import
+  wizard had silently left **Framework Preset on "Other"** instead of
+  Next.js despite selecting Next.js during import, so Vercel was building
+  the project as a static site (**"No framework detected"**, zero
+  serverless functions) — every route would have 404'd regardless of env
+  vars. Fixed in Project Settings → Build and Deployment → Framework Preset
+  → explicitly select **Next.js** (don't trust the import wizard's earlier
+  preset selection to carry through — verify this setting directly after
+  any multi-service-wizard import), then redeployed.
+- Production branch: `main` (ADR-064 #2/#4 — auto-deploy on merge) — this is
+  Vercel's default for a newly imported project, not separately configured.
 - Every other branch/PR automatically gets a preview deployment — this is
   ADR-064 #6's free frontend staging layer, no extra config needed.
-- Set the production domain (e.g. `app.nakhoda.com`) under Project Settings
-  → Domains, once purchased (see 3.6).
+- **Confirmed live (follow-up #7)**: env vars filled (section 4), Framework
+  Preset fixed, redeployed — root `/` at `https://nakhoda-seven.vercel.app`
+  correctly redirects to `/signin` and renders the real Agent Portal UI.
+  Production domain under Project Settings → Domains remains on the
+  default `nakhoda-seven.vercel.app` — a custom domain is deliberately
+  deferred (3.6), not an oversight.
 
-### 3.6 Domain
-- Not yet purchased. Once bought: point it at Vercel (frontend, per Vercel's
-  domain instructions) and at the Forge site (backend API subdomain, per
-  Forge's SSL/domain instructions — Forge auto-provisions Let's Encrypt SSL
-  once DNS resolves correctly).
-- Until then, use Vercel's/Forge's default `*.vercel.app`/Forge-assigned
-  domains for initial testing — but note `SANCTUM_STATEFUL_DOMAINS` (section
-  4) and the R2 CORS origin (3.4) both need updating once the real domain is
-  live, since they're domain-specific.
+### 3.6 Domain — deferred, launching on default domains first (2026-08-18 decision)
+- **Not yet purchased — decided to launch on the free default domains first**,
+  not blocking (founder asked, confirmed technically sound before agreeing):
+  stable production hostnames are **`nakhoda-seven.vercel.app`** (frontend,
+  confirmed live under Project Settings → Domains) and
+  **`nakhoda-yukay4tv.on-forge.com`** (backend, 3.2). Both already have valid
+  HTTPS out of the box (Vercel/Forge both auto-provision it), no SSL step
+  needed to go live this way.
+- **Why this doesn't break Sanctum/cookies despite the two domains being
+  totally unrelated** (`vercel.app` vs `on-forge.com`, not subdomains of one
+  parent — worth recording since it's not obvious): the browser **never
+  calls the Laravel domain directly**. Per ADR-003, all API calls go through
+  Next.js Route Handlers on the frontend's own origin, which server-side
+  `fetch()` the Laravel backend (`backendFetch.ts`, ADR-022's implementation
+  note) and pipe the response — including `Set-Cookie` — back through. Since
+  the browser only ever talks to one origin (the frontend's), the session
+  cookie is first-party there regardless of what the backend's own domain
+  is. `SANCTUM_STATEFUL_DOMAINS` only needs to list the frontend origin so
+  Sanctum's `EnsureFrontendRequestsAreStateful` accepts the forwarded
+  Referer/Origin header — it does not require a shared parent domain. Real
+  custom domains later won't change this mechanism, just the hostnames.
+- **Once the real domain is bought**, update in order: `SANCTUM_STATEFUL_DOMAINS`/
+  `FRONTEND_URL`/`APP_URL`/`BACKEND_URL` (section 4), the R2 CORS origin
+  (3.4), then attach the domain in Vercel (Project Settings → Domains) and
+  Forge (Site → Domain, triggers Let's Encrypt) — swap Vercel first since it
+  has no downtime step, Forge's SSL provisioning needs DNS to resolve first.
 
 ---
 
@@ -305,15 +393,15 @@ Environment tab, never committed)
 | `APP_ENV` | `production` |
 | `APP_DEBUG` | `false` |
 | `APP_KEY` | Generate fresh via `php artisan key:generate` on the server — never reuse the local dev key |
-| `APP_URL` | `https://api.app.nakhoda.com` (or whatever the backend domain ends up being) |
+| `APP_URL` | `https://nakhoda-yukay4tv.on-forge.com` for now (3.6 — no custom domain yet; swap to the real API subdomain once bought) |
 | `DB_CONNECTION` | `pgsql` |
 | `DB_HOST` | `private-nakhoda-prod-db-do-user-42401401-0.e.db.ondigitalocean.com` (VPC/private hostname, 3.3 — not the public one) |
 | `DB_PORT` | `25060` |
 | `DB_DATABASE` | `defaultdb` |
 | `DB_USERNAME` | `doadmin` |
 | `DB_PASSWORD` | From DO dashboard directly (Overview → Connection details → `show`) — never copy this into any git-tracked file, including this one |
-| `SANCTUM_STATEFUL_DOMAINS` | The production frontend domain, e.g. `app.nakhoda.com` (ADR-003) |
-| `FRONTEND_URL` | `https://app.nakhoda.com` |
+| `SANCTUM_STATEFUL_DOMAINS` | `nakhoda-seven.vercel.app` for now (3.6 — the frontend's stable production hostname; browser only ever talks to this origin per ADR-003's proxy pattern, so this works fine without a custom domain) |
+| `FRONTEND_URL` | `https://nakhoda-seven.vercel.app` for now (3.6) |
 | `DEEPSEEK_API_KEY` | Platform completion key (ADR-006) |
 | `OPENAI_API_KEY` | Embeddings |
 | `GROQ_API_KEY` | Long-recording transcription (ADR-040 #2) |
@@ -332,7 +420,7 @@ Production scope)
 
 | Variable | Production value |
 |---|---|
-| `BACKEND_URL` | `https://api.app.nakhoda.com` (points `next.config.ts`'s rewrite proxy at the real backend, ADR-003) |
+| `BACKEND_URL` | `https://nakhoda-yukay4tv.on-forge.com` for now (3.6 — points `next.config.ts`'s rewrite proxy at the real backend, ADR-003; swap once the API subdomain is bought) |
 | `DEEPSEEK_API_KEY` | Same key as backend's (or a separate one — founder's call on cost-tracking granularity) |
 | `OPENAI_ROLEPLAY_API_KEY` | GPT-4o roleplay-turn only (ADR-027) — deliberately separate from any embeddings key |
 | `INTERNAL_API_SECRET` | **Must exactly match** backend's value above |
@@ -347,6 +435,106 @@ mapping is missing). Add if/when readable prod stack traces become a real
 need.
 
 ---
+
+**Session checkpoint (2026-08-18, follow-up #6)**: both `.env` files filled
+in via Forge/Vercel dashboards (founder pasted API keys/secrets directly —
+those fields are off-limits for the agent to type into per its own safety
+rules; the agent filled only non-secret config values). Verified line-by-line
+after save:
+- Backend (Forge): `APP_ENV`/`APP_DEBUG`/`APP_KEY` (fresh, not the local dev
+  key)/`APP_URL` ✅. DB_* (VPC host) ✅. DEEPSEEK/OPENAI/GROQ/DEEPINFRA keys ✅
+  (match local `.env`). `INTERNAL_API_SECRET` ✅ (confirmed byte-for-byte
+  match with local, which also matches Vercel's copy). Sentry DSN ✅.
+  `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`/`R2_BUCKET`/`R2_ENDPOINT` ✅
+  (founder pasted, matches local). Three gaps found and fixed this session:
+  `SANCTUM_STATEFUL_DOMAINS`/`FRONTEND_URL` were **completely missing** from
+  the file (not just blank — never added), added pointing at
+  `nakhoda-seven.vercel.app` (3.6's interim domain); `FILESYSTEM_DISK` was
+  still `local` (would've silently written recordings to the server's local
+  disk instead of R2), changed to `r2`; `SESSION_DRIVER`/`CACHE_STORE`/
+  `QUEUE_CONNECTION` were still Forge's skeleton default `database`, not
+  `redis` per ADR-031 B#12 — changed to `redis` (Redis itself was already
+  present on the droplet, `REDIS_HOST=127.0.0.1` default, just never pointed
+  at).
+- Frontend (Vercel): all 7 vars confirmed present (`BACKEND_URL`,
+  `DEEPSEEK_API_KEY`, `OPENAI_ROLEPLAY_API_KEY`, `INTERNAL_API_SECRET`,
+  `GROQ_API_KEY`, `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`), Production +
+  Preview scope, marked Sensitive (values not re-viewable, founder pasted
+  directly).
+- **Resolved by follow-up #7 immediately below**: the push-deploy webhook
+  retry, `CREATE EXTENSION vector`/`pg_trgm`, and the first real Forge
+  `Deploy` were all completed later the same session — see that entry
+  rather than treating this bullet as still-open.
+
+**Session checkpoint (2026-08-18, follow-up #7 — first successful production
+deploy, both apps live end-to-end)**: completed everything follow-up #6 left
+pending.
+
+- **Push-deploy webhook — fixed.** Toggled "Push to deploy" off/on in Site →
+  Settings → Deployments, which re-triggered GitHub webhook registration.
+  Verified directly via `gh api repos/farresyh/nakhoda/hooks` (not just the
+  Forge UI) — webhook `active: true`, `last_response: 200 OK`.
+- **pgvector/pg_trgm — created.** Ran via Forge's Commands tab using
+  `php artisan tinker --execute="DB::statement('CREATE EXTENSION IF NOT
+  EXISTS vector'); DB::statement('CREATE EXTENSION IF NOT EXISTS
+  pg_trgm');"` (reads DB credentials from the server's own `.env`, no
+  secrets typed by the agent). **Known Forge quirk on this server**: the
+  Commands feature's output capture doesn't work for *any* `php artisan`
+  command on this site (`No output available` even for a vanilla
+  `php artisan about`) — but the Finished/Failed status is reliable (proven
+  by a deliberate `which psql` test, which correctly showed **Failed** since
+  psql isn't installed). Don't be alarmed by empty command output on this
+  server; trust the status badge. Confirmed extensions actually exist
+  indirectly — the first real deploy's `2026_08_09_130000_add_adr031_...`
+  index migration (needs `vector`/`pg_trgm`) completed without error.
+- **Cache/Queues auto-refresh toggles — turned ON** (Site → Environment
+  page bottom) — `php artisan config:cache` and queue-restart now fire
+  automatically on every future env var save, not just full deploys.
+- **First real Forge deploy — failed once, fixed, succeeded.** First
+  attempt failed: `Composer could not find a composer.json file in
+  .../releases/<id>` — root cause: the Site's **Root Directory** setting
+  (3.2, `/backend`) only controls the **web server document root**, it does
+  **not** change the **deploy script's** working directory, which starts at
+  the raw repository root (`$FORGE_RELEASE_DIRECTORY`). Fixed by changing
+  the deploy script's `cd $FORGE_RELEASE_DIRECTORY` to
+  `cd $FORGE_RELEASE_DIRECTORY/backend` (Site → Settings → Deployments →
+  Deploy script, line 3) — every subsequent command in the script
+  (composer, npm, artisan) inherits that `cd` for the rest of the script.
+  **Anyone recreating this site from scratch must make this same edit**,
+  it's not part of Forge's default script for a sibling-repo layout.
+  Second deploy attempt: **fully succeeded** — composer install, npm build,
+  `artisan optimize`, `storage:link`, and the full `migrate --force` (every
+  pending migration, including the ADR-031 pgvector index) all completed
+  clean. Confirmed live: `https://nakhoda-yukay4tv.on-forge.com/up` →
+  "Application up".
+- **Vercel — Framework Preset was silently wrong.** The newer multi-service
+  import wizard (3.5) left **Framework Preset set to "Other"** despite
+  selecting "Next.js" during import and despite Root Directory correctly
+  being `frontend` — result: Vercel treated the deploy as a static site (**"No
+  framework detected"**, 116 static files, zero serverless functions), so
+  every route 404'd including `/`. Fixed in Project Settings → Build and
+  Deployment → Framework Preset → explicitly select **Next.js**, save, then
+  redeploy (env-var-only changes and framework-preset changes both require
+  a fresh deploy to take effect — an existing "Ready" deployment does not
+  retroactively pick them up). **Check this setting explicitly on any future
+  Vercel import via the multi-service wizard** — the wizard's earlier
+  "Application Preset: Next.js" selection does not reliably carry through
+  to the final Framework Preset field.
+- **Confirmed live end-to-end after both fixes**: frontend root `/` at
+  `https://nakhoda-seven.vercel.app` correctly redirects to `/signin` and
+  renders the real Nakhoda Agent Portal sign-in page (branding, form, no
+  errors) — not a 404, not the Laravel skeleton page, not a generic Vercel
+  error. Did not attempt to actually sign in (agent-safety rule: never
+  enter/submit credentials, even into the app's own login form).
+- **Not yet done**: custom domain (3.6, still deliberately deferred), R2
+  CORS production origin (blocked on 3.6), Sentry DSNs are in both `.env`s
+  but not yet confirmed receiving real events from production traffic,
+  queue worker daemon / scheduler not yet configured on Forge (section 6).
+- **Real gap found and closed the same session (see section 7)**: production
+  has zero seeded accounts, not even a platform admin — `migrate --force`
+  only creates schema. `php artisan platform:create-admin` (ADR-044 #13)
+  must be run once, by the founder (it takes a password argument, off-limits
+  for the agent to type), before anyone can log in at all.
 
 ## 5. Forge deploy script
 
@@ -408,8 +596,24 @@ php artisan queue:restart
 
 ## 7. One-time seed / data setup
 
-Run once, after the first successful deploy, before enabling Faraid for any
-real org:
+**Real gap found 2026-08-18 (follow-up #7), do this first — production has
+zero accounts, not even a platform admin.** `migrate --force` only creates
+schema; nothing seeds an actual `platform_admin` user. Bootstrap the first
+one via console command (ADR-044 #13 — chicken-egg: the admin panel can't
+create the first admin since nobody with that role can log in yet):
+
+```bash
+php artisan platform:create-admin "Founder Name" founder@example.com "a-real-password"
+```
+
+**Founder must run this, not the agent** — it takes a real password as a
+plain CLI argument, which the agent is hard-blocked from ever typing (same
+rule that kept it out of the `.env` secret fields in section 4). Run via
+Forge → Site → Commands tab. Only needed once; a second admin (if ever
+needed) is bootstrapped the same way, not through a UI screen (no
+multi-admin management screen exists for MVP).
+
+Then, before enabling Faraid for any real org:
 
 ```bash
 php artisan db:seed --class=FaraidRuleSourceSeeder
