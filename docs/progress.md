@@ -2,7 +2,41 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-18, same-day follow-up #18: weekly off-provider DB backup to R2 — built, deployed, and verified live (real dump landed in the bucket). `docs/backup-runbook.md` section 8 closed. Full detail below.**
+## Status: **2026-08-18, same-day follow-up #19: full docs-vs-code audit (prd.md + adr.md + progress.md) — 3 parallel agents, cross-checked against actual code. Verdict: no hidden backlog, PRD scope fully built. 7 stale text fixes applied (5 in prd.md, 2 in progress.md). Definitive current-backlog list below.**
+
+Founder asked, after this session's production-verification work: is there any remaining backlog, or is the system fully built with nothing left but "wait for users"? Ran a 3-way parallel audit (each agent read one doc fully — `prd.md` 448 lines, `adr.md` 1786 lines, `progress.md` 1700+ lines — and cross-checked concrete claims against actual backend/frontend code, not just against each other).
+
+**Result — `adr.md`: clean.** ~20 concrete claims spot-checked (schema fields, deleted functions, version bumps, status lines) across ADR-029 through ADR-065, all matched code exactly or were correctly superseded/status-line-backfilled. Zero genuine staleness or contradiction found — this file is disciplined and can be trusted as-is.
+
+**Result — `prd.md`: 5 places described an older reality, now fixed.** All mechanical text corrections, not new engineering work: (1) "audio/video transcription" was still listed as out-of-scope even though "Analyze a Recording" shipped (ADR-040/042/062); (2) KNOW-6 still listed "duplicate" as a knowledge-item action, cut per ADR-021 #5; (3) NOTI-4/Phase-8-table/HOME-5/persona-summary still described leader Announcements as built — it was built then fully reverted before commit at founder's request (ADR-035), no `announcements` table exists; (4) KNOW-12 and the retrieval-endpoint description still referenced the 3-value `content_type` enum, replaced by boolean `is_official_fact` (ADR-036 #3); (5) the BYOK section still described one `byok_api_key_encrypted` field on `system_settings`, actual schema is four separate encrypted columns (`byok_deepseek/openai/groq/deepinfra_api_key_encrypted`) on `organizations`, grown incrementally (ADR-035/040/042). Beyond those 5: **no hidden backlog** — every PRD-scoped functional area (Auth, Knowledge Assistant, Conversations, Sales Role-play, Dashboard, Knowledge Library, Ingestion, Knowledge Builder, Unanswered Questions, Product/Category, Agent Management, Notifications, Audit/Settings) has a matching controller/page/test. Faraid (a large second module) is intentionally out of `prd.md`'s scope — tracked in `docs/PRD-faraid.md` instead, not a gap.
+
+**Result — `progress.md`: 2 stale lines fixed, definitive backlog extracted.** (1) The "no committed pilot customer yet" line (§ near the pricing-validation notes) was never updated after JW became a real production client (ADR-044, 2026-08-10) — corrected in place. (2) Two 2026-08-16 Faraid entries listed "bottom-tab nav (ADR-048)" as a future consideration, when ADR-048 was already built+verified 2026-08-12 (follow-up #8) — boilerplate that wasn't updated across those two entries, corrected in place.
+
+**Definitive current backlog** (verified against code, not just against docs — everything else in the system is genuinely built, not backlog):
+
+*Worth prioritizing:*
+1. **Self-service forgot-password** — only admin-mediated reset exists (ADR-065). Real UX gap for a live production system with real users.
+2. **Quota/pricing numbers still unvalidated against real usage** — `unanswered_similarity_threshold` (0.85), ADR-029's per-tier quota numbers, RM199/349/699 pricing are all documented starting guesses. The one class of backlog code work literally cannot close — needs real pilot usage data, not more building. Watch, don't build.
+
+*Real but low-priority/edge-case:*
+3. Faraid: one compound edge case (Mu'adah + sister + grandfather together) stays `REVIEW_REQUIRED` — never composed/tested, deliberately guarded rather than silently wrong.
+4. Knowledge Library has no filter by language/source-type (PRD KNOW-2) — cheap to add, never prioritized.
+5. Notifications are in-app-only (60s polling) — `NotificationService` is deliberately channel-agnostic, no email/SMS/push channel plugged in yet.
+
+*Deliberately shelved, build-only-if-asked (not a promised roadmap):*
+6. 7 of 14 JW Agency calculator tools deferred (need per-org persistence).
+7. Faraid Release 2 report/export (PDF) — ADR-061 #1.
+8. Faraid Release 3 (other jurisdiction rule profiles).
+9. Faraid Knowledge Centre (16-article content library).
+10. Faraid Akdariyyah production-enable — blocked on real external scholar sign-off, not engineering.
+11. Platform Console Faraid rule content-management (ADR-057) — founder idea, "separate grill when wanted."
+
+*Trivial:*
+12. ADR-048 bottom-tab-bar real-phone visual confirm still outstanding (no functional gap suspected).
+
+**Bottom line for the founder's question**: yes, the system is fully built against everything actually promised (PRD scope + all locked ADRs) — there is no silent gap where a feature was supposed to exist and doesn't. The remaining list above is real but almost entirely either non-blocking or explicitly "build when a client actually asks," except #1 (should probably get built soon) and #2 (can't be closed by building anything — needs real usage data to exist first).
+
+## Status (previous): **2026-08-18, same-day follow-up #18: weekly off-provider DB backup to R2 — built, deployed, and verified live (real dump landed in the bucket). `docs/backup-runbook.md` section 8 closed. Full detail below.**
 
 New `backup:database` Artisan command (`BackupDatabaseToR2`) — pg_dumps production Postgres, uploads straight to the existing R2 disk (`Storage::disk('r2')`, same credentials/bucket recordings already use, `backups/` prefix, no new secrets) and prunes down to the last 8 weekly dumps. Scheduled `weeklyOn(0, '3:00')` in `routes/console.php`, riding the Laravel scheduler already running on Forge — no new cron entry needed. 3 new Feature tests (`Process::fake`/`Storage::fake('r2')`, success/failure/pruning) — 859/859 passing. PR #16, CI green, founder squash-merged, Forge auto-deployed.
 
@@ -298,7 +332,7 @@ Build penuh ADR-061 dalam satu sesi (slice 0–6). Skop release terakhir Faraid 
 - **Live API QA terhadap dev Postgres** (org 5, faraid-tester@nakhoda.test leader id 15, org di-update ke 3 module): named case RM495,000 (Siti 61,875 / Ahmad 288,750 / Fatimah 144,375) → munasakhat Ahmad → child 31 INHERITED_ENTITLEMENT RM288,750 "Pusaka dari FRD-00013", death_sequence 2, MALE → settlement EQUAL_SPLIT external comp RM5,000 (Ahmad 0, Siti 206,250, Fatimah 288,750, sum=495,000 conserved TRUE) → CONSENT_PENDING (2 consent) → AGREED tanpa Fatimah → 422 BM jelas → AGREED penuh (3 consent) → AGREED immutable (422) → case delete blocked (parent ber-anak). Test data dibersihkan (DB balik ke 18 = org1×6 + org5×12).
 - **Golden test gate PRD §33 kini 25/25** — FT-025 (Munasakhat linkage) dibina sebagai Feature test sebenar.
 
-**Effect:** **Faraid 100% siap** — V1 (ADR-046→060) + Release 2 (ADR-061 Munasakhat + Takharuj) semua built. PRD §49 Release 2 (kecuali report/export yang sengaja future slice, ADR-061 #1) ditutup. Future consideration kekal: report/export PDF, Platform Console rule content-management (ADR-057), bottom-tab nav (ADR-048), stacked-card retrofit.
+**Effect:** **Faraid 100% siap** — V1 (ADR-046→060) + Release 2 (ADR-061 Munasakhat + Takharuj) semua built. PRD §49 Release 2 (kecuali report/export yang sengaja future slice, ADR-061 #1) ditutup. Future consideration kekal: report/export PDF, Platform Console rule content-management (ADR-057), stacked-card retrofit. (Nota koreksi 2026-08-18: "bottom-tab nav (ADR-048)" pernah tersenarai di sini sebagai future consideration — silap, ADR-048 dah dibina + verified sejak follow-up #8, 2026-08-12, sebelum entry ni pun wujud. Boilerplate tak dikemaskini masa tu.)
 
 **Dev note: dev servers running (`artisan serve :8000`, `next dev :3000`) untuk founder spot-check flow Munasakhat + Takharuj live (case detail). Tiada browser-automation tool dalam environment ni — spot-check visual di pihak founder. Nota sesi: `queue:work` juga dihidupkan (pid log `/tmp/nakhoda-queue.log`) untuk proses satu job tertangguh — RecordingAnalysis id 3 ("Kampung Padang Behor", `leader@nakhoda.test`/org 1) yang tersangkut di queue sejak 17:13; selepas worker dihidupkan transkripsi siap (36s, 17,995 aksara) → `ready_for_review`. Analysis belum jalan — itu manual trigger UI (klik "Analyze a Recording" → `startAnalysis` → frontend `/llm/recording-analysis` → `storeAnalysis`), bukan job queue. Worker masih hidup — matikan bila tak perlu lagi.**
 
@@ -327,7 +361,7 @@ Grill (3 pusingan, 15 keputusan) → ADR-060 → build dalam satu sesi. Ini tutu
 - **Live API QA terhadap dev Postgres** (org 5, faraid-tester@nakhoda.test = leader id 15): named FT-001 (Siti 1/8, Ahmad 7/12, Fatimah 7/24 — padan golden), mode='named' + named_heirs dalam snapshot input_json, person rows round-trip, NON_MUSLIM → DISQUALIFIED by name (`IMPEDIMENT-DIFFERENT_RELIGION-DISQUALIFIED-001`), DISPUTED religion → REVIEW_REQUIRED (warning BM), duplicate → 422 INPUT_ERROR, estate draft named (mode=named) → lock dengan money conservation **per-individu** (RM61875/288750/144375, total = RM495,000.00 tepat), review queue tunjuk named case, verify → `verified_internal`. Test cases dibersihkan (DB balik ke 12 org5 = baseline). Logout bersih.
 - **Golden test gate PRD §33 TIDAK berubah** (24/25, FT-025 Munasakhat Release 2) — named mode ialah expansion input-layer, FT-021/022 sedia ada terus lulus.
 
-**Effect:** **PRD-faraid §4.1 V1 KINI LENGKAP 100%** — core calculator (semua item termasuk named-person mode), estate module, case governance (DRAFT/CALCULATED/REVIEW_REQUIRED/VERIFIED_INTERNAL) semua built. Release 2 (Munasakhat/Takharuj) kekal satu-satunya kerja Faraid yang tinggal (pre-authorized-perlu-grill). Future consideration sedia ada kekal: Platform Console rule content-management (ADR-057), bottom-tab nav (ADR-048), stacked-card retrofit.
+**Effect:** **PRD-faraid §4.1 V1 KINI LENGKAP 100%** — core calculator (semua item termasuk named-person mode), estate module, case governance (DRAFT/CALCULATED/REVIEW_REQUIRED/VERIFIED_INTERNAL) semua built. Release 2 (Munasakhat/Takharuj) kekal satu-satunya kerja Faraid yang tinggal (pre-authorized-perlu-grill). Future consideration sedia ada kekal: Platform Console rule content-management (ADR-057), stacked-card retrofit. (Nota koreksi 2026-08-18: "bottom-tab nav (ADR-048)" silap tersenarai di sini — dah dibina + verified sejak 2026-08-12, follow-up #8.)
 
 **Dev note: dev servers running (`artisan serve :8000`, `next dev :3000`) untuk founder spot-check toggle `Pantas | Bernama` + editor named + nama dalam result live. Tiada browser-automation tool dalam environment ni — sama macam sesi ADR-056/057/058, spot-check visual di pihak founder.**
 
@@ -1691,7 +1725,7 @@ Trigger: the FWD Takaful client, during a presentation, showed the founder a Cha
 
 ## Open items not yet decided (don't assume these are resolved)
 
-- No committed pilot customer yet (`prd.md` §6, `adr.md` ADR-009) — still true as of the 2026-08-08 cleanup session, blocking real validation of every number flagged below.
+- ~~No committed pilot customer yet~~ — **stale, corrected 2026-08-18 docs audit.** JW has been treated as a named real client since ADR-044 (2026-08-10), production has served JW's real org since first deploy, and the Vercel team is literally named "JW Brothers." This line was never updated after that changed. The number-validation gap immediately below is still real, though — no client has generated enough real usage data yet to actually validate the quota/pricing numbers, that's a separate (still-open) claim.
 - **Quota/threshold numbers are unvalidated against real usage data — this is the one class of open item code work cannot close.** `unanswered_similarity_threshold` (Phase 5, default 0.85), ADR-029 #12's per-tier agent/message/roleplay quota numbers, and the RM199/349/699 suggested pricing all need a real pilot client's actual usage before they can be trusted. `retrieval_similarity_threshold` itself is fully resolved and gone (recalibrated, then replaced by ADR-038's re-ranker, then the now-dead column was dropped entirely in the 2026-08-08 cleanup session).
 - ADR-038's browser click-through, ADR-039's browser verification, and `/llm/ingestion-suggest`'s live-DeepSeek re-check are **all done** — see "2026-08-08 cleanup session" above for what was verified (and, for ingestion-suggest, a real bug found and fixed along the way). Don't re-do these; if something regresses, it'll be a new bug, not a still-pending verification.
 - Answer Feedback's "Mark Reviewed" internal-note field — **built**, see "2026-08-08 cleanup session" above. ADR-028 #7's decision text and its own Consequence section no longer disagree.
