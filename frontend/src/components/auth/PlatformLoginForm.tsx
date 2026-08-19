@@ -6,6 +6,7 @@ import { EyeCloseIcon, EyeIcon } from "@/icons";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 import Image from "next/image";
+import Link from "next/link";
 import React, { useState } from "react";
 
 // docs/adr.md ADR-044 #3/#6 — mirrors SignInForm.tsx's shape exactly, but
@@ -74,9 +75,17 @@ export default function PlatformLoginForm() {
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div>
-              <Label>
-                Password <span className="text-error-500">*</span>
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label>
+                  Password <span className="text-error-500">*</span>
+                </Label>
+                <Link
+                  href="/forgot-password"
+                  className="text-sm text-brand-500 hover:text-brand-600 dark:text-brand-400"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Input
                   type={showPassword ? "text" : "password"}

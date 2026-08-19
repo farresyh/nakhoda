@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -125,6 +126,65 @@ class AuthController extends Controller
 
         return response()->json([
             'user' => $user->load('organization'),
+        ]);
+    }
+
+    /**
+     * docs/adr.md ADR-068 #1/#4/#6 — self-service forgot-password, request
+     * step. Public, no auth. Always the same generic response regardless of
+     * whether the email is registered (#4) — Password::sendResetLink()'s own
+     * status is deliberately not surfaced, to avoid an email-enumeration
+     * leak on a public endpoint. Route carries throttle:6,1 (#6); the
+     * broker's own per-email throttle (config/auth.php, 60s) applies inside
+     * sendResetLink() regardless.
+     */
+    public function forgotPassword(Request $request)
+    {
+        $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        Password::sendResetLink($request->only('email'));
+
+        return response()->json([
+            'message' => 'If that email is registered, a password reset link has been sent.',
+        ]);
+    }
+
+    /**
+     * docs/adr.md ADR-068 #1/#7/#8 — self-service forgot-password, reset
+     * step. Laravel's built-in broker validates the token (hash + 60min
+     * expiry, config/auth.php) and invalidates it on success. Unlike
+     * changePassword(), no must_change_password flag is set afterward — the
+     * password chosen here is the user's real one, not a temp password to
+     * relay (#8).
+     */
+    public function resetPassword(Request $request)
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $status = Password::reset(
+            $validated,
+            function ($user, $password) {
+                $user->forceFill([
+                    'password' => $password,
+                    'must_change_password' => false,
+                ])->save();
+            }
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            throw ValidationException::withMessages([
+                'email' => [__($status)],
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Your password has been reset.',
         ]);
     }
 }
