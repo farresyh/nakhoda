@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\LlmUsageLog;
 use App\Models\Organization;
+use App\Services\LlmCostEstimator;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -24,7 +26,10 @@ use Illuminate\Support\Carbon;
  */
 class PlatformUsageAnalyticsController extends Controller
 {
-    public function __construct(private readonly UsageService $usage) {}
+    public function __construct(
+        private readonly UsageService $usage,
+        private readonly LlmCostEstimator $costEstimator,
+    ) {}
 
     /**
      * Cross-org summary table — one row per organization, chat + roleplay
@@ -49,6 +54,7 @@ class PlatformUsageAnalyticsController extends Controller
             'created_at' => $organization->created_at,
             'chat_count' => $this->usage->orgUsageInRange($organization, 'chat', $from, $to),
             'roleplay_count' => $this->usage->orgUsageInRange($organization, 'roleplay', $from, $to),
+            'estimated_cost_usd' => $this->estimatedCost($organization, $from, $to),
         ]);
 
         return response()->json([
@@ -81,6 +87,21 @@ class PlatformUsageAnalyticsController extends Controller
             'to' => $to->toDateString(),
             'pools' => $pools,
         ]);
+    }
+
+    // docs/adr.md ADR-069 #5/#6 — estimate only, from our own logged
+    // tokens/duration against config/llm-rates.php, computed at
+    // report-time. Loads every log row for the org+range into memory to
+    // sum via LlmCostEstimator — fine at this org/message volume (same
+    // "trivial at 10 org/~200 agent scale" reasoning ADR-029 #5 already
+    // applied to the plain COUNT() queries elsewhere in this file.
+    private function estimatedCost(Organization $organization, Carbon $from, Carbon $to): float
+    {
+        $logs = LlmUsageLog::where('organization_id', $organization->id)
+            ->whereBetween('created_at', [$from, $to])
+            ->get();
+
+        return round($this->costEstimator->estimateTotal($logs), 4);
     }
 
     /**

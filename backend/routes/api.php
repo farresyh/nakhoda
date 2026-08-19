@@ -11,6 +11,7 @@ use App\Http\Controllers\FaraidSettlementController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
+use App\Http\Controllers\LlmUsageLogController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlatformOrganizationController;
@@ -82,6 +83,12 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // UsageService directly in-process for the roleplay pool, no HTTP
     // round-trip needed there.
     Route::get('/usage/check', [UsageController::class, 'check']);
+
+    // docs/adr.md ADR-069 #4 — token/duration usage log for cost tracking,
+    // called from Next.js's after() fire-and-forget spot, same pattern as
+    // /api/messages/{message} — no `internal` middleware, see the
+    // controller's own docblock for why.
+    Route::post('/llm-usage-logs', [LlmUsageLogController::class, 'store']);
     Route::get('/conversations', [ConversationController::class, 'index']);
     Route::post('/conversations', [ConversationController::class, 'store']);
     Route::get('/conversations/{conversation}', [ConversationController::class, 'show']);

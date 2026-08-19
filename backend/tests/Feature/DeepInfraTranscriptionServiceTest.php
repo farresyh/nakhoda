@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LlmUsageLog;
 use App\Models\Organization;
 use App\Models\SystemSetting;
 use App\Services\DeepInfraTranscriptionService;
@@ -29,8 +30,12 @@ class DeepInfraTranscriptionServiceTest extends TestCase
         config(['services.deepinfra.key' => 'di-platform-key']);
     }
 
-    private function transcribeChunk(DeepInfraTranscriptionService $service, string $key, ?string $language): string
-    {
+    private function transcribeChunk(
+        DeepInfraTranscriptionService $service,
+        string $key,
+        ?string $language,
+        ?Organization $organization = null
+    ): string {
         $chunkPath = tempnam(sys_get_temp_dir(), 'ra-test').'.m4a';
         file_put_contents($chunkPath, 'fake-audio-bytes');
 
@@ -38,7 +43,7 @@ class DeepInfraTranscriptionServiceTest extends TestCase
             $method = new \ReflectionMethod($service, 'transcribeChunk');
             $method->setAccessible(true);
 
-            return $method->invoke($service, $chunkPath, $key, $language);
+            return $method->invoke($service, $chunkPath, $key, $language, $organization);
         } finally {
             @unlink($chunkPath);
         }
@@ -128,6 +133,34 @@ class DeepInfraTranscriptionServiceTest extends TestCase
         $organization = Organization::factory()->create();
 
         $this->assertNull($this->resolveLanguage(app(DeepInfraTranscriptionService::class), $organization));
+    }
+
+    public function test_a_usage_log_row_is_written_when_the_response_reports_a_duration(): void
+    {
+        // docs/adr.md ADR-069 #4 — `duration`, never DeepInfra's `cost`
+        // field (confirmed wrong, ADR-042 #4/ADR-062).
+        Http::fake(['api.deepinfra.com/*' => Http::response(['text' => 'hello', 'duration' => 42.4, 'cost' => 999.0])]);
+        $organization = Organization::factory()->create();
+
+        $this->transcribeChunk(app(DeepInfraTranscriptionService::class), 'di-platform-key', null, $organization);
+
+        $log = LlmUsageLog::first();
+        $this->assertNotNull($log);
+        $this->assertSame($organization->id, $log->organization_id);
+        $this->assertSame('deepinfra', $log->provider);
+        $this->assertSame('whisper-large-v3', $log->model);
+        $this->assertSame('transcription_long', $log->purpose);
+        $this->assertSame(42, $log->audio_seconds); // rounded, not the bogus `cost` field
+        $this->assertNull($log->prompt_tokens);
+    }
+
+    public function test_no_usage_log_is_written_when_no_organization_or_duration_is_available(): void
+    {
+        Http::fake(['api.deepinfra.com/*' => Http::response(['text' => 'hello'])]);
+
+        $this->transcribeChunk(app(DeepInfraTranscriptionService::class), 'di-platform-key', null, null);
+
+        $this->assertSame(0, LlmUsageLog::count());
     }
 
     public function test_byok_org_still_uses_its_own_key_with_the_language_hint(): void

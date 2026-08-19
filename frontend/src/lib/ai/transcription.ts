@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 
 /**
@@ -83,5 +84,24 @@ export async function transcribeAudio(request: NextRequest, audio: File): Promis
   if (typeof data?.text !== "string") {
     throw new TranscriptionError("Transcription returned an unexpected response.", 502);
   }
+
+  // docs/adr.md ADR-069 #4 — `duration` (seconds, confirmed live via a real
+  // DeepInfra call this session) is DeepInfra's own reported audio length,
+  // NOT its `cost` field (confirmed wrong, ~100x over in that same live
+  // call — ADR-042 #4/ADR-062, still true here). Fail-open: never let a
+  // usage-logging problem break a transcription the agent already got.
+  if (typeof data.duration === "number") {
+    try {
+      await recordLlmUsage(request, {
+        provider: "deepinfra",
+        model: "whisper-large-v3-turbo",
+        purpose: "transcription_short",
+        audio_seconds: Math.round(data.duration),
+      });
+    } catch (error) {
+      console.error("[ai/transcription] failed to record llm usage", error);
+    }
+  }
+
   return data.text;
 }
