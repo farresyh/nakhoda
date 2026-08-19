@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components
 import Badge from "@/components/ui/badge/Badge";
 import Input from "@/components/form/input/InputField";
 import IconActionButton from "@/components/common/IconActionButton";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { PencilIcon, TrashBinIcon } from "@/icons";
 import { ApiError, Conversation, deleteConversation, listConversations, renameConversation } from "@/lib/api";
 
@@ -23,6 +24,8 @@ export default function ConversationHistoryManager() {
   const [listError, setListError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [confirmDeleteConversation, setConfirmDeleteConversation] = useState<Conversation | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const refresh = useCallback(async (searchTerm: string) => {
     try {
@@ -56,10 +59,16 @@ export default function ConversationHistoryManager() {
     refresh(search);
   }
 
-  async function handleDelete(conversation: Conversation) {
-    if (!window.confirm(`Delete "${conversation.title ?? "this conversation"}"? This cannot be undone.`)) return;
-    await deleteConversation(conversation.id);
-    refresh(search);
+  async function handleDelete() {
+    if (!confirmDeleteConversation) return;
+    setIsDeleting(true);
+    try {
+      await deleteConversation(confirmDeleteConversation.id);
+      refresh(search);
+    } finally {
+      setIsDeleting(false);
+      setConfirmDeleteConversation(null);
+    }
   }
 
   return (
@@ -153,7 +162,7 @@ export default function ConversationHistoryManager() {
                   <TableCell className="px-5 py-4 text-start">
                     <div className="flex items-center gap-3">
                       <IconActionButton onClick={() => startRename(conversation)} icon={<PencilIcon className="size-4" />} label="Rename" />
-                      <IconActionButton onClick={() => handleDelete(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
+                      <IconActionButton onClick={() => setConfirmDeleteConversation(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -197,7 +206,7 @@ export default function ConversationHistoryManager() {
               )}
               <div className="flex shrink-0 items-center gap-3">
                 <IconActionButton onClick={() => startRename(conversation)} icon={<PencilIcon className="size-4" />} label="Rename" />
-                <IconActionButton onClick={() => handleDelete(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
+                <IconActionButton onClick={() => setConfirmDeleteConversation(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
@@ -216,6 +225,16 @@ export default function ConversationHistoryManager() {
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmDeleteConversation !== null}
+        title="Delete conversation"
+        message={`Delete "${confirmDeleteConversation?.title ?? "this conversation"}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        isConfirming={isDeleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDeleteConversation(null)}
+      />
     </div>
   );
 }

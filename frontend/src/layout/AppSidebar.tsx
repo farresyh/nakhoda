@@ -83,7 +83,7 @@ const AppSidebar: React.FC = () => {
               ref={(el) => {
                 subMenuRefs.current[nav.name] = el;
               }}
-              className="overflow-hidden transition-all duration-300"
+              className="overflow-hidden transition-[height] duration-300"
               style={{
                 height:
                   openSubmenu === nav.name
@@ -200,7 +200,7 @@ const AppSidebar: React.FC = () => {
       // docs/adr.md ADR-048 #3 — below `sm` the bottom-tab-bar fully replaces
       // this sidebar/drawer (not coexisting), so it doesn't render there at
       // all. `sm` and up (incl. iPad/desktop) is untouched by ADR-048.
-      className={`fixed mt-16 hidden sm:flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-obsidian-surface dark:border-obsidian-outline-variant text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200
+      className={`fixed mt-16 hidden sm:flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-obsidian-surface dark:border-obsidian-outline-variant text-gray-900 h-screen transition-[width,transform] duration-300 ease-in-out z-50 border-r border-gray-200
         ${
           isExpanded || isMobileOpen
             ? "w-[var(--sidebar-width-expanded)]"
