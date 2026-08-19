@@ -2,6 +2,21 @@
 
 import React, { useEffect, useRef, useState } from "react";
 
+/**
+ * Sticky first/last column classes (design-system/MASTER.md §9, ADR-066/067) —
+ * apply to the first `TableCell` of every header + body row (row identity)
+ * and the last `TableCell` of every header + body row (Actions), so a
+ * horizontally-scrolled row still shows what it is / what you can do to it.
+ * Shared here rather than duplicated per manager so the background/z-index
+ * pairing can't drift between the 17 files that use it. Note: the solid
+ * background means these two cells don't pick up a row's hover tint (the
+ * rest of the row still highlights) — an accepted tradeoff, not a bug.
+ */
+export const STICKY_FIRST_COL_CLASS =
+  "sticky left-0 z-10 border-r border-gray-100 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container";
+export const STICKY_LAST_COL_CLASS =
+  "sticky right-0 z-10 border-l border-gray-100 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container";
+
 interface DataTableContainerProps {
   children: React.ReactNode;
   className?: string;

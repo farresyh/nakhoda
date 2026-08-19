@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import { ApiError, FaraidCase, deleteFaraidCase, listFaraidCases } from "@/lib/api";
 
@@ -90,7 +90,7 @@ export default function FaraidCasesManager() {
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                   No. Kes
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
@@ -99,7 +99,7 @@ export default function FaraidCasesManager() {
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Tarikh
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                   Tindakan
                 </TableCell>
               </TableRow>
@@ -115,7 +115,7 @@ export default function FaraidCasesManager() {
               )}
               {cases.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="px-5 py-4 text-start font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                  <TableCell className={`px-5 py-4 text-start font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface ${STICKY_FIRST_COL_CLASS}`}>
                     {c.case_number}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
@@ -124,7 +124,7 @@ export default function FaraidCasesManager() {
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {formatDate(c.created_at)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                     <div className="flex items-center gap-3">
                       <Link href={`/faraid/cases/${c.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
                         Lihat

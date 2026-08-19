@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import Badge from "@/components/ui/badge/Badge";
 import AvatarText from "@/components/ui/avatar/AvatarText";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import { ApiError, getLeaderUsage, LeaderUsage, UsagePool, UsagePoolStatus } from "@/lib/api";
 
 // docs/adr.md ADR-032 #2/#7 — fair-use is tracked independently per pool
@@ -160,13 +160,13 @@ export default function UsageManager() {
                 <Table>
                   <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
                     <TableRow>
-                      <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                      <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                         Team member
                       </TableCell>
                       <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                         Chat
                       </TableCell>
-                      <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                      <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                         Role-play
                       </TableCell>
                     </TableRow>
@@ -187,7 +187,7 @@ export default function UsageManager() {
 
                       return (
                         <TableRow key={user.agent_id}>
-                          <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                          <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
                             <div className="flex items-center gap-3">
                               <AvatarText name={user.name} className="h-8 w-8" />
                               <span className="text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{user.name}</span>
@@ -204,7 +204,7 @@ export default function UsageManager() {
                             {user.used.toLocaleString()}
                           </TableCell>
                           <TableCell
-                            className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}`}
+                            className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"} ${STICKY_LAST_COL_CLASS}`}
                           >
                             {roleplayUsed.toLocaleString()}
                           </TableCell>

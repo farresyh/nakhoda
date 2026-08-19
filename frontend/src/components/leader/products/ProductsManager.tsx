@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -144,7 +144,7 @@ export default function ProductsManager() {
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                   Name
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
@@ -156,7 +156,7 @@ export default function ProductsManager() {
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                   Actions
                 </TableCell>
               </TableRow>
@@ -174,7 +174,7 @@ export default function ProductsManager() {
                 const isShared = product.organization_id !== user?.organization_id;
                 return (
                 <TableRow key={product.id}>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {product.name}
                     </span>
@@ -200,7 +200,7 @@ export default function ProductsManager() {
                       {product.status === "active" ? "Active" : "Inactive"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                     {isShared ? (
                       <IconActionButton
                         onClick={() => openEditModal(product, true)}

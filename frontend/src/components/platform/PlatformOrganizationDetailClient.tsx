@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -402,7 +402,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                   Period
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
@@ -414,7 +414,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Recorded By
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                   Receipt
                 </TableCell>
               </TableRow>
@@ -430,7 +430,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
               )}
               {payments.map((payment) => (
                 <TableRow key={payment.id}>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                     {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
@@ -442,7 +442,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                     {payment.recorded_by_user?.name ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                     {payment.receipt_path ? (
                       <button
                         onClick={() => handleDownloadReceipt(payment.id)}

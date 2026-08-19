@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Label from "@/components/form/Label";
@@ -215,7 +215,7 @@ export default function SourceDocumentsManager() {
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                   Document
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
@@ -224,7 +224,7 @@ export default function SourceDocumentsManager() {
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Added
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                   Actions
                 </TableCell>
               </TableRow>
@@ -240,7 +240,7 @@ export default function SourceDocumentsManager() {
               )}
               {documents.map((doc) => (
                 <TableRow key={doc.id}>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {doc.original_filename ?? "Pasted text"}
                     </span>
@@ -258,7 +258,7 @@ export default function SourceDocumentsManager() {
                   <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                     {new Date(doc.created_at).toLocaleDateString()}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                     <div className="flex items-center gap-3">
                       {doc.knowledge_item && (
                         <Link
