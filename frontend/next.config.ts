@@ -11,6 +11,19 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Next.js 16.3.0 turned this on by default for `next build` (see
+  // node_modules/next/dist/docs/.../turbopackFileSystemCache.md's version
+  // history) — Vercel restoring that persistent Turbopack cache between
+  // deployments hit a real bug twice this session (`__turbopack_context__.a
+  // is not a function` while evaluating postcss.config.js), always on the
+  // "Restored build cache from previous deployment" builds specifically —
+  // local `npm run build` and GitHub CI (no persisted cross-build cache)
+  // never reproduced it. Disabling this trades a bit of build speed for not
+  // hitting this on a production deploy again; revisit once this Turbopack
+  // feature has matured past its first-release rough edges.
+  experimental: {
+    turbopackFileSystemCacheForBuild: false,
+  },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` },
