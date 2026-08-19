@@ -47,25 +47,45 @@ class UsageService
 
     public function orgUsageThisMonth(Organization $organization, string $pool): int
     {
+        return $this->orgUsageInRange($organization, $pool, $this->currentPeriodStart(), $this->currentPeriodEnd());
+    }
+
+    public function agentUsageThisMonth(Organization $organization, string $pool, int $agentId): int
+    {
+        return $this->agentUsageInRange($organization, $pool, $agentId, $this->currentPeriodStart(), $this->currentPeriodEnd());
+    }
+
+    /**
+     * docs/adr.md ADR-069 #2 — same derived-COUNT shape as
+     * orgUsageThisMonth(), but for an explicit date range rather than the
+     * calendar-month-reset window that method (and the quota-enforcement
+     * call-sites that share it below) are pinned to. Platform Admin's
+     * Usage Analytics page is the only caller — quota enforcement always
+     * goes through orgUsageThisMonth()/agentUsageThisMonth(), never this
+     * directly, so the 80%/100% threshold semantics never leak into a
+     * report that has no such concept.
+     */
+    public function orgUsageInRange(Organization $organization, string $pool, Carbon $from, Carbon $to): int
+    {
         if ($pool === 'chat') {
-            return $this->baseQuery($organization, $pool)->count();
+            return $this->baseQuery($organization, $pool, $from, $to)->count();
         }
 
         // docs/adr.md ADR-040 #12 — "Analyze a Recording" folds into the
         // same roleplay pool rather than a third quota dimension, so the
         // roleplay count is now two tables summed, not one.
-        return $this->roleplaySessionQuery($organization)->count()
-            + $this->recordingAnalysisQuery($organization)->count();
+        return $this->roleplaySessionQuery($organization, $from, $to)->count()
+            + $this->recordingAnalysisQuery($organization, $from, $to)->count();
     }
 
-    public function agentUsageThisMonth(Organization $organization, string $pool, int $agentId): int
+    public function agentUsageInRange(Organization $organization, string $pool, int $agentId, Carbon $from, Carbon $to): int
     {
         if ($pool === 'chat') {
-            return $this->scopeToAgent($this->baseQuery($organization, $pool), $agentId)->count();
+            return $this->scopeToAgent($this->baseQuery($organization, $pool, $from, $to), $agentId)->count();
         }
 
-        return $this->roleplaySessionQuery($organization)->where('agent_id', $agentId)->count()
-            + $this->recordingAnalysisQuery($organization)->where('agent_id', $agentId)->count();
+        return $this->roleplaySessionQuery($organization, $from, $to)->where('agent_id', $agentId)->count()
+            + $this->recordingAnalysisQuery($organization, $from, $to)->where('agent_id', $agentId)->count();
     }
 
     /**
@@ -82,6 +102,13 @@ class UsageService
      */
     public function userBreakdown(Organization $organization, string $pool): Collection
     {
+        return $this->userBreakdownInRange($organization, $pool, $this->currentPeriodStart(), $this->currentPeriodEnd());
+    }
+
+    // docs/adr.md ADR-069 #2 — range variant of userBreakdown(), same
+    // reasoning as orgUsageInRange() above.
+    public function userBreakdownInRange(Organization $organization, string $pool, Carbon $from, Carbon $to): Collection
+    {
         return User::where('organization_id', $organization->id)
             ->where('status', 'active')
             ->orderBy('name')
@@ -90,7 +117,7 @@ class UsageService
                 'agent_id' => $user->id,
                 'name' => $user->name,
                 'role' => $user->role,
-                'used' => $this->agentUsageThisMonth($organization, $pool, $user->id),
+                'used' => $this->agentUsageInRange($organization, $pool, $user->id, $from, $to),
             ]);
     }
 
@@ -218,7 +245,7 @@ class UsageService
         return 'ok';
     }
 
-    private function baseQuery(Organization $organization, string $pool): Builder
+    private function baseQuery(Organization $organization, string $pool, Carbon $from, Carbon $to): Builder
     {
         // ADR-029 #7 — only a genuinely LLM-generated turn counts.
         // gatekeeper_match is its own response_status precisely so it
@@ -228,7 +255,7 @@ class UsageService
         return Message::where('organization_id', $organization->id)
             ->where('role', 'assistant')
             ->where('response_status', 'answered')
-            ->where('created_at', '>=', $this->currentPeriodStart());
+            ->whereBetween('created_at', [$from, $to]);
     }
 
     private function scopeToAgent(Builder $query, int $agentId): Builder
@@ -238,18 +265,18 @@ class UsageService
 
     // ADR-029 #7 — roleplay is metered per session-created, not per turn
     // inside it.
-    private function roleplaySessionQuery(Organization $organization): Builder
+    private function roleplaySessionQuery(Organization $organization, Carbon $from, Carbon $to): Builder
     {
         return RoleplaySession::where('organization_id', $organization->id)
-            ->where('created_at', '>=', $this->currentPeriodStart());
+            ->whereBetween('created_at', [$from, $to]);
     }
 
     // ADR-040 #12 — metered per upload-confirmed, the "Analyze a Recording"
     // equivalent of a roleplay session-start (RecordingAnalysisController::
     // store(), not any later step in the pipeline).
-    private function recordingAnalysisQuery(Organization $organization): Builder
+    private function recordingAnalysisQuery(Organization $organization, Carbon $from, Carbon $to): Builder
     {
         return RecordingAnalysis::where('organization_id', $organization->id)
-            ->where('created_at', '>=', $this->currentPeriodStart());
+            ->whereBetween('created_at', [$from, $to]);
     }
 }

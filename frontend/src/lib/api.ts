@@ -1702,6 +1702,57 @@ export async function assignModules(
   return data.organization;
 }
 
+// docs/adr.md ADR-069 #2 — cross-org date-range usage report. Deliberately
+// separate from listPlatformOrganizations()'s Organization detail data —
+// this is a reporting page (date-range), not org management.
+export type UsageAnalyticsRow = {
+  organization_id: number;
+  name: string;
+  code: string;
+  tier: "1" | "2" | "3" | "custom";
+  subscription_status: "trial" | "active" | "overdue" | "cancelled";
+  created_at: string;
+  chat_count: number;
+  roleplay_count: number;
+};
+
+export type UsageAnalyticsRange = { from?: string; to?: string };
+
+export async function listUsageAnalytics(range: UsageAnalyticsRange = {}): Promise<{
+  from: string;
+  to: string;
+  organizations: UsageAnalyticsRow[];
+}> {
+  const params = new URLSearchParams();
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  const query = params.toString();
+  return leaderFetch(`/api/platform/usage-analytics${query ? `?${query}` : ""}`);
+}
+
+export type UsageAnalyticsAgentRow = { agent_id: number; name: string; role: string; used: number };
+
+export type UsageAnalyticsDetail = {
+  organization: { id: number; name: string; code: string; tier: "1" | "2" | "3" | "custom" };
+  from: string;
+  to: string;
+  pools: {
+    chat: { used: number; users: UsageAnalyticsAgentRow[] };
+    roleplay: { used: number; users: UsageAnalyticsAgentRow[] };
+  };
+};
+
+export async function getUsageAnalyticsDetail(
+  organizationId: number,
+  range: UsageAnalyticsRange = {}
+): Promise<UsageAnalyticsDetail> {
+  const params = new URLSearchParams();
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  const query = params.toString();
+  return leaderFetch(`/api/platform/usage-analytics/${organizationId}${query ? `?${query}` : ""}`);
+}
+
 // docs/adr.md ADR-049 — Faraid Calculator, Release 1A. Mirrors the backend
 // FaraidController's hand-written JSON contract exactly (snake_case, see
 // backend/app/Http/Controllers/FaraidController.php's serialize* methods) —
