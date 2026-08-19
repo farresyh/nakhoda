@@ -17,6 +17,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlatformLlmBalanceController;
 use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\PlatformSharingGroupController;
+use App\Http\Controllers\PlatformSupportTicketController;
 use App\Http\Controllers\PlatformUsageAnalyticsController;
 use App\Http\Controllers\PlatformUserController;
 use App\Http\Controllers\ProductController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\RoleplayTrainingTypeController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SubscriptionPaymentController;
+use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UnansweredQuestionController;
 use App\Http\Controllers\UsageController;
@@ -208,6 +210,18 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         });
     });
 
+    // docs/adr.md ADR-070 — Support Ticket, agent+leader accessible (not
+    // /leader/*): #1's visibility split (agent=own only, leader=org-wide)
+    // is enforced inside the controller, same bar as recording-analyses.
+    Route::get('/support-tickets', [SupportTicketController::class, 'index']);
+    Route::post('/support-tickets', [SupportTicketController::class, 'store']);
+    Route::get('/support-tickets/{supportTicket}', [SupportTicketController::class, 'show']);
+    Route::put('/support-tickets/{supportTicket}', [SupportTicketController::class, 'update']);
+    Route::delete('/support-tickets/{supportTicket}', [SupportTicketController::class, 'destroy']);
+    Route::post('/support-tickets/{supportTicket}/messages', [SupportTicketController::class, 'storeMessage']);
+    Route::post('/support-tickets/attachments/presign', [SupportTicketController::class, 'presignAttachment']);
+    Route::get('/support-tickets/{supportTicket}/attachments/{attachment}/download', [SupportTicketController::class, 'downloadAttachment']);
+
     // Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9) —
     // agent+leader accessible, both directions (leaders notified of new
     // questions, agents notified of resolutions).
@@ -351,5 +365,15 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/llm-provider-balances', [PlatformLlmBalanceController::class, 'index']);
         Route::post('/llm-provider-balances', [PlatformLlmBalanceController::class, 'store']);
         Route::post('/llm-provider-balances/refresh-deepseek', [PlatformLlmBalanceController::class, 'refreshDeepseek']);
+
+        // docs/adr.md ADR-070 — founder-side. Cross-org (OrganizationScope
+        // no-ops for a platform_admin, same as usage-analytics above).
+        // Status changes (#2) live here only, never on the org-side controller.
+        Route::get('/support-tickets', [PlatformSupportTicketController::class, 'index']);
+        Route::get('/support-tickets/{supportTicket}', [PlatformSupportTicketController::class, 'show']);
+        Route::post('/support-tickets/{supportTicket}/messages', [PlatformSupportTicketController::class, 'storeMessage']);
+        Route::put('/support-tickets/{supportTicket}/status', [PlatformSupportTicketController::class, 'updateStatus']);
+        Route::put('/support-tickets/{supportTicket}/priority', [PlatformSupportTicketController::class, 'updatePriority']);
+        Route::get('/support-tickets/{supportTicket}/attachments/{attachment}/download', [PlatformSupportTicketController::class, 'downloadAttachment']);
     });
 });

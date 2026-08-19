@@ -20,6 +20,8 @@ const NAV_ITEMS = [
   { href: "/platform/sharing-groups", label: "Sharing Groups" },
   { href: "/platform/usage-analytics", label: "Usage Analytics" },
   { href: "/platform/balance-provider", label: "Balance Provider" },
+  // docs/adr.md ADR-070 — support tickets from every org, one place.
+  { href: "/platform/support-tickets", label: "Support Tickets" },
 ];
 
 export default function PlatformSidebar() {
