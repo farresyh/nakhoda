@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import Badge from "@/components/ui/badge/Badge";
 import Input from "@/components/form/input/InputField";
+import IconActionButton from "@/components/common/IconActionButton";
 import { PencilIcon, TrashBinIcon } from "@/icons";
 import { ApiError, Conversation, deleteConversation, listConversations, renameConversation } from "@/lib/api";
 
@@ -72,7 +73,8 @@ export default function ConversationHistoryManager() {
 
       {listError && <p className="mb-3 text-sm text-error-500">{listError}</p>}
 
-      <div className="hidden overflow-hidden rounded-xl border border-gray-100 md:block dark:border-obsidian-outline-variant">
+      {/* ADR-067: lg:1024px split-point, not md:768px. */}
+      <div className="hidden overflow-hidden rounded-xl border border-gray-100 lg:block dark:border-obsidian-outline-variant">
         <Table>
           <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
             <TableRow>
@@ -150,12 +152,8 @@ export default function ConversationHistoryManager() {
                   </TableCell>
                   <TableCell className="px-5 py-4 text-start">
                     <div className="flex items-center gap-3">
-                      <button onClick={() => startRename(conversation)} className="text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500" title="Rename">
-                        <PencilIcon />
-                      </button>
-                      <button onClick={() => handleDelete(conversation)} className="text-gray-500 hover:text-error-500 dark:text-obsidian-on-surface-variant" title="Delete">
-                        <TrashBinIcon />
-                      </button>
+                      <IconActionButton onClick={() => startRename(conversation)} icon={<PencilIcon className="size-4" />} label="Rename" />
+                      <IconActionButton onClick={() => handleDelete(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -165,8 +163,8 @@ export default function ConversationHistoryManager() {
         </Table>
       </div>
 
-      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+      <div className="space-y-3 lg:hidden">
         {isLoading && (
           <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface-variant">
             Loading…
@@ -198,12 +196,8 @@ export default function ConversationHistoryManager() {
                 </Link>
               )}
               <div className="flex shrink-0 items-center gap-3">
-                <button onClick={() => startRename(conversation)} className="text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500" title="Rename">
-                  <PencilIcon className="size-4" />
-                </button>
-                <button onClick={() => handleDelete(conversation)} className="text-gray-500 hover:text-error-500 dark:text-obsidian-on-surface-variant" title="Delete">
-                  <TrashBinIcon className="size-4" />
-                </button>
+                <IconActionButton onClick={() => startRename(conversation)} icon={<PencilIcon className="size-4" />} label="Rename" />
+                <IconActionButton onClick={() => handleDelete(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
