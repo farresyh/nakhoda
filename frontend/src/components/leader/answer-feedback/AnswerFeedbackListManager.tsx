@@ -13,7 +13,7 @@ import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import Badge from "@/components/ui/badge/Badge";
 import AvatarText from "@/components/ui/avatar/AvatarText";
 import StatCard from "@/components/common/StatCard";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import { AlertIcon, CheckCircleIcon, TimeIcon } from "@/icons";
 import {
   AnswerFeedbackCounts,
@@ -91,7 +91,7 @@ export default function AnswerFeedbackListManager() {
             <Table>
               <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
                 <TableRow>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                     Agent
                   </TableCell>
                   <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
@@ -103,7 +103,7 @@ export default function AnswerFeedbackListManager() {
                   <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                     Reported
                   </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                     Status
                   </TableCell>
                 </TableRow>
@@ -119,7 +119,7 @@ export default function AnswerFeedbackListManager() {
                 )}
                 {reports.map((report) => (
                   <TableRow key={report.id}>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
                       <div className="flex items-center gap-3">
                         <AvatarText name={report.agent?.name ?? "?"} className="h-8 w-8" />
                         <span className="text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{report.agent?.name ?? "—"}</span>
@@ -141,7 +141,7 @@ export default function AnswerFeedbackListManager() {
                     <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                       {new Date(report.created_at).toLocaleDateString()}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                    <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                       <Badge size="sm" color={report.review_status === "reviewed" ? "success" : "warning"}>
                         {report.review_status === "reviewed" ? "Reviewed" : "Pending Review"}
                       </Badge>

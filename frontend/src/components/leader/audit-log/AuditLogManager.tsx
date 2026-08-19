@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Select from "@/components/form/Select";
@@ -128,10 +128,10 @@ export default function AuditLogManager() {
             <Table>
               <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
                 <TableRow>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">When</TableCell>
+                  <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>When</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Team member</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Action</TableCell>
-                  <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Entity</TableCell>
+                  <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>Entity</TableCell>
                 </TableRow>
               </TableHeader>
               <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
@@ -145,7 +145,7 @@ export default function AuditLogManager() {
                 )}
                 {logs.map((entry) => (
                   <TableRow key={entry.id}>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                    <TableCell className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                       {new Date(entry.created_at).toLocaleString()}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
@@ -154,7 +154,7 @@ export default function AuditLogManager() {
                     <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                       <Badge size="sm" color={actionColor(entry.action)}>{entry.action.replace(/_/g, " ")}</Badge>
                     </TableCell>
-                    <TableCell className="px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                    <TableCell className={`px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                       <span className="text-theme-xs text-gray-400 dark:text-obsidian-on-surface-variant">
                         {entry.auditable_type.split("\\").pop()}
                       </span>{" "}

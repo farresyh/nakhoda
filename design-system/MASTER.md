@@ -156,9 +156,9 @@ Never shrink a desktop N-column grid to the same N columns at mobile with just s
 **Amended after grilling (2026-08-09, see ADR-041 §3)** — the original "leader-facing = desktop-heavy" assumption was wrong: the founder confirmed mobile/iPad is the *primary* device for real client usage across the app, not an edge case (consistent with ADR-040 #15's existing note for On-the-Spot Coach specifically, now confirmed system-wide). Full stacked-card rebuild (11 tables, each needing its own field-priority decision) is real net-new feature work, not a consistency fix — out of scope for this pass, tracked as a named follow-up (§11).
 
 What **is** in scope: keep horizontal-scroll inside `DataTableContainer` (§6) as the mechanism, but **touch-harden** it —
-- Sticky first column (row identity) and sticky action column (last column) so a scrolled-right row still shows what row it is / what you can do to it.
-- Row height/tap targets sized for touch (≥44px effective row action tap area), not just desktop mouse precision.
-- Visible scroll affordance (e.g. a subtle right-edge fade/shadow while more columns exist off-screen) so the scrollability itself isn't a mobile discoverability trap.
+- Sticky first column (row identity) and sticky action column (last column) so a scrolled-right row still shows what row it is / what you can do to it. **Done (2026-08-19)** — `STICKY_FIRST_COL_CLASS`/`STICKY_LAST_COL_CLASS` exported from `DataTableContainer.tsx`, applied to the first/last `TableCell` (header + body) across all 17 files using it. Solid background on the sticky cell means it doesn't pick up a row's hover tint — accepted tradeoff, not a bug. `border-r`/`border-l` gives a subtle seam.
+- Row height/tap targets sized for touch (≥44px effective row action tap area), not just desktop mouse precision. **Done** — `IconActionButton`, ADR-067.
+- Visible scroll affordance (e.g. a subtle right-edge fade/shadow while more columns exist off-screen) so the scrollability itself isn't a mobile discoverability trap. **Done** — `DataTableContainer.tsx`'s right-edge fade.
 
 Still bounded-container scroll, never page-level scroll — the "no accidental horizontal page scroll" requirement holds either way.
 

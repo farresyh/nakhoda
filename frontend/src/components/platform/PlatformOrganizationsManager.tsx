@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
-import DataTableContainer from "@/components/common/DataTableContainer";
+import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -127,7 +127,7 @@ export default function PlatformOrganizationsManager() {
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
               <TableRow>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
                   Name
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
@@ -139,7 +139,7 @@ export default function PlatformOrganizationsManager() {
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Status
                 </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                   {""}
                 </TableCell>
               </TableRow>
@@ -155,7 +155,7 @@ export default function PlatformOrganizationsManager() {
               )}
               {organizations.map((org) => (
                 <TableRow key={org.id}>
-                  <TableCell className="px-5 py-4 text-start">
+                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{org.name}</span>
                     <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{org.code}</span>
                   </TableCell>
@@ -170,7 +170,7 @@ export default function PlatformOrganizationsManager() {
                       {org.status === "active" ? "Active" : "Suspended"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
+                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                     <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
                       View
                     </Link>
