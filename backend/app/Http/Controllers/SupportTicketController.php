@@ -201,6 +201,22 @@ class SupportTicketController extends Controller
     }
 
     /**
+     * Same signed-GET-URL pattern as SubscriptionPaymentController::downloadReceipt()
+     * — the attachment's own org/user prefix isn't enough on its own, since
+     * route-model binding here is by attachment ID, not nested under the
+     * object_key's path; the explicit support_ticket_id match is the real check.
+     */
+    public function downloadAttachment(Request $request, SupportTicket $supportTicket, SupportTicketAttachment $attachment)
+    {
+        $this->authorizeView($request, $supportTicket);
+        abort_if($attachment->message->support_ticket_id !== $supportTicket->id, 404);
+
+        $url = Storage::disk('r2')->temporaryUrl($attachment->object_key, now()->addMinutes(10));
+
+        return response()->json(['url' => $url]);
+    }
+
+    /**
      * ADR-070 #1 — agent may only reach their own ticket; leader passes
      * because OrganizationScope already confines route-model binding to
      * their own org (a cross-org ticket 404s before this method runs).

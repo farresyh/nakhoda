@@ -220,6 +220,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::delete('/support-tickets/{supportTicket}', [SupportTicketController::class, 'destroy']);
     Route::post('/support-tickets/{supportTicket}/messages', [SupportTicketController::class, 'storeMessage']);
     Route::post('/support-tickets/attachments/presign', [SupportTicketController::class, 'presignAttachment']);
+    Route::get('/support-tickets/{supportTicket}/attachments/{attachment}/download', [SupportTicketController::class, 'downloadAttachment']);
 
     // Notification infra minimum (docs/adr.md ADR-016, ADR-024 #7/#9) —
     // agent+leader accessible, both directions (leaders notified of new
@@ -372,5 +373,6 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/support-tickets/{supportTicket}', [PlatformSupportTicketController::class, 'show']);
         Route::post('/support-tickets/{supportTicket}/messages', [PlatformSupportTicketController::class, 'storeMessage']);
         Route::put('/support-tickets/{supportTicket}/status', [PlatformSupportTicketController::class, 'updateStatus']);
+        Route::get('/support-tickets/{supportTicket}/attachments/{attachment}/download', [PlatformSupportTicketController::class, 'downloadAttachment']);
     });
 });

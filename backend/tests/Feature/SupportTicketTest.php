@@ -228,6 +228,33 @@ class SupportTicketTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_download_attachment_returns_a_signed_url_and_is_scoped_to_the_owning_ticket(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $ticket = $this->createTicket($organization, $agent);
+        // Owned by the same agent (so authorizeView passes), but the
+        // attachment below belongs to a DIFFERENT ticket's message.
+        $otherTicket = $this->createTicket($organization, $agent);
+        $message = $ticket->messages()->first();
+        $attachment = $message->attachments()->create([
+            'object_key' => "support-tickets/{$organization->id}/{$agent->id}/file.png",
+            'filename' => 'file.png',
+            'mime_type' => 'image/png',
+            'size' => 1024,
+        ]);
+
+        $this->actingAs($agent)
+            ->getJson("/api/support-tickets/{$ticket->id}/attachments/{$attachment->id}/download")
+            ->assertOk()
+            ->assertJsonStructure(['url']);
+
+        // Right ticket owner, but attachment doesn't belong to THIS ticket.
+        $this->actingAs($agent)
+            ->getJson("/api/support-tickets/{$otherTicket->id}/attachments/{$attachment->id}/download")
+            ->assertNotFound();
+    }
+
     private function createTicket(Organization $organization, User $creator, string $status = 'open'): SupportTicket
     {
         $ticket = SupportTicket::create([

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\SupportTicket;
+use App\Models\SupportTicketAttachment;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -81,6 +83,15 @@ class PlatformSupportTicketController extends Controller
         );
 
         return response()->json(['support_ticket_message' => $message->fresh('author:id,name,role')], 201);
+    }
+
+    public function downloadAttachment(SupportTicket $supportTicket, SupportTicketAttachment $attachment)
+    {
+        abort_if($attachment->message->support_ticket_id !== $supportTicket->id, 404);
+
+        $url = Storage::disk('r2')->temporaryUrl($attachment->object_key, now()->addMinutes(10));
+
+        return response()->json(['url' => $url]);
     }
 
     public function updateStatus(Request $request, SupportTicket $supportTicket)

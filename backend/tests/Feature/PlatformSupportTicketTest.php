@@ -91,6 +91,31 @@ class PlatformSupportTicketTest extends TestCase
         $this->assertSame('open', $ticket->fresh()->status);
     }
 
+    public function test_founder_can_download_any_orgs_attachment(): void
+    {
+        config([
+            'filesystems.disks.r2.key' => 'test-access-key',
+            'filesystems.disks.r2.secret' => 'test-secret-key',
+            'filesystems.disks.r2.bucket' => 'test-bucket',
+            'filesystems.disks.r2.endpoint' => 'https://test-account.r2.cloudflarestorage.com',
+        ]);
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $agent = User::factory()->create(['organization_id' => $organization->id, 'role' => 'agent', 'status' => 'active']);
+        $ticket = $this->ticket($organization, $agent);
+        $attachment = $ticket->messages()->first()->attachments()->create([
+            'object_key' => "support-tickets/{$organization->id}/{$agent->id}/file.png",
+            'filename' => 'file.png',
+            'mime_type' => 'image/png',
+            'size' => 1024,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson("/api/platform/support-tickets/{$ticket->id}/attachments/{$attachment->id}/download")
+            ->assertOk()
+            ->assertJsonStructure(['url']);
+    }
+
     public function test_support_ticket_routes_are_not_reachable_by_a_leader(): void
     {
         $organization = Organization::factory()->create();
