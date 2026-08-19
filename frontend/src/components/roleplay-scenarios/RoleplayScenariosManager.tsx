@@ -19,6 +19,7 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
 import Select from "@/components/form/Select";
+import IconActionButton from "@/components/common/IconActionButton";
 import { PencilIcon, PlusIcon } from "@/icons";
 import { Mic, Play, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -247,7 +248,8 @@ export default function RoleplayScenariosManager() {
         </div>
       )}
 
-      <div className="hidden md:block">
+      {/* ADR-067: lg:1024px split-point, not md:768px. */}
+      <div className="hidden lg:block">
         <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -322,14 +324,11 @@ export default function RoleplayScenariosManager() {
                     )}
                     {canEdit(scenario) ? (
                       <div className="flex items-center gap-3">
-                        <button
+                        <IconActionButton
                           onClick={() => openEditModal(scenario)}
-                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
-                          title="Edit"
-                          aria-label={`Edit ${scenario.title}`}
-                        >
-                          <PencilIcon />
-                        </button>
+                          icon={<PencilIcon className="size-4" />}
+                          label={`Edit ${scenario.title}`}
+                        />
                         <button
                           onClick={() => toggleStatus(scenario)}
                           disabled={pendingStatusId === scenario.id}
@@ -352,8 +351,8 @@ export default function RoleplayScenariosManager() {
         </DataTableContainer>
       </div>
 
-      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+      <div className="space-y-3 lg:hidden">
         {isLoading &&
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-28 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
@@ -401,12 +400,12 @@ export default function RoleplayScenariosManager() {
               )}
               {canEdit(scenario) ? (
                 <div className="flex items-center gap-4">
-                  <button
+                  <IconActionButton
                     onClick={() => openEditModal(scenario)}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                  >
-                    <PencilIcon className="size-4" /> Edit
-                  </button>
+                    icon={<PencilIcon className="size-4" />}
+                    label={`Edit ${scenario.title}`}
+                    showLabel
+                  />
                   <button
                     onClick={() => toggleStatus(scenario)}
                     disabled={pendingStatusId === scenario.id}

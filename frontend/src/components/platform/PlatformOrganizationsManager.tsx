@@ -121,7 +121,8 @@ export default function PlatformOrganizationsManager() {
         </div>
       )}
 
-      <div className="hidden md:block">
+      {/* ADR-067: lg:1024px split-point, not md:768px. */}
+      <div className="hidden lg:block">
         <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -181,8 +182,8 @@ export default function PlatformOrganizationsManager() {
         </DataTableContainer>
       </div>
 
-      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+      <div className="space-y-3 lg:hidden">
         {isLoading &&
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
