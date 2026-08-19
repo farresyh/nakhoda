@@ -52,17 +52,22 @@ root, same trap as the deploy script in follow-up #7**; the first bare
 the ACAO header ever regresses to an old domain, the config cache is stale
 again.
 
-**What's still outstanding**: section 10's remaining post-deploy checks (chat
-completion round-trip, recording upload, BYOK routing, a real Sentry event,
-queue worker actually-processing confirmation — login, Faraid seed, console
-root redirect, and the credential email are now checked off) and the weekly
-off-provider backup cron (`docs/backup-runbook.md` section 8 — still not set
-up). **Credential email — verified (follow-up #16)**: a disposable test org
-created in production received the `accounts@appnakhoda.com` email with the
-temp password (real inbox, not spam), and the force-change flow worked live —
-slice-4 of ADR-065 is closed.
+**Section 10 is now fully checked off (2026-08-19)** — see that section for
+the detail on each item, including a real gap found and fixed (the Forge
+Scheduler job had never been created, so `schedule:run` had never fired in
+production — no stuck-message sweep, no trial auto-expiry, no weekly DB
+backup — until this session added it via Forge dashboard → Scheduler).
+**Still outstanding**: the weekly off-provider backup cron
+(`docs/backup-runbook.md` section 8 — still not set up; note this is
+separate from — and now unblocked by — the in-app `backup:database`
+schedule fixed above). **Credential email — verified (follow-up #16)**: a
+disposable test org created in production received the
+`accounts@appnakhoda.com` email with the temp password (real inbox, not
+spam), and the force-change flow worked live — slice-4 of ADR-065 is closed.
 **Section 6 (server one-time setup — ffmpeg, queue worker, scheduler, SSL) is
-done, see follow-up #8/#12 in that section.**
+done, see follow-up #8/#12 in that section** (the *daemon*/queue-worker part
+was done then; the *Scheduler* job specifically was the gap closed above —
+two different Forge features, easy to conflate).
 
 <details>
 <summary>Superseded narrative (kept for the gotchas it documents, not for
@@ -482,8 +487,29 @@ Production scope)
 | `DEEPSEEK_API_KEY` | Same key as backend's (or a separate one — founder's call on cost-tracking granularity) |
 | `OPENAI_ROLEPLAY_API_KEY` | GPT-4o roleplay-turn only (ADR-027) — deliberately separate from any embeddings key |
 | `INTERNAL_API_SECRET` | **Must exactly match** backend's value above |
-| `GROQ_API_KEY` | Short-clip voice-to-text (separate from backend's `GROQ_API_KEY` env var name collision is fine — different apps, different `.env` files) |
+| `DEEPINFRA_API_KEY` | Short-clip voice-to-text for the chat mic input (`frontend/src/lib/ai/transcription.ts`, provider per ADR-042). **Was missing entirely until 2026-08-19** — see the session note below the table. |
+| `GROQ_API_KEY` | **Dead/unused** — the code this documented (short-clip voice-to-text) moved to `DEEPINFRA_API_KEY` above per ADR-042 (2026-08-17), but this row and the actual Vercel var were never cleaned up. Left in place deliberately (founder's call, 2026-08-19) — harmless, not read by any current code path. Don't treat its presence as meaning Groq is still in use. |
 | `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` | `https://18af69f04f979debf9219833751b8f58@o4511270505545728.ingest.us.sentry.io/4511927035953152` (nakhoda-frontend project, both vars same DSN — server SDK and browser SDK read different var names) |
+
+**Real gap found and fixed (2026-08-19)**: while verifying §10's checklist,
+founder reported the chat mic input showing "Voice transcription isn't
+configured yet." live in production. Root cause: ADR-042 (2026-08-17) swapped
+the frontend's short-clip transcription provider from Groq to DeepInfra in
+code (`frontend/src/lib/ai/transcription.ts` reads
+`process.env.DEEPINFRA_API_KEY`), but the Vercel production env var was never
+migrated — `vercel env ls production` showed the old `GROQ_API_KEY` still
+present and `DEEPINFRA_API_KEY` completely absent, so `apiKey` resolved to
+`undefined` and the route 503'd every time. This table (§4.2) had the same
+stale row and didn't catch it either — worth re-reading against actual code
+after any provider swap, not just updating the backend side. **Note this is
+a different failure from "Analyze a Recording"'s DeepInfra key** — that's a
+separate call site on the *backend* (Forge, `DeepInfraTranscriptionService.php`),
+already correctly configured; two apps, two separate env-var sets, easy to
+assume one fix covers both. Fixed: founder added `DEEPINFRA_API_KEY` to
+Vercel (Production + Preview) via the dashboard, redeployed
+(`vercel deploy --prod`), verified live — mic input now transcribes
+correctly (`/llm/transcribe` returns real text, no more 503). Old
+`GROQ_API_KEY` left in place, dead — see the table row above.
 
 **Optional, not yet needed**: `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT`
 for source-map upload (`next.config.ts`'s `withSentryConfig` call already has
@@ -774,21 +800,53 @@ deploy done — don't just trust that every step above was followed correctly:
 - [x] Console subdomain root redirect (follow-up #13): `console.appnakhoda.com/`
       lands on `/platform/login` (host-aware proxy rule). **Confirmed live
       (follow-up #16, PR #12 merge)**.
-- [ ] A chat completion round-trip works end-to-end (tests `DEEPSEEK_API_KEY`
-      + retrieval + R2-independent path).
-- [ ] Upload a recording end-to-end (tests R2 credentials + CORS +
+- [x] A chat completion round-trip works end-to-end (tests `DEEPSEEK_API_KEY`
+      + retrieval + R2-independent path). **Confirmed** (2026-08-19, founder).
+- [x] Upload a recording end-to-end (tests R2 credentials + CORS +
       `ffmpeg` + Groq/DeepInfra transcription — the path most likely to have
       a missed step, since it touches the most section-3/6 items at once).
-- [ ] Trigger BYOK routing on a test org with `llm_mode=byok` set, confirm it
+      **Confirmed live (2026-08-19)** — uploaded a real test `.mp3` via
+      `account.appnakhoda.com` (org 1), transcription + coaching analysis
+      both completed correctly end-to-end. Note: two earlier attempts on the
+      same org from 2026-08-18 (`RecordingAnalysis` id 2, 3) failed with a
+      DeepInfra `401 User is not authorized to access this resource`
+      (`DeepInfraTranscriptionService.php:131`, see `storage/logs/laravel.log`
+      around `11:47`/`11:58` that day) sandwiched between two successful runs
+      (id 1, id 4) — a transient DeepInfra-side auth/quota blip, not a
+      standing misconfiguration (key works before and after). Founder's call:
+      leave the two failed rows as-is, don't dig further unless it recurs.
+- [x] Trigger BYOK routing on a test org with `llm_mode=byok` set, confirm it
       actually uses the org's own key rather than silently falling back to
       platform credentials (confirms `INTERNAL_API_SECRET` matches on both
-      sides).
-- [ ] Force a test exception (e.g. a deliberately-broken tinker call) and
+      sides). **Already verified in an earlier session** (founder recalled
+      it passing) — not re-run here.
+- [x] Force a test exception (e.g. a deliberately-broken tinker call) and
       confirm it shows up in both Sentry projects within a minute or two.
-- [ ] Confirm the queue worker is actually processing jobs (Forge Queue tab
-      shows active workers, not just configured-but-stopped).
-- [ ] Confirm `schedule:run` is firing (check `SweepStuckMessages` logs after
-      5+ minutes, or `php artisan schedule:list` on the server).
+      **Confirmed** (2026-08-19) — fired a test exception via `tinker`
+      (`report()` on a throwaway `Exception`), founder confirmed it landed
+      in the Sentry dashboard.
+- [x] Confirm the queue worker is actually processing jobs (Forge Queue tab
+      shows active workers, not just configured-but-stopped). **Confirmed**
+      (2026-08-19) — `supervisorctl status` on `nakhoda-prod` showed all 3
+      `queue:work` processes `RUNNING`.
+- [x] Confirm `schedule:run` is firing (check `SweepStuckMessages` logs after
+      5+ minutes, or `php artisan schedule:list` on the server). **Real gap
+      found and fixed (2026-08-19)**: no scheduler cron existed on the server
+      at all — `php artisan schedule:list` correctly showed the 3 registered
+      tasks (`messages:sweep-stuck` /5min, `platform:expire-trials` daily,
+      `backup:database` weekly) but nothing was ever invoking
+      `schedule:run`, so **none of the three had ever fired in production**
+      (including the weekly DB backup). Root cause: the Forge "Scheduler"
+      job was simply never created after the section 6 server setup —
+      it's a separate dashboard feature from the background-process/daemon
+      list, easy to miss. Fixed via Forge dashboard → Site → Scheduler →
+      New Scheduled Job (`artisan schedule:run`, every minute, user
+      `forge`) — this writes to `/etc/crontab` (system-wide, run-as `forge`),
+      **not** the `forge` user's own crontab (`crontab -l` as `forge` will
+      correctly show "no crontab" even when this is configured — don't use
+      that command to check it, read `/etc/crontab` instead). Verified live:
+      `messages:sweep-stuck` fired on schedule 1 minute after setup
+      (`/home/forge/.forge/scheduled-*.log`).
 - [x] Run `php artisan db:seed --class=FaraidRuleSourceSeeder` (section 7) if
       Faraid will be used by the first real org. **Done (follow-up #9)** —
       16 sources seeded.
