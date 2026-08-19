@@ -102,6 +102,35 @@ export async function logout(): Promise<void> {
   await apiFetch("/api/logout", { method: "POST" });
 }
 
+// docs/adr.md ADR-068 #1/#4 — request step. Always resolves (backend returns
+// the same generic message regardless of whether the email is registered),
+// so there's no "email not found" branch to handle here by design.
+export async function forgotPassword(email: string): Promise<void> {
+  await ensureCsrfCookie();
+  const res = await apiFetch("/api/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) await parseErrorResponse(res);
+}
+
+// docs/adr.md ADR-068 #1/#7 — reset step; token + email come from the
+// emailed link's query string. Throws (invalid/expired token, weak password)
+// via the same ApiError path as every other form on this page.
+export async function resetPassword(token: string, email: string, password: string): Promise<void> {
+  await ensureCsrfCookie();
+  const res = await apiFetch("/api/reset-password", {
+    method: "POST",
+    body: JSON.stringify({
+      token,
+      email,
+      password,
+      password_confirmation: password,
+    }),
+  });
+  if (!res.ok) await parseErrorResponse(res);
+}
+
 export async function getMe(): Promise<AuthUser | null> {
   const res = await apiFetch("/api/me");
   if (!res.ok) return null;

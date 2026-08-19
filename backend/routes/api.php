@@ -43,6 +43,14 @@ Route::post('/login', [AuthController::class, 'login']);
 // applies via statefulApi() in bootstrap/app.php, independent of this guard.
 Route::post('/logout', [AuthController::class, 'logout']);
 
+// docs/adr.md ADR-068 — self-service forgot-password. Public, no auth
+// (a logged-out user by definition can't be authenticated to request one).
+// throttle:6,1 on the request step only (#6) — it's the one that triggers an
+// email send and is the more exposed of the two to abuse; reset itself
+// requires possessing a valid, single-use, time-limited token already.
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:6,1');
+Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me', [AuthController::class, 'update']);
