@@ -1718,6 +1718,10 @@ export type UsageAnalyticsRow = {
   // config/llm-rates.php, computed at report-time. Never exact — see the
   // Balance Provider page (not built yet) for actual provider balances.
   estimated_cost_usd: number;
+  // prompt_tokens + completion_tokens summed across in-range llm_usage_logs
+  // rows — NOT audio_seconds-based (transcription) rows, and cached_tokens
+  // isn't added separately (it's a subset of prompt_tokens already).
+  total_tokens: number;
 };
 
 export type UsageAnalyticsRange = { from?: string; to?: string };

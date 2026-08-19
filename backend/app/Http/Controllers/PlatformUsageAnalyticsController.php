@@ -45,17 +45,30 @@ class PlatformUsageAnalyticsController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'code', 'tier', 'subscription_status', 'created_at']);
 
-        $rows = $organizations->map(fn (Organization $organization) => [
-            'organization_id' => $organization->id,
-            'name' => $organization->name,
-            'code' => $organization->code,
-            'tier' => $organization->tier,
-            'subscription_status' => $organization->subscription_status,
-            'created_at' => $organization->created_at,
-            'chat_count' => $this->usage->orgUsageInRange($organization, 'chat', $from, $to),
-            'roleplay_count' => $this->usage->orgUsageInRange($organization, 'roleplay', $from, $to),
-            'estimated_cost_usd' => $this->estimatedCost($organization, $from, $to),
-        ]);
+        $rows = $organizations->map(function (Organization $organization) use ($from, $to) {
+            // One query per org backs both figures below — avoids loading
+            // the same llm_usage_logs rows twice.
+            $logs = LlmUsageLog::where('organization_id', $organization->id)
+                ->whereBetween('created_at', [$from, $to])
+                ->get();
+
+            return [
+                'organization_id' => $organization->id,
+                'name' => $organization->name,
+                'code' => $organization->code,
+                'tier' => $organization->tier,
+                'subscription_status' => $organization->subscription_status,
+                'created_at' => $organization->created_at,
+                'chat_count' => $this->usage->orgUsageInRange($organization, 'chat', $from, $to),
+                'roleplay_count' => $this->usage->orgUsageInRange($organization, 'roleplay', $from, $to),
+                'estimated_cost_usd' => round($this->costEstimator->estimateTotal($logs), 4),
+                // docs/adr.md ADR-069 #4 — prompt+completion only, NOT
+                // audio_seconds (duration-based rows aren't "tokens") and
+                // NOT double-counting cached_tokens (already a subset of
+                // prompt_tokens, not additive).
+                'total_tokens' => (int) ($logs->sum('prompt_tokens') + $logs->sum('completion_tokens')),
+            ];
+        });
 
         return response()->json([
             'from' => $from->toDateString(),
@@ -87,21 +100,6 @@ class PlatformUsageAnalyticsController extends Controller
             'to' => $to->toDateString(),
             'pools' => $pools,
         ]);
-    }
-
-    // docs/adr.md ADR-069 #5/#6 — estimate only, from our own logged
-    // tokens/duration against config/llm-rates.php, computed at
-    // report-time. Loads every log row for the org+range into memory to
-    // sum via LlmCostEstimator — fine at this org/message volume (same
-    // "trivial at 10 org/~200 agent scale" reasoning ADR-029 #5 already
-    // applied to the plain COUNT() queries elsewhere in this file.
-    private function estimatedCost(Organization $organization, Carbon $from, Carbon $to): float
-    {
-        $logs = LlmUsageLog::where('organization_id', $organization->id)
-            ->whereBetween('created_at', [$from, $to])
-            ->get();
-
-        return round($this->costEstimator->estimateTotal($logs), 4);
     }
 
     /**

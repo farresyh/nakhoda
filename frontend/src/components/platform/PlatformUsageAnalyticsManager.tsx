@@ -148,6 +148,9 @@ export default function PlatformUsageAnalyticsManager() {
                   Role-play
                 </TableCell>
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Tokens
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Est. Cost
                 </TableCell>
                 <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
@@ -156,10 +159,10 @@ export default function PlatformUsageAnalyticsManager() {
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={6} />}
+              {isLoading && <TableSkeletonRows columns={7} />}
               {!isLoading && rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  <TableCell colSpan={7} className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No organizations yet.
                   </TableCell>
                 </TableRow>
@@ -181,6 +184,9 @@ export default function PlatformUsageAnalyticsManager() {
                       {row.roleplay_count.toLocaleString()}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                      {row.total_tokens.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                       {formatUsd(row.estimated_cost_usd)}
                     </TableCell>
                     <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
@@ -191,7 +197,7 @@ export default function PlatformUsageAnalyticsManager() {
                   </TableRow>
                   {expandedOrgId === row.organization_id && (
                     <TableRow>
-                      <TableCell colSpan={6} className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
+                      <TableCell colSpan={7} className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
                         <AgentBreakdown
                           detail={detailByOrg[row.organization_id]}
                           isLoading={detailLoadingOrgId === row.organization_id}
@@ -233,6 +239,7 @@ export default function PlatformUsageAnalyticsManager() {
                 <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                   <span>Chat: {row.chat_count.toLocaleString()}</span>
                   <span>Role-play: {row.roleplay_count.toLocaleString()}</span>
+                  <span>Tokens: {row.total_tokens.toLocaleString()}</span>
                   <span>Est. Cost: {formatUsd(row.estimated_cost_usd)}</span>
                 </span>
               </div>
