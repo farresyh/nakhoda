@@ -19,7 +19,11 @@ import { NextRequest, NextResponse } from "next/server";
  * gets issued immediately after and this check couldn't tell the difference.
  */
 const AUTH_INDICATOR_COOKIE = "nakhoda_authed";
-const PUBLIC_ROUTES = ["/signin", "/platform/login"];
+// docs/adr.md ADR-068 — /forgot-password and /reset-password are the whole
+// point for a logged-out visitor; omitting them here sent every unauthed
+// request straight back to /signin before the page could ever render (a real
+// production bug caught live, not a hypothetical — see docs/progress.md).
+const PUBLIC_ROUTES = ["/signin", "/platform/login", "/forgot-password", "/reset-password"];
 
 // docs/progress.md follow-up #12/#15 — the platform console is an alias of
 // the same app (no separate deployment), so a bare visit to its root would
