@@ -15,6 +15,7 @@ use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\PlatformSharingGroupController;
+use App\Http\Controllers\PlatformUsageAnalyticsController;
 use App\Http\Controllers\PlatformUserController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RecordingAnalysisController;
@@ -328,5 +329,11 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/sharing-groups', [PlatformSharingGroupController::class, 'store']);
         Route::put('/sharing-groups/{sharingGroup}', [PlatformSharingGroupController::class, 'update']);
         Route::delete('/sharing-groups/{sharingGroup}', [PlatformSharingGroupController::class, 'destroy']);
+
+        // docs/adr.md ADR-069 #2 — cross-org usage report, date-range
+        // (not calendar-month enforcement). index() = every org's totals,
+        // show() = one org's per-agent drill-down, both pools.
+        Route::get('/usage-analytics', [PlatformUsageAnalyticsController::class, 'index']);
+        Route::get('/usage-analytics/{organization}', [PlatformUsageAnalyticsController::class, 'show']);
     });
 });

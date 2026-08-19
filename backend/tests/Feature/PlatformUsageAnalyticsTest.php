@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\Organization;
+use App\Models\RoleplaySession;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * docs/adr.md ADR-069 #2 — Platform Admin "Usage Analytics" page:
+ * cross-org date-range report (PlatformUsageAnalyticsController) plus the
+ * UsageService range-variant methods it's built on.
+ */
+class PlatformUsageAnalyticsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function platformAdmin(): User
+    {
+        return User::factory()->create([
+            'organization_id' => null,
+            'role' => 'platform_admin',
+            'status' => 'active',
+        ]);
+    }
+
+    private function agent(Organization $organization): User
+    {
+        return User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'agent',
+            'status' => 'active',
+        ]);
+    }
+
+    private function answeredMessage(Organization $organization, User $agent, array $overrides = []): Message
+    {
+        $conversation = Conversation::factory()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $agent->id,
+        ]);
+
+        return Message::factory()->create(array_merge([
+            'organization_id' => $organization->id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'response_status' => 'answered',
+        ], $overrides));
+    }
+
+    public function test_index_returns_every_organization_with_counts_in_range(): void
+    {
+        $admin = $this->platformAdmin();
+        $orgA = Organization::factory()->create(['name' => 'Org A']);
+        $orgB = Organization::factory()->create(['name' => 'Org B']);
+        $agentA = $this->agent($orgA);
+        $agentB = $this->agent($orgB);
+        $this->answeredMessage($orgA, $agentA);
+        $this->answeredMessage($orgA, $agentA);
+        $this->answeredMessage($orgB, $agentB);
+        RoleplaySession::factory()->create(['organization_id' => $orgB->id, 'agent_id' => $agentB->id]);
+
+        $response = $this->actingAs($admin)->getJson('/api/platform/usage-analytics')->assertOk();
+
+        $rows = collect($response->json('organizations'));
+        $this->assertSame(2, $rows->firstWhere('organization_id', $orgA->id)['chat_count']);
+        $this->assertSame(0, $rows->firstWhere('organization_id', $orgA->id)['roleplay_count']);
+        $this->assertSame(1, $rows->firstWhere('organization_id', $orgB->id)['chat_count']);
+        $this->assertSame(1, $rows->firstWhere('organization_id', $orgB->id)['roleplay_count']);
+    }
+
+    public function test_index_defaults_to_the_last_30_days_when_no_range_given(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $this->answeredMessage($organization, $agent, ['created_at' => now()->subDays(45)]);
+        $this->answeredMessage($organization, $agent, ['created_at' => now()->subDays(5)]);
+
+        $response = $this->actingAs($admin)->getJson('/api/platform/usage-analytics')->assertOk();
+
+        $row = collect($response->json('organizations'))->firstWhere('organization_id', $organization->id);
+        $this->assertSame(1, $row['chat_count']);
+    }
+
+    public function test_index_honors_an_explicit_date_range_spanning_a_calendar_month_boundary(): void
+    {
+        // The whole point of ADR-069 #2 — a trial org's window doesn't
+        // align to the 1st of the month, unlike UsageService's
+        // enforcement-side currentPeriodStart()/End().
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $inRange = now()->subDays(20);
+        $outOfRange = now()->subDays(40);
+        $this->answeredMessage($organization, $agent, ['created_at' => $inRange]);
+        $this->answeredMessage($organization, $agent, ['created_at' => $outOfRange]);
+
+        $response = $this->actingAs($admin)->getJson('/api/platform/usage-analytics?'.http_build_query([
+            'from' => now()->subDays(25)->toDateString(),
+            'to' => now()->toDateString(),
+        ]))->assertOk();
+
+        $row = collect($response->json('organizations'))->firstWhere('organization_id', $organization->id);
+        $this->assertSame(1, $row['chat_count']);
+    }
+
+    public function test_show_returns_per_agent_breakdown_for_one_organization(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $agentA = $this->agent($organization);
+        $agentB = $this->agent($organization);
+        $this->answeredMessage($organization, $agentA);
+        $this->answeredMessage($organization, $agentA);
+        $this->answeredMessage($organization, $agentB);
+
+        $response = $this->actingAs($admin)
+            ->getJson("/api/platform/usage-analytics/{$organization->id}")
+            ->assertOk();
+
+        $response->assertJsonPath('pools.chat.used', 3);
+        $users = collect($response->json('pools.chat.users'));
+        $this->assertSame(2, $users->firstWhere('agent_id', $agentA->id)['used']);
+        $this->assertSame(1, $users->firstWhere('agent_id', $agentB->id)['used']);
+    }
+
+    public function test_usage_analytics_is_not_reachable_by_a_leader(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = User::factory()->create([
+            'organization_id' => $organization->id,
+            'role' => 'leader',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($leader)->getJson('/api/platform/usage-analytics')->assertForbidden();
+    }
+}
