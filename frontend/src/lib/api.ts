@@ -2432,7 +2432,9 @@ export type SupportTicketSummary = {
   organization_id: number;
   subject: string;
   category: SupportTicketCategory;
-  priority: SupportTicketPriority;
+  // ADR-070 #7 (corrected) — founder-only triage/filter tool, never
+  // submitter-set. Starts null; the org-side UI never shows or edits this.
+  priority: SupportTicketPriority | null;
   status: SupportTicketStatus;
   created_at: string;
   creator: { id: number; name: string; email?: string; organization?: { id: number; name: string } } | null;
@@ -2472,7 +2474,6 @@ export async function getSupportTicket(id: number): Promise<SupportTicketDetail>
 export async function createSupportTicket(input: {
   subject: string;
   category?: SupportTicketCategory;
-  priority?: SupportTicketPriority;
   body: string;
   attachments?: NewSupportTicketAttachment[];
 }): Promise<SupportTicketDetail> {
@@ -2483,11 +2484,12 @@ export async function createSupportTicket(input: {
   return data.support_ticket;
 }
 
-// ADR-070 #5 — metadata only (subject/category/priority), creator-only,
-// any status. Status itself is never a param here — founder-only (#2).
+// ADR-070 #5 — metadata only (subject/category), creator-only, any status.
+// Status (founder-only, #2) and priority (founder-only, #7) are never
+// params here.
 export async function updateSupportTicket(
   id: number,
-  input: { subject?: string; category?: SupportTicketCategory; priority?: SupportTicketPriority }
+  input: { subject?: string; category?: SupportTicketCategory }
 ): Promise<SupportTicketSummary> {
   const data = await leaderFetch<{ support_ticket: SupportTicketSummary }>(`/api/support-tickets/${id}`, {
     method: "PUT",
@@ -2550,12 +2552,17 @@ export async function uploadSupportTicketAttachmentToR2(
 
 // Founder-side (/api/platform/support-tickets/*).
 export async function listPlatformSupportTickets(
-  filters: SupportTicketFilters & { category?: SupportTicketCategory; organization_id?: number } = {}
+  filters: SupportTicketFilters & {
+    category?: SupportTicketCategory;
+    organization_id?: number;
+    priority?: SupportTicketPriority;
+  } = {}
 ): Promise<{ tickets: Paginated<SupportTicketSummary>; counts: SupportTicketCounts }> {
   const query = new URLSearchParams();
   if (filters.group) query.set("group", filters.group);
   if (filters.category) query.set("category", filters.category);
   if (filters.organization_id) query.set("organization_id", String(filters.organization_id));
+  if (filters.priority) query.set("priority", filters.priority);
   const qs = query.toString();
   const data = await leaderFetch<{ support_tickets: Paginated<SupportTicketSummary>; counts: SupportTicketCounts }>(
     `/api/platform/support-tickets${qs ? `?${qs}` : ""}`
@@ -2581,6 +2588,18 @@ export async function updateSupportTicketStatus(id: number, status: SupportTicke
   const data = await leaderFetch<{ support_ticket: SupportTicketSummary }>(`/api/platform/support-tickets/${id}/status`, {
     method: "PUT",
     body: JSON.stringify({ status }),
+  });
+  return data.support_ticket;
+}
+
+// ADR-070 #7 (corrected) — founder-only triage/filter tool.
+export async function updateSupportTicketPriority(
+  id: number,
+  priority: SupportTicketPriority | null
+): Promise<SupportTicketSummary> {
+  const data = await leaderFetch<{ support_ticket: SupportTicketSummary }>(`/api/platform/support-tickets/${id}/priority`, {
+    method: "PUT",
+    body: JSON.stringify({ priority }),
   });
   return data.support_ticket;
 }

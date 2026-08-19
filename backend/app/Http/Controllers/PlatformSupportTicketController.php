@@ -37,6 +37,9 @@ class PlatformSupportTicketController extends Controller
         if ($organizationId = $request->query('organization_id')) {
             $query->where('organization_id', $organizationId);
         }
+        if ($priority = $request->query('priority')) {
+            $query->where('priority', $priority);
+        }
 
         return response()->json([
             'support_tickets' => $query->paginate(20),
@@ -99,6 +102,19 @@ class PlatformSupportTicketController extends Controller
         $data = $request->validate(['status' => ['required', Rule::in(['open', 'in_progress', 'on_hold', 'solved'])]]);
 
         $supportTicket->update(['status' => $data['status']]);
+
+        return response()->json(['support_ticket' => $supportTicket->fresh(['creator:id,name'])]);
+    }
+
+    /**
+     * ADR-070 #7 (corrected) — priority is founder-only, purely a triage/
+     * filter tool for the founder's own queue, never submitter-set.
+     */
+    public function updatePriority(Request $request, SupportTicket $supportTicket)
+    {
+        $data = $request->validate(['priority' => ['nullable', Rule::in(['low', 'medium', 'high'])]]);
+
+        $supportTicket->update(['priority' => $data['priority'] ?? null]);
 
         return response()->json(['support_ticket' => $supportTicket->fresh(['creator:id,name'])]);
     }

@@ -8,9 +8,9 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
 import Select from "@/components/form/Select";
-import { ApiError, SupportTicketCategory, SupportTicketPriority, createSupportTicket } from "@/lib/api";
+import { ApiError, SupportTicketCategory, createSupportTicket } from "@/lib/api";
 import { uploadSupportTicketAttachments } from "@/lib/supportTicketUpload";
-import { CATEGORY_LABEL, PRIORITY_LABEL } from "@/components/support/supportTicketDisplay";
+import { CATEGORY_LABEL } from "@/components/support/supportTicketDisplay";
 
 /**
  * docs/adr.md ADR-070 — the create-ticket form. First message IS the
@@ -28,7 +28,6 @@ export default function NewSupportTicketModal({
 }) {
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState<SupportTicketCategory>("bug");
-  const [priority, setPriority] = useState<SupportTicketPriority>("medium");
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,7 +36,6 @@ export default function NewSupportTicketModal({
   function reset() {
     setSubject("");
     setCategory("bug");
-    setPriority("medium");
     setBody("");
     setFiles([]);
     setError(null);
@@ -49,7 +47,7 @@ export default function NewSupportTicketModal({
     setError(null);
     try {
       const attachments = files.length > 0 ? await uploadSupportTicketAttachments(files) : undefined;
-      const ticket = await createSupportTicket({ subject: subject.trim(), category, priority, body: body.trim(), attachments });
+      const ticket = await createSupportTicket({ subject: subject.trim(), category, body: body.trim(), attachments });
       reset();
       onCreated(ticket.id);
     } catch (err) {
@@ -77,23 +75,13 @@ export default function NewSupportTicketModal({
           <Label>Subject</Label>
           <Input placeholder="e.g. Chat button isn't responding" value={subject} onChange={(e) => setSubject(e.target.value)} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <Label>Category</Label>
-            <Select
-              options={(Object.keys(CATEGORY_LABEL) as SupportTicketCategory[]).map((value) => ({ value, label: CATEGORY_LABEL[value] }))}
-              defaultValue={category}
-              onChange={(value) => setCategory(value as SupportTicketCategory)}
-            />
-          </div>
-          <div>
-            <Label>Priority</Label>
-            <Select
-              options={(Object.keys(PRIORITY_LABEL) as SupportTicketPriority[]).map((value) => ({ value, label: PRIORITY_LABEL[value] }))}
-              defaultValue={priority}
-              onChange={(value) => setPriority(value as SupportTicketPriority)}
-            />
-          </div>
+        <div>
+          <Label>Category</Label>
+          <Select
+            options={(Object.keys(CATEGORY_LABEL) as SupportTicketCategory[]).map((value) => ({ value, label: CATEGORY_LABEL[value] }))}
+            defaultValue={category}
+            onChange={(value) => setCategory(value as SupportTicketCategory)}
+          />
         </div>
         <div>
           <Label>What&apos;s going on?</Label>

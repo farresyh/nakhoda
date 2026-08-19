@@ -9,9 +9,9 @@ import Badge from "@/components/ui/badge/Badge";
 import StatCard from "@/components/common/StatCard";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Select from "@/components/form/Select";
-import { ApiError, SupportTicketCategory, SupportTicketCounts, SupportTicketSummary, listPlatformSupportTickets } from "@/lib/api";
+import { ApiError, SupportTicketCategory, SupportTicketCounts, SupportTicketPriority, SupportTicketSummary, listPlatformSupportTickets } from "@/lib/api";
 import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
-import { CATEGORY_LABEL, PRIORITY_BADGE, PRIORITY_LABEL, STATUS_BADGE, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
+import { CATEGORY_LABEL, PRIORITY_LABEL, STATUS_BADGE, STATUS_LABEL, priorityBadgeColor, priorityLabel } from "@/components/support/supportTicketDisplay";
 
 type Tab = "all" | "open" | "solved";
 
@@ -20,11 +20,14 @@ const INITIAL_DATA = { tickets: [] as SupportTicketSummary[], counts: { total: 0
 /**
  * docs/adr.md ADR-070 — founder-side, every org in one list. Cross-org by
  * construction (OrganizationScope no-ops for a platform_admin), same shape
- * as PlatformUsageAnalyticsManager's table pattern.
+ * as PlatformUsageAnalyticsManager's table pattern. Priority (#7, corrected)
+ * is purely a founder triage/filter tool — this is the one place it's ever
+ * shown or filterable, org-side never sees it.
  */
 export default function PlatformSupportTicketsManager() {
   const [tab, setTab] = useState<Tab>("all");
   const [category, setCategory] = useState<SupportTicketCategory | "">("");
+  const [priority, setPriority] = useState<SupportTicketPriority | "">("");
 
   const {
     data: { tickets, counts },
@@ -36,10 +39,11 @@ export default function PlatformSupportTicketsManager() {
       const result = await listPlatformSupportTickets({
         group: tab === "all" ? undefined : tab,
         category: category || undefined,
+        priority: priority || undefined,
       });
       return { tickets: result.tickets.data, counts: result.counts };
     },
-    [tab, category],
+    [tab, category, priority],
     INITIAL_DATA,
     (err) => (err instanceof ApiError ? err.message : "Unable to load support tickets.")
   );
@@ -79,6 +83,13 @@ export default function PlatformSupportTicketsManager() {
                 options={(Object.keys(CATEGORY_LABEL) as SupportTicketCategory[]).map((value) => ({ value, label: CATEGORY_LABEL[value] }))}
                 placeholder="All categories"
                 onChange={(value) => setCategory(value as SupportTicketCategory | "")}
+              />
+            </div>
+            <div className="w-44">
+              <Select
+                options={(Object.keys(PRIORITY_LABEL) as SupportTicketPriority[]).map((value) => ({ value, label: PRIORITY_LABEL[value] }))}
+                placeholder="All priorities"
+                onChange={(value) => setPriority(value as SupportTicketPriority | "")}
               />
             </div>
           </div>
@@ -138,7 +149,7 @@ export default function PlatformSupportTicketsManager() {
                       {CATEGORY_LABEL[ticket.category]}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                      <Badge size="sm" color={PRIORITY_BADGE[ticket.priority]}>{PRIORITY_LABEL[ticket.priority]}</Badge>
+                      <Badge size="sm" color={priorityBadgeColor(ticket.priority)}>{priorityLabel(ticket.priority)}</Badge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                       {new Date(ticket.created_at).toLocaleDateString()}
@@ -166,7 +177,7 @@ export default function PlatformSupportTicketsManager() {
           {tickets.map((ticket) => (
             <Link key={ticket.id} href={`/platform/support-tickets/${ticket.id}`} className="block rounded-lg border border-gray-200 p-4 dark:border-obsidian-outline-variant">
               <div className="flex items-start justify-between gap-3">
-                <Badge size="sm" color={PRIORITY_BADGE[ticket.priority]}>{PRIORITY_LABEL[ticket.priority]}</Badge>
+                <Badge size="sm" color={priorityBadgeColor(ticket.priority)}>{priorityLabel(ticket.priority)}</Badge>
                 <Badge size="sm" color={STATUS_BADGE[ticket.status]}>{STATUS_LABEL[ticket.status]}</Badge>
               </div>
               <p className="mt-2 line-clamp-2 font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{ticket.subject}</p>

@@ -13,14 +13,13 @@ import Select from "@/components/form/Select";
 import { Modal } from "@/components/ui/modal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import SupportTicketThread from "@/components/support/SupportTicketThread";
-import { CATEGORY_LABEL, PRIORITY_BADGE, PRIORITY_LABEL, STATUS_BADGE, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
+import { CATEGORY_LABEL, STATUS_BADGE, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
 import { uploadSupportTicketAttachments } from "@/lib/supportTicketUpload";
 import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
   SupportTicketCategory,
   SupportTicketDetail,
-  SupportTicketPriority,
   deleteSupportTicket,
   getSupportTicket,
   getSupportTicketAttachmentUrl,
@@ -122,10 +121,7 @@ export default function SupportTicketDetailClient({ ticketId }: { ticketId: numb
               #{ticket.id} · Reported by {ticket.creator?.name ?? "—"} · {new Date(ticket.created_at).toLocaleString()}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge size="sm" color={PRIORITY_BADGE[ticket.priority]}>{PRIORITY_LABEL[ticket.priority]}</Badge>
-            <Badge size="sm" color={STATUS_BADGE[ticket.status]}>{STATUS_LABEL[ticket.status]}</Badge>
-          </div>
+          <Badge size="sm" color={STATUS_BADGE[ticket.status]}>{STATUS_LABEL[ticket.status]}</Badge>
         </div>
         <p className="mt-2 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">{CATEGORY_LABEL[ticket.category]}</p>
 
@@ -219,7 +215,6 @@ function EditSupportTicketModal({
 }) {
   const [subject, setSubject] = useState(ticket.subject);
   const [category, setCategory] = useState<SupportTicketCategory>(ticket.category);
-  const [priority, setPriority] = useState<SupportTicketPriority>(ticket.priority);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -228,7 +223,7 @@ function EditSupportTicketModal({
     setIsSaving(true);
     setError(null);
     try {
-      await updateSupportTicket(ticket.id, { subject: subject.trim(), category, priority });
+      await updateSupportTicket(ticket.id, { subject: subject.trim(), category });
       onSaved();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to save changes.");
@@ -245,23 +240,13 @@ function EditSupportTicketModal({
           <Label>Subject</Label>
           <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <Label>Category</Label>
-            <Select
-              options={(Object.keys(CATEGORY_LABEL) as SupportTicketCategory[]).map((value) => ({ value, label: CATEGORY_LABEL[value] }))}
-              defaultValue={category}
-              onChange={(value) => setCategory(value as SupportTicketCategory)}
-            />
-          </div>
-          <div>
-            <Label>Priority</Label>
-            <Select
-              options={(Object.keys(PRIORITY_LABEL) as SupportTicketPriority[]).map((value) => ({ value, label: PRIORITY_LABEL[value] }))}
-              defaultValue={priority}
-              onChange={(value) => setPriority(value as SupportTicketPriority)}
-            />
-          </div>
+        <div>
+          <Label>Category</Label>
+          <Select
+            options={(Object.keys(CATEGORY_LABEL) as SupportTicketCategory[]).map((value) => ({ value, label: CATEGORY_LABEL[value] }))}
+            defaultValue={category}
+            onChange={(value) => setCategory(value as SupportTicketCategory)}
+          />
         </div>
         {error && <p className="text-theme-xs text-error-600 dark:text-error-400">{error}</p>}
         <div className="flex justify-end gap-3 pt-1">

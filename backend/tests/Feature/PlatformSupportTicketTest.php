@@ -30,7 +30,6 @@ class PlatformSupportTicketTest extends TestCase
             'created_by' => $creator->id,
             'subject' => 'Test ticket',
             'category' => 'bug',
-            'priority' => 'medium',
             'status' => $status,
         ]);
         $ticket->messages()->create(['organization_id' => $organization->id, 'author_id' => $creator->id, 'body' => 'Initial message']);
@@ -114,6 +113,27 @@ class PlatformSupportTicketTest extends TestCase
             ->getJson("/api/platform/support-tickets/{$ticket->id}/attachments/{$attachment->id}/download")
             ->assertOk()
             ->assertJsonStructure(['url']);
+    }
+
+    public function test_founder_can_set_priority_and_filter_the_list_by_it(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        $agent = User::factory()->create(['organization_id' => $organization->id, 'role' => 'agent', 'status' => 'active']);
+        $urgent = $this->ticket($organization, $agent);
+        $routine = $this->ticket($organization, $agent);
+
+        $this->actingAs($admin)
+            ->putJson("/api/platform/support-tickets/{$urgent->id}/priority", ['priority' => 'high'])
+            ->assertOk()
+            ->assertJsonPath('support_ticket.priority', 'high');
+        $this->assertNull($routine->fresh()->priority);
+
+        $response = $this->actingAs($admin)
+            ->getJson('/api/platform/support-tickets?priority=high')
+            ->assertOk();
+        $this->assertCount(1, $response->json('support_tickets.data'));
+        $this->assertSame($urgent->id, $response->json('support_tickets.data.0.id'));
     }
 
     public function test_support_ticket_routes_are_not_reachable_by_a_leader(): void

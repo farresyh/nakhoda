@@ -51,6 +51,8 @@ class SupportTicketTest extends TestCase
         $agent = $this->agent($organization);
         $admin = $this->platformAdmin();
 
+        // priority deliberately sent by the submitter anyway (ADR-070 #7,
+        // corrected) — must be silently ignored, not just absent from the UI.
         $response = $this->actingAs($agent)->postJson('/api/support-tickets', [
             'subject' => 'Chat button tak jalan',
             'category' => 'bug',
@@ -59,12 +61,13 @@ class SupportTicketTest extends TestCase
         ])->assertCreated();
 
         $ticketId = $response->json('support_ticket.id');
+        $this->assertNull($response->json('support_ticket.priority'));
         $this->assertDatabaseHas('support_tickets', [
             'id' => $ticketId,
             'organization_id' => $organization->id,
             'created_by' => $agent->id,
             'category' => 'bug',
-            'priority' => 'high',
+            'priority' => null,
             'status' => 'open',
         ]);
         $this->assertDatabaseHas('support_ticket_messages', [
@@ -150,19 +153,27 @@ class SupportTicketTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_creator_can_edit_ticket_metadata_but_not_status(): void
+    public function test_creator_can_edit_subject_and_category_but_not_status_or_priority(): void
     {
         $organization = Organization::factory()->create();
         $agent = $this->agent($organization);
         $ticket = $this->createTicket($organization, $agent);
 
+        // status and priority deliberately sent anyway (ADR-070 #2/#7) —
+        // both founder-only, must be silently ignored here.
         $response = $this->actingAs($agent)
-            ->putJson("/api/support-tickets/{$ticket->id}", ['subject' => 'Tajuk baharu', 'priority' => 'low'])
+            ->putJson("/api/support-tickets/{$ticket->id}", [
+                'subject' => 'Tajuk baharu',
+                'category' => 'feature_request',
+                'status' => 'solved',
+                'priority' => 'low',
+            ])
             ->assertOk();
 
         $this->assertSame('Tajuk baharu', $response->json('support_ticket.subject'));
-        $this->assertSame('low', $response->json('support_ticket.priority'));
+        $this->assertSame('feature_request', $response->json('support_ticket.category'));
         $this->assertSame('open', $response->json('support_ticket.status'));
+        $this->assertNull($response->json('support_ticket.priority'));
     }
 
     public function test_creator_can_delete_ticket_only_while_status_is_open(): void
@@ -262,7 +273,6 @@ class SupportTicketTest extends TestCase
             'created_by' => $creator->id,
             'subject' => 'Test ticket',
             'category' => 'bug',
-            'priority' => 'medium',
             'status' => $status,
         ]);
 

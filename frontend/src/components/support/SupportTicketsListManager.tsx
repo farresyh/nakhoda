@@ -13,7 +13,7 @@ import Button from "@/components/ui/button/Button";
 import { ApiError, SupportTicketCounts, SupportTicketSummary, listSupportTickets } from "@/lib/api";
 import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
 import NewSupportTicketModal from "@/components/support/NewSupportTicketModal";
-import { CATEGORY_LABEL, PRIORITY_BADGE, PRIORITY_LABEL, STATUS_BADGE, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
+import { CATEGORY_LABEL, STATUS_BADGE, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
 
 type Tab = "all" | "open" | "solved";
 
@@ -103,9 +103,6 @@ export default function SupportTicketsListManager() {
                     Category
                   </TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                    Priority
-                  </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                     Created
                   </TableCell>
                   <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
@@ -114,7 +111,7 @@ export default function SupportTicketsListManager() {
                 </TableRow>
               </TableHeader>
               <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
-                {isLoading && <TableSkeletonRows columns={5} />}
+                {isLoading && <TableSkeletonRows columns={4} />}
                 {!isLoading && tickets.length === 0 && (
                   <TableRow>
                     <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
@@ -131,11 +128,6 @@ export default function SupportTicketsListManager() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                       {CATEGORY_LABEL[ticket.category]}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                      <Badge size="sm" color={PRIORITY_BADGE[ticket.priority]}>
-                        {PRIORITY_LABEL[ticket.priority]}
-                      </Badge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
                       {new Date(ticket.created_at).toLocaleDateString()}
@@ -165,10 +157,7 @@ export default function SupportTicketsListManager() {
           )}
           {tickets.map((ticket) => (
             <Link key={ticket.id} href={`/support/${ticket.id}`} className="block rounded-lg border border-gray-200 p-4 dark:border-obsidian-outline-variant">
-              <div className="flex items-start justify-between gap-3">
-                <Badge size="sm" color={PRIORITY_BADGE[ticket.priority]}>
-                  {PRIORITY_LABEL[ticket.priority]}
-                </Badge>
+              <div className="flex items-start justify-end gap-3">
                 <Badge size="sm" color={STATUS_BADGE[ticket.status]}>
                   {STATUS_LABEL[ticket.status]}
                 </Badge>

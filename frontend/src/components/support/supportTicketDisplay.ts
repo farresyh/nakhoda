@@ -34,6 +34,17 @@ export const PRIORITY_LABEL: Record<SupportTicketPriority, string> = {
   high: "High",
 };
 
+// ADR-070 #7 (corrected) — priority is founder-only and starts unset;
+// these two wrap the Records above for the platform-side badge, which is
+// the only place priority ever renders as null.
+export function priorityLabel(priority: SupportTicketPriority | null): string {
+  return priority ? PRIORITY_LABEL[priority] : "Unset";
+}
+
+export function priorityBadgeColor(priority: SupportTicketPriority | null): "light" | "success" | "warning" | "info" | "error" | "primary" {
+  return priority ? PRIORITY_BADGE[priority] : "light";
+}
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;

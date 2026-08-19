@@ -373,6 +373,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/support-tickets/{supportTicket}', [PlatformSupportTicketController::class, 'show']);
         Route::post('/support-tickets/{supportTicket}/messages', [PlatformSupportTicketController::class, 'storeMessage']);
         Route::put('/support-tickets/{supportTicket}/status', [PlatformSupportTicketController::class, 'updateStatus']);
+        Route::put('/support-tickets/{supportTicket}/priority', [PlatformSupportTicketController::class, 'updatePriority']);
         Route::get('/support-tickets/{supportTicket}/attachments/{attachment}/download', [PlatformSupportTicketController::class, 'downloadAttachment']);
     });
 });

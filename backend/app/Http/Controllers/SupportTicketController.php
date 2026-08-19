@@ -64,7 +64,6 @@ class SupportTicketController extends Controller
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:255'],
             'category' => ['nullable', Rule::in(['bug', 'feature_request', 'other'])],
-            'priority' => ['nullable', Rule::in(['low', 'medium', 'high'])],
             'body' => ['required', 'string'],
             'attachments' => ['nullable', 'array', 'max:5'],
             'attachments.*.object_key' => ['required', 'string', 'starts_with:support-tickets/'],
@@ -75,11 +74,12 @@ class SupportTicketController extends Controller
 
         $this->assertOwnedAttachmentKeys($request, $data['attachments'] ?? []);
 
+        // ADR-070 #7 (corrected) — priority is a platform_admin-only
+        // triage/filter tool, never submitter-set. Starts unset (null).
         $ticket = SupportTicket::create([
             'created_by' => $request->user()->id,
             'subject' => $data['subject'],
             'category' => $data['category'] ?? 'other',
-            'priority' => $data['priority'] ?? 'medium',
         ]);
 
         $this->createMessage($ticket, $request->user()->id, $data['body'], $data['attachments'] ?? []);
@@ -98,7 +98,7 @@ class SupportTicketController extends Controller
 
     /**
      * ADR-070 #5 — metadata only, creator-only, any status. No touching
-     * `status` here (founder-only, #2).
+     * `status` (founder-only, #2) or `priority` (founder-only, #7) here.
      */
     public function update(Request $request, SupportTicket $supportTicket)
     {
@@ -107,7 +107,6 @@ class SupportTicketController extends Controller
         $data = $request->validate([
             'subject' => ['sometimes', 'string', 'max:255'],
             'category' => ['sometimes', Rule::in(['bug', 'feature_request', 'other'])],
-            'priority' => ['sometimes', Rule::in(['low', 'medium', 'high'])],
         ]);
 
         $supportTicket->update($data);

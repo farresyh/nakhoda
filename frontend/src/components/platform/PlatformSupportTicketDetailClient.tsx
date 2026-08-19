@@ -3,23 +3,29 @@
 import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import TextArea from "@/components/form/input/TextArea";
 import Label from "@/components/form/Label";
 import Select from "@/components/form/Select";
 import SupportTicketThread from "@/components/support/SupportTicketThread";
-import { CATEGORY_LABEL, PRIORITY_BADGE, PRIORITY_LABEL, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
+import { CATEGORY_LABEL, PRIORITY_LABEL, STATUS_LABEL } from "@/components/support/supportTicketDisplay";
 import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
   SupportTicketDetail,
+  SupportTicketPriority,
   SupportTicketStatus,
   getPlatformSupportTicket,
   getPlatformSupportTicketAttachmentUrl,
   replyPlatformSupportTicket,
+  updateSupportTicketPriority,
   updateSupportTicketStatus,
 } from "@/lib/api";
+
+const PRIORITY_OPTIONS = [
+  { value: "unset", label: "Unset" },
+  ...(Object.keys(PRIORITY_LABEL) as SupportTicketPriority[]).map((value) => ({ value, label: PRIORITY_LABEL[value] })),
+];
 
 /**
  * docs/adr.md ADR-070 #2/#3 — the one place status actually changes. A
@@ -78,6 +84,18 @@ export default function PlatformSupportTicketDetailClient({ ticketId }: { ticket
     }
   }
 
+  const [isUpdatingPriority, setIsUpdatingPriority] = useState(false);
+
+  async function handlePriorityChange(value: string) {
+    setIsUpdatingPriority(true);
+    try {
+      const updated = await updateSupportTicketPriority(ticketId, value === "unset" ? null : (value as SupportTicketPriority));
+      setTicket((prev) => (prev ? { ...prev, priority: updated.priority } : prev));
+    } finally {
+      setIsUpdatingPriority(false);
+    }
+  }
+
   async function handleOpenAttachment(attachmentId: number) {
     const url = await getPlatformSupportTicketAttachmentUrl(ticketId, attachmentId);
     window.open(url, "_blank", "noopener,noreferrer");
@@ -102,26 +120,34 @@ export default function PlatformSupportTicketDetailClient({ ticketId }: { ticket
       </Link>
 
       <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-800 dark:text-obsidian-on-surface">{ticket.subject}</h2>
-            <p className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
-              #{ticket.id} · {ticket.creator?.organization?.name ?? "—"} · {ticket.creator?.name ?? "—"} ({ticket.creator?.email ?? "—"}) ·{" "}
-              {new Date(ticket.created_at).toLocaleString()}
-            </p>
-          </div>
-          <Badge size="sm" color={PRIORITY_BADGE[ticket.priority]}>{PRIORITY_LABEL[ticket.priority]}</Badge>
+        <div>
+          <h2 className="text-xl font-semibold text-gray-800 dark:text-obsidian-on-surface">{ticket.subject}</h2>
+          <p className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+            #{ticket.id} · {ticket.creator?.organization?.name ?? "—"} · {ticket.creator?.name ?? "—"} ({ticket.creator?.email ?? "—"}) ·{" "}
+            {new Date(ticket.created_at).toLocaleString()}
+          </p>
         </div>
         <p className="mt-2 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">{CATEGORY_LABEL[ticket.category]}</p>
 
-        <div className="mt-4 w-52">
-          <Label>Status</Label>
-          <Select
-            options={(Object.keys(STATUS_LABEL) as SupportTicketStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }))}
-            defaultValue={ticket.status}
-            onChange={handleStatusChange}
-            className={isUpdatingStatus ? "opacity-50" : ""}
-          />
+        <div className="mt-4 flex flex-wrap gap-4">
+          <div className="w-52">
+            <Label>Status</Label>
+            <Select
+              options={(Object.keys(STATUS_LABEL) as SupportTicketStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }))}
+              defaultValue={ticket.status}
+              onChange={handleStatusChange}
+              className={isUpdatingStatus ? "opacity-50" : ""}
+            />
+          </div>
+          <div className="w-52">
+            <Label>Priority</Label>
+            <Select
+              options={PRIORITY_OPTIONS}
+              defaultValue={ticket.priority ?? "unset"}
+              onChange={handlePriorityChange}
+              className={isUpdatingPriority ? "opacity-50" : ""}
+            />
+          </div>
         </div>
       </div>
 
