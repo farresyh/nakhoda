@@ -5,7 +5,7 @@ import {
   GridIcon,
   UserCircleIcon,
 } from "../icons/index";
-import { Calculator, Drama, Gauge, Scale, Settings, Users } from "lucide-react";
+import { Calculator, Drama, Gauge, LifeBuoy, Scale, Settings, Users } from "lucide-react";
 
 // Plain data module (no "use client") — imported by both the client-side
 // nav shell (AppSidebar/BottomTabBar/MoreSheet) and server-component pages
@@ -129,6 +129,13 @@ export const navItems: NavItem[] = [
     name: "Settings",
     path: "/leader/settings",
     leaderOnly: true,
+  },
+  {
+    icon: <LifeBuoy size={20} />,
+    // docs/adr.md ADR-070 — agent+leader accessible (no leaderOnly), visibility
+    // split (own tickets vs org-wide) is enforced server-side, not here.
+    name: "Support",
+    path: "/support",
   },
   {
     icon: <UserCircleIcon />,
