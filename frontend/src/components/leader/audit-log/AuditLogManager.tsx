@@ -23,6 +23,7 @@ import {
   listAgents,
   listLeaders,
 } from "@/lib/api";
+import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
 
 // Best-effort, readable label per auditable model — falls back to a plain
 // "#{id}" when the target was deleted or has none of these fields.
@@ -39,14 +40,15 @@ function actionColor(action: string): "success" | "warning" | "error" | "light" 
   return "light";
 }
 
+const INITIAL_DATA = {
+  logs: [] as AuditLogEntry[],
+  lastPage: 1,
+  filters: { actions: [], entity_types: [] } as AuditLogFilters,
+};
+
 export default function AuditLogManager() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-  const [filters, setFilters] = useState<AuditLogFilters>({ actions: [], entity_types: [] });
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [page, setPage] = useState(1);
-  const [lastPage, setLastPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const [actionFilter, setActionFilter] = useState("");
   const [entityTypeFilter, setEntityTypeFilter] = useState("");
@@ -60,28 +62,25 @@ export default function AuditLogManager() {
       .catch(() => setUsers([]));
   }, []);
 
-  useEffect(() => {
-    async function load() {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const { audit_logs, filters } = await getAuditLog({
-          page,
-          action: actionFilter || undefined,
-          entity_type: entityTypeFilter || undefined,
-          user_id: userFilter ? Number(userFilter) : undefined,
-        });
-        setLogs(audit_logs.data);
-        setLastPage(audit_logs.last_page);
-        setFilters(filters);
-      } catch (err) {
-        setError(err instanceof ApiError ? err.message : "Unable to load the audit log.");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    load();
-  }, [page, actionFilter, entityTypeFilter, userFilter]);
+  const {
+    data: { logs, lastPage, filters },
+    isLoading,
+    isRefetching,
+    error,
+  } = useStaleWhileRefetch(
+    async () => {
+      const { audit_logs, filters } = await getAuditLog({
+        page,
+        action: actionFilter || undefined,
+        entity_type: entityTypeFilter || undefined,
+        user_id: userFilter ? Number(userFilter) : undefined,
+      });
+      return { logs: audit_logs.data, lastPage: audit_logs.last_page, filters };
+    },
+    [page, actionFilter, entityTypeFilter, userFilter],
+    INITIAL_DATA,
+    (err) => (err instanceof ApiError ? err.message : "Unable to load the audit log.")
+  );
 
   function resetToFirstPage(setter: (value: string) => void) {
     return (value: string) => {
@@ -123,8 +122,8 @@ export default function AuditLogManager() {
       )}
 
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        {/* Desktop/tablet: table. */}
-        <div className="hidden md:block">
+        {/* Desktop/tablet: table. ADR-067: lg:1024px split-point, not md:768px. */}
+        <div className="hidden lg:block">
           <DataTableContainer bordered={false}>
             <Table>
               <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -135,7 +134,7 @@ export default function AuditLogManager() {
                   <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">Entity</TableCell>
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
                 {isLoading && <TableSkeletonRows columns={4} />}
                 {!isLoading && logs.length === 0 && (
                   <TableRow>
@@ -168,8 +167,8 @@ export default function AuditLogManager() {
           </DataTableContainer>
         </div>
 
-        {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-        <div className="space-y-3 p-4 md:hidden">
+        {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+        <div className={`space-y-3 p-4 lg:hidden ${isRefetching ? "opacity-60" : ""}`}>
           {isLoading &&
             Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 dark:border-obsidian-outline-variant" />

@@ -17,6 +17,7 @@ import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
+import IconActionButton from "@/components/common/IconActionButton";
 import { ArrowDownIcon, ArrowUpIcon, EyeIcon, PencilIcon, PlusIcon } from "@/icons";
 import {
   ApiError,
@@ -141,7 +142,8 @@ export default function KnowledgeCategoriesManager() {
         </div>
       )}
 
-      <div className="hidden md:block">
+      {/* ADR-067: lg:1024px split-point, not md:768px. */}
+      <div className="hidden lg:block">
         <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -176,22 +178,18 @@ export default function KnowledgeCategoriesManager() {
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     {!isShared && (
                       <div className="flex items-center gap-1">
-                        <button
+                        <IconActionButton
                           onClick={() => move(index, -1)}
                           disabled={index === 0 || pendingId === category.id}
-                          className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
-                          title="Move up"
-                        >
-                          <ArrowUpIcon />
-                        </button>
-                        <button
+                          icon={<ArrowUpIcon />}
+                          label="Move up"
+                        />
+                        <IconActionButton
                           onClick={() => move(index, 1)}
                           disabled={index === categories.length - 1 || pendingId === category.id}
-                          className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
-                          title="Move down"
-                        >
-                          <ArrowDownIcon />
-                        </button>
+                          icon={<ArrowDownIcon />}
+                          label="Move down"
+                        />
                       </div>
                     )}
                   </TableCell>
@@ -217,22 +215,19 @@ export default function KnowledgeCategoriesManager() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     {isShared ? (
-                      <button
+                      <IconActionButton
                         onClick={() => openEditModal(category, true)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                        title="View (read-only — owned by another organization in your sharing group)"
-                      >
-                        <EyeIcon className="size-4" /> View
-                      </button>
+                        icon={<EyeIcon className="size-4" />}
+                        label="View (read-only — owned by another organization in your sharing group)"
+                        showLabel
+                      />
                     ) : (
                       <div className="flex items-center gap-3">
-                        <button
+                        <IconActionButton
                           onClick={() => openEditModal(category)}
-                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
-                          title="Edit"
-                        >
-                          <PencilIcon />
-                        </button>
+                          icon={<PencilIcon className="size-4" />}
+                          label="Edit"
+                        />
                         <button
                           onClick={() => toggleStatus(category)}
                           disabled={pendingId === category.id}
@@ -251,8 +246,8 @@ export default function KnowledgeCategoriesManager() {
         </DataTableContainer>
       </div>
 
-      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+      <div className="space-y-3 lg:hidden">
         {isLoading &&
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
@@ -289,40 +284,35 @@ export default function KnowledgeCategoriesManager() {
               )}
               <div className="mt-3 flex items-center justify-between gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
                 {isShared ? (
-                  <button
+                  <IconActionButton
                     onClick={() => openEditModal(category, true)}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                    title="View (read-only — owned by another organization in your sharing group)"
-                  >
-                    <EyeIcon className="size-4" /> View
-                  </button>
+                    icon={<EyeIcon className="size-4" />}
+                    label="View (read-only — owned by another organization in your sharing group)"
+                    showLabel
+                  />
                 ) : (
                   <>
-                    <div className="flex items-center gap-3">
-                      <button
+                    <div className="flex items-center gap-1">
+                      <IconActionButton
                         onClick={() => move(index, -1)}
                         disabled={index === 0 || pendingId === category.id}
-                        className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
-                        title="Move up"
-                      >
-                        <ArrowUpIcon />
-                      </button>
-                      <button
+                        icon={<ArrowUpIcon />}
+                        label="Move up"
+                      />
+                      <IconActionButton
                         onClick={() => move(index, 1)}
                         disabled={index === categories.length - 1 || pendingId === category.id}
-                        className="text-gray-400 hover:text-brand-800 dark:hover:text-brand-500 disabled:opacity-30"
-                        title="Move down"
-                      >
-                        <ArrowDownIcon />
-                      </button>
+                        icon={<ArrowDownIcon />}
+                        label="Move down"
+                      />
                     </div>
                     <div className="flex items-center gap-4">
-                      <button
+                      <IconActionButton
                         onClick={() => openEditModal(category)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                      >
-                        <PencilIcon className="size-4" /> Edit
-                      </button>
+                        icon={<PencilIcon className="size-4" />}
+                        label="Edit"
+                        showLabel
+                      />
                       <button
                         onClick={() => toggleStatus(category)}
                         disabled={pendingId === category.id}

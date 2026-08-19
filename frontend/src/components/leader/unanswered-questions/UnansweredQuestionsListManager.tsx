@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Table,
@@ -23,6 +23,7 @@ import {
   UnansweredQuestionSummary,
   listUnansweredQuestions,
 } from "@/lib/api";
+import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
 
 const STATUS_BADGE: Record<UnansweredQuestionStatus, "light" | "success" | "warning" | "info" | "error" | "primary"> = {
   pending_review: "warning",
@@ -49,37 +50,30 @@ const QUEUE_STORAGE_KEY = "uq-queue";
 
 type Tab = "all" | "pending" | "resolved";
 
+const INITIAL_DATA = { questions: [] as UnansweredQuestionSummary[], counts: { total: 0, pending: 0, resolved: 0 } as UnansweredQuestionCounts };
+
 export default function UnansweredQuestionsListManager() {
-  const [questions, setQuestions] = useState<UnansweredQuestionSummary[]>([]);
-  const [counts, setCounts] = useState<UnansweredQuestionCounts>({ total: 0, pending: 0, resolved: 0 });
-  const [isLoading, setIsLoading] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<Tab>("all");
 
-  async function refresh() {
-    setIsLoading(true);
-    setListError(null);
-    try {
+  const {
+    data: { questions, counts },
+    isLoading,
+    isRefetching,
+    error: listError,
+  } = useStaleWhileRefetch(
+    async () => {
       const result = await listUnansweredQuestions({
         search: search || undefined,
         group: tab === "all" ? undefined : tab,
       });
-      setQuestions(result.questions.data);
-      setCounts(result.counts);
       sessionStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(result.questions.data.map((q) => q.id)));
-    } catch (err) {
-      setListError(err instanceof ApiError ? err.message : "Unable to load unanswered questions.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    const timeout = setTimeout(refresh, 250);
-    return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, tab]);
+      return { questions: result.questions.data, counts: result.counts };
+    },
+    [search, tab],
+    INITIAL_DATA,
+    (err) => (err instanceof ApiError ? err.message : "Unable to load unanswered questions.")
+  );
 
   return (
     <div className="space-y-4">
@@ -123,8 +117,8 @@ export default function UnansweredQuestionsListManager() {
           </div>
         )}
 
-        {/* Desktop/tablet: table. */}
-        <div className="hidden md:block">
+        {/* Desktop/tablet: table. ADR-067: lg:1024px split-point, not md:768px. */}
+        <div className="hidden lg:block">
           <DataTableContainer bordered={false}>
             <Table>
               <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -149,7 +143,7 @@ export default function UnansweredQuestionsListManager() {
                   </TableCell>
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
                 {isLoading && <TableSkeletonRows columns={6} />}
                 {!isLoading && questions.length === 0 && (
                   <TableRow>
@@ -195,8 +189,8 @@ export default function UnansweredQuestionsListManager() {
           </DataTableContainer>
         </div>
 
-        {/* Mobile: stacked cards (default pattern from here on, see MASTER.md §11). */}
-        <div className="space-y-3 p-4 md:hidden">
+        {/* Card view below lg:1024px (ADR-067), default pattern from here on, see MASTER.md §11. */}
+        <div className={`space-y-3 p-4 lg:hidden ${isRefetching ? "opacity-60" : ""}`}>
           {isLoading &&
             Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 dark:border-obsidian-outline-variant" />
