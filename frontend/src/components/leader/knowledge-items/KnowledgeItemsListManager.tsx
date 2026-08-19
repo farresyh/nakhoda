@@ -12,6 +12,7 @@ import {
 import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer from "@/components/common/DataTableContainer";
 import IconActionButton from "@/components/common/IconActionButton";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
@@ -49,6 +50,7 @@ export default function KnowledgeItemsListManager() {
   const [status, setStatus] = useState<string>("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<KnowledgeItem | null>(null);
 
   const {
     data: items,
@@ -69,8 +71,9 @@ export default function KnowledgeItemsListManager() {
     (err) => errorMessage(err, "Unable to load knowledge items.")
   );
 
-  async function handleDelete(item: KnowledgeItem) {
-    if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
+  async function handleDelete() {
+    if (!confirmDeleteItem) return;
+    const item = confirmDeleteItem;
     setPendingDeleteId(item.id);
     setDeleteError(null);
     try {
@@ -80,6 +83,7 @@ export default function KnowledgeItemsListManager() {
       setDeleteError(errorMessage(err, "Unable to delete this item."));
     } finally {
       setPendingDeleteId(null);
+      setConfirmDeleteItem(null);
     }
   }
 
@@ -196,7 +200,7 @@ export default function KnowledgeItemsListManager() {
                         />
                         {item.current_version_id === null && (
                           <IconActionButton
-                            onClick={() => handleDelete(item)}
+                            onClick={() => setConfirmDeleteItem(item)}
                             disabled={pendingDeleteId === item.id}
                             icon={<TrashBinIcon className="size-4" />}
                             label="Delete (only available for items never published)"
@@ -266,7 +270,7 @@ export default function KnowledgeItemsListManager() {
                     />
                     {item.current_version_id === null && (
                       <IconActionButton
-                        onClick={() => handleDelete(item)}
+                        onClick={() => setConfirmDeleteItem(item)}
                         disabled={pendingDeleteId === item.id}
                         icon={<TrashBinIcon className="size-4" />}
                         label="Delete"
@@ -281,6 +285,16 @@ export default function KnowledgeItemsListManager() {
           );
         })}
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmDeleteItem !== null}
+        title="Delete knowledge item"
+        message={`Delete "${confirmDeleteItem?.title}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        isConfirming={pendingDeleteId === confirmDeleteItem?.id}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDeleteItem(null)}
+      />
     </div>
   );
 }

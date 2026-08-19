@@ -1787,7 +1787,7 @@ Founder confirm ni bukan bug — `AgentController`'s docblock sendiri dah label 
 
 ## ADR-066: List-manager UI standard app-wide — breakpoint iPad, stale-while-refetch, touch-target/a11y icon-action
 
-**Status:** Accepted — **design-lock sahaja, belum dibina** (2026-08-19).
+**Status:** Accepted — **dibina + verified (2026-08-19, PR #19/#20/#21, 3 PR merged, `docs/progress.md` follow-up #21-#23)**: split-point `lg:1024px` (ADR-067), `useStaleWhileRefetch` hook, dan `IconActionButton` (aria-label + 44px tap target) di-roll out merentas semua 17 fail dikenalpasti — 10 leader-portal, 7 agent-facing/platform-console (2 platform-console fail reviewed manual, tiada local platform-admin seed account untuk live-verify). **Baki belum dibina**: sticky table column (§9 `design-system/MASTER.md`, P1). `window.confirm`→Modal (P3, critique finding berasingan, bukan sebahagian Decision ADR ni) dah dibina berasingan — lihat `docs/progress.md`.
 
 **Konteks:** Founder reported UI/UX terasa "card terlalu besar/tak praktikal" dan "motion tak bagus, buat rasa website lambat" pada panel (Agent Portal + Leader/Admin Portal, satu Next.js app, ADR-010). Skill `impeccable` dijalankan (3 sub-agent parallel: design-review critique, detector+browser-evidence critique, technical audit) atas satu representative page dulu, `leader/knowledge-items` (`KnowledgeItemsListManager.tsx`) — skor 21/40 heuristic (Acceptable), 15/20 technical audit (Good). Punca akar dua keluhan founder **bukan** apa yang dijangka:
 
@@ -1823,7 +1823,7 @@ Founder confirm (grilling ringkas): keputusan ini scope **app-wide, satu ADR** �
 
 ## ADR-067: Card/table split-point dikunci `lg:1024px` (bukan `md:768px`) — implementation-detail correction ADR-066 #1, evidence device-viewport sebenar
 
-**Status:** Accepted — **design-lock sahaja, belum dibina** (2026-08-19).
+**Status:** Accepted — **dibina + verified (2026-08-19, PR #19/#20/#21)**: `lg:hidden`/`lg:block` split-point applied merentas semua 17 fail ADR-066, `Button.tsx`'s `icon-sm`/`icon-md` size variant reused untuk icon-action touch-target. Verified live iPad Air portrait (820px) — card view render betul kat 16/17 fail (platform-console 2 fail reviewed manual sahaja).
 
 **Konteks:** Sebelum mula build ADR-066, `design-system/MASTER.md` dibaca (patut dibaca dulu sebelum draft ADR-066, terlepas — dicatat sebagai proses-gap, bukan kod-gap). Jumpa dua fakta locked sedia ada yang ADR-066 #1's wording ("custom breakpoint token untuk iPad") berisiko langgar:
 

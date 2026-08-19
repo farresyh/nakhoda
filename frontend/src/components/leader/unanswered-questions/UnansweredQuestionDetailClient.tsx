@@ -7,6 +7,7 @@ import Button from "@/components/ui/button/Button";
 import AvatarText from "@/components/ui/avatar/AvatarText";
 import Select from "@/components/form/Select";
 import ResolveQuestionForm from "./ResolveQuestionForm";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ChevronLeftIcon } from "@/icons";
 import {
   ApiError,
@@ -57,6 +58,7 @@ export default function UnansweredQuestionDetailClient({ questionId }: { questio
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isActing, setIsActing] = useState(false);
+  const [confirmReject, setConfirmReject] = useState(false);
 
   const load = useCallback(() => {
     return getUnansweredQuestion(questionId)
@@ -113,7 +115,7 @@ export default function UnansweredQuestionDetailClient({ questionId }: { questio
   }
 
   async function handleReject() {
-    if (!window.confirm("Reject this question? The agent will not be notified.")) return;
+    setConfirmReject(false);
     setActionError(null);
     setIsActing(true);
     try {
@@ -307,12 +309,22 @@ export default function UnansweredQuestionDetailClient({ questionId }: { questio
               defaultValue={question.assigned_to ? String(question.assigned_to.id) : ""}
               onChange={handleAssign}
             />
-            <Button size="sm" variant="outline" className="w-full" onClick={handleReject} disabled={isActing}>
+            <Button size="sm" variant="outline" className="w-full" onClick={() => setConfirmReject(true)} disabled={isActing}>
               Reject
             </Button>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmReject}
+        title="Reject question"
+        message="Reject this question? The agent will not be notified."
+        confirmLabel="Reject"
+        isConfirming={isActing}
+        onConfirm={handleReject}
+        onCancel={() => setConfirmReject(false)}
+      />
     </div>
   );
 }
