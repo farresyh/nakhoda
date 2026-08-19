@@ -7,6 +7,7 @@ import { runGatekeeper } from "@/lib/chat/gatekeeper";
 import { reRankChunks } from "@/lib/chat/reRanker";
 import { retryWithJitter } from "@/lib/chat/reliability";
 import { generateConversationTitle } from "@/lib/chat/titleGeneration";
+import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 
@@ -346,6 +347,27 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       );
     } catch (error) {
       console.error("[llm/chat] failed to persist the streamed answer after all retries", error);
+    }
+  });
+
+  // docs/adr.md ADR-069 #4 — its own isolated try/catch, independent of the
+  // message-persistence after() above: a usage-log failure must never be
+  // conflated with (or block) persisting the actual answer.
+  after(async () => {
+    try {
+      const usage = await result.usage;
+      await retryWithJitter(() =>
+        recordLlmUsage(request, {
+          provider: "deepseek",
+          model: "deepseek-chat",
+          purpose: "chat",
+          prompt_tokens: usage.inputTokens,
+          cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+          completion_tokens: usage.outputTokens,
+        })
+      );
+    } catch (error) {
+      console.error("[llm/chat] failed to record llm usage", error);
     }
   });
 

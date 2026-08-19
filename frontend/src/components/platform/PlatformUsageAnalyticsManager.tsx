@@ -25,6 +25,13 @@ import {
 
 const TIER_LABELS: Record<string, string> = { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", custom: "Unlimited" };
 
+// docs/adr.md ADR-069 #5 — an estimate can be a fraction of a cent at this
+// call volume; a plain 2-decimal currency formatter would round everything
+// under a cent down to "$0.00" and make the column useless.
+function formatUsd(amount: number): string {
+  return `$${amount.toFixed(amount < 1 ? 4 : 2)}`;
+}
+
 // docs/adr.md ADR-069 #2 — date-range report, deliberately NOT the
 // calendar-month window UsageService's quota-enforcement side uses (a
 // trial org's window starts mid-month, not the 1st). "Applied" range is
@@ -140,16 +147,22 @@ export default function PlatformUsageAnalyticsManager() {
                 <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
                   Role-play
                 </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Tokens
+                </TableCell>
+                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
+                  Est. Cost
+                </TableCell>
                 <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
                   {""}
                 </TableCell>
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={5} />}
+              {isLoading && <TableSkeletonRows columns={7} />}
               {!isLoading && rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  <TableCell colSpan={7} className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No organizations yet.
                   </TableCell>
                 </TableRow>
@@ -170,6 +183,12 @@ export default function PlatformUsageAnalyticsManager() {
                     <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                       {row.roleplay_count.toLocaleString()}
                     </TableCell>
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                      {row.total_tokens.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                      {formatUsd(row.estimated_cost_usd)}
+                    </TableCell>
                     <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
                       <ChevronDownIcon
                         className={`h-4 w-4 text-gray-400 transition-transform dark:text-obsidian-outline ${expandedOrgId === row.organization_id ? "rotate-180" : ""}`}
@@ -178,7 +197,7 @@ export default function PlatformUsageAnalyticsManager() {
                   </TableRow>
                   {expandedOrgId === row.organization_id && (
                     <TableRow>
-                      <TableCell colSpan={5} className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
+                      <TableCell colSpan={7} className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
                         <AgentBreakdown
                           detail={detailByOrg[row.organization_id]}
                           isLoading={detailLoadingOrgId === row.organization_id}
@@ -217,9 +236,11 @@ export default function PlatformUsageAnalyticsManager() {
                 <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">
                   {row.code} — {TIER_LABELS[row.tier] ?? row.tier}
                 </span>
-                <span className="mt-2 flex items-center gap-4 text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
                   <span>Chat: {row.chat_count.toLocaleString()}</span>
                   <span>Role-play: {row.roleplay_count.toLocaleString()}</span>
+                  <span>Tokens: {row.total_tokens.toLocaleString()}</span>
+                  <span>Est. Cost: {formatUsd(row.estimated_cost_usd)}</span>
                 </span>
               </div>
               <ChevronDownIcon

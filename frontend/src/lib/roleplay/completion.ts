@@ -2,6 +2,7 @@ import { generateText, type ModelMessage } from "ai";
 import { NextRequest } from "next/server";
 import { roleplayCompletionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
@@ -217,6 +218,25 @@ function buildOnTheSpotCoachPrompt(chunks: RetrievedChunk[], orgLanguage: string
  * there's no prior agent message to respond to, so the model is given a
  * stage-direction-only user turn instead of real dialogue.
  */
+// docs/adr.md ADR-069 #4 — fail-open, matches this file's own "fully
+// synchronous" style (docblock above) rather than reaching for after() —
+// awaited in sequence like the createMessage() calls right beside it, never
+// allowed to throw back to the caller.
+async function logRoleplayUsage(request: NextRequest, usage: { inputTokens?: number; inputTokenDetails: { cacheReadTokens?: number }; outputTokens?: number }) {
+  try {
+    await recordLlmUsage(request, {
+      provider: "openai",
+      model: "gpt-4o",
+      purpose: "roleplay_turn",
+      prompt_tokens: usage.inputTokens,
+      cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+      completion_tokens: usage.outputTokens,
+    });
+  } catch (error) {
+    console.error("[roleplay] failed to record llm usage", error);
+  }
+}
+
 export async function generateRoleplayOpening(request: NextRequest, sessionId: number) {
   const session = await getSession(request, sessionId);
   if (session.status !== "active") {
@@ -236,7 +256,7 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
     : buildSystemPrompt(session, chunks, orgLanguage);
 
   const credentials = await getLlmCredentials(request);
-  const { text } = await generateText({
+  const { text, usage } = await generateText({
     model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
     system,
     messages: [
@@ -248,6 +268,7 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
       },
     ],
   });
+  await logRoleplayUsage(request, usage);
 
   const openingMessage = await createMessage(
     request,
@@ -284,11 +305,12 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
   history.push({ role: "user", content: body.message });
 
   const credentials = await getLlmCredentials(request);
-  const { text: replyText } = await generateText({
+  const { text: replyText, usage } = await generateText({
     model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
     system,
     messages: history,
   });
+  await logRoleplayUsage(request, usage);
 
   const agentMessage = await createMessage(request, body.sessionId, "agent", body.message);
   const replyMessage = await createMessage(

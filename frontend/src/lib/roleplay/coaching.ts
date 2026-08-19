@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
 import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
@@ -124,12 +125,28 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
 
   const credentials = await getLlmCredentials(request);
   const orgLanguage = await getOrgLanguage(request);
-  const { object: report } = await generateObject({
+  const { object: report, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: coachingSchema,
     system: coachingLanguageInstruction(orgLanguage),
     prompt,
   });
+
+  // docs/adr.md ADR-069 #4 — fail-open, same reasoning as completion.ts's
+  // isolated usage-logging block: must never affect the coaching report
+  // that was just generated.
+  try {
+    await recordLlmUsage(request, {
+      provider: "deepseek",
+      model: "deepseek-chat",
+      purpose: "coaching",
+      prompt_tokens: usage.inputTokens,
+      cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+      completion_tokens: usage.outputTokens,
+    });
+  } catch (error) {
+    console.error("[llm/roleplay-coaching] failed to record llm usage", error);
+  }
 
   const putRes = await backendFetch(request, `/api/roleplay-sessions/${sessionId}/coaching-report`, {
     method: "PUT",

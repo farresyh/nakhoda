@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Conversation;
+use App\Models\LlmUsageLog;
 use App\Models\Message;
 use App\Models\Organization;
 use App\Models\RoleplaySession;
@@ -11,9 +12,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * docs/adr.md ADR-069 #2 — Platform Admin "Usage Analytics" page:
- * cross-org date-range report (PlatformUsageAnalyticsController) plus the
- * UsageService range-variant methods it's built on.
+ * docs/adr.md ADR-069 #2/#5/#6 — Platform Admin "Usage Analytics" page:
+ * cross-org date-range report (PlatformUsageAnalyticsController), the
+ * UsageService range-variant methods it's built on, and the
+ * estimated_cost_usd column it adds once llm_usage_logs has rows.
  */
 class PlatformUsageAnalyticsTest extends TestCase
 {
@@ -127,6 +129,82 @@ class PlatformUsageAnalyticsTest extends TestCase
         $users = collect($response->json('pools.chat.users'));
         $this->assertSame(2, $users->firstWhere('agent_id', $agentA->id)['used']);
         $this->assertSame(1, $users->firstWhere('agent_id', $agentB->id)['used']);
+    }
+
+    public function test_index_includes_estimated_cost_from_llm_usage_logs_in_range(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'model' => 'gpt-4o',
+            'purpose' => 'roleplay_turn',
+            'prompt_tokens' => 1_000_000,
+            'cached_tokens' => 0,
+            'completion_tokens' => 0,
+            'created_at' => now()->subDays(5),
+        ]);
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'model' => 'gpt-4o',
+            'purpose' => 'roleplay_turn',
+            'prompt_tokens' => 1_000_000,
+            'cached_tokens' => 0,
+            'completion_tokens' => 0,
+            'created_at' => now()->subDays(45), // outside the default 30-day window
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/platform/usage-analytics')->assertOk();
+
+        $row = collect($response->json('organizations'))->firstWhere('organization_id', $organization->id);
+        // Only the in-range log counts: 1M cache-miss input @ $2.50/M.
+        $this->assertEqualsWithDelta(2.50, $row['estimated_cost_usd'], 0.001);
+    }
+
+    public function test_index_includes_total_tokens_summed_across_in_range_logs(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'purpose' => 'chat',
+            'prompt_tokens' => 100,
+            'cached_tokens' => 40,
+            'completion_tokens' => 50,
+            'created_at' => now()->subDays(5),
+        ]);
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'purpose' => 'roleplay_turn',
+            'prompt_tokens' => 200,
+            'cached_tokens' => 0,
+            'completion_tokens' => 300,
+            'created_at' => now()->subDays(5),
+        ]);
+        // Duration-based row — must NOT contribute to total_tokens.
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'purpose' => 'transcription_short',
+            'prompt_tokens' => null,
+            'cached_tokens' => null,
+            'completion_tokens' => null,
+            'audio_seconds' => 120,
+            'created_at' => now()->subDays(5),
+        ]);
+        // Outside the default 30-day window — must not count.
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'purpose' => 'chat',
+            'prompt_tokens' => 999,
+            'completion_tokens' => 999,
+            'created_at' => now()->subDays(45),
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/platform/usage-analytics')->assertOk();
+
+        $row = collect($response->json('organizations'))->firstWhere('organization_id', $organization->id);
+        // 100+50 (cached_tokens is a subset of prompt_tokens, not additive) + 200+300, audio row excluded.
+        $this->assertSame(650, $row['total_tokens']);
     }
 
     public function test_usage_analytics_is_not_reachable_by_a_leader(): void

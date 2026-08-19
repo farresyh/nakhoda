@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\LlmUsageLog;
 use App\Models\Organization;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 /**
  * docs/adr.md ADR-042 — supersedes ADR-040 #2/#6's Groq pick (PAYG blocked,
@@ -39,7 +41,7 @@ class DeepInfraTranscriptionService
         try {
             $transcripts = [];
             foreach ($chunkPaths as $chunkPath) {
-                $transcripts[] = $this->transcribeChunk($chunkPath, $key, $language);
+                $transcripts[] = $this->transcribeChunk($chunkPath, $key, $language, $organization);
             }
 
             return trim(implode(' ', array_filter($transcripts)));
@@ -114,7 +116,7 @@ class DeepInfraTranscriptionService
         return $chunks;
     }
 
-    private function transcribeChunk(string $chunkPath, string $key, ?string $language): string
+    private function transcribeChunk(string $chunkPath, string $key, ?string $language, ?Organization $organization): string
     {
         // The full whisper-large-v3 model on a 10-minute chunk can take well
         // over the default 30s HTTP client timeout to transcribe (measured
@@ -130,6 +132,37 @@ class DeepInfraTranscriptionService
 
         $response = $request->post(self::ENDPOINT)->throw();
 
+        $this->logUsage($organization, $response->json('duration'));
+
         return (string) $response->json('text');
+    }
+
+    /**
+     * docs/adr.md ADR-069 #4 — written directly here, no HTTP round-trip
+     * needed (already in Laravel, unlike the Next.js call-sites). One row
+     * per chunk, matching "one row per real provider call". Fail-open:
+     * never let a logging problem fail the transcription this queued job
+     * exists to produce. `duration` (seconds) is DeepInfra's own reported
+     * audio length — NOT its `cost` field, confirmed wrong (~100x over in
+     * a live test this session, matching ADR-042 #4/ADR-062's warning).
+     */
+    private function logUsage(?Organization $organization, mixed $durationSeconds): void
+    {
+        if (! $organization || ! is_numeric($durationSeconds)) {
+            return;
+        }
+
+        try {
+            LlmUsageLog::create([
+                'organization_id' => $organization->id,
+                'provider' => 'deepinfra',
+                'model' => 'whisper-large-v3',
+                'purpose' => 'transcription_long',
+                'audio_seconds' => (int) round((float) $durationSeconds),
+            ]);
+        } catch (Throwable) {
+            // Never let usage-logging break a transcription that already
+            // succeeded.
+        }
     }
 }
