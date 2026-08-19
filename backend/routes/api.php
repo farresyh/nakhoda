@@ -14,6 +14,7 @@ use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\LlmUsageLogController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PlatformLlmBalanceController;
 use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\PlatformSharingGroupController;
 use App\Http\Controllers\PlatformUsageAnalyticsController;
@@ -342,5 +343,13 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         // show() = one org's per-agent drill-down, both pools.
         Route::get('/usage-analytics', [PlatformUsageAnalyticsController::class, 'index']);
         Route::get('/usage-analytics/{organization}', [PlatformUsageAnalyticsController::class, 'show']);
+
+        // docs/adr.md ADR-069 #7 — "Balance Provider" page. index() = all
+        // 4 provider accounts' latest + short history; store() = manual
+        // entry (openai_embedding/openai_roleplay/deepinfra, deepseek as
+        // fallback); refresh-deepseek = the one live-API provider.
+        Route::get('/llm-provider-balances', [PlatformLlmBalanceController::class, 'index']);
+        Route::post('/llm-provider-balances', [PlatformLlmBalanceController::class, 'store']);
+        Route::post('/llm-provider-balances/refresh-deepseek', [PlatformLlmBalanceController::class, 'refreshDeepseek']);
     });
 });

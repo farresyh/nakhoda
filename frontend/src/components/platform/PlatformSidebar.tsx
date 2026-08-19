@@ -12,14 +12,14 @@ import { usePathname } from "next/navigation";
 // docs/adr.md ADR-045 #1 — "Sharing Groups" second, right after
 // "Organizations" (assigning an org still happens on that page's detail
 // view, this page only manages the group entity itself).
-// docs/adr.md ADR-069 #2/#8 — "Usage Analytics" is its own top-level page,
-// deliberately NOT a tab on Organization detail (founder: that page is
-// already dense). "Balance Provider" (ADR-069 #7, LLM cost/token tracking
-// + provider-balance monitoring) lands here too once its slice is built.
+// docs/adr.md ADR-069 #2/#7/#8 — "Usage Analytics" and "Balance Provider"
+// are their own top-level pages, deliberately NOT tabs on Organization
+// detail (founder: that page is already dense).
 const NAV_ITEMS = [
   { href: "/platform/organizations", label: "Organizations" },
   { href: "/platform/sharing-groups", label: "Sharing Groups" },
   { href: "/platform/usage-analytics", label: "Usage Analytics" },
+  { href: "/platform/balance-provider", label: "Balance Provider" },
 ];
 
 export default function PlatformSidebar() {

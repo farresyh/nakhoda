@@ -1761,6 +1761,54 @@ export async function getUsageAnalyticsDetail(
   return leaderFetch(`/api/platform/usage-analytics/${organizationId}${query ? `?${query}` : ""}`);
 }
 
+// docs/adr.md ADR-069 #7 — "Balance Provider" page. 4 fixed platform-level
+// accounts, not org-scoped (BYOK org keys are a separate, out-of-scope
+// concern) — mirrors PlatformLlmBalanceController::PROVIDERS exactly.
+export type LlmBalanceProvider = "deepseek" | "openai_embedding" | "openai_roleplay" | "deepinfra";
+
+export type LlmProviderBalanceEntry = {
+  id: number;
+  provider: LlmBalanceProvider;
+  amount: string; // decimal cast, arrives as a string (same pattern as SubscriptionPayment.amount)
+  note: string | null;
+  recorded_by: number | null;
+  recorded_by_user?: { id: number; name: string } | null;
+  created_at: string;
+};
+
+export type LlmProviderBalanceSummary = {
+  provider: LlmBalanceProvider;
+  latest: LlmProviderBalanceEntry | null;
+  history: LlmProviderBalanceEntry[];
+};
+
+export async function listLlmProviderBalances(): Promise<Record<LlmBalanceProvider, LlmProviderBalanceSummary>> {
+  const data = await leaderFetch<{ balances: Record<LlmBalanceProvider, LlmProviderBalanceSummary> }>(
+    "/api/platform/llm-provider-balances"
+  );
+  return data.balances;
+}
+
+export async function recordLlmProviderBalance(
+  provider: LlmBalanceProvider,
+  amount: number,
+  note?: string
+): Promise<LlmProviderBalanceEntry> {
+  const data = await leaderFetch<{ llm_provider_balance: LlmProviderBalanceEntry }>("/api/platform/llm-provider-balances", {
+    method: "POST",
+    body: JSON.stringify({ provider, amount, note: note || undefined }),
+  });
+  return data.llm_provider_balance;
+}
+
+export async function refreshDeepseekBalance(): Promise<LlmProviderBalanceEntry> {
+  const data = await leaderFetch<{ llm_provider_balance: LlmProviderBalanceEntry }>(
+    "/api/platform/llm-provider-balances/refresh-deepseek",
+    { method: "POST" }
+  );
+  return data.llm_provider_balance;
+}
+
 // docs/adr.md ADR-049 — Faraid Calculator, Release 1A. Mirrors the backend
 // FaraidController's hand-written JSON contract exactly (snake_case, see
 // backend/app/Http/Controllers/FaraidController.php's serialize* methods) —
