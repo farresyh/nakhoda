@@ -38,6 +38,22 @@ const STATUS_OPTIONS = [
   { value: "archived", label: "Archived" },
 ];
 
+// Same value set as KnowledgeItemForm.tsx's LANGUAGE_OPTIONS (not shared —
+// this one's a filter dropdown, that one's a form field; small enough to
+// duplicate rather than force a shared import for two 2-line arrays).
+const LANGUAGE_OPTIONS = [
+  { value: "ms", label: "Bahasa Melayu" },
+  { value: "en", label: "English" },
+];
+
+// PRD KNOW-2 "source type" = knowledge_versions.creation_method (ADR-015).
+const SOURCE_TYPE_OPTIONS = [
+  { value: "manual", label: "Manual" },
+  { value: "document_upload", label: "Document Upload" },
+  { value: "ai_knowledge_builder", label: "AI Knowledge Builder" },
+  { value: "unanswered_question_resolution", label: "Unanswered Question" },
+];
+
 const STATUS_BADGE: Record<KnowledgeItemStatus, "light" | "success" | "warning"> = {
   draft: "light",
   published: "success",
@@ -48,6 +64,8 @@ export default function KnowledgeItemsListManager() {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("");
+  const [language, setLanguage] = useState<string>("");
+  const [sourceType, setSourceType] = useState<string>("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<KnowledgeItem | null>(null);
@@ -63,10 +81,12 @@ export default function KnowledgeItemsListManager() {
       const result = await listKnowledgeItems({
         search: search || undefined,
         status: (status as KnowledgeItemStatus) || undefined,
+        language: language || undefined,
+        source_type: sourceType || undefined,
       });
       return result.data;
     },
-    [search, status],
+    [search, status, language, sourceType],
     [],
     (err) => errorMessage(err, "Unable to load knowledge items.")
   );
@@ -104,6 +124,22 @@ export default function KnowledgeItemsListManager() {
               placeholder="All statuses"
               defaultValue=""
               onChange={setStatus}
+            />
+          </div>
+          <div className="w-full max-w-44">
+            <Select
+              options={LANGUAGE_OPTIONS}
+              placeholder="All languages"
+              defaultValue=""
+              onChange={setLanguage}
+            />
+          </div>
+          <div className="w-full max-w-56">
+            <Select
+              options={SOURCE_TYPE_OPTIONS}
+              placeholder="All source types"
+              defaultValue=""
+              onChange={setSourceType}
             />
           </div>
         </div>

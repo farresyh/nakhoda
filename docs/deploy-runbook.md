@@ -704,6 +704,19 @@ steps that worked, live:**
    and the server-level one (labeled "Laravel Scheduler", `forge`-owned,
    Every minute, Installed). Drives `SweepStuckMessages` (every 5 min) and
    `ExpireTrials` (daily) from `routes/console.php`.
+
+   **Correction (2026-08-19, follow-up #25): despite showing "Installed" here at
+   initial setup, the actual `/etc/crontab` entry never got written** — section
+   10's checklist found `schedule:list` correctly listed all registered tasks
+   but nothing was invoking `schedule:run` at all, so none of them (including
+   the weekly `backup:database` added later) had ever fired in production.
+   Re-created via **Server → Scheduler → New Scheduled Job** (a different path
+   than the site-level toggle described above) and confirmed firing via
+   `/etc/crontab` + the job's own log — see section 10 for the full story and
+   the "don't trust the dashboard 'Installed' badge alone, check
+   `/etc/crontab` directly" gotcha. Re-verified still firing 2026-08-19
+   (follow-up #30, backlog audit): `messages:sweep-stuck` had run 41 seconds
+   before the check.
 4. **SSL** — ✅ done (follow-up #12, 3.6): `api.appnakhoda.com`'s Let's
    Encrypt cert is Active. The `.on-forge.com` domain (3.2) already had its
    own free auto-provisioned cert regardless.
@@ -847,6 +860,15 @@ deploy done — don't just trust that every step above was followed correctly:
       that command to check it, read `/etc/crontab` instead). Verified live:
       `messages:sweep-stuck` fired on schedule 1 minute after setup
       (`/home/forge/.forge/scheduled-*.log`).
+
+      **Re-verified 2026-08-19 (follow-up #30, backlog audit)**: cron entry
+      still present in `/etc/crontab`, still firing (`messages:sweep-stuck`
+      ran 41s before the check). `backup:database`'s first-ever *automated*
+      run is still pending — `schedule:list` shows it next due
+      **2026-08-23 03:00** (the auto-fire itself was still unobserved as of
+      this check, only the wiring). Whoever checks next: confirm a dump
+      landed in `nakhoda-recordings/backups/` on R2 dated 2026-08-23 with no
+      manual trigger behind it — that's what actually closes this line.
 - [x] Run `php artisan db:seed --class=FaraidRuleSourceSeeder` (section 7) if
       Faraid will be used by the first real org. **Done (follow-up #9)** —
       16 sources seeded.

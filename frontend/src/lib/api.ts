@@ -591,6 +591,8 @@ export type KnowledgeItemFilters = {
   status?: KnowledgeItemStatus;
   category_id?: number;
   product_id?: number;
+  language?: string;
+  source_type?: string;
 };
 
 export async function listKnowledgeItems(filters: KnowledgeItemFilters = {}): Promise<Paginated<KnowledgeItem>> {
@@ -599,6 +601,8 @@ export async function listKnowledgeItems(filters: KnowledgeItemFilters = {}): Pr
   if (filters.status) query.set("status", filters.status);
   if (filters.category_id) query.set("category_id", String(filters.category_id));
   if (filters.product_id) query.set("product_id", String(filters.product_id));
+  if (filters.language) query.set("language", filters.language);
+  if (filters.source_type) query.set("source_type", filters.source_type);
   const qs = query.toString();
   const data = await leaderFetch<{ knowledge_items: Paginated<KnowledgeItem> }>(
     `/api/leader/knowledge-items${qs ? `?${qs}` : ""}`

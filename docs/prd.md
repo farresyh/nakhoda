@@ -10,7 +10,7 @@
 | **Document Version** | 1.1 |
 | **Base Document** | JW Agent Assistant PRD v0.1 → AI Agent Assistant PRD v1.0 (generic/multi-vertical) → this document (architecture + scope locked after full grilling session, pre-scaffold) |
 | **Related** | `adr.md` in this folder records the *why* behind every architecture decision referenced here. Read both together. |
-| **First deployment context** | One insurance/takaful contact ("kawan takaful") is **interested but not yet committed** as a pilot. No paying customer exists as of this document. This PRD describes a full functional MVP built before any outreach (see `adr.md` ADR-009 for the reasoning and the risk this carries). |
+| **First deployment context** | **Stale as of 2026-08-19 — corrected during a docs-consistency audit, left below as history.** Originally: one insurance/takaful contact ("kawan takaful") is **interested but not yet committed** as a pilot, no paying customer exists as of this document, PRD describes a full functional MVP built before any outreach (see `adr.md` ADR-009). **Current reality**: that contact is JW Brothers, a real production client since ADR-044 (2026-08-10) — production has served their real org since first deploy, and the Vercel team is literally named "JW Brothers." Quota/pricing numbers (`docs/progress.md`'s "Open items" section) remain unvalidated against real usage data, but a committed paying pilot customer now genuinely exists. |
 
 ---
 
@@ -340,9 +340,9 @@ This section makes the retrieval mechanics explicit — the PRD v1.0 data model 
 
 **Chunking + embedding pipeline:** When a `knowledge_version` is published, a queued job splits `approved_content` (+ question variations, customer-response example) into ~300–500 token chunks with overlap, embeds each via OpenAI, and stores them in `knowledge_chunks`. When a knowledge item gets a new version, the **old version's chunks are excluded from retrieval** (query always joins on `current_version_id`, not just `status='published'`) — otherwise answers could mix stale and current content.
 
-**Retrieval endpoint (`POST /api/retrieve`, Laravel):** Embeds the query, runs a pgvector similarity search scoped by `organization_id` (mandatory), `status='published'`, `current_version_id`, and optional product/category filter. Returns top-N chunks ordered with `is_official_fact=true` chunks first (KNOW-12) — selection for the top-N itself is by relevance/distance alone, this reordering happens only after selection (ADR-036 #1's ordering-bug fix). Returns a `sufficient: true/false` flag based on a similarity threshold — **this flag is the actual enforcement mechanism for CHAT-6/CHAT-8**, not merely a prompt instruction. When `sufficient=false`, the LLM is not called for a factual answer at all; an unanswered-question record is created instead (Section 8.10).
+**Retrieval endpoint (`POST /api/retrieve`, Laravel):** Embeds the query, runs a pgvector similarity search scoped by `organization_id` (mandatory), `status='published'`, `current_version_id`, and optional product/category filter. Returns top-N chunks ordered with `is_official_fact=true` chunks first (KNOW-12) — selection for the top-N itself is by relevance/distance alone, this reordering happens only after selection (ADR-036 #1's ordering-bug fix). **Stale as of 2026-08-19, corrected during a docs-consistency audit**: this paragraph originally said the endpoint returns a `sufficient: true/false` flag based on a similarity threshold as "the actual enforcement mechanism for CHAT-6/CHAT-8." That threshold-based flag was replaced by **ADR-038**'s LLM semantic re-ranker (built 2026-08-08) — the endpoint no longer computes `sufficient` at all; it always returns the top-5 chunks with `similarity_score` metadata, and a separate re-ranker step (`frontend/src/lib/chat/reRanker.ts`, DeepSeek `generateObject`) now decides sufficiency semantically, with `missing_context` reasoning flowing to the unanswered-question record when insufficient (Section 8.10). CHAT-6/CHAT-8's enforcement is now this re-ranker gate, not a numeric threshold.
 
-**Reliability note (carried from the architecture session, not yet resolved into code):** the LLM completion happens in Next.js and streams directly to the user; the transcript and `message_sources` are persisted to Laravel in a follow-up call *after* the user has already seen the answer. If that follow-up call fails, the answer still reached the user but traceability could silently disappear. This must be retried with backoff and, on repeated failure, logged as `sync_failed` for reconciliation — never dropped silently (NFR Reliability).
+**Reliability note — resolved into code, 2026-08-08 (ADR-038's build session; note corrected 2026-08-19, was stale):** the LLM completion happens in Next.js and streams directly to the user; the transcript and `message_sources` are persisted to Laravel in a follow-up call *after* the user has already seen the answer. The originally-flagged risk (a failed follow-up call silently losing traceability) is handled exactly as this note originally specified: write-ahead `in_progress` row, retry-with-jitter on the background sync, and a scheduled `SweepStuckMessages` job that flips any row stuck past a timeout to `sync_failed` for reconciliation (`docs/adr.md` line ~307, `routes/console.php`) — nothing is silently dropped (NFR Reliability satisfied).
 
 ---
 
@@ -406,9 +406,9 @@ High-level sequencing locked during the architecture session. Each phase's full 
 | Embedding | Knowledge indexing + query retrieval | OpenAI `text-embedding-3-small` (ADR-006) |
 | Vector search | RAG retrieval | PostgreSQL + pgvector (ADR-005) |
 | Relational database | Everything else | PostgreSQL |
-| Object storage | Uploaded source documents | TBD — private access + signed URLs required regardless of provider |
+| Object storage | Uploaded source documents | **Resolved (stale "TBD" fixed 2026-08-19)**: Cloudflare R2, S3-compatible, private access + signed URLs (ADR-029 #2) |
 | Document parsing | PDF/DOCX/TXT extraction | `smalot/pdfparser`, `phpoffice/phpword` (Laravel) |
-| Hosting | Frontend/backend deployment targets | **Deliberately deferred** — not blocking for scaffold since the Next.js proxy approach (ADR-003) works on any default preview domain |
+| Hosting | Frontend/backend deployment targets | **Resolved (stale "deliberately deferred" fixed 2026-08-19)**: Vercel (frontend) + DigitalOcean Droplet/Laravel Forge (backend) + DO Managed Postgres + Cloudflare R2, locked and live in production since ADR-029/ADR-044 |
 | Email/messaging notification | Future phase | Not in MVP; `NotificationService` abstraction leaves room for it |
 | Principal/provider systems | No MVP integration | Reference-only |
 | CRM integration | Future phase | Not in MVP |
@@ -423,18 +423,18 @@ High-level sequencing locked during the architecture session. Each phase's full 
 
 # 18. Open Questions / TBD
 
-Carried forward from PRD v1.0, minus items resolved during the architecture session (database, LLM/embedding provider, auth mechanism, repo layout, UI sourcing, cost model — all now in `adr.md`). Still open:
+Carried forward from PRD v1.0, minus items resolved during the architecture session (database, LLM/embedding provider, auth mechanism, repo layout, UI sourcing, cost model — all now in `adr.md`). **Two items struck through below were resolved since and are stale as "open" — fixed 2026-08-19 docs audit, kept visible as history rather than deleted.** Still genuinely open:
 
 - Final product brand name (currently working name "Nakhoda") and visual identity.
-- Whether/when to convert the one informal takaful contact into an actual committed pilot, and what happens to the build timeline if that conversion doesn't happen during the 1–2 month build window.
+- ~~Whether/when to convert the one informal takaful contact into an actual committed pilot~~ — **resolved**: that contact is JW Brothers, a committed production client since ADR-044 (2026-08-10).
 - Approved product names/codes/effective dates/source documents for the first real deployment.
 - Data hosting region/country requirement.
-- Hosting provider selection for both apps (not blocking scaffold, see Section 16).
+- ~~Hosting provider selection for both apps~~ — **resolved**, see Section 16 (Vercel + DO Droplet/Forge + DO Managed Postgres + R2, ADR-029).
 - Retention periods for conversations, documents, role-plays, notifications, audit logs.
 - Exact role-play scoring criteria and wording.
 - Which prohibited statements/compliance reminders/disclaimers/escalation rules to configure per vertical.
-- Backup frequency, restoration objective, incident-response contacts.
-- Pricing tiers/usage caps for the platform-borne LLM cost model (Section 12) — needed before any real commercial launch, not before MVP demo.
+- Backup frequency **partially resolved** (weekly off-provider R2 backup + DO Managed Postgres's 7-day built-in retention, `docs/backup-runbook.md`) — restoration objective (RTO/RPO) and incident-response contacts still genuinely undefined.
+- Pricing tiers/usage caps for the platform-borne LLM cost model (Section 12) — **still genuinely open**: numbers are documented starting guesses (RM199/349/699), unvalidated against real usage data even with a live pilot client now (`docs/progress.md`'s "Open items" section) — needs real usage volume to accumulate, not more building.
 - Agent invitation workflow: individual invite only, or bulk import too?
 
 ---
