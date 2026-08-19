@@ -57,6 +57,19 @@ class KnowledgeItemController extends Controller
         if ($productId = $request->query('product_id')) {
             $query->where('product_id', $productId);
         }
+        // language/source_type (KNOW-2) live on knowledge_versions, not
+        // knowledge_items, and a never-published draft has no
+        // current_version_id yet (ADR-021 #1 — only set on publish()), so a
+        // naive join on current_version_id would silently drop every draft
+        // from a filtered result. Match against each item's latest version
+        // instead (highest version_number) — the same "what a leader would
+        // see/edit right now" version KnowledgeItem::latestVersion() defines.
+        if ($language = $request->query('language')) {
+            $this->whereLatestVersion($query, 'language', $language);
+        }
+        if ($sourceType = $request->query('source_type')) {
+            $this->whereLatestVersion($query, 'creation_method', $sourceType);
+        }
 
         $sort = (string) $request->query('sort', '-updated_at');
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
@@ -66,6 +79,37 @@ class KnowledgeItemController extends Controller
         return response()->json([
             'knowledge_items' => $query->paginate(20),
         ]);
+    }
+
+    /**
+     * Restrict $query to items whose latest knowledge_versions row (highest
+     * version_number, org-scope already enforced by the outer
+     * visibleToOrganization() on knowledge_items) has $column = $value.
+     * A correlated subquery rather than a join — a join on the max-version
+     * row would still be 1:1 per item, but this avoids duplicating the
+     * "latest version" definition as both a join target and a WHERE, and
+     * keeps knowledge_versions' own OrganizationScope out of it (irrelevant
+     * here since knowledge_item_id already ties each version to an item
+     * whose org visibility was already decided).
+     */
+    private function whereLatestVersion($query, string $column, string $value): void
+    {
+        $query->whereIn('knowledge_items.id', function ($sub) use ($column, $value) {
+            $sub->select('kv.knowledge_item_id')
+                ->from('knowledge_versions as kv')
+                ->joinSub(
+                    DB::table('knowledge_versions')
+                        ->select('knowledge_item_id')
+                        ->selectRaw('MAX(version_number) as version_number')
+                        ->groupBy('knowledge_item_id'),
+                    'latest',
+                    function ($join) {
+                        $join->on('kv.knowledge_item_id', '=', 'latest.knowledge_item_id')
+                            ->on('kv.version_number', '=', 'latest.version_number');
+                    }
+                )
+                ->where("kv.{$column}", $value);
+        });
     }
 
     public function show(Request $request, int $knowledgeItem)

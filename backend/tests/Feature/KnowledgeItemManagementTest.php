@@ -126,6 +126,67 @@ class KnowledgeItemManagementTest extends TestCase
             ->assertJsonPath('knowledge_items.data.0.title', 'Premium payment options');
     }
 
+    public function test_leader_can_filter_knowledge_items_by_language_and_source_type(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+
+        // Published item, language ms, manual — current_version_id set.
+        $published = KnowledgeItem::factory()->create([
+            'organization_id' => $organization->id,
+            'title' => 'Bagaimana tuntutan diproses',
+            'status' => 'published',
+            'created_by' => $leader->id,
+        ]);
+        $publishedVersion = KnowledgeVersion::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_item_id' => $published->id,
+            'version_number' => 1,
+            'language' => 'ms',
+            'creation_method' => 'manual',
+            'created_by' => $leader->id,
+        ]);
+        $published->update(['current_version_id' => $publishedVersion->id]);
+
+        // Never-published draft, language en, ai_knowledge_builder —
+        // current_version_id stays null (ADR-021 #1), the exact case a naive
+        // join on current_version_id would silently drop from the filter.
+        $draft = KnowledgeItem::factory()->create([
+            'organization_id' => $organization->id,
+            'title' => 'Draft from AI builder',
+            'status' => 'draft',
+            'created_by' => $leader->id,
+        ]);
+        KnowledgeVersion::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_item_id' => $draft->id,
+            'version_number' => 1,
+            'language' => 'en',
+            'creation_method' => 'ai_knowledge_builder',
+            'created_by' => $leader->id,
+        ]);
+
+        $this->actingAs($leader)->getJson('/api/leader/knowledge-items?language=ms')
+            ->assertOk()
+            ->assertJsonCount(1, 'knowledge_items.data')
+            ->assertJsonPath('knowledge_items.data.0.title', 'Bagaimana tuntutan diproses');
+
+        $this->actingAs($leader)->getJson('/api/leader/knowledge-items?language=en')
+            ->assertOk()
+            ->assertJsonCount(1, 'knowledge_items.data')
+            ->assertJsonPath('knowledge_items.data.0.title', 'Draft from AI builder');
+
+        $this->actingAs($leader)->getJson('/api/leader/knowledge-items?source_type=ai_knowledge_builder')
+            ->assertOk()
+            ->assertJsonCount(1, 'knowledge_items.data')
+            ->assertJsonPath('knowledge_items.data.0.title', 'Draft from AI builder');
+
+        $this->actingAs($leader)->getJson('/api/leader/knowledge-items?source_type=manual')
+            ->assertOk()
+            ->assertJsonCount(1, 'knowledge_items.data')
+            ->assertJsonPath('knowledge_items.data.0.title', 'Bagaimana tuntutan diproses');
+    }
+
     public function test_editing_a_draft_item_updates_its_single_version_in_place(): void
     {
         $organization = Organization::factory()->create();
