@@ -154,8 +154,8 @@ export default function UsageManager() {
               </p>
             </div>
 
-            {/* Desktop/tablet: table. */}
-            <div className="hidden md:block">
+            {/* Desktop/tablet: table. ADR-067: lg:1024px split-point, not md:768px. */}
+            <div className="hidden lg:block">
               <DataTableContainer bordered={false}>
                 <Table>
                   <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -216,8 +216,8 @@ export default function UsageManager() {
               </DataTableContainer>
             </div>
 
-            {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-            <div className="space-y-3 p-4 md:hidden">
+            {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+            <div className="space-y-3 p-4 lg:hidden">
               {userIds.length === 0 && (
                 <p className="rounded-lg border border-gray-200 px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant">
                   No active team members yet.

@@ -16,6 +16,7 @@ import { Modal } from "@/components/ui/modal";
 import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
+import IconActionButton from "@/components/common/IconActionButton";
 import { PencilIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon } from "@/icons";
 import {
   Agent,
@@ -143,7 +144,8 @@ export default function TeamManager() {
         </div>
       )}
 
-      <div className="hidden md:block">
+      {/* ADR-067: lg:1024px split-point, not md:768px. */}
+      <div className="hidden lg:block">
         <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -200,13 +202,11 @@ export default function TeamManager() {
                             <ChevronDownIcon className="size-4" />
                           )}
                         </button>
-                        <button
+                        <IconActionButton
                           onClick={() => openEditModal(agent)}
-                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
-                          title="Edit"
-                        >
-                          <PencilIcon />
-                        </button>
+                          icon={<PencilIcon className="size-4" />}
+                          label="Edit"
+                        />
                         <button
                           onClick={() => toggleStatus(agent)}
                           disabled={pendingStatusId === agent.id}
@@ -251,8 +251,8 @@ export default function TeamManager() {
         </DataTableContainer>
       </div>
 
-      {/* Mobile: stacked cards (default pattern, see MASTER.md §11). */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
+      <div className="space-y-3 lg:hidden">
         {isLoading &&
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
@@ -284,12 +284,12 @@ export default function TeamManager() {
                 Details
                 {expandedId === agent.id ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
               </button>
-              <button
+              <IconActionButton
                 onClick={() => openEditModal(agent)}
-                className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant text-theme-xs"
-              >
-                <PencilIcon className="size-4" /> Edit
-              </button>
+                icon={<PencilIcon className="size-4" />}
+                label="Edit"
+                showLabel
+              />
               <button
                 onClick={() => toggleStatus(agent)}
                 disabled={pendingStatusId === agent.id}

@@ -17,6 +17,7 @@ import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
+import IconActionButton from "@/components/common/IconActionButton";
 import { EyeIcon, PencilIcon, PlusIcon } from "@/icons";
 import {
   ApiError,
@@ -137,7 +138,8 @@ export default function ProductsManager() {
       {/* Desktop/tablet: table. MASTER.md §11 — mobile gets its own stacked-card
           layout below instead of horizontal-scroll, per ADR-047's locked decision
           (Products was the named proof-of-concept for this pattern). */}
-      <div className="hidden md:block">
+      {/* ADR-067: lg:1024px split-point, not md:768px. */}
+      <div className="hidden lg:block">
         <DataTableContainer>
           <Table>
             <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
@@ -200,22 +202,19 @@ export default function ProductsManager() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-5 py-4 text-start">
                     {isShared ? (
-                      <button
+                      <IconActionButton
                         onClick={() => openEditModal(product, true)}
-                        className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                        title="View (read-only — owned by another organization in your sharing group)"
-                      >
-                        <EyeIcon className="size-4" /> View
-                      </button>
+                        icon={<EyeIcon className="size-4" />}
+                        label="View (read-only — owned by another organization in your sharing group)"
+                        showLabel
+                      />
                     ) : (
                       <div className="flex items-center gap-3">
-                        <button
+                        <IconActionButton
                           onClick={() => openEditModal(product)}
-                          className="text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
-                          title="Edit"
-                        >
-                          <PencilIcon />
-                        </button>
+                          icon={<PencilIcon className="size-4" />}
+                          label="Edit"
+                        />
                         <button
                           onClick={() => toggleStatus(product)}
                           disabled={pendingStatusId === product.id}
@@ -234,8 +233,8 @@ export default function ProductsManager() {
         </DataTableContainer>
       </div>
 
-      {/* Mobile: stacked cards instead of a horizontally-scrolled table. */}
-      <div className="space-y-3 md:hidden">
+      {/* Card view below lg:1024px (ADR-067) instead of a horizontally-scrolled table. */}
+      <div className="space-y-3 lg:hidden">
         {isLoading &&
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
@@ -277,21 +276,20 @@ export default function ProductsManager() {
               )}
               <div className="mt-3 flex items-center gap-4 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
                 {isShared ? (
-                  <button
+                  <IconActionButton
                     onClick={() => openEditModal(product, true)}
-                    className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                    title="View (read-only — owned by another organization in your sharing group)"
-                  >
-                    <EyeIcon className="size-4" /> View
-                  </button>
+                    icon={<EyeIcon className="size-4" />}
+                    label="View (read-only — owned by another organization in your sharing group)"
+                    showLabel
+                  />
                 ) : (
                   <>
-                    <button
+                    <IconActionButton
                       onClick={() => openEditModal(product)}
-                      className="inline-flex items-center gap-1 text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 text-theme-xs dark:text-obsidian-on-surface-variant"
-                    >
-                      <PencilIcon className="size-4" /> Edit
-                    </button>
+                      icon={<PencilIcon className="size-4" />}
+                      label="Edit"
+                      showLabel
+                    />
                     <button
                       onClick={() => toggleStatus(product)}
                       disabled={pendingStatusId === product.id}
