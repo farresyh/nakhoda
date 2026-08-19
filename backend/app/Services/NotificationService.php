@@ -50,4 +50,21 @@ class NotificationService
             $this->notify($leader, $type, $title, $body, $link, $question);
         }
     }
+
+    /**
+     * docs/adr.md ADR-070 #10 — Support Ticket is the first feature to
+     * notify a platform_admin (organization_id=null). Loops rather than a
+     * single row since there's no group-recipient concept on this table,
+     * same shape as notifyLeaders() above.
+     */
+    public function notifyPlatformAdmins(
+        string $type,
+        string $title,
+        ?string $body = null,
+        ?string $link = null,
+    ): void {
+        foreach (User::where('role', 'platform_admin')->get() as $admin) {
+            $this->notify($admin, $type, $title, $body, $link);
+        }
+    }
 }
