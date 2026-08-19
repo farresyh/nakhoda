@@ -58,21 +58,36 @@ ORDER BY 1;
 
 Every row count must match exactly between source and restored DB.
 
-## Scheduled backups (recommended for production)
+## Scheduled backups (built, in production)
 
-For DigitalOcean Managed Postgres, use DO's built-in backup (daily, retained
-7 days by default). Supplement with a weekly `pg_dump` to an S3-compatible
-bucket (Cloudflare R2 per ADR-029) as an off-provider copy:
+**Status correction (2026-08-18, this file's original text below described a
+plan, not what was actually built — corrected here rather than left stale):**
+DigitalOcean Managed Postgres provides its own built-in daily backup
+(retained 7 days). The off-provider weekly copy to R2 (ADR-029) is **not** a
+standalone bash-plus-crontab script — it's a proper Laravel path:
+`php artisan backup:database` (`App\Console\Commands\BackupDatabaseToR2`)
+runs `pg_dump`, uploads straight to the existing R2 disk
+(`Storage::disk('r2')`, same credentials/bucket `RecordingAnalysis` audio
+already uses, `backups/` prefix — no separate `nakhoda-backups` bucket, no
+`aws` CLI, no separate `$R2_ENDPOINT`/`$DB_HOST` env vars), and prunes down
+to the last 8 weekly dumps. Scheduled via Laravel's own scheduler
+(`weeklyOn(0, '3:00')` in `routes/console.php`) — riding the same
+`schedule:run` cron this runbook's sibling `docs/deploy-runbook.md` §6/§10
+documents (that cron itself had a real gap — never actually fired in
+production until 2026-08-19 — see that file for the full story; this
+command's *first-ever automated* run only became possible once that was
+fixed). 3 Feature tests cover success/failure/pruning
+(`Process::fake`/`Storage::fake('r2')`).
 
-```bash
-#!/bin/bash
-# Weekly pg_dump to R2 — run via crontab on the Droplet
-FILE="nakhoda-backup-$(date +%Y%m%d).dump"
-pg_dump -h $DB_HOST -p $DB_PORT -U $DB_USER -d nakhoda -F c -f "/tmp/$FILE"
-aws s3 cp "/tmp/$FILE" "s3://nakhoda-backups/$FILE" \
-  --endpoint-url "$R2_ENDPOINT"
-rm "/tmp/$FILE"
-```
+Live-verified once via manual trigger (2026-08-18, `php artisan
+backup:database` via Forge Commands) — needed `postgresql-client` installed
+on the droplet first (Postgres itself is a separate DO Managed instance, the
+droplet had no `pg_dump` binary), confirmed landed in R2:
+`nakhoda-recordings/backups/nakhoda-20260818-123231.dump`, 177.28 KB. The
+first genuinely *automatic* (cron-fired, not manually triggered) run is
+still pending as of 2026-08-19 — next due 2026-08-23 03:00 per
+`schedule:list`; confirm a same-dated dump lands in R2 with no manual
+trigger behind it before calling this fully closed.
 
 ## Restoration time (local test, 2026-08-07)
 
