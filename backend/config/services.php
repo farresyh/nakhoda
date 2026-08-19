@@ -39,6 +39,15 @@ return [
         'key' => env('DEEPINFRA_API_KEY'),
     ],
 
+    // docs/adr.md ADR-069 #7 — platform-level balance check only
+    // (DeepSeekBalanceService, Balance Provider page). LLM completion
+    // itself is still called from frontend/ (ADR-004) — this is the one
+    // exception where Laravel talks to DeepSeek directly, same key value
+    // as frontend/.env.local's DEEPSEEK_API_KEY.
+    'deepseek' => [
+        'key' => env('DEEPSEEK_API_KEY'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],
