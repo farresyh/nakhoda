@@ -61,7 +61,7 @@ export default function LeaderDashboard() {
       {/* DASH-4 Quick Actions */}
       <div className="flex flex-wrap gap-3">
         <QuickAction href="/leader/knowledge-items/new" label="Add Knowledge" />
-        <QuickAction href="/leader/knowledge-builder" label="Teach the Assistant" />
+        <QuickAction href="/leader/knowledge-builder" label="Builder" />
         <QuickAction href="/leader/unanswered-questions" label="Review Questions" />
         <QuickAction href="/leader/agents" label="Add Agent" />
       </div>

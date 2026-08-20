@@ -31,8 +31,8 @@ export type BuilderChatConfig = {
 };
 
 /**
- * docs/adr.md ADR-035 #5 / ADR-071. Shared shell for both "Teach the
- * Assistant" modes (Knowledge Builder, Scenario Builder) — same
+ * docs/adr.md ADR-035 #5 / ADR-071. Shared shell for both Builder
+ * modes (Knowledge Builder, Scenario Builder) — same
  * non-streaming turn-by-turn chat, same "Generate Draft" affordance, only
  * the copy/API calls/redirect target differ (config). Keeping one
  * implementation rather than two near-identical components, per ADR-071's

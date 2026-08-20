@@ -12,6 +12,11 @@ import { apiFetch, ApiError, parseErrorResponse } from "./client";
 async function leaderFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await apiFetch(path, options);
   if (!res.ok) await parseErrorResponse(res);
+  // 204 No Content has no body by HTTP spec — fetch() enforces this even if
+  // the server tried to write one, so res.json() would throw
+  // "Unexpected end of JSON input" here. Every DELETE endpoint in this file
+  // returns 204; callers of those never read the resolved value anyway.
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
@@ -630,7 +635,7 @@ export type Conversation = {
   title: string | null;
   // docs/adr.md ADR-035 #5 / ADR-071 — 'knowledge_assistant' for every
   // ordinary agent chat; 'knowledge_builder'/'scenario_builder' are the two
-  // "Teach the Assistant" modes, leader-only.
+  // Builder modes, leader-only.
   mode: "knowledge_assistant" | "knowledge_builder" | "scenario_builder";
   messages_count?: number;
   review_state: "pending" | "reviewed" | null;
@@ -638,14 +643,24 @@ export type Conversation = {
   // unanswered question tied to this conversation, if any; null while
   // still pending or if none was ever asked here.
   resolved_question: { id: number; status: UnansweredQuestionStatus } | null;
+  // ADR-074 #7 — first ~60 chars of the leader's own first message, only
+  // populated for mode=knowledge_builder/scenario_builder rows; null for
+  // knowledge_assistant (which has a real `title` instead).
+  builder_label: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export type ConversationWithMessages = Conversation & { messages: ConversationMessage[] };
 
-export async function listConversations(search?: string): Promise<Paginated<Conversation>> {
-  const query = search ? `?search=${encodeURIComponent(search)}` : "";
+// ADR-074 #5 — `mode` defaults to ['knowledge_assistant'] server-side when
+// omitted, so every existing caller (`/chat/history`) is unaffected by
+// this param's addition.
+export async function listConversations(search?: string, mode?: string[]): Promise<Paginated<Conversation>> {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  mode?.forEach((m) => params.append("mode[]", m));
+  const query = params.toString() ? `?${params.toString()}` : "";
   const data = await leaderFetch<{ conversations: Paginated<Conversation> }>(`/api/conversations${query}`);
   return data.conversations;
 }
@@ -1018,7 +1033,7 @@ export async function generateKnowledgeBuilderDraft(conversationId: number): Pro
   return data.knowledge_item;
 }
 
-// docs/adr.md ADR-071 — Scenario Builder, "Teach the Assistant"'s second
+// docs/adr.md ADR-071 — Scenario Builder, Builder's second
 // mode. Chat turn shape is identical to Knowledge Builder's (same
 // conversations/messages table), so KnowledgeBuilderMessage is reused
 // as-is rather than duplicated.
