@@ -2026,7 +2026,7 @@ Yang bocor bukan auth atau data — **struktur produk penuh**: nama semua modul 
 
 ## ADR-073: Network perimeter hardening — `api.appnakhoda.com` diletak belakang Cloudflare + DigitalOcean firewall
 
-**Status:** Accepted — **design-lock sahaja, belum dibina** (pattern sama ADR-050/054/055/059/061 sebelum build). Implementation ditangguh eksplisit ke sesi akan datang atas permintaan founder — satu-satunya kod yang jalan sesi ni ialah fix `/login` rate-limit (lihat Consequence), yang **bukan** sebahagian Decision ADR ni.
+**Status:** Accepted — **dibina + verified (2026-08-20, 4/4 langkah)**. Lihat `docs/progress.md` untuk butiran penuh sesi implementation (punca kebenaran).
 
 **Konteks:** Susulan terus dari ADR-072 (audit exposure yang sama, sesi sama). ADR-072 baiki apa yang **frontend** dedah (bundle JS). ADR ni tangani lapisan berbeza: `api.appnakhoda.com` (backend Laravel, DigitalOcean via Forge) **boleh dicapai TERUS** oleh sesiapa (curl, bukan browser sahaja) — ini bypass laluan yang ADR-003 reka bentuk (browser → proxy Next.js → Laravel server-side, browser tak patut sentuh backend URL terus). Auth tetap solid di sini (verified ADR-072's Konteks — tiada bypass, tiada data bocor); ini bukan pasal auth rosak.
 
