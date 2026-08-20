@@ -36,7 +36,11 @@ use App\Http\Controllers\UsageController;
 use Illuminate\Support\Facades\Route;
 
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
-Route::post('/login', [AuthController::class, 'login']);
+// throttle:6,1 (docs/adr.md ADR-072 follow-up) — mirrors forgot-password's
+// existing limit below; this endpoint had none at all before, and the
+// backend is directly reachable (api.appnakhoda.com), not only through the
+// frontend proxy, so this is real brute-force exposure, not theoretical.
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
 
 // Deliberately NOT behind auth:sanctum (ADR-043): logout must always be able
 // to clear the nakhoda_authed indicator cookie even when the underlying

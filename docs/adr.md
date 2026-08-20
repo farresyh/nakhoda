@@ -2020,5 +2020,43 @@ Yang bocor bukan auth atau data — **struktur produk penuh**: nama semua modul 
 - **PR sama** turut bawa fix status-code `/api/*` 500→401 (item #4 di atas) — dua fix kecil bertema sama ("apa yang public patut nampak sebelum login"), satu PR terkawal skop, **tiada bug/refactor lain digabung** sekadar nak "besarkan" PR (eksplisit ditolak semasa grilling — konsisten dengan prinsip AGENTS.md "don't add features/refactor beyond what task requires").
 - **CI bundle-check automated** kekal known gap — tiada tooling baharu dibina sesi ni, boleh jadi item Phase/audit akan datang kalau regresi sebenar berlaku lepas ni.
 - Tiada perubahan schema/DB. Tiada perubahan tenant-isolation/`OrganizationScope` sedia ada — ADR ni murni frontend bundling/code-organization + satu middleware config line backend.
+- **Merged:** PR #38 (`3ad559d`), squash-merged ke `main` oleh founder terus dari GitHub (bukan sesi ni).
+
+---
+
+## ADR-073: Network perimeter hardening — `api.appnakhoda.com` diletak belakang Cloudflare + DigitalOcean firewall
+
+**Status:** Accepted — **design-lock sahaja, belum dibina** (pattern sama ADR-050/054/055/059/061 sebelum build). Implementation ditangguh eksplisit ke sesi akan datang atas permintaan founder — satu-satunya kod yang jalan sesi ni ialah fix `/login` rate-limit (lihat Consequence), yang **bukan** sebahagian Decision ADR ni.
+
+**Konteks:** Susulan terus dari ADR-072 (audit exposure yang sama, sesi sama). ADR-072 baiki apa yang **frontend** dedah (bundle JS). ADR ni tangani lapisan berbeza: `api.appnakhoda.com` (backend Laravel, DigitalOcean via Forge) **boleh dicapai TERUS** oleh sesiapa (curl, bukan browser sahaja) — ini bypass laluan yang ADR-003 reka bentuk (browser → proxy Next.js → Laravel server-side, browser tak patut sentuh backend URL terus). Auth tetap solid di sini (verified ADR-072's Konteks — tiada bypass, tiada data bocor); ini bukan pasal auth rosak.
+
+Fakta dikumpul (dibaca dari kod, bukan andaian) sebelum grilling:
+- `config/cors.php`'s `allowed_origins` dah lock kepada `FRONTEND_URL` sahaja (bukan wildcard) — tapi CORS cuma **browser-enforced**, tiada kesan terhadap curl/script/server-to-server call (exactly kaedah recon guna).
+- `SANCTUM_STATEFUL_DOMAINS` sama — tentukan origin mana dapat cookie-based stateful auth, bukan network access control.
+- **`POST /api/login` sebelum ni LANGSUNG TIADA rate-limit** (`routes/api.php`) — cuma `/forgot-password` ada `throttle:6,1`. Digabung dengan direct-reachability backend, ini permukaan brute-force sebenar (belum dieksploitasi, tapi konkrit — punca ADR ni jadi ADR, bukan sekadar hardening spekulatif).
+- Tiada ADR sedia ada cover topik ni — ADR-029 kunci deployment target (Vercel+DigitalOcean+Forge) atas sebab kapasiti/ops, bukan network exposure. ADR-031's security audit (seksyen E) cuma cover SQL injection/XSS/CSRF/validation/mass-assignment — network-level/firewall/rate-limit exposure backend tak pernah disentuh.
+- `api.appnakhoda.com` wujud sebagai domain public **insidental** kepada cara hosting Forge/DigitalOcean berfungsi (perlukan domain+cert HTTPS sebenar), bukan keputusan access-control yang disengajakan — tiada apa yang legitimate sepatutnya panggil dia terus selain proxy server-side Next.js.
+
+**Decision:**
+
+1. **Cloudflare (Free plan) proxy mode (orange-cloud) depan `api.appnakhoda.com`** — DNS record proxied melalui Cloudflare, bukan point terus ke IP droplet DigitalOcean. Dapat: sembunyi IP asal, DDoS protection (unmetered, percuma), Universal SSL, **1 custom WAF/rate-limit rule** (quota Free plan, dikonfirm 2026) — allocate rule tu untuk rate-limit/challenge kat edge (defense-in-depth atas throttle `/login` yang dah dibaiki kat Laravel sendiri, #4 bawah).
+2. **DigitalOcean firewall pada droplet — restrict inbound port 443/80 kepada Cloudflare punya IP range rasmi sahaja** (`https://www.cloudflare.com/ips/` — **stabil/published rasmi**, beza dari isu Vercel di bawah), plus IP admin/SSH founder untuk port 22. Ini tutup gap "bypass Cloudflare terus ke origin IP" yang Cloudflare-sahaja tinggalkan terbuka.
+3. **Alternatif ditolak (rekod sebab, elak re-litigate sesi depan):**
+   - **IP-allowlist terus kepada Vercel** — ditolak. Vercel **tak guarantee static outbound IP** pada plan standard/Pro (perlu add-on Enterprise "Secure Compute" berbayar) — allowlist atas IP yang boleh berubah bila-bila = fragile, boleh silently break laluan proxy legitimate.
+   - **Shared-secret header** (proxy Next.js letak, Laravel validate) — ditolak selepas founder eksplisit minta fokus maintainability jangka panjang (bukan effort sekarang). Dua sebab: (i) **Teknikal** — `next.config.ts`'s `rewrites()` cuma boleh **MATCH** header masuk (`has`/`missing`, confirmed dari dokumentasi Next.js rasmi), tak boleh **INJECT** header keluar ke destination; nak implement kena pindah proxying `/api/*`+`/sanctum/*` dari `rewrites()` declarative ke `proxy.ts` middleware (`NextResponse.rewrite()`) — sentuhan lagi besar kepada core request path (setiap panggilan API, termasuk streaming chat/roleplay-turn) dari andaian awal "tambah satu header". (ii) **Maintainability** — secret kena sync dua tempat (env Vercel + `.env` Laravel), dan **setiap caller baharu masa depan** (cron job, webhook, integration) kena "ingat" attach header tu — sama kelas kegagalan (convention dikuatkuasakan oleh ingatan developer, bukan platform) yang ADR-072 baru sahaja dibaiki dalam sesi sama. Network-perimeter (#1/#2) automatik cover semua caller masa depan tanpa sesiapa perlu "ingat" apa-apa dalam kod.
+4. **Di luar skop ADR ni (sengaja, ditangani berasingan):** `/login` dapat `throttle:6,1` (mirror pattern `/forgot-password` sedia ada) — dibaiki **sesi sama dengan grilling ADR ni**, tapi sebagai bugfix Laravel biasa (rekod di `progress.md`), **bukan** sebahagian Decision ADR ni — murah, punca berdiri sendiri (tak bergantung kepada Cloudflare/firewall), dan berfungsi defense-in-depth walau perimeter fix belum/tak jadi.
+
+**Rationale:** Founder eksplisit arah supaya keputusan dinilai atas "senangkan atau susahkan kita di masa depan (kita terlupa)", bukan kerja sekarang — ini secara langsung memihak network-perimeter (#1/#2) atas app-level access-control (shared-secret, #3): peraturan perimeter automatik terpakai kepada SEMUA caller masa depan tanpa sesiapa perlu ingat implement apa-apa dalam kod aplikasi, manakala shared-secret perlukan disiplin berterusan (sync + ingat) — *exact* kelas kegagalan yang ADR-072 (sesi sama) baru dibaiki sekali (import fungsi modul lain ke `AuthContext`/root layout secara senyap). Kos dikonfirm sifar (Cloudflare Free plan punya proxy/DDoS/SSL tak berkaitan quota WAF-rule, dan keperluan kita tepat 1 rule, sepadan had Free tier) — jadi tiada trade-off belanjawan yang tolak balik ke arah alternatif app-level yang lagi murah.
+
+**Consequence:**
+- **Belum dibina sesi ini** — implementation ditangguh sesi depan atas permintaan eksplisit founder (bukan lupa/skip tanpa sengaja — dicatat di sini supaya jelas).
+- **Kerja sesi depan (senarai cadangan, boleh susun semula bila sampai masa):**
+  1. Cloudflare account (kalau belum ada) + tambah `appnakhoda.com`/`api.appnakhoda.com` sebagai zone, DNS record proxied (orange-cloud ON).
+  2. DO firewall rule — inbound 443/80 had kepada Cloudflare IP range rasmi + IP admin sendiri untuk 22.
+  3. Cloudflare punya satu custom WAF/rate-limit rule (quota Free) — allocate untuk edge-level rate-limit (implementation detail, tak perlu digrill lanjut).
+  4. **Verify end-to-end lepas cutover** — proxy Next.js (`account.appnakhoda.com`/`console.appnakhoda.com`) masih boleh cakap dengan Laravel lepas DNS/firewall berubah; SSL cert path pun kena verify (origin sekarang belakang proxy Cloudflare, bukan direct Forge-managed cert sahaja).
+- **Kod yang JALAN sesi ini (berasingan dari Decision di atas):** `backend/routes/api.php` — `/login` dapat `->middleware('throttle:6,1')`. **919/919 backend test lulus** selepas fix, tiada regresi (satu-satunya test yang sentuh `/login`, `PasswordChangeTest`, tak buat >6 panggilan berturutan).
+- **Risiko residual diterima sedar sehingga implementation sesi depan:** `api.appnakhoda.com` kekal directly reachable macam sekarang. Auth tetap solid (ADR-072's Konteks), jadi risiko residual = permukaan serangan lebih luas (brute-force endpoint lain/bot traffic/DDoS), **bukan** data breach — diterima memandangkan skala sistem kecil (10 org) dan founder eksplisit nak sesi implementation fokus penuh, bukan rushed sekali dengan ADR-072.
+- Tiada perubahan schema/DB. Tiada perubahan tenant-isolation/`OrganizationScope`. Tiada perubahan pada `lib/api/*` (ADR-072) — dua ADR berlainan lapisan, tak overlap.
 
 ---
