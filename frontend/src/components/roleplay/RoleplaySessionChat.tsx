@@ -316,7 +316,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
             This session has {session.status === "ended" ? "ended" : "been abandoned"} — no more messages can be sent.
           </div>
         ) : (
-          <div className="flex items-end gap-3">
+          <div className="flex items-end gap-2">
             <textarea
               aria-label="Type your reply to the customer"
               value={input}
@@ -330,14 +330,20 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
               placeholder={isOpeningTurn ? "Waiting for the customer to speak first…" : isOnTheSpot ? "Type what you'd say to the customer…" : "Type what you'd say to the customer…"}
               rows={2}
               disabled={isSending || isOpeningTurn}
-              className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
+              className="min-w-0 flex-1 resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
             />
             <VoiceRecordButton
               disabled={isSending || isOpeningTurn}
               onTranscribed={(text) => text && setInput((prev) => (prev ? `${prev} ${text}` : text))}
             />
-            <Button size="md" onClick={handleSend} disabled={isSending || isOpeningTurn || !input.trim()} startIcon={<PaperPlaneIcon className="h-4 w-4" />}>
-              Send
+            <Button
+              size="icon-md"
+              aria-label="Send"
+              onClick={handleSend}
+              disabled={isSending || isOpeningTurn || !input.trim()}
+              startIcon={<PaperPlaneIcon className="h-4 w-4" />}
+            >
+              {null}
             </Button>
           </div>
         )}

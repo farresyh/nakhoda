@@ -245,7 +245,7 @@ export default function KnowledgeAssistantChat() {
       </div>
 
       <div className="border-t border-gray-200 p-4 dark:border-obsidian-outline-variant">
-        <div className="flex items-end gap-3">
+        <div className="flex items-end gap-2">
           <textarea
             aria-label="Type a question"
             value={input}
@@ -259,14 +259,20 @@ export default function KnowledgeAssistantChat() {
             placeholder="Type a question…"
             rows={2}
             disabled={isSending}
-            className="w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
           />
           <VoiceRecordButton
             disabled={isSending}
             onTranscribed={(text) => text && setInput((prev) => (prev ? `${prev} ${text}` : text))}
           />
-          <Button size="md" onClick={() => handleSend(input)} disabled={isSending || !input.trim()} startIcon={<PaperPlaneIcon className="h-4 w-4" />}>
-            Send
+          <Button
+            size="icon-md"
+            aria-label="Send"
+            onClick={() => handleSend(input)}
+            disabled={isSending || !input.trim()}
+            startIcon={<PaperPlaneIcon className="h-4 w-4" />}
+          >
+            {null}
           </Button>
         </div>
         {/* CHAT-14 — org-configurable (docs/adr.md ADR-023 #11), falls back
