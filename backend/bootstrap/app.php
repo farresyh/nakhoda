@@ -23,6 +23,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // carrying the Sanctum cookie are treated as stateful, not bearer-token.
         $middleware->statefulApi();
 
+        // ADR-001: API-only app, no web `login` route exists. Without this,
+        // an unauthenticated request that doesn't send `Accept:
+        // application/json` (a plain browser navigation or curl, not this
+        // app's own apiFetch() which always sets that header) makes
+        // Illuminate\Auth\Middleware\Authenticate::redirectTo() try
+        // route('login') and throw RouteNotFoundException — an uncaught 500
+        // instead of the intended 401 (docs/adr.md ADR-072).
+        $middleware->redirectGuestsTo(fn () => null);
+
         $middleware->alias([
             'leader' => EnsureUserIsLeader::class,
             'account.active' => EnsureAccountIsActive::class,

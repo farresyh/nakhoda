@@ -2,7 +2,8 @@
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
-import { ApiError, forgotPassword } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
+import { forgotPassword } from "@/lib/api/auth";
 import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
