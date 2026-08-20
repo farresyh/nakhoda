@@ -282,13 +282,14 @@ remote, so nothing else in this runbook works without it.
   - `DB_USERNAME` = `doadmin`
   - `DB_PASSWORD` = *(DO dashboard only, never paste into this file or any
     git-tracked doc)*
-- **pgvector not yet enabled — still outstanding.** Because Network Access
-  is now locked to the droplet only, `CREATE EXTENSION` can't be run from a
-  local machine's `psql` anymore (by design) — it has to run from the
-  `nakhoda-prod` droplet itself (SSH via Forge, already a trusted source) or
-  DO's own web-based console. Not done this session (no real deploy has
-  happened yet either, section 3.2's note). Do this before the first real
-  `php artisan migrate`:
+- **pgvector — enabled, stale line corrected 2026-08-20.** This previously said
+  "not yet enabled — still outstanding"; that's long since resolved — real
+  production retrieval queries confirmed choosing the HNSW index (`docs/progress.md`,
+  ADR-031 perf-index verification), both extensions are live. Left here only
+  as the reference command if a *fresh* database is ever provisioned from
+  scratch — run from the `nakhoda-prod` droplet itself (SSH via Forge, or
+  since ADR-073, Tailscale — see the SSH-access gotcha further down) or DO's
+  own web-based console, since Network Access is locked to the droplet only:
   ```sql
   CREATE EXTENSION IF NOT EXISTS vector;
   CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -395,16 +396,30 @@ real Forge `Deploy`).
   change) — and **`api.appnakhoda.com`** (backend, Forge). Root apex
   (`appnakhoda.com`) deliberately left unattached — reserved for a future
   marketing/landing page that doesn't exist yet, not a gap.
-- **Cloudflare DNS records** (all "DNS only"/proxy **off** — required, see
-  gotcha below): `account` and `console` CNAME → Vercel's per-domain target
+- **Cloudflare DNS records — updated 2026-08-20 (ADR-073), no longer uniformly
+  "DNS only".** `account` and `console` CNAME → Vercel's per-domain target
   (`22f9152ea1f0b1f8.vercel-dns-016.com`, fetched live from Vercel's "View
   DNS configuration" panel per domain, not the generic `cname.vercel-dns.com`
-  legacy value); `api` A → the droplet's public IP (`152.42.162.192`, 3.1).
-- **Gotcha: Cloudflare's proxy toggle must be off.** Cloudflare defaults new
-  records to "Proxied" (orange cloud) — leaving that on breaks both Vercel's
-  and Forge's own SSL issuance/verification, since they need to see the real
-  DNS target, not Cloudflare's edge IP. Switch to "DNS only" (grey cloud)
-  before saving each record.
+  legacy value) **stay DNS only** (grey cloud) — see gotcha below, still
+  applies to these two. `api` A → the droplet's public IP (`152.42.162.192`,
+  3.1) is **now Proxied** (orange cloud) — ADR-073 network-perimeter
+  hardening deliberately put it behind Cloudflare (hide origin IP, edge
+  rate-limiting) once the DigitalOcean firewall was locked to Cloudflare's
+  published IP ranges on 80/443. SSL/TLS mode is **Full** (not Flexible) —
+  confirmed in the dashboard — so Cloudflare↔origin traffic is still
+  encrypted with the origin's own cert, not plaintext.
+- **Gotcha: Cloudflare's proxy toggle must be off — still true for `account`/
+  `console` only.** Cloudflare defaults new records to "Proxied" (orange
+  cloud) — leaving that on breaks Vercel's own SSL issuance/verification for
+  those two, since Vercel needs to see the real DNS target, not Cloudflare's
+  edge IP. Switch those two to "DNS only" (grey cloud) before saving. `api`
+  is the deliberate exception now (see above) — Forge's own Let's Encrypt
+  cert on the origin was already issued before the ADR-073 proxy flip, so
+  this exact failure mode (Forge validating against Cloudflare's edge IP
+  instead of the real origin) was never re-tested against a *fresh* `api`
+  cert request behind an already-proxied record; if a future rebuild ever
+  needs to reissue that cert from scratch, temporarily flip `api` back to
+  DNS-only for the HTTP-01 challenge, then re-enable Proxied after.
 - **Gotcha: Forge's Let's Encrypt HTTP-01 challenge failed once** with
   `api.appnakhoda.com`'s domain-edit default of "Redirect from www." left
   on — that setting silently adds `www.api.appnakhoda.com` to the
@@ -684,9 +699,13 @@ steps that worked, live:**
    then **deleting the job immediately** so it doesn't keep re-running
    every minute forever (harmless once installed — apt no-ops on an
    already-satisfied package — but wasteful and pollutes activity logs).
-   **Anyone recreating this site**: use this same root-scheduled-job trick
-   for any one-off root-level server command: no SSH terminal is exposed in
-   this Forge UI, and the site Commands tab is forge-user-only.
+   **Anyone recreating this site**: this Forge-UI root-scheduled-job trick
+   was the only option at the time (no SSH terminal exposed in the Forge
+   UI, site Commands tab is forge-user-only) — **superseded 2026-08-20 by
+   ADR-073**, which added a real root SSH key + Tailscale to `nakhoda-prod`.
+   A real `ssh root@<tailscale-ip>` (or the DO Web Console, if Tailscale
+   isn't set up yet) is simpler for one-off root commands now; keep this
+   trick in mind only as a fallback if that access is ever lost.
 2. **Queue worker — created.** Site → Processes (or Overview) →
    **Background processes** → "+" → **Queue worker** tab (pre-templated,
    not the generic "Custom" tab) → `connection: redis`, **`processes: 3`**
