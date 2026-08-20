@@ -630,7 +630,7 @@ export type Conversation = {
   title: string | null;
   // docs/adr.md ADR-035 #5 / ADR-071 — 'knowledge_assistant' for every
   // ordinary agent chat; 'knowledge_builder'/'scenario_builder' are the two
-  // "Teach the Assistant" modes, leader-only.
+  // Builder modes, leader-only.
   mode: "knowledge_assistant" | "knowledge_builder" | "scenario_builder";
   messages_count?: number;
   review_state: "pending" | "reviewed" | null;
@@ -1018,7 +1018,7 @@ export async function generateKnowledgeBuilderDraft(conversationId: number): Pro
   return data.knowledge_item;
 }
 
-// docs/adr.md ADR-071 — Scenario Builder, "Teach the Assistant"'s second
+// docs/adr.md ADR-071 — Scenario Builder, Builder's second
 // mode. Chat turn shape is identical to Knowledge Builder's (same
 // conversations/messages table), so KnowledgeBuilderMessage is reused
 // as-is rather than duplicated.

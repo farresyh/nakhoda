@@ -6,8 +6,8 @@ import { Modal } from "@/components/ui/modal";
 export type BuilderMode = "knowledge_builder" | "scenario_builder";
 
 /**
- * docs/adr.md ADR-071 #1/#2 — shown only when starting a brand-new "Teach
- * the Assistant" conversation (no `?conversation=` in the URL). No close
+ * docs/adr.md ADR-071 #1/#2 — shown only when starting a brand-new Builder
+ * conversation (no `?conversation=` in the URL). No close
  * button — a mode must be chosen to proceed, there's nothing sensible to
  * fall back to. Mode is locked for the conversation once chosen (ADR-071
  * #2, mirrors `conversations.mode` never changing after creation).
@@ -15,7 +15,7 @@ export type BuilderMode = "knowledge_builder" | "scenario_builder";
 export default function BuilderModeSelectModal({ onSelect }: { onSelect: (mode: BuilderMode) => void }) {
   return (
     <Modal isOpen onClose={() => {}} showCloseButton={false} className="p-6" size="md">
-      <h4 className="mb-1 text-lg font-medium text-gray-800 dark:text-white/90">Teach the Assistant</h4>
+      <h4 className="mb-1 text-lg font-medium text-gray-800 dark:text-white/90">Builder</h4>
       <p className="mb-5 text-sm text-gray-500 dark:text-obsidian-on-surface-variant">What do you want to teach it?</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button

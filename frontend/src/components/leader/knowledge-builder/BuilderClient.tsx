@@ -40,14 +40,13 @@ const SCENARIO_BUILDER_CONFIG: BuilderChatConfig = {
 };
 
 /**
- * docs/adr.md ADR-071 #1/#2 — "Teach the Assistant" entry point. A brand
- * new conversation (no `?conversation=`) shows the mode-select popup first;
- * resuming an existing one (`?conversation={id}`) skips the popup and
- * reads the mode straight off that conversation's own `mode` column —
- * never re-asked, mirrors the invariant that `conversations.mode` is fixed
- * at creation.
+ * docs/adr.md ADR-071 #1/#2 — Builder entry point. A brand new conversation
+ * (no `?conversation=`) shows the mode-select popup first; resuming an
+ * existing one (`?conversation={id}`) skips the popup and reads the mode
+ * straight off that conversation's own `mode` column — never re-asked,
+ * mirrors the invariant that `conversations.mode` is fixed at creation.
  */
-export default function TeachTheAssistantClient() {
+export default function BuilderClient() {
   const searchParams = useSearchParams();
   const conversationParam = searchParams.get("conversation");
 
