@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { AuthUser, getMe, login as apiLogin, logout as apiLogout } from "@/lib/api";
+import { AuthUser, getMe, login as apiLogin, logout as apiLogout } from "@/lib/api/auth";
 
 type AuthContextValue = {
   user: AuthUser | null;

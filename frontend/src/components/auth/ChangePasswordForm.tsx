@@ -4,7 +4,8 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { EyeCloseIcon, EyeIcon } from "@/icons";
 import { useAuth } from "@/context/AuthContext";
-import { ApiError, changePassword } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
+import { changePassword } from "@/lib/api/auth";
 import Image from "next/image";
 import React, { useState } from "react";
 

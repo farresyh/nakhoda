@@ -6,7 +6,8 @@ import Button from "../ui/button/Button";
 import Input from "../form/input/InputField";
 import Label from "../form/Label";
 import { useAuth } from "@/context/AuthContext";
-import { updateMe, ApiError } from "@/lib/api";
+import { updateMe } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
 
 const ROLE_LABELS: Record<string, string> = {
   leader: "Leader",
