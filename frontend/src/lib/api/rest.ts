@@ -12,6 +12,11 @@ import { apiFetch, ApiError, parseErrorResponse } from "./client";
 async function leaderFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await apiFetch(path, options);
   if (!res.ok) await parseErrorResponse(res);
+  // 204 No Content has no body by HTTP spec — fetch() enforces this even if
+  // the server tried to write one, so res.json() would throw
+  // "Unexpected end of JSON input" here. Every DELETE endpoint in this file
+  // returns 204; callers of those never read the resolved value anyway.
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
