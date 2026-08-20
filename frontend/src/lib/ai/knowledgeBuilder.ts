@@ -178,6 +178,15 @@ export async function generateKnowledgeBuilderDraft(request: NextRequest, conver
   const { object: draft } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: draftSchema,
+    // A leader pasting a large source document (seen in production: a
+    // 51K-char paste) pushes the model toward an equally large `content`
+    // field to stay faithful to it. Without an explicit cap, the AI SDK
+    // falls back to the provider's own default (historically ~4096 tokens
+    // for DeepSeek), which truncates mid-JSON and fails schema validation
+    // — the exact "could not generate a draft" failure this guards
+    // against. 16000 tokens (~200s at DeepSeek's ~80 tok/s, live-measured)
+    // stays under Vercel's 300s function timeout with room to spare.
+    maxOutputTokens: 16000,
     prompt: [
       "Based on the chat below between a leader and an AI knowledge-building assistant, produce a structured knowledge base entry.",
       `Existing categories in this organization: ${categories.map((c) => c.name).join(", ") || "(none yet)"}.`,

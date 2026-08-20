@@ -15,7 +15,10 @@ import { usePathname } from "next/navigation";
 // docs/adr.md ADR-069 #2/#7/#8 — "Usage Analytics" and "Balance Provider"
 // are their own top-level pages, deliberately NOT tabs on Organization
 // detail (founder: that page is already dense).
-const NAV_ITEMS = [
+// Exported so PlatformBottomTabBar.tsx (the lg:hidden mobile equivalent)
+// reads the same list — one place to add a page, both nav surfaces stay
+// in sync automatically.
+export const NAV_ITEMS = [
   { href: "/platform/organizations", label: "Organizations" },
   { href: "/platform/sharing-groups", label: "Sharing Groups" },
   { href: "/platform/usage-analytics", label: "Usage Analytics" },

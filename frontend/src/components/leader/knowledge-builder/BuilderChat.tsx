@@ -169,7 +169,7 @@ export default function BuilderChat({ config }: { config: BuilderChatConfig }) {
       </div>
 
       <div className="border-t border-gray-200 p-4 dark:border-obsidian-outline-variant">
-        <div className="flex items-end gap-3">
+        <div className="flex items-end gap-2">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -179,16 +179,22 @@ export default function BuilderChat({ config }: { config: BuilderChatConfig }) {
                 handleSend();
               }
             }}
-            rows={1}
+            rows={2}
             placeholder="Type here…"
-            className="flex-1 resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-obsidian-outline-variant dark:text-obsidian-on-surface"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 focus:outline-hidden dark:border-obsidian-outline-variant dark:text-obsidian-on-surface"
           />
           <VoiceRecordButton
             disabled={isSending}
             onTranscribed={(text) => text && setInput((prev) => (prev ? `${prev} ${text}` : text))}
           />
-          <Button size="sm" startIcon={<PaperPlaneIcon />} onClick={handleSend} disabled={isSending || !input.trim()}>
-            Send
+          <Button
+            size="icon-md"
+            aria-label="Send"
+            startIcon={<PaperPlaneIcon />}
+            onClick={handleSend}
+            disabled={isSending || !input.trim()}
+          >
+            {null}
           </Button>
         </div>
       </div>

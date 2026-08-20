@@ -186,6 +186,11 @@ export async function generateScenarioBuilderDraft(request: NextRequest, convers
   const { object: draft } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: draftSchema,
+    // Same explicit cap as knowledgeBuilder.ts's generateObject call, for
+    // parity — this schema's fields are shorter so the risk is lower here,
+    // but it's the identical generateObject-against-a-long-transcript
+    // shape, so it gets the identical guard rather than assuming it's fine.
+    maxOutputTokens: 16000,
     prompt: [
       "Based on the chat below between a leader and an AI scenario-building assistant, produce a structured role-play training scenario.",
       `Existing training types in this organization: ${trainingTypes.map((t) => t.name).join(", ") || "(none yet)"}.`,
