@@ -2060,3 +2060,64 @@ Fakta dikumpul (dibaca dari kod, bukan andaian) sebelum grilling:
 - Tiada perubahan schema/DB. Tiada perubahan tenant-isolation/`OrganizationScope`. Tiada perubahan pada `lib/api/*` (ADR-072) — dua ADR berlainan lapisan, tak overlap.
 
 ---
+
+## ADR-074: Builder Sessions — senarai + resume untuk conversation "Teach the Assistant" yang tergantung (belum ada draf)
+
+**Status:** Accepted — **design-lock sahaja (digrill via `/grilling`, 2026-08-21), belum dibina.** Pelaksanaan ditangguh sengaja ke sesi akan datang, atas permintaan eksplisit founder (grill + kunci reka bentuk dulu, kod di sesi lain — bukan lupa/skip). Lihat `docs/progress.md` untuk status build bila ia berlaku.
+
+**Konteks:** Ditemui semasa triage PR #40 (4 bugfix mobile/UX, squash-merged ke `main`) — punca Bug 3 (Knowledge Builder "Generate Draft" gagal pada chat leader yang paste 51K aksara) ialah `maxOutputTokens` tak eksplisit pada `generateObject()`, dah dibaiki. Tapi semasa investigate insiden sebenar ni (query terus prod DB, org JW Core, `conv_id=8`), jumpa gap struktur lebih dalam: conversation `mode=knowledge_builder`/`scenario_builder` **tiada jalan UI untuk leader jumpa/resume balik**, melainkan "Generate Draft" dah berjaya sekali — satu-satunya link resume (`?conversation={id}`) cuma dicipta dari page Edit Knowledge Library/Scenario **selepas** draf berjaya. Kalau Generate Draft gagal (macam insiden ni), atau leader sekadar tinggalkan chat separuh jalan, conversation tu "orphan" — data selamat (16 mesej `conv_id=8` masih utuh, verified terus), tapi tak boleh dicapai dari UI langsung. Refresh page → hilang dari pandangan leader, terpaksa taip semula dari awal.
+
+Alternatif murah (URL-sync — `router.replace()` tolak `?conversation=` masuk address bar secara senyap lepas turn pertama) dipertimbang dan **ditolak** semasa perbincangan awal: cuma recover sesi *terakhir* di tab/browser yang sama, tiada visibility/discoverability, tak scale bila leader ada beberapa sesi selari, dan struktur app ni sendiri dah ada pattern list-manager untuk setiap entiti leader-authored lain (Products, Categories, Scenario, Support Tickets) — Builder chat sahaja outlier tiada. Keputusan: patch tak cukup, perlukan struktur betul.
+
+**Fakta ditemui semasa grilling (kod di-`Read` terus, bukan andaian):**
+- `ConversationController::index()` **dah wujud** — backing `/chat/history`, dah ada scope-to-own-agent (`agent_id = request->user()->id`), pagination(20), search-by-title. Tapi hardcode `->where('mode', 'knowledge_assistant')`, dengan komen eksplisit sedia ada: "a knowledge_builder-mode conversation is a leader-authoring thread, not a chat-history item, and stays invisible here."
+- `ConversationController::destroy()` (delete) dan `::update()` (rename title) **dah wujud generik**, tak mode-restricted.
+- Frontend `frontend/src/lib/api/rest.ts` **dah ada** `listConversations()`, `getConversation()`, `deleteConversation()`, `renameConversation()` — semua panggil endpoint sedia ada di atas.
+- Title auto-generation (`generateConversationTitle`, `frontend/src/lib/chat/completion.ts`) **cuma wired untuk mode `knowledge_assistant`** — conversation Builder sentiasa `title=null`.
+- `ensureConversation()` (`knowledgeBuilder.ts`/`scenarioBuilder.ts`) cipta row `conversations` **secara lazy** — hanya bila mesej pertama dihantar, bukan bila page/popup dibuka. Jadi setiap row `conversations` yang wujud **sentiasa** ada sekurang-kurangnya 1 mesej — tiada kes "shell kosong" perlu ditangani.
+- "Ada draf berjaya atau belum" boleh disemak tanpa schema baharu: `knowledge_versions.source_conversation_id` (belongsTo `Conversation`, ADR-035 #5) dan `roleplay_scenarios.source_conversation_id` (ADR-071 #5) kedua-duanya dah wujud — cuma perlukan relationship songsang (`hasMany`) pada model `Conversation`.
+
+**Decision:**
+
+1. **Kedua-dua mode disenaraikan sekali** — `knowledge_builder` dan `scenario_builder`. Punca masalah (orphan lepas gagal/tinggal) sama untuk dua-dua, pisah jadi inconsistency tanpa sebab (kedua-duanya share `BuilderChat.tsx` sejak ADR-071).
+2. **Filter: cuma conversation yang belum ada draf berjaya** — bukan semua. Kriteria (query, bukan heuristic): `mode` dalam (`knowledge_builder`,`scenario_builder`) DAN `agent_id` = leader semasa DAN `NOT EXISTS` row padanan `KnowledgeVersion`/`RoleplayScenario` dengan `source_conversation_id` = id conversation tu (relation berbeza ikut mode row masing-masing, bukan satu `whereDoesntHave` seragam — lihat Consequence untuk bentuk query). Yang dah ada draf berjaya dah ada rekod sendiri di Knowledge Library/`roleplay-scenarios` — papar dia sekali di sini jadi jalan penemuan berganda, bukan tambah nilai.
+3. **Leader boleh delete** — reuse `DELETE /api/conversations/{id}` sedia ada (`destroy()`, generik, tiada perubahan backend perlu). Tiada endpoint baharu.
+4. **Retention: simpan selama-lamanya, tiada auto-cleanup.** Padan pattern app ni (contoh: `LlmProviderBalance` history "never overwritten"), dan #3 (delete manual) dah bagi leader kawalan sendiri kalau nak bersihkan.
+5. **Backend: extend `ConversationController::index()` sedia ada, bukan endpoint baharu.** Terima `mode` sebagai array/multi-value (bukan string tunggal macam sekarang), default kekal `['knowledge_assistant']` — **zero perubahan tingkah laku untuk `/chat/history`** (caller sedia ada tak hantar param baharu, terus dapat behavior lama). Bila `mode` termasuk `knowledge_builder`/`scenario_builder`, terapkan filter #2 (bersyarat ikut mode setiap row, bukan satu relation seragam).
+6. **UI: gantikan skrin awal `TeachTheAssistantClient` bila conversation baharu (bukan resume, bukan halaman/tab berasingan).** Flow: tiada `?conversation=` di URL (entry fresh) → fetch senarai "tergantung" (#2) dulu. Senarai **kosong** → terus ke popup mode-select macam sekarang (**zero friction tambahan** untuk kes biasa — leader tanpa sesi tergantung, majoriti kes). Senarai **ada isi** → papar senarai + butang "Start New" (klik situ baharu bukak popup mode-select, flow sedia ada tak berubah lepas titik ni). Resume via `?conversation={id}` (link sedia ada dari Knowledge Library/Scenario edit page) kekal skip terus macam sekarang, tak sentuh senarai ni langsung.
+7. **Label setiap row: tiada LLM call baharu.** Title-gen (`generateConversationTitle`) **tak** di-wire untuk mode Builder — label diambil dari ~60 aksara pertama mesej pertama leader (`agent` role, dikira di response-time, tak disimpan/tiada migration/tiada write path baharu). App ni consistently cost-conscious (quota/rate-limit pattern seluruh codebase) — LLM call tambahan untuk sekadar label kosmetik tak berbaloi.
+8. **Soft-warning proaktif (amaran bila chat dah panjang, sebelum leader hit limit output token) — eksplisit DI LUAR skop ADR ni.** Idea ni timbul semasa perbincangan Bug 3 punya mitigation ("pecah conversation kalau content besar"), tapi belum diminta founder secara eksplisit sebagai keputusan sendiri. ADR ni fokus "senarai + resume" (masalah konkrit, verified). Senarai ni **automatik** jadi destinasi natural kalau amaran tu dibina kelak (leader nampak semua sesi dia, boleh pilih sambung mana) — tapi itu kerja masa depan berasingan, bukan sebahagian build ADR ni.
+9. **UI treatment: kad ringkas, BUKAN pattern list-manager app-wide (`DataTableContainer`, ADR-066/067).** Senarai ni scope kecil (leader punya sesi sendiri, bukan admin CRUD table org lain), tiada keperluan sort/filter/sticky-column berbilang. Guna jadual penuh di sini overkill — lebih kod untuk kegunaan yang tak match sebab asal pattern tu direka (jadual data besar admin-facing). Kad: label (#7) + mode + masa relatif + butang Resume (klik → `?conversation={id}`, mekanisme sedia ada) + butang Delete (#3).
+
+**Rationale:** Reka bentuk ni menang berbanding alternatif URL-sync (Konteks) atas paksi yang sama founder tetapkan eksplisit sepanjang sesi grilling — maintainability/scalability, bukan effort sekarang: satu struktur berkekalan (row dalam DB, boleh dicapai dari UI mana-mana masa) automatik betul untuk *semua* leader/org/device, manakala URL-state cuma betul untuk satu tab/browser yang kebetulan masih terbuka. Kos pembinaan sebenarnya **rendah** — bukan sebab kita korek short-cut, tapi sebab infra yang perlu **dah** wujud dari kerja Phase 4/ADR-035/ADR-071 (`index()`/`destroy()`/`update()` backend, `listConversations()`/`deleteConversation()`/`getConversation()` frontend, mekanisme resume `?conversation=` — semua reused, bukan dicipta baharu). "Solid, bukan patch" (soalan founder terus semasa grilling) datang dari fakta ni: kita **extend** jalan yang betul (endpoint yang memang designed untuk "senarai conversation milik leader ni"), bukan bina jalan baharu di sisi yang selari dengannya.
+
+#7's keputusan "tiada LLM call baharu" dan #9's "kad ringkas bukan list-manager" kedua-duanya proteksi terhadap over-engineering ke arah bertentangan — mudah tergoda nak buat senarai ni "cantik"/"lengkap" (title AI-generated, jadual penuh dengan filter), tapi tiada satu pun keperluan sebenar justify kos tambahan tu untuk scope "leader cari balik sesi dia sendiri, senarai biasanya pendek".
+
+**Consequence:**
+- **Belum dibina** — semua di bawah ini panduan untuk sesi implementation akan datang, bukan senarai kerja yang dah siap.
+- **Backend:**
+  1. Model `Conversation` — tambah 2 relationship songsang: `hasMany(KnowledgeVersion::class, 'source_conversation_id')`, `hasMany(RoleplayScenario::class, 'source_conversation_id')`.
+  2. `ConversationController::index()` — `mode` jadi param array (`Rule::in([...])` pada setiap elemen), default `['knowledge_assistant']` bila tak dihantar. Filter #2's "belum ada draf" tak boleh satu `whereDoesntHave()` seragam sebab relation berbeza ikut mode row — bentuk query lebih kurang:
+     ```php
+     $query->where(function ($q) use ($modes) {
+         if (in_array('knowledge_builder', $modes)) {
+             $q->orWhere(fn ($q2) => $q2->where('mode', 'knowledge_builder')->whereDoesntHave('knowledgeVersions'));
+         }
+         if (in_array('scenario_builder', $modes)) {
+             $q->orWhere(fn ($q2) => $q2->where('mode', 'scenario_builder')->whereDoesntHave('roleplayScenarios'));
+         }
+         if (in_array('knowledge_assistant', $modes)) {
+             $q->orWhere('mode', 'knowledge_assistant');
+         }
+     });
+     ```
+     (illustratif, bukan final — implementer sesi depan sesuaikan ikut struktur `index()` sedia ada, termasuk `search`/pagination yang dah wujud kekal tak berubah.)
+  3. Tiada migration/table/column baharu.
+- **Frontend:**
+  1. `listConversations()` (`rest.ts`) — tambah param `mode?: string[]` pada query string.
+  2. Komponen kad baharu (nama cadangan: `PendingBuilderSessions.tsx` atau setara) — render senarai kad (#9), butang Resume (`router.push` dengan `?conversation={id}`, mekanisme sedia ada `TeachTheAssistantClient`/`BuilderChat` dah handle), butang Delete (panggil `deleteConversation()` sedia ada).
+  3. `TeachTheAssistantClient.tsx` — cabang baharu sebelum render `BuilderModeSelectModal` (lihat #6): fetch senarai dulu (loading state), kosong → popup macam sekarang (tak berubah), ada isi → papar komponen kad baharu + butang "Start New" yang bukak popup.
+- **Tiada perubahan tenant-isolation/`OrganizationScope`** — scope sedia ada (`agent_id = request->user()->id`) dah cukup ketat, tak perlu diperluas.
+- **Tiada perubahan pada Bug 3's fix (PR #40)** — ADR ni lapisan berasingan (discoverability), bukan pembetulan lanjut pada `maxOutputTokens`/`NoObjectGeneratedError` yang dah dibina.
+
+---
