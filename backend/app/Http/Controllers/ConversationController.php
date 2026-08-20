@@ -26,7 +26,9 @@ class ConversationController extends Controller
         // docs/adr.md ADR-035 #5 — AI Knowledge Builder reuses this same
         // endpoint with mode='knowledge_builder'; default keeps every
         // existing caller (Knowledge Assistant's "New Chat") unaffected.
-        $data = $request->validate(['mode' => ['sometimes', Rule::in(['knowledge_assistant', 'knowledge_builder'])]]);
+        // docs/adr.md ADR-071 #1 — Scenario Builder adds a third value,
+        // same reuse reasoning.
+        $data = $request->validate(['mode' => ['sometimes', Rule::in(['knowledge_assistant', 'knowledge_builder', 'scenario_builder'])]]);
 
         // Security Slice 6 LOW fix — AI Knowledge Builder is a leader-only
         // feature (ADR-035 #5); this route has no 'leader' middleware
@@ -34,9 +36,10 @@ class ConversationController extends Controller
         // chats), so an agent could previously pass mode=knowledge_builder
         // too. Harmless (still their own conversation, still org-scoped),
         // but sloppy gating — reject explicitly instead of relying on the
-        // frontend to never send it.
-        if (($data['mode'] ?? null) === 'knowledge_builder' && $request->user()->role !== 'leader') {
-            abort(403, 'Only leaders can start a Knowledge Builder conversation.');
+        // frontend to never send it. Scenario Builder is leader-only too
+        // (ADR-071 #7) — same guard, same reasoning.
+        if (in_array($data['mode'] ?? null, ['knowledge_builder', 'scenario_builder'], true) && $request->user()->role !== 'leader') {
+            abort(403, 'Only leaders can start a Teach the Assistant conversation.');
         }
 
         $conversation = Conversation::create([

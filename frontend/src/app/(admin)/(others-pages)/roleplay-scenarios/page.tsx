@@ -4,7 +4,7 @@ import RoleplayScenariosManager from "@/components/roleplay-scenarios/RoleplaySc
 import GroupPillNav from "@/layout/GroupPillNav";
 import { navItems } from "@/layout/navItems";
 import { Metadata } from "next";
-import React from "react";
+import React, { Suspense } from "react";
 
 export const metadata: Metadata = {
   title: "Sales Role-play Scenarios | Nakhoda",
@@ -23,7 +23,11 @@ export default function RoleplayScenariosPage() {
           title="Scenarios"
           desc="Shared scenarios are set up by your leader; scenarios you create yourself stay private to you. Starting a role-play session comes next — this screen manages scenarios only for now."
         >
-          <RoleplayScenariosManager />
+          {/* useSearchParams (reading ?scenario= — ADR-071 #4/#6, auto-opens
+              Edit for a just-generated draft) needs a Suspense boundary. */}
+          <Suspense fallback={null}>
+            <RoleplayScenariosManager />
+          </Suspense>
         </ComponentCard>
       </div>
     </div>

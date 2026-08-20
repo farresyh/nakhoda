@@ -6,13 +6,7 @@ import Button from "@/components/ui/button/Button";
 import { Sparkles } from "lucide-react";
 import { PaperPlaneIcon } from "@/icons/index";
 import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
-import {
-  ApiError,
-  KnowledgeBuilderMessage,
-  generateKnowledgeBuilderDraft,
-  getConversation,
-  sendKnowledgeBuilderTurn,
-} from "@/lib/api";
+import { ApiError, KnowledgeBuilderMessage, getConversation } from "@/lib/api";
 
 function TypingIndicator() {
   return (
@@ -24,13 +18,27 @@ function TypingIndicator() {
   );
 }
 
+export type BuilderChatConfig = {
+  headerTitle: string;
+  headerDescription: string;
+  emptyStatePlaceholder: string;
+  sendTurn: (
+    conversationId: number | null,
+    message: string
+  ) => Promise<{ conversationId: number; message: KnowledgeBuilderMessage }>;
+  /** Runs "Generate Draft", persists the result server-side, and returns where to send the leader next. */
+  generateDraft: (conversationId: number) => Promise<string>;
+};
+
 /**
- * BUILD-1..3/5 (docs/prd.md §8.9), docs/adr.md ADR-035 #5. Non-streaming,
- * same pattern as RoleplaySessionChat — a turn resolves with the full
- * reply at once (no write-ahead/reliability machinery, this is a leader
- * authoring content, not a customer-facing chat turn).
+ * docs/adr.md ADR-035 #5 / ADR-071. Shared shell for both "Teach the
+ * Assistant" modes (Knowledge Builder, Scenario Builder) — same
+ * non-streaming turn-by-turn chat, same "Generate Draft" affordance, only
+ * the copy/API calls/redirect target differ (config). Keeping one
+ * implementation rather than two near-identical components, per ADR-071's
+ * Rationale (one mental model for the whole surface).
  */
-export default function KnowledgeBuilderChat() {
+export default function BuilderChat({ config }: { config: BuilderChatConfig }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [conversationId, setConversationId] = useState<number | null>(null);
@@ -83,10 +91,7 @@ export default function KnowledgeBuilderChat() {
       // to replace an already-correct optimistic bubble isn't worth a
       // second round-trip; the optimistic bubble stays as the source of
       // truth for that one message.
-      const { conversationId: newConversationId, message: assistantMessage } = await sendKnowledgeBuilderTurn(
-        conversationId,
-        text
-      );
+      const { conversationId: newConversationId, message: assistantMessage } = await config.sendTurn(conversationId, text);
       setConversationId(newConversationId);
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err) {
@@ -103,8 +108,8 @@ export default function KnowledgeBuilderChat() {
     setDraftError(null);
     setIsGeneratingDraft(true);
     try {
-      const item = await generateKnowledgeBuilderDraft(conversationId);
-      router.push(`/leader/knowledge-items/${item.id}/edit`);
+      const redirectTo = await config.generateDraft(conversationId);
+      router.push(redirectTo);
     } catch (err) {
       setDraftError(err instanceof ApiError ? err.message : "Could not generate a draft right now. Please try again.");
       setIsGeneratingDraft(false);
@@ -119,10 +124,8 @@ export default function KnowledgeBuilderChat() {
         <div className="flex items-center gap-2">
           <Sparkles className="h-5 w-5 shrink-0 text-brand-800 dark:text-brand-500" />
           <div>
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">AI Knowledge Builder</h2>
-            <p className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
-              Chat to describe what you want the team to know, then generate a draft to review.
-            </p>
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">{config.headerTitle}</h2>
+            <p className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{config.headerDescription}</p>
           </div>
         </div>
         <Button size="sm" startIcon={<Sparkles className="h-4 w-4" />} onClick={handleGenerateDraft} disabled={!conversationId || isGeneratingDraft || isSending}>
@@ -133,7 +136,7 @@ export default function KnowledgeBuilderChat() {
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {messages.length === 0 && (
           <div className="flex h-full items-center justify-center text-center text-sm text-gray-400 dark:text-obsidian-on-surface-variant">
-            Describe a fact, procedure, or sales talking point you want your team to know.
+            {config.emptyStatePlaceholder}
           </div>
         )}
         {messages.map((message) => (

@@ -22,10 +22,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * draft/publish concept, same as Product/KnowledgeCategory); AND
  * created_by must be null (applySharedConstraints() below) — a sibling
  * org must never see another org's agent-private scenario.
+ *
+ * docs/adr.md ADR-071 #4/#5 — creation_method/source_conversation_id mirror
+ * KnowledgeVersion's own pair exactly, same audit-trail reasoning. This is
+ * still no new governance concept: RoleplayScenarioController::store()
+ * simply picks a different default for the existing `status` column
+ * (`inactive` instead of `active`) when creation_method=ai_scenario_builder,
+ * so an AI-drafted scenario isn't immediately Start-able org-wide before the
+ * leader reviews it — the leader confirms it via the same Activate toggle
+ * every other scenario already uses, not a new approval flow.
  */
 #[Fillable([
     'organization_id', 'created_by', 'training_type_id', 'product_id',
     'title', 'customer_personality', 'difficulty', 'situation_brief', 'status',
+    'creation_method', 'source_conversation_id',
 ])]
 class RoleplayScenario extends Model
 {
