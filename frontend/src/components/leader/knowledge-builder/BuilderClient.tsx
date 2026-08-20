@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import BuilderChat, { BuilderChatConfig } from "./BuilderChat";
 import BuilderModeSelectModal, { BuilderMode } from "./BuilderModeSelectModal";
+import PendingBuilderSessions from "./PendingBuilderSessions";
 import {
   ApiError,
+  Conversation,
   generateKnowledgeBuilderDraft,
   generateScenarioBuilderDraft,
   getConversation,
+  listConversations,
   sendKnowledgeBuilderTurn,
   sendScenarioBuilderTurn,
 } from "@/lib/api";
@@ -48,11 +51,18 @@ const SCENARIO_BUILDER_CONFIG: BuilderChatConfig = {
  */
 export default function BuilderClient() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const conversationParam = searchParams.get("conversation");
 
   const [mode, setMode] = useState<BuilderMode | null>(null);
   const [isResolving, setIsResolving] = useState(Boolean(conversationParam));
   const [resolveError, setResolveError] = useState<string | null>(null);
+
+  // ADR-074 #6 — only relevant for a fresh entry (no ?conversation=); null
+  // while loading. An empty result skips straight to the mode-select popup
+  // (zero added friction for the common case, per Decision #6/#9).
+  const [pendingSessions, setPendingSessions] = useState<Conversation[] | null>(null);
+  const [showModePicker, setShowModePicker] = useState(false);
 
   useEffect(() => {
     if (!conversationParam) return;
@@ -64,15 +74,39 @@ export default function BuilderClient() {
       .finally(() => setIsResolving(false));
   }, [conversationParam]);
 
+  const refreshPendingSessions = useCallback(() => {
+    listConversations(undefined, ["knowledge_builder", "scenario_builder"])
+      .then((result) => setPendingSessions(result.data))
+      .catch(() => setPendingSessions([]));
+  }, []);
+
+  useEffect(() => {
+    if (conversationParam) return;
+    refreshPendingSessions();
+  }, [conversationParam, refreshPendingSessions]);
+
   if (isResolving) return null;
 
   if (resolveError) {
     return <p className="text-sm text-error-500 dark:text-error-400">{resolveError}</p>;
   }
 
-  if (!mode) {
-    return <BuilderModeSelectModal onSelect={setMode} />;
+  if (mode) {
+    return <BuilderChat config={mode === "scenario_builder" ? SCENARIO_BUILDER_CONFIG : KNOWLEDGE_BUILDER_CONFIG} />;
   }
 
-  return <BuilderChat config={mode === "scenario_builder" ? SCENARIO_BUILDER_CONFIG : KNOWLEDGE_BUILDER_CONFIG} />;
+  if (pendingSessions === null) return null;
+
+  if (pendingSessions.length > 0 && !showModePicker) {
+    return (
+      <PendingBuilderSessions
+        sessions={pendingSessions}
+        onResume={(id) => router.push(`/leader/knowledge-builder?conversation=${id}`)}
+        onStartNew={() => setShowModePicker(true)}
+        onDeleted={(id) => setPendingSessions((prev) => prev?.filter((s) => s.id !== id) ?? prev)}
+      />
+    );
+  }
+
+  return <BuilderModeSelectModal onSelect={setMode} />;
 }

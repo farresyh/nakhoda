@@ -39,7 +39,7 @@ class ConversationController extends Controller
         // frontend to never send it. Scenario Builder is leader-only too
         // (ADR-071 #7) — same guard, same reasoning.
         if (in_array($data['mode'] ?? null, ['knowledge_builder', 'scenario_builder'], true) && $request->user()->role !== 'leader') {
-            abort(403, 'Only leaders can start a Teach the Assistant conversation.');
+            abort(403, 'Only leaders can start a Builder conversation.');
         }
 
         $conversation = Conversation::create([
@@ -52,14 +52,40 @@ class ConversationController extends Controller
 
     public function index(Request $request)
     {
-        // This endpoint backs /chat/history (Knowledge Assistant only) —
-        // a knowledge_builder-mode conversation is a leader-authoring
-        // thread, not a chat-history item, and stays invisible here.
+        // ADR-074 #5 — 'mode' is now a multi-value filter, default
+        // ['knowledge_assistant'] so /chat/history (which never sends this
+        // param) gets byte-identical behaviour to before this change.
+        $data = $request->validate([
+            'mode' => ['sometimes', 'array'],
+            'mode.*' => [Rule::in(['knowledge_assistant', 'knowledge_builder', 'scenario_builder'])],
+        ]);
+        $modes = $data['mode'] ?? ['knowledge_assistant'];
+
+        // ADR-074 #2 — a knowledge_builder/scenario_builder conversation
+        // only belongs in the list while it has no successful draft yet
+        // (a draft already has its own home in Knowledge Library /
+        // roleplay-scenarios, surfacing it again here is a duplicate path,
+        // not new value). knowledge_assistant has no such concept — every
+        // row of that mode is always included, same as before.
         $query = Conversation::query()
             ->where('agent_id', $request->user()->id)
-            ->where('mode', 'knowledge_assistant')
+            ->where(function ($q) use ($modes) {
+                if (in_array('knowledge_builder', $modes, true)) {
+                    $q->orWhere(fn ($q2) => $q2->where('mode', 'knowledge_builder')->whereDoesntHave('knowledgeVersions'));
+                }
+                if (in_array('scenario_builder', $modes, true)) {
+                    $q->orWhere(fn ($q2) => $q2->where('mode', 'scenario_builder')->whereDoesntHave('roleplayScenarios'));
+                }
+                if (in_array('knowledge_assistant', $modes, true)) {
+                    $q->orWhere('mode', 'knowledge_assistant');
+                }
+            })
             ->withCount('messages')
-            ->with(['messages.feedback'])
+            // ADR-074 #7 — ordered by created_at so the builder-mode label
+            // (first agent-role message, computed below) is deterministic;
+            // knowledge_assistant's review_state/resolved_question below
+            // don't care about message order, so this is safe for both.
+            ->with(['messages' => fn ($q) => $q->orderBy('created_at')->with('feedback')])
             // UQ-12 — badge for the agent's history list; only resolved ones
             // are worth surfacing here (a still-pending question has
             // nothing new to show yet).
@@ -74,6 +100,7 @@ class ConversationController extends Controller
         $conversations->getCollection()->transform(function (Conversation $conversation) {
             $this->withReviewState($conversation);
             $this->withResolvedQuestion($conversation);
+            $this->withBuilderLabel($conversation);
 
             return $conversation;
         });
@@ -142,6 +169,27 @@ class ConversationController extends Controller
             'resolved_question',
             $resolved ? ['id' => $resolved->id, 'status' => $resolved->status] : null
         );
+
+        return $conversation;
+    }
+
+    /**
+     * ADR-074 #7 — Builder Sessions card label: first ~60 chars of the
+     * leader's own first message (role=agent), computed at response time,
+     * never stored (no title-gen LLM call for Builder — cosmetic label
+     * doesn't justify the cost). null for knowledge_assistant rows, which
+     * use the real `title` field instead.
+     */
+    private function withBuilderLabel(Conversation $conversation): Conversation
+    {
+        $label = null;
+
+        if (in_array($conversation->mode, ['knowledge_builder', 'scenario_builder'], true)) {
+            $firstAgentMessage = $conversation->messages->firstWhere('role', 'agent');
+            $label = $firstAgentMessage ? mb_substr($firstAgentMessage->content, 0, 60) : null;
+        }
+
+        $conversation->setAttribute('builder_label', $label);
 
         return $conversation;
     }

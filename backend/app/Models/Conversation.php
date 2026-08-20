@@ -36,4 +36,19 @@ class Conversation extends Model
     {
         return $this->hasMany(UnansweredQuestion::class);
     }
+
+    // ADR-074 #2/Consequence #1 — inverse of KnowledgeVersion/RoleplayScenario's
+    // source_conversation_id. Used by index()'s "no successful draft yet"
+    // filter for Builder Sessions; a row existing here means this Builder
+    // conversation already has a discoverable home elsewhere (Knowledge
+    // Library / roleplay-scenarios), so it's excluded from the pending list.
+    public function knowledgeVersions(): HasMany
+    {
+        return $this->hasMany(KnowledgeVersion::class, 'source_conversation_id');
+    }
+
+    public function roleplayScenarios(): HasMany
+    {
+        return $this->hasMany(RoleplayScenario::class, 'source_conversation_id');
+    }
 }

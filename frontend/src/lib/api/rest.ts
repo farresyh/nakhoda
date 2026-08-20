@@ -638,14 +638,24 @@ export type Conversation = {
   // unanswered question tied to this conversation, if any; null while
   // still pending or if none was ever asked here.
   resolved_question: { id: number; status: UnansweredQuestionStatus } | null;
+  // ADR-074 #7 — first ~60 chars of the leader's own first message, only
+  // populated for mode=knowledge_builder/scenario_builder rows; null for
+  // knowledge_assistant (which has a real `title` instead).
+  builder_label: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export type ConversationWithMessages = Conversation & { messages: ConversationMessage[] };
 
-export async function listConversations(search?: string): Promise<Paginated<Conversation>> {
-  const query = search ? `?search=${encodeURIComponent(search)}` : "";
+// ADR-074 #5 — `mode` defaults to ['knowledge_assistant'] server-side when
+// omitted, so every existing caller (`/chat/history`) is unaffected by
+// this param's addition.
+export async function listConversations(search?: string, mode?: string[]): Promise<Paginated<Conversation>> {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  mode?.forEach((m) => params.append("mode[]", m));
+  const query = params.toString() ? `?${params.toString()}` : "";
   const data = await leaderFetch<{ conversations: Paginated<Conversation> }>(`/api/conversations${query}`);
   return data.conversations;
 }
