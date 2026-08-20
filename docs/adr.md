@@ -2063,7 +2063,7 @@ Fakta dikumpul (dibaca dari kod, bukan andaian) sebelum grilling:
 
 ## ADR-074: Builder Sessions — senarai + resume untuk conversation "Teach the Assistant" yang tergantung (belum ada draf)
 
-**Status:** Accepted — **design-lock sahaja (digrill via `/grilling`, 2026-08-21), belum dibina.** Pelaksanaan ditangguh sengaja ke sesi akan datang, atas permintaan eksplisit founder (grill + kunci reka bentuk dulu, kod di sesi lain — bukan lupa/skip). Lihat `docs/progress.md` untuk status build bila ia berlaku.
+**Status:** Accepted — **dibina + verified (2026-08-21, sesi sama, 1/1 slice).** Lihat `docs/progress.md` ("Builder rename cleanup + ADR-074") untuk butiran build dan live-verification.
 
 **Konteks:** Ditemui semasa triage PR #40 (4 bugfix mobile/UX, squash-merged ke `main`) — punca Bug 3 (Knowledge Builder "Generate Draft" gagal pada chat leader yang paste 51K aksara) ialah `maxOutputTokens` tak eksplisit pada `generateObject()`, dah dibaiki. Tapi semasa investigate insiden sebenar ni (query terus prod DB, org JW Core, `conv_id=8`), jumpa gap struktur lebih dalam: conversation `mode=knowledge_builder`/`scenario_builder` **tiada jalan UI untuk leader jumpa/resume balik**, melainkan "Generate Draft" dah berjaya sekali — satu-satunya link resume (`?conversation={id}`) cuma dicipta dari page Edit Knowledge Library/Scenario **selepas** draf berjaya. Kalau Generate Draft gagal (macam insiden ni), atau leader sekadar tinggalkan chat separuh jalan, conversation tu "orphan" — data selamat (16 mesej `conv_id=8` masih utuh, verified terus), tapi tak boleh dicapai dari UI langsung. Refresh page → hilang dari pandangan leader, terpaksa taip semula dari awal.
 
