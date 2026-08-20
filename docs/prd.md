@@ -214,7 +214,7 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 | DASH-1 | Counts: active agents, published/draft knowledge, pending questions, conversations, completed role-plays. | Mandatory |
 | DASH-2 | Recent unanswered questions and recently updated knowledge. | Mandatory |
 | DASH-3 | Basic question-category and activity summaries. | Important |
-| DASH-4 | Quick actions: add knowledge, teach the assistant, review questions, add agent. "Teach the assistant" link is inert/"coming soon" until Phase 8 ships. | Important |
+| DASH-4 | Quick actions: add knowledge, teach the assistant, review questions, add agent. "Teach the assistant" has been a real, working link since Phase 8 (ADR-035) — opens a mode-select popup (knowledge or role-play scenario draft, ADR-071) rather than the knowledge-only chat this row originally described. | Important |
 | DASH-5 | Unresolved incorrect-answer reports (`answer_feedback WHERE feedback_type='incorrect' AND review_status='pending'`). | Important |
 
 ## 8.7 Leader — Knowledge Library
@@ -261,6 +261,8 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 | BUILD-7 | Save as Draft or explicitly Approve & Publish — reuses Section 8.7's publish endpoint directly. | Mandatory |
 | BUILD-8 | Never publish AI-generated knowledge without explicit leader confirmation — architecturally guaranteed since every creation path starts as `draft` (Section 8.7), no special-case logic needed here. | Mandatory |
 | BUILD-9 | Retain creation method and approval record — via the `creation_method` field (new, see ADR-015), which also covers manual/document/UQ-resolution paths, not just this one. | Mandatory |
+
+*(This section describes the original "knowledge only" scope. ADR-071 later extended the same `/leader/knowledge-builder` surface with a second mode — a leader picks "Add Knowledge" or "Build Scenario" from a popup, and the scenario path drafts a `roleplay_scenarios` row (Section 8.5/ROLE-12) through the same chat pattern instead of a knowledge item. That extension is not a Scenario Authoring rule engine (still excluded, Section 15) — it's AI-assisted filling of ROLE-12's existing basic CRUD fields. See ADR-071 for the full shape; not restated here as a numbered requirement.)*
 
 ## 8.10 Leader — Unanswered Questions
 

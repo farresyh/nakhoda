@@ -348,6 +348,10 @@ export type RoleplayScenario = {
   language: string;
   situation_brief: string;
   status: "active" | "inactive";
+  // ADR-071 #4/#5 — 'manual' for every pre-existing create path;
+  // 'ai_scenario_builder' is the only one where status defaults 'inactive'.
+  creation_method: "manual" | "ai_scenario_builder";
+  source_conversation_id: number | null;
   training_type?: RoleplayTrainingType;
   product?: Product | null;
   creator?: { id: number; name: string } | null;
@@ -763,6 +767,10 @@ export type Conversation = {
   id: number;
   agent_id: number;
   title: string | null;
+  // docs/adr.md ADR-035 #5 / ADR-071 — 'knowledge_assistant' for every
+  // ordinary agent chat; 'knowledge_builder'/'scenario_builder' are the two
+  // "Teach the Assistant" modes, leader-only.
+  mode: "knowledge_assistant" | "knowledge_builder" | "scenario_builder";
   messages_count?: number;
   review_state: "pending" | "reviewed" | null;
   // UQ-12 (docs/adr.md ADR-024 #5/#8) — the most recently *resolved*
@@ -1147,6 +1155,28 @@ export async function generateKnowledgeBuilderDraft(conversationId: number): Pro
     body: JSON.stringify({ conversationId }),
   });
   return data.knowledge_item;
+}
+
+// docs/adr.md ADR-071 — Scenario Builder, "Teach the Assistant"'s second
+// mode. Chat turn shape is identical to Knowledge Builder's (same
+// conversations/messages table), so KnowledgeBuilderMessage is reused
+// as-is rather than duplicated.
+export async function sendScenarioBuilderTurn(
+  conversationId: number | null,
+  message: string
+): Promise<{ conversationId: number; message: KnowledgeBuilderMessage }> {
+  return leaderFetch("/llm/scenario-builder-turn", {
+    method: "POST",
+    body: JSON.stringify({ conversationId, message }),
+  });
+}
+
+export async function generateScenarioBuilderDraft(conversationId: number): Promise<RoleplayScenario> {
+  const data = await leaderFetch<{ roleplay_scenario: RoleplayScenario }>("/llm/scenario-builder-draft", {
+    method: "POST",
+    body: JSON.stringify({ conversationId }),
+  });
+  return data.roleplay_scenario;
 }
 
 // BUILD-6 — regenerate one field on the existing Knowledge Library edit

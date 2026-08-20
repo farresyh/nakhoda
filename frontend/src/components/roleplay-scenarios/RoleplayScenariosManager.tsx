@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Table,
@@ -22,7 +22,7 @@ import Select from "@/components/form/Select";
 import IconActionButton from "@/components/common/IconActionButton";
 import { PencilIcon, PlusIcon } from "@/icons";
 import { Mic, Play, Zap } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
@@ -67,6 +67,7 @@ export default function RoleplayScenariosManager() {
   const { user } = useAuth();
   const isLeader = user?.role === "leader";
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [scenarios, setScenarios] = useState<RoleplayScenario[]>([]);
   const [startingId, setStartingId] = useState<number | null>(null);
@@ -137,6 +138,25 @@ export default function RoleplayScenariosManager() {
     setFormError(null);
     openModal();
   }
+
+  // docs/adr.md ADR-071 #4/#6 — Scenario Builder redirects here with
+  // ?scenario={id} right after auto-creating an (inactive) AI draft, so the
+  // leader lands straight on Edit for that one row instead of having to
+  // find it in the list themselves — same "review before it's live"
+  // affordance Knowledge Builder gets from its own dedicated edit page,
+  // just via this list's existing modal instead of a new route. Ref guards
+  // against re-opening on every re-render/refresh.
+  const autoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (autoOpenedRef.current || isLoading) return;
+    const targetId = searchParams.get("scenario");
+    if (!targetId) return;
+    const target = scenarios.find((s) => s.id === Number(targetId));
+    if (!target) return;
+    autoOpenedRef.current = true;
+    openEditModal(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, scenarios, isLoading]);
 
   async function handleSubmit() {
     setFormError(null);

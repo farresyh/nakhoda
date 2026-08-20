@@ -26,6 +26,13 @@ use Illuminate\Validation\Rule;
  *   (created_by=null) scenarios; an agent may only touch their own. Neither
  *   may touch another agent's private scenario — a leader's visibility into
  *   it is read-only (index() only).
+ *
+ * docs/adr.md ADR-071 #4 — the one exception to "no approval/draft-publish
+ * gate" above: store() with creation_method=ai_scenario_builder defaults
+ * status to 'inactive' instead of 'active', so an unreviewed AI draft can't
+ * be Started by anyone until the leader reviews it and flips the existing
+ * Activate toggle. Every other creation_method (including the implicit
+ * 'manual' default) is completely unaffected.
  */
 class RoleplayScenarioController extends Controller
 {
@@ -59,11 +66,24 @@ class RoleplayScenarioController extends Controller
             'customer_personality' => ['required', 'string', 'max:255'],
             'difficulty' => ['required', Rule::in(['easy', 'medium', 'hard'])],
             'situation_brief' => ['required', 'string'],
+            // ADR-071 #4/#5 — Scenario Builder's only new inputs. Every
+            // existing caller (manual leader/agent create) omits both, so
+            // creation_method defaults 'manual' and status stays 'active'
+            // exactly as before.
+            'creation_method' => ['nullable', Rule::in(['manual', 'ai_scenario_builder'])],
+            'source_conversation_id' => ['nullable', Rule::exists('conversations', 'id')->where('organization_id', $organizationId)],
         ]);
+
+        $creationMethod = $data['creation_method'] ?? 'manual';
 
         $scenario = RoleplayScenario::create($data + [
             'created_by' => $user->isLeader() ? null : $user->id,
-            'status' => 'active',
+            // ADR-071 #4 — an AI-drafted scenario starts inactive so it
+            // can't be Started by anyone until the leader reviews and
+            // Activates it via the existing toggle; every other create path
+            // is unchanged.
+            'status' => $creationMethod === 'ai_scenario_builder' ? 'inactive' : 'active',
+            'creation_method' => $creationMethod,
         ]);
 
         return response()->json(['roleplay_scenario' => $scenario->load(['trainingType', 'product', 'creator'])], 201);
