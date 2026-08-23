@@ -120,8 +120,8 @@ export default function PlatformSupportTicketsManager() {
               <DataTable
                 value={tickets}
                 paginator
-                rows={5}
-                rowsPerPageOptions={[5, 10, 25]}
+                rows={10}
+                rowsPerPageOptions={[10, 25, 50]}
                 emptyMessage={
                   <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     No support tickets.

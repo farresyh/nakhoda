@@ -174,8 +174,8 @@ export default function PlatformUsageAnalyticsManager() {
               value={rows}
               dataKey="organization_id"
               paginator
-              rows={5}
-              rowsPerPageOptions={[5, 10, 25]}
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
               onRowClick={(e) => toggleExpand((e.data as UsageAnalyticsRow).organization_id)}
               expandedRows={expandedOrgId != null ? { [expandedOrgId]: true } : undefined}
               rowExpansionTemplate={(row) => (
