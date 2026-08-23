@@ -92,6 +92,8 @@ This scope was chosen deliberately for day-one generality even without a validat
 
 Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans, voice-based role-play, automated CRM integration, principal/insurer system integration, official underwriting/suitability/claim decisions, advanced employee performance analytics, OCR, PowerPoint/Excel interpretation, website crawling, WhatsApp import, automated product recommendation, payment features, any principal's official branding without authorisation, full role-play "Scenario Authoring" (custom behaviour/difficulty rule engine — only a basic leader CRUD for scenarios is in MVP, see ADR-017). See Section 15. (Audio/video transcription was originally out of scope here but was later built as the "Analyze a Recording" feature under Sales Role-play — see ADR-040/042/062; this PRD's Section 8 was never updated to add a requirement entry for it.)
 
+**(Post-lock addition, 2026-08-23 — Client Tracker is now a built generic feature, ADR-077):** a lightweight client/lead registry ("Client Tracker", per-owner `client_records`, agent sees own / leader sees all view-only) ships as a first-class product feature for every org. This deliberately touches the boundaries of the two "out of scope" items above **in name only, not scope**: it is *not* automated CRM integration (no external sync, no pipeline automation) and *not* payment features (no processing, no gateway — payment fields are tracked data only). It supersedes ADR-046 #2's deferral of tslagroup's "Client Manager" tracker specifically (the other 6 trackers remain deferred). See ADR-077 for the full decision; the PRD's Section 8 requirement tables were not extended — this feature's spec lives entirely in the ADR, not here.
+
 ---
 
 # 6. Assumptions & Constraints
@@ -420,6 +422,8 @@ High-level sequencing locked during the architecture session. Each phase's full 
 # 17. Proposed Features / Future Phases
 
 *(Unchanged from PRD v1.0 Section 13 — Advanced Leader Analytics, Multi-Tenant SaaS Administration, Separate Reusable Deployments, Expanded Document Formats, Voice Sales Role-play, full Scenario Authoring, Agent Learning Paths, Knowledge Expiry & Review Reminders, Automated Document Change Detection, External Notifications, CRM/Lead Integration, Native Mobile App, Additional Reviewer Roles, AI Quality Evaluation, Product Recommendation Guardrails, Data Export & Portability.)*
+
+**(Post-lock note, 2026-08-23 — "CRM/Lead Integration" above now has a first, deliberately-light slice built: the Client Tracker, ADR-077.)** The generic per-owner client/lead registry (agent tracks own clients, leader views all read-only) is the foundation this future-phase item would build on — full CRM automation (external sync, pipeline, automation) remains genuinely future. See ADR-077; don't re-scope CRM work as if the registry doesn't exist yet.
 
 ---
 
