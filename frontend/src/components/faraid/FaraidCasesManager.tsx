@@ -2,15 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import { ApiError, FaraidCase, deleteFaraidCase, listFaraidCases } from "@/lib/api";
 
@@ -87,61 +80,83 @@ export default function FaraidCasesManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  No. Kes
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Tarikh
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Tindakan
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={4} />}
-              {!isLoading && cases.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    Tiada kes lagi — mulakan satu dari New Calculation.
-                  </TableCell>
-                </TableRow>
-              )}
-              {cases.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className={`px-5 py-4 text-start font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface ${STICKY_FIRST_COL_CLASS}`}>
-                    {c.case_number}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={STATUS_COLOR[c.status]}>{STATUS_LABEL[c.status]}</Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    {formatDate(c.created_at)}
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    <div className="flex items-center gap-3">
-                      <Link href={`/faraid/cases/${c.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
-                        Lihat
-                      </Link>
-                      <button
-                        onClick={() => handleDelete(c.id)}
-                        disabled={deletingId === c.id}
-                        className="text-theme-xs font-medium text-error-600 hover:underline disabled:opacity-50 dark:text-error-400"
-                      >
-                        Padam
-                      </button>
-                    </div>
-                  </TableCell>
-                </TableRow>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 4 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : (
+            <DataTable
+              value={cases}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  Tiada kes lagi — mulakan satu dari New Calculation.
+                </div>
+              }
+            >
+              <Column
+                field="case_number"
+                header="No. Kes"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(c: FaraidCase) => (
+                  <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                    {c.case_number}
+                  </span>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(c: FaraidCase) => (
+                  <Badge size="sm" color={STATUS_COLOR[c.status]}>{STATUS_LABEL[c.status]}</Badge>
+                )}
+              />
+              <Column
+                field="created_at"
+                header="Tarikh"
+                sortable
+                body={(c: FaraidCase) => (
+                  <span className="whitespace-nowrap text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                    {formatDate(c.created_at)}
+                  </span>
+                )}
+              />
+              <Column
+                header="Tindakan"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(c: FaraidCase) => (
+                  <div className="flex items-center gap-3">
+                    <Link href={`/faraid/cases/${c.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
+                      Lihat
+                    </Link>
+                    <button
+                      onClick={() => handleDelete(c.id)}
+                      disabled={deletingId === c.id}
+                      className="text-theme-xs font-medium text-error-600 hover:underline disabled:opacity-50 dark:text-error-400"
+                    >
+                      Padam
+                    </button>
+                  </div>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

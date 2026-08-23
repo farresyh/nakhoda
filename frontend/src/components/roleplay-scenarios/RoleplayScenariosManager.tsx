@@ -2,15 +2,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -271,66 +264,94 @@ export default function RoleplayScenariosManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Title
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Training Type
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Difficulty
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Owner
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={6} />}
-              {!isLoading && scenarios.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No scenarios yet — add one to start a role-play against it.
-                  </TableCell>
-                </TableRow>
-              )}
-              {scenarios.map((scenario) => (
-                <TableRow key={scenario.id}>
-                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 6 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "10%" }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <DataTable
+              value={scenarios}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No scenarios yet — add one to start a role-play against it.
+                </div>
+              }
+            >
+              <Column
+                field="title"
+                header="Title"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(scenario: RoleplayScenario) => (
+                  <div>
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {scenario.title}
                     </span>
                     <span className="block max-w-md truncate text-gray-500 text-theme-xs dark:text-obsidian-on-surface-variant">
                       {scenario.customer_personality}
                     </span>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
+                  </div>
+                )}
+              />
+              <Column
+                field="training_type.name"
+                header="Training Type"
+                sortable
+                body={(scenario: RoleplayScenario) => (
+                  <span className="whitespace-nowrap text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {scenario.training_type?.name ?? "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start capitalize text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  </span>
+                )}
+              />
+              <Column
+                field="difficulty"
+                header="Difficulty"
+                sortable
+                body={(scenario: RoleplayScenario) => (
+                  <span className="whitespace-nowrap text-gray-500 text-theme-sm capitalize dark:text-obsidian-on-surface-variant">
                     {scenario.difficulty}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={scenario.created_by === null ? "primary" : "light"}>
-                      {ownerLabel(scenario)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={scenario.status === "active" ? "success" : "light"}>
-                      {scenario.status === "active" ? "Active" : "Inactive"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    <div className="flex items-center gap-3">
+                  </span>
+                )}
+              />
+              <Column
+                field="owner"
+                header="Owner"
+                body={(scenario: RoleplayScenario) => (
+                  <Badge size="sm" color={scenario.created_by === null ? "primary" : "light"}>
+                    {ownerLabel(scenario)}
+                  </Badge>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(scenario: RoleplayScenario) => (
+                  <Badge size="sm" color={scenario.status === "active" ? "success" : "light"}>
+                    {scenario.status === "active" ? "Active" : "Inactive"}
+                  </Badge>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(scenario: RoleplayScenario) => (
+                  <div className="flex items-center gap-3">
                     {scenario.status === "active" && (
                       <Button
                         size="sm"
@@ -362,12 +383,11 @@ export default function RoleplayScenariosManager() {
                         Read-only
                       </span>
                     )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </div>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

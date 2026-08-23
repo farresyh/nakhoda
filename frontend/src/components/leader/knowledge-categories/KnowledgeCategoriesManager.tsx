@@ -1,15 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -32,6 +25,11 @@ import {
 import { useAuth } from "@/context/AuthContext";
 
 const emptyForm: KnowledgeCategoryInput = { name: "", description: "" };
+
+// Derived row shape (see the `rows` map below): the Order column needs the
+// full-array position for its move buttons, which pagination's rowIndex can't
+// provide.
+type CategoryRow = KnowledgeCategory & { _index: number; _isFirst: boolean; _isLast: boolean };
 
 export default function KnowledgeCategoriesManager() {
   const { user } = useAuth();
@@ -128,6 +126,17 @@ export default function KnowledgeCategoriesManager() {
     }
   }
 
+  // The Order column's move buttons operate on the FULL-array position, so the
+  // array index (plus first/last flags) is merged into the row data — under
+  // pagination the DataTable body's rowIndex is page-local and would reorder the
+  // wrong rows. Derived rows also keep the body fresh (progress.md #48).
+  const rows = categories.map((category, index) => ({
+    ...category,
+    _index: index,
+    _isFirst: index === 0,
+    _isLast: index === categories.length - 1,
+  }));
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-end">
@@ -145,104 +154,125 @@ export default function KnowledgeCategoriesManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Order
-                </TableCell>
-                <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Name
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={4} />}
-              {!isLoading && categories.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No categories yet — add the first one to start organizing knowledge.
-                  </TableCell>
-                </TableRow>
-              )}
-              {categories.map((category, index) => {
-                const isShared = category.organization_id !== user?.organization_id;
-                return (
-                <TableRow key={category.id}>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                    {!isShared && (
-                      <div className="flex items-center gap-1">
-                        <IconActionButton
-                          onClick={() => move(index, -1)}
-                          disabled={index === 0 || pendingId === category.id}
-                          icon={<ArrowUpIcon />}
-                          label="Move up"
-                        />
-                        <IconActionButton
-                          onClick={() => move(index, 1)}
-                          disabled={index === categories.length - 1 || pendingId === category.id}
-                          icon={<ArrowDownIcon />}
-                          label="Move down"
-                        />
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
-                      {category.name}
-                    </span>
-                    {category.description && (
-                      <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-obsidian-on-surface-variant">
-                        {category.description}
-                      </span>
-                    )}
-                    {isShared && (
-                      <Badge size="sm" color="info">
-                        {`Shared — ${category.organization?.display_name ?? "another org"}'s library`}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={category.status === "active" ? "success" : "light"}>
-                      {category.status === "active" ? "Active" : "Inactive"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    {isShared ? (
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 4 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            // No `sortable` columns here on purpose: the Order column's move
+            // buttons reorder the full array by position, and client-side sort
+            // would silently desync that position from what the row shows.
+            <DataTable
+              value={rows}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No categories yet — add the first one to start organizing knowledge.
+                </div>
+              }
+            >
+              <Column
+                header="Order"
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(category: CategoryRow) => {
+                  const isShared = category.organization_id !== user?.organization_id;
+                  return isShared ? null : (
+                    <div className="flex items-center gap-1">
                       <IconActionButton
-                        onClick={() => openEditModal(category, true)}
-                        icon={<EyeIcon className="size-4" />}
-                        label="View (read-only — owned by another organization in your sharing group)"
-                        showLabel
+                        onClick={() => move(category._index, -1)}
+                        disabled={category._isFirst || pendingId === category.id}
+                        icon={<ArrowUpIcon />}
+                        label="Move up"
                       />
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        <IconActionButton
-                          onClick={() => openEditModal(category)}
-                          icon={<PencilIcon className="size-4" />}
-                          label="Edit"
-                        />
-                        <button
-                          onClick={() => toggleStatus(category)}
-                          disabled={pendingId === category.id}
-                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
-                        >
-                          {category.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                      <IconActionButton
+                        onClick={() => move(category._index, 1)}
+                        disabled={category._isLast || pendingId === category.id}
+                        icon={<ArrowDownIcon />}
+                        label="Move down"
+                      />
+                    </div>
+                  );
+                }}
+              />
+              <Column
+                field="name"
+                header="Name"
+                body={(category: CategoryRow) => {
+                  const isShared = category.organization_id !== user?.organization_id;
+                  return (
+                    <div>
+                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                        {category.name}
+                      </span>
+                      {category.description && (
+                        <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-obsidian-on-surface-variant">
+                          {category.description}
+                        </span>
+                      )}
+                      {isShared && (
+                        <Badge size="sm" color="info">
+                          {`Shared — ${category.organization?.display_name ?? "another org"}'s library`}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+              <Column
+                field="status"
+                header="Status"
+                body={(category: CategoryRow) => (
+                  <Badge size="sm" color={category.status === "active" ? "success" : "light"}>
+                    {category.status === "active" ? "Active" : "Inactive"}
+                  </Badge>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(category: CategoryRow) => {
+                  const isShared = category.organization_id !== user?.organization_id;
+                  return isShared ? (
+                    <IconActionButton
+                      onClick={() => openEditModal(category, true)}
+                      icon={<EyeIcon className="size-4" />}
+                      label="View (read-only — owned by another organization in your sharing group)"
+                      showLabel
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <IconActionButton
+                        onClick={() => openEditModal(category)}
+                        icon={<PencilIcon className="size-4" />}
+                        label="Edit"
+                      />
+                      <button
+                        onClick={() => toggleStatus(category)}
+                        disabled={pendingId === category.id}
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
+                      >
+                        {category.status === "active" ? "Deactivate" : "Activate"}
+                      </button>
+                    </div>
+                  );
+                }}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

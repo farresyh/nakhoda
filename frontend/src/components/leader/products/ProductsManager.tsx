@@ -1,15 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -141,95 +134,122 @@ export default function ProductsManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Name
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Product Code
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Provider Reference
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={5} />}
-              {!isLoading && products.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No products yet — add the first one to make it available for knowledge items.
-                  </TableCell>
-                </TableRow>
-              )}
-              {products.map((product) => {
-                const isShared = product.organization_id !== user?.organization_id;
-                return (
-                <TableRow key={product.id}>
-                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
-                      {product.name}
-                    </span>
-                    {product.description && (
-                      <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-obsidian-on-surface-variant">
-                        {product.description}
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 5 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <DataTable
+              value={products}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No products yet — add the first one to make it available for knowledge items.
+                </div>
+              }
+            >
+              <Column
+                field="name"
+                header="Name"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(product: Product) => {
+                  const isShared = product.organization_id !== user?.organization_id;
+                  return (
+                    <div>
+                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                        {product.name}
                       </span>
-                    )}
-                    {isShared && (
-                      <Badge size="sm" color="info">
-                        {`Shared — ${product.organization?.display_name ?? "another org"}'s library`}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
+                      {product.description && (
+                        <span className="block max-w-md truncate text-gray-700 text-theme-xs dark:text-obsidian-on-surface-variant">
+                          {product.description}
+                        </span>
+                      )}
+                      {isShared && (
+                        <Badge size="sm" color="info">
+                          {`Shared — ${product.organization?.display_name ?? "another org"}'s library`}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+              <Column
+                field="product_code"
+                header="Product Code"
+                sortable
+                body={(product: Product) => (
+                  <span className="whitespace-nowrap text-gray-700 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {product.product_code ?? "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
+                  </span>
+                )}
+              />
+              <Column
+                field="provider_reference"
+                header="Provider Reference"
+                sortable
+                body={(product: Product) => (
+                  <span className="whitespace-nowrap text-gray-700 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {product.provider_reference ?? "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={product.status === "active" ? "success" : "light"}>
-                      {product.status === "active" ? "Active" : "Inactive"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    {isShared ? (
+                  </span>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(product: Product) => (
+                  <Badge size="sm" color={product.status === "active" ? "success" : "light"}>
+                    {product.status === "active" ? "Active" : "Inactive"}
+                  </Badge>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(product: Product) => {
+                  const isShared = product.organization_id !== user?.organization_id;
+                  return isShared ? (
+                    <IconActionButton
+                      onClick={() => openEditModal(product, true)}
+                      icon={<EyeIcon className="size-4" />}
+                      label="View (read-only — owned by another organization in your sharing group)"
+                      showLabel
+                    />
+                  ) : (
+                    <div className="flex items-center gap-3">
                       <IconActionButton
-                        onClick={() => openEditModal(product, true)}
-                        icon={<EyeIcon className="size-4" />}
-                        label="View (read-only — owned by another organization in your sharing group)"
-                        showLabel
+                        onClick={() => openEditModal(product)}
+                        icon={<PencilIcon className="size-4" />}
+                        label="Edit"
                       />
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        <IconActionButton
-                          onClick={() => openEditModal(product)}
-                          icon={<PencilIcon className="size-4" />}
-                          label="Edit"
-                        />
-                        <button
-                          onClick={() => toggleStatus(product)}
-                          disabled={pendingStatusId === product.id}
-                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
-                        >
-                          {product.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                      <button
+                        onClick={() => toggleStatus(product)}
+                        disabled={pendingStatusId === product.id}
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
+                      >
+                        {product.status === "active" ? "Deactivate" : "Activate"}
+                      </button>
+                    </div>
+                  );
+                }}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 
