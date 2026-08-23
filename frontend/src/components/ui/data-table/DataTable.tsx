@@ -5,6 +5,14 @@ import { Column as PrimeColumn, ColumnProps } from "primereact/column";
 
 export type DataTableProps<T extends Record<string, unknown>> = PrimeDataTableProps<T[]>;
 
+// Base header/body cell styling — shared constants referenced by DataTable's pt.column.* below.
+// Matches ui/table/index.tsx's existing TableCell convention (px-5 py-3/py-4, text-start,
+// muted header) so an adopted manager looks like the app's pre-adoption tables.
+export const BASE_HEADER_CELL_CLASS =
+  "whitespace-nowrap px-5 py-3 text-start text-theme-xs font-medium text-gray-500 dark:text-obsidian-on-surface-variant";
+export const BASE_BODY_CELL_CLASS =
+  "px-5 py-4 text-theme-sm text-gray-700 dark:text-obsidian-on-surface";
+
 // ADR-076: PrimeReact primitive (unstyled, root-level PrimeReactProvider) — the highest-risk,
 // deliberately-last primitive in the foundation pass. This does NOT replace ui/table/index.tsx
 // (Table/TableHeader/TableRow/TableCell) or DataTableContainer.tsx: those are hand-rolled and
@@ -31,6 +39,26 @@ export function DataTable<T extends Record<string, unknown>>({
         table: { className: "min-w-full" },
         tbody: { className: "divide-y divide-gray-100 dark:divide-obsidian-outline-variant" },
         bodyRow: { className: "transition-colors hover:bg-gray-50 dark:hover:bg-white/[0.02]" },
+        // Base header/body cell styling lives here under `column.*`, NOT on the Column
+        // component's own `pt` prop. Root-caused live in browser (2026-08-23): in PrimeReact
+        // v10.9.8 + React 19, DataTable reads column styling from the React elements in its
+        // children (React.Children.toArray) WITHOUT invoking the Column component, so any `pt`
+        // passed on our <Column> wrapper is invisible to it — the <th>/<td> fell back to
+        // browser-default (bold, centered, no padding) while the sticky-first/last classes
+        // passed via headerClassName/bodyClassName still landed. `getColumnPTOptions('headerCell')`
+        // internally calls ptm("column.headerCell"), which resolves against the DataTable's own
+        // pt — so `column.*` here is the channel that actually reaches the cells. See
+        // docs/progress.md follow-up #47.
+        column: {
+          headerCell: {
+            className: BASE_HEADER_CELL_CLASS,
+          },
+          headerContent: { className: "flex items-center gap-1" },
+          sortIcon: { className: "h-3.5 w-3.5" },
+          bodyCell: {
+            className: BASE_BODY_CELL_CLASS,
+          },
+        },
         // No pt.emptyMessage cell-padding/color here — PrimeReact renders that <td> from
         // getColumnPTOptions('bodyCell'), not this component's own pt, so styling it here
         // wouldn't reliably apply. Callers pass their own styled emptyMessage content instead
@@ -65,28 +93,16 @@ export function DataTable<T extends Record<string, unknown>>({
   );
 }
 
-// Base header/body cell styling matches ui/table/index.tsx's existing convention exactly
-// (KnowledgeItemsListManager.tsx etc.'s TableCell classes) — a column needing the app's
-// sticky-first/last-column treatment (DataTableContainer.tsx's STICKY_FIRST_COL_CLASS /
-// STICKY_LAST_COL_CLASS) adds it via `headerClassName`/`bodyClassName`, which PrimeReact merges
-// alongside these defaults rather than replacing them.
-export function Column(props: ColumnProps) {
-  return (
-    <PrimeColumn
-      {...props}
-      pt={{
-        headerCell: {
-          className:
-            "whitespace-nowrap px-5 py-3 text-start text-theme-xs font-medium text-gray-500 dark:text-obsidian-on-surface-variant",
-        },
-        headerContent: { className: "flex items-center gap-1" },
-        sortIcon: { className: "h-3.5 w-3.5" },
-        bodyCell: {
-          className: "px-5 py-4 text-theme-sm text-gray-700 dark:text-obsidian-on-surface",
-        },
-      }}
-    />
-  );
+// Base header/body cell styling is defined in DataTable's `pt.column.*` above (see the note
+// there on why Column-level pt is dropped in v10.9.8 + React 19). The Column wrapper here is a
+// thin passthrough that:
+// - keeps `headerClassName`/`bodyClassName` flowing to the DataTable (this is the channel that
+//   actually lands on the cell, proven by the sticky-first/last columns) so a column needing
+//   the app's STICKY_FIRST_COL_CLASS / STICKY_LAST_COL_CLASS treatment still gets it, and
+// - defaults `alignHeader="left"` (and body `align="left"`) so title+sort-icon sit tight on the
+//   left like the app's pre-adoption hand-rolled tables — callers can still override per-column.
+export function Column({ alignHeader, align, ...props }: ColumnProps) {
+  return <PrimeColumn {...props} alignHeader={alignHeader ?? "left"} align={align ?? "left"} />;
 }
 
 export type { ColumnProps };
