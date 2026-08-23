@@ -5,7 +5,7 @@ import {
   GridIcon,
   UserCircleIcon,
 } from "../icons/index";
-import { Calculator, Drama, Gauge, LifeBuoy, Scale, Settings, Users } from "lucide-react";
+import { Calculator, Drama, Gauge, LifeBuoy, Scale, Settings, Users, UserSearch } from "lucide-react";
 
 // Plain data module (no "use client") — imported by both the client-side
 // nav shell (AppSidebar/BottomTabBar/MoreSheet) and server-component pages
@@ -110,6 +110,13 @@ export const navItems: NavItem[] = [
       { name: "Semakan", path: "/faraid/review", leaderOnly: true },
     ],
     // ADR-048 #5 — module/custom pages always live in More, never pinned.
+  },
+  {
+    icon: <UserSearch size={20} />,
+    // docs/adr.md ADR-077 — generic feature, visible to every org (no
+    // requiresModule) for both roles; ADR-048 #5 keeps it in More on mobile.
+    name: "Client Tracker",
+    path: "/client-tracker",
   },
   {
     icon: <Users size={20} />,

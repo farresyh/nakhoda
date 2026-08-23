@@ -9,3 +9,6 @@ Thumbs.db
 .vscode/
 .claude/
 .vercel
+
+# Playwright MCP tool artifacts (screenshots/snapshots/console logs)
+.playwright-mcp/
