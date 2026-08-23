@@ -2,6 +2,8 @@
 
 Source of truth for UI consistency across the whole app (Agent Portal + Leader/Admin Portal, one Next.js app per ADR-002). Built on TailAdmin free (ADR-011/ADR-019) — this document **names and locks the existing visual language**, it does not introduce a new one. No new colors, fonts, or icon style. Scope ruling: this is the "consistency, not redesign" pass ADR-025 already established a precedent for — see `docs/adr.md` ADR-041 for why this instance goes app-wide instead of the original 6-page scope.
 
+**Update (ADR-076, 2026-08-23):** TailAdmin is no longer the *sole* component base — PrimeReact (unstyled mode) was added as a second primitive layer, superseding ADR-019's single-system rule. This doesn't change anything above: PrimeReact primitives carry zero visual language of their own (no theme pack), styled entirely via this document's existing tokens through each primitive's own `pt` classes, so "no new colors/fonts/icon style" still holds exactly. §6 below documents each landed PrimeReact primitive alongside the TailAdmin-era components it doesn't replace.
+
 Audit basis: full read-only pass over `frontend/src/` (2026-08-09) — every rule below traces to a concrete inconsistency found in that audit, not a generic best-practice import.
 
 ---
