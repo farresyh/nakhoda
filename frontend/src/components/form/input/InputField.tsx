@@ -1,4 +1,5 @@
 import React, { FC } from "react";
+import { InputText } from "primereact/inputtext";
 
 interface InputProps {
   type?: "text" | "number" | "email" | "password" | "date" | "time" | string;
@@ -18,6 +19,8 @@ interface InputProps {
   hint?: string; // Optional hint text
 }
 
+// ADR-076: PrimeReact primitive (unstyled, root-level PrimeReactProvider) — behaviour from
+// PrimeReact, all visuals still from this file's own Tailwind classes via `pt`.
 const Input: FC<InputProps> = ({
   type = "text",
   id,
@@ -51,19 +54,19 @@ const Input: FC<InputProps> = ({
 
   return (
     <div className="relative">
-      <input
+      <InputText
         type={type}
         id={id}
         name={name}
         placeholder={placeholder}
         defaultValue={defaultValue}
-        value={value}
+        value={value === undefined ? undefined : String(value)}
         onChange={onChange}
         min={min}
         max={max}
         step={step}
         disabled={disabled}
-        className={inputClasses}
+        pt={{ root: { className: inputClasses } }}
       />
 
       {/* Optional Hint Text */}
