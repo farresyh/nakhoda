@@ -68,6 +68,11 @@ export async function reRankChunks(
     schema: reRankerSchema,
     system: reRankerSystemPrompt,
     prompt: `Question: ${query}\n\nChunks:\n${chunksText}`,
+    // ADR-038 follow-up #52 — no temperature was set, so this call ran on
+    // the provider default and gave different sufficient/insufficient
+    // verdicts on byte-identical input. temperature: 0 makes the judgment
+    // deterministic for the same question + chunks.
+    temperature: 0,
   });
 
   return object;

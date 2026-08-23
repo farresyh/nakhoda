@@ -291,6 +291,30 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     credentials.deepseek_api_key ?? undefined,
   );
 
+  // docs/adr.md ADR-038 follow-up #52 — log every re-ranker verdict
+  // (sufficient AND insufficient), not just the insufficient ones
+  // unanswered_questions already records. Fire-and-forget, same pattern as
+  // the other after() blocks in this function — a logging failure must
+  // never delay or break the agent's actual answer.
+  after(async () => {
+    try {
+      const res = await backendFetch(request, `/api/messages/${assistantMessage.id}/re-ranker-log`, {
+        method: "POST",
+        body: JSON.stringify({
+          question_text: body.message,
+          model: "deepseek-chat",
+          sufficient: reRankResult.sufficient,
+          relevant_chunk_indices: reRankResult.relevant_chunk_indices,
+          reasoning: reRankResult.reasoning,
+          chunk_similarity_scores: retrieval.chunks.map((chunk) => chunk.similarity_score),
+        }),
+      });
+      if (!res.ok) throw new Error(`re-ranker-log create failed: ${res.status}`);
+    } catch (error) {
+      console.error("[llm/chat] failed to record the re-ranker log", error);
+    }
+  });
+
   if (!reRankResult.sufficient) {
     // ADR-038 #6 — record the missing context from the re-ranker so the
     // leader knows exactly what knowledge gap needs to be filled, not just
