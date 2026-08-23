@@ -1,15 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -399,65 +392,93 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
         {/* ADR-067: lg:1024px split-point, not md:768px. */}
         <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Period
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Amount
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Tier
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Recorded By
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Receipt
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={5} />}
-              {!isLoading && payments.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No payments recorded yet.
-                  </TableCell>
-                </TableRow>
-              )}
-              {payments.map((payment) => (
-                <TableRow key={payment.id}>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                    {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-                    {payment.amount ? `RM ${payment.amount}` : "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-                    {TIER_LABELS[payment.tier_at_payment] ?? payment.tier_at_payment}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-                    {payment.recorded_by_user?.name ?? "—"}
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    {payment.receipt_path ? (
-                      <button
-                        onClick={() => handleDownloadReceipt(payment.id)}
-                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
-                      >
-                        View
-                      </button>
-                    ) : (
-                      <span className="text-theme-xs text-gray-400 dark:text-obsidian-outline">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 5 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : (
+            <DataTable
+              value={payments}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No payments recorded yet.
+                </div>
+              }
+            >
+              <Column
+                field="period_start"
+                header="Period"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(payment: SubscriptionPayment) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
+                    {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
+                  </span>
+                )}
+              />
+              <Column
+                field="amount"
+                header="Amount"
+                sortable
+                body={(payment: SubscriptionPayment) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                    {payment.amount ? `RM ${payment.amount}` : "—"}
+                  </span>
+                )}
+              />
+              <Column
+                field="tier_at_payment"
+                header="Tier"
+                sortable
+                body={(payment: SubscriptionPayment) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                    {TIER_LABELS[payment.tier_at_payment] ?? payment.tier_at_payment}
+                  </span>
+                )}
+              />
+              <Column
+                field="recorded_by_user.name"
+                header="Recorded By"
+                sortable
+                body={(payment: SubscriptionPayment) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                    {payment.recorded_by_user?.name ?? "—"}
+                  </span>
+                )}
+              />
+              <Column
+                header="Receipt"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(payment: SubscriptionPayment) =>
+                  payment.receipt_path ? (
+                    <button
+                      onClick={() => handleDownloadReceipt(payment.id)}
+                      className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                    >
+                      View
+                    </button>
+                  ) : (
+                    <span className="text-theme-xs text-gray-400 dark:text-obsidian-outline">—</span>
+                  )
+                }
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
         </div>
 

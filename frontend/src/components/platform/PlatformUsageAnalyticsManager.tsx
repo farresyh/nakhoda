@@ -1,15 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -162,94 +155,119 @@ export default function PlatformUsageAnalyticsManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Organization
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Tier
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Chat
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Role-play
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Tokens
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Est. Cost
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  {""}
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={7} />}
-              {!isLoading && rows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={7} className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No organizations yet.
-                  </TableCell>
-                </TableRow>
-              )}
-              {rows.map((row) => (
-                <React.Fragment key={row.organization_id}>
-                  <TableRow className="cursor-pointer" onClick={() => toggleExpand(row.organization_id)}>
-                    <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{row.name}</span>
-                      <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{row.code}</span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-                      {TIER_LABELS[row.tier] ?? row.tier}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
-                      {row.chat_count.toLocaleString()}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
-                      {row.roleplay_count.toLocaleString()}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
-                      {row.total_tokens.toLocaleString()}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
-                      {formatUsd(row.estimated_cost_usd)}
-                    </TableCell>
-                    <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={(e) => openCostDetails(row.organization_id, e)}
-                          className="flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline dark:text-brand-400"
-                        >
-                          <DollarLineIcon className="h-3.5 w-3.5" />
-                          Details
-                        </button>
-                        <ChevronDownIcon
-                          className={`h-4 w-4 text-gray-400 transition-transform dark:text-obsidian-outline ${expandedOrgId === row.organization_id ? "rotate-180" : ""}`}
-                        />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  {expandedOrgId === row.organization_id && (
-                    <TableRow>
-                      <TableCell colSpan={7} className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
-                        <AgentBreakdown
-                          detail={detailByOrg[row.organization_id]}
-                          isLoading={detailLoadingOrgId === row.organization_id}
-                          error={detailError}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </React.Fragment>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 7 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "35%" : "11%" }}
+                    />
+                  ))}
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : (
+            <DataTable
+              value={rows}
+              dataKey="organization_id"
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              onRowClick={(e) => toggleExpand((e.data as UsageAnalyticsRow).organization_id)}
+              expandedRows={expandedOrgId != null ? { [expandedOrgId]: true } : undefined}
+              rowExpansionTemplate={(row) => (
+                <div className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
+                  <AgentBreakdown
+                    detail={detailByOrg[row.organization_id]}
+                    isLoading={detailLoadingOrgId === row.organization_id}
+                    error={detailError}
+                  />
+                </div>
+              )}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No organizations yet.
+                </div>
+              }
+            >
+              <Column
+                field="name"
+                header="Organization"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(row: UsageAnalyticsRow) => (
+                  <div>
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{row.name}</span>
+                    <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{row.code}</span>
+                  </div>
+                )}
+              />
+              <Column
+                field="tier"
+                header="Tier"
+                sortable
+                body={(row: UsageAnalyticsRow) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">{TIER_LABELS[row.tier] ?? row.tier}</span>
+                )}
+              />
+              <Column
+                field="chat_count"
+                header="Chat"
+                sortable
+                body={(row: UsageAnalyticsRow) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{row.chat_count.toLocaleString()}</span>
+                )}
+              />
+              <Column
+                field="roleplay_count"
+                header="Role-play"
+                sortable
+                body={(row: UsageAnalyticsRow) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{row.roleplay_count.toLocaleString()}</span>
+                )}
+              />
+              <Column
+                field="total_tokens"
+                header="Tokens"
+                sortable
+                body={(row: UsageAnalyticsRow) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{row.total_tokens.toLocaleString()}</span>
+                )}
+              />
+              <Column
+                field="estimated_cost_usd"
+                header="Est. Cost"
+                sortable
+                body={(row: UsageAnalyticsRow) => (
+                  <span className="whitespace-nowrap text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{formatUsd(row.estimated_cost_usd)}</span>
+                )}
+              />
+              <Column
+                header=""
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(row: UsageAnalyticsRow) => (
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={(e) => openCostDetails(row.organization_id, e)}
+                      className="flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline dark:text-brand-400"
+                    >
+                      <DollarLineIcon className="h-3.5 w-3.5" />
+                      Details
+                    </button>
+                    <ChevronDownIcon
+                      className={`h-4 w-4 text-gray-400 transition-transform dark:text-obsidian-outline ${expandedOrgId === row.organization_id ? "rotate-180" : ""}`}
+                    />
+                  </div>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 
