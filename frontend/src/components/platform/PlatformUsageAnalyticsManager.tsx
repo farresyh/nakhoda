@@ -347,10 +347,10 @@ function AgentBreakdown({
     return null;
   }
 
-  const agentIds = detail.pools.chat.users.map((u) => u.agent_id);
-  const roleplayByAgent = new Map(detail.pools.roleplay.users.map((u) => [u.agent_id, u.used]));
+  const chatUsers = detail.pools?.chat?.users ?? [];
+  const roleplayByAgent = new Map((detail.pools?.roleplay?.users ?? []).map((u) => [u.agent_id, u.used]));
 
-  if (agentIds.length === 0) {
+  if (chatUsers.length === 0) {
     return <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No active team members in this organization.</p>;
   }
 
@@ -358,7 +358,7 @@ function AgentBreakdown({
     <div className="space-y-2">
       <p className="text-theme-xs font-medium text-gray-500 dark:text-obsidian-on-surface-variant">Per-agent breakdown</p>
       <div className="space-y-1.5">
-        {detail.pools.chat.users.map((user) => (
+        {chatUsers.map((user) => (
           <div key={user.agent_id} className="flex items-center justify-between gap-3 text-theme-sm">
             <span className="flex items-center gap-2 text-gray-700 dark:text-obsidian-on-surface-variant">
               {user.name}
@@ -396,15 +396,17 @@ function CostBreakdown({
   if (!detail) {
     return null;
   }
-  if (detail.cost_breakdown.length === 0) {
+  const costBreakdown = detail.cost_breakdown ?? [];
+
+  if (costBreakdown.length === 0) {
     return <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No LLM activity in this range.</p>;
   }
 
-  const totalCost = detail.cost_breakdown.reduce((sum, row) => sum + row.estimated_cost_usd, 0);
+  const totalCost = costBreakdown.reduce((sum, row) => sum + row.estimated_cost_usd, 0);
 
   return (
     <div className="space-y-2">
-      {detail.cost_breakdown
+      {costBreakdown
         .slice()
         .sort((a, b) => b.estimated_cost_usd - a.estimated_cost_usd)
         .map((row) => (
