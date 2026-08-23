@@ -12,6 +12,8 @@ Read this first in a new session, then `prd.md` (what to build) and `adr.md` (wh
 
 **Not started**: Toast (the real gap — first genuinely new capability, not a swap) is next.
 
+**PR workflow revision (same session, before ADR-076 merges — see `docs/adr.md` ADR-076 Decision #4's "Revision" note)**: founder flagged that every push to a PR branch costs a Vercel preview deployment — 5 separate PRs (one per primitive) means 5 separate preview builds for one initiative. Changed to: **one branch (`feat/adr-076-button-primitive`), one commit per primitive (still individually `tsc`/lint/build/browser-verified, still bisectable), one push + one PR only once all 5 primitives are done.** PR #45 already open for the Button commit stays open and becomes that single PR — don't open a new PR for Toast/form-primitives/Modal/DataTable, just keep committing onto this branch and update #45's description at the end.
+
 ## Status (previous): **2026-08-23, follow-up #37: ADR-075 (Knowledge Builder usage logging + per-purpose cost breakdown "Details" on Usage Analytics) built + live-verified end-to-end. Not yet PR'd.**
 
 Started from a user question about whether Knowledge Builder's LLM calls were counted in Platform Admin's Usage Analytics — they weren't (ADR-069 #3 scoped only 4 call-sites, built before Knowledge Builder existed). Investigation also surfaced that Usage Analytics' `total_tokens`/`estimated_cost_usd` were already a blind sum across every purpose, with no way to see which feature actually drives cost. Full Decision/Rationale/Consequence in `docs/adr.md` ADR-075 — don't re-derive here.
