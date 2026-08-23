@@ -2,15 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import Label from "@/components/form/Label";
@@ -212,77 +205,97 @@ export default function SourceDocumentsManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Document
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Added
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={4} />}
-              {!isLoading && documents.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No documents yet — upload a file or paste text above.
-                  </TableCell>
-                </TableRow>
-              )}
-              {documents.map((doc) => (
-                <TableRow key={doc.id}>
-                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
-                      {doc.original_filename ?? "Pasted text"}
-                    </span>
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
-                    <div className="flex flex-col gap-1">
-                      <Badge size="sm" color={statusBadgeColor(doc)}>
-                        {statusLabel(doc)}
-                      </Badge>
-                      {doc.status === "failed" && doc.error_message && (
-                        <span className="text-theme-xs text-error-500">{doc.error_message}</span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                    {new Date(doc.created_at).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    <div className="flex items-center gap-3">
-                      {doc.knowledge_item && (
-                        <Link
-                          href={`/leader/knowledge-items/${doc.knowledge_item.id}/edit`}
-                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
-                        >
-                          Review draft
-                        </Link>
-                      )}
-                      {doc.status === "failed" && doc.source_type === "upload" && (
-                        <button
-                          onClick={() => handleRetry(doc.id)}
-                          disabled={pendingRetryId === doc.id}
-                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
-                        >
-                          Retry
-                        </button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 4 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : (
+            <DataTable
+              value={documents}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No documents yet — upload a file or paste text above.
+                </div>
+              }
+            >
+              <Column
+                field="original_filename"
+                header="Document"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(doc: SourceDocument) => (
+                  <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                    {doc.original_filename ?? "Pasted text"}
+                  </span>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(doc: SourceDocument) => (
+                  <div className="flex flex-col gap-1">
+                    <Badge size="sm" color={statusBadgeColor(doc)}>
+                      {statusLabel(doc)}
+                    </Badge>
+                    {doc.status === "failed" && doc.error_message && (
+                      <span className="text-theme-xs text-error-500">{doc.error_message}</span>
+                    )}
+                  </div>
+                )}
+              />
+              <Column
+                field="created_at"
+                header="Added"
+                sortable
+                body={(doc: SourceDocument) => (
+                  <span className="whitespace-nowrap text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                    {new Date(doc.created_at).toLocaleDateString()}
+                  </span>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(doc: SourceDocument) => (
+                  <div className="flex items-center gap-3">
+                    {doc.knowledge_item && (
+                      <Link
+                        href={`/leader/knowledge-items/${doc.knowledge_item.id}/edit`}
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                      >
+                        Review draft
+                      </Link>
+                    )}
+                    {doc.status === "failed" && doc.source_type === "upload" && (
+                      <button
+                        onClick={() => handleRetry(doc.id)}
+                        disabled={pendingRetryId === doc.id}
+                        className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

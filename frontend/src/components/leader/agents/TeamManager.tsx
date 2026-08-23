@@ -1,15 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -130,6 +123,17 @@ export default function TeamManager() {
     }
   }
 
+  function toggleExpand(agentId: number) {
+    setExpandedId((prev) => (prev === agentId ? null : agentId));
+  }
+
+  // ADR-076 (progress.md #48): PrimeReact body templates only re-invoke when the
+  // `value` reference changes, so the expansion chevron state is merged into the
+  // row data — reading `expandedId` directly in the body would be a stale closure.
+  const rows = agents.map((a) => ({ ...a, _isExpanded: expandedId === a.id }));
+
+  const expandedRows = expandedId !== null ? { [expandedId]: true } : {};
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-end">
@@ -147,107 +151,125 @@ export default function TeamManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Name
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Email
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={4} />}
-              {!isLoading && agents.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No agents yet — add the first one to give them access.
-                  </TableCell>
-                </TableRow>
-              )}
-              {agents.map((agent) => (
-                <React.Fragment key={agent.id}>
-                  <TableRow>
-                    <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
-                        {agent.name}
-                      </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                      {agent.email}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                      <Badge size="sm" color={agent.status === "active" ? "success" : "light"}>
-                        {agent.status === "active" ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => setExpandedId(expandedId === agent.id ? null : agent.id)}
-                          className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
-                        >
-                          Details
-                          {expandedId === agent.id ? (
-                            <ChevronUpIcon className="size-4" />
-                          ) : (
-                            <ChevronDownIcon className="size-4" />
-                          )}
-                        </button>
-                        <IconActionButton
-                          onClick={() => openEditModal(agent)}
-                          icon={<PencilIcon className="size-4" />}
-                          label="Edit"
-                        />
-                        <button
-                          onClick={() => toggleStatus(agent)}
-                          disabled={pendingStatusId === agent.id}
-                          className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
-                        >
-                          {agent.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                        <button
-                          onClick={() => handleResetPassword(agent)}
-                          disabled={pendingStatusId === agent.id}
-                          title="Reset password"
-                          className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
-                        >
-                          Reset password
-                        </button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  {expandedId === agent.id && (
-                    <TableRow>
-                      <TableCell className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high" colSpan={4}>
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                          <SummaryStat label="Conversations" value={agent.conversations_count} />
-                          <SummaryStat label="Role-plays completed" value={agent.ended_roleplay_sessions_count} />
-                          <SummaryStat
-                            label="Avg. role-play score"
-                            value={
-                              agent.roleplay_avg_score !== null
-                                ? Math.round(Number(agent.roleplay_avg_score)).toString()
-                                : "—"
-                            }
-                          />
-                          <SummaryStat label="Questions submitted" value={agent.unanswered_questions_submitted_count} />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </React.Fragment>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 4 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : (
+            <DataTable
+              value={rows}
+              dataKey="id"
+              expandedRows={expandedRows}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No agents yet — add the first one to give them access.
+                </div>
+              }
+              rowExpansionTemplate={(agent: Agent) => (
+                <div className="bg-gray-50 px-5 py-4 dark:bg-obsidian-surface-container-high">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <SummaryStat label="Conversations" value={agent.conversations_count} />
+                    <SummaryStat label="Role-plays completed" value={agent.ended_roleplay_sessions_count} />
+                    <SummaryStat
+                      label="Avg. role-play score"
+                      value={
+                        agent.roleplay_avg_score !== null
+                          ? Math.round(Number(agent.roleplay_avg_score)).toString()
+                          : "—"
+                      }
+                    />
+                    <SummaryStat label="Questions submitted" value={agent.unanswered_questions_submitted_count} />
+                  </div>
+                </div>
+              )}
+            >
+              <Column
+                field="name"
+                header="Name"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(agent) => (
+                  <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                    {agent.name}
+                  </span>
+                )}
+              />
+              <Column
+                field="email"
+                header="Email"
+                sortable
+                body={(agent) => (
+                  <span className="whitespace-nowrap text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                    {agent.email}
+                  </span>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(agent: Agent) => (
+                  <Badge size="sm" color={agent.status === "active" ? "success" : "light"}>
+                    {agent.status === "active" ? "Active" : "Inactive"}
+                  </Badge>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(agent) => (
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => toggleExpand(agent.id)}
+                      className="flex items-center gap-1 text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface-variant"
+                    >
+                      Details
+                      {agent._isExpanded ? (
+                        <ChevronUpIcon className="size-4" />
+                      ) : (
+                        <ChevronDownIcon className="size-4" />
+                      )}
+                    </button>
+                    <IconActionButton
+                      onClick={() => openEditModal(agent)}
+                      icon={<PencilIcon className="size-4" />}
+                      label="Edit"
+                    />
+                    <button
+                      onClick={() => toggleStatus(agent)}
+                      disabled={pendingStatusId === agent.id}
+                      className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
+                    >
+                      {agent.status === "active" ? "Deactivate" : "Activate"}
+                    </button>
+                    <button
+                      onClick={() => handleResetPassword(agent)}
+                      disabled={pendingStatusId === agent.id}
+                      title="Reset password"
+                      className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
+                    >
+                      Reset password
+                    </button>
+                  </div>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

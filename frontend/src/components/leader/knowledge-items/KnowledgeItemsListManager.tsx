@@ -2,15 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import IconActionButton from "@/components/common/IconActionButton";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Badge from "@/components/ui/badge/Badge";
@@ -159,98 +152,130 @@ export default function KnowledgeItemsListManager() {
       {/* Desktop/large-tablet table, ADR-067: lg:1024px split-point, not md:768px — iPad portrait (744-834px) gets the card view below instead. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Title
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Category
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Product
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Updated
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
-              {isLoading && <TableSkeletonRows columns={6} />}
-              {!isLoading && items.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No knowledge items yet — add the first one.
-                  </TableCell>
-                </TableRow>
-              )}
-              {items.map((item) => {
-                const isShared = item.organization_id !== user?.organization_id;
-                return (
-                <TableRow key={item.id}>
-                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                    <span className="block max-w-xs truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface" title={item.title}>
-                      {item.title}
-                    </span>
-                    {isShared && (
-                      <Badge size="sm" color="info">
-                        {`Shared — ${item.organization?.display_name ?? "another org"}'s library`}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 6 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "10%" }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <DataTable
+              value={items}
+              className={isRefetching ? "opacity-60" : ""}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No knowledge items yet — add the first one.
+                </div>
+              }
+            >
+              <Column
+                field="title"
+                header="Title"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(item: KnowledgeItem) => {
+                  const isShared = item.organization_id !== user?.organization_id;
+                  return (
+                    <div>
+                      <span className="block max-w-xs truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface" title={item.title}>
+                        {item.title}
+                      </span>
+                      {isShared && (
+                        <Badge size="sm" color="info">
+                          {`Shared — ${item.organization?.display_name ?? "another org"}'s library`}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+              <Column
+                field="category.name"
+                header="Category"
+                sortable
+                body={(item: KnowledgeItem) => (
+                  <span className="whitespace-nowrap text-gray-700 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {item.category?.name ?? "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
+                  </span>
+                )}
+              />
+              <Column
+                field="product.name"
+                header="Product"
+                sortable
+                body={(item: KnowledgeItem) => (
+                  <span className="whitespace-nowrap text-gray-700 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {item.product?.name ?? "General"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={STATUS_BADGE[item.status]}>
-                      {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-gray-700 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
+                  </span>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(item: KnowledgeItem) => (
+                  <Badge size="sm" color={STATUS_BADGE[item.status]}>
+                    {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                  </Badge>
+                )}
+              />
+              <Column
+                field="updated_at"
+                header="Updated"
+                sortable
+                body={(item: KnowledgeItem) => (
+                  <span className="whitespace-nowrap text-gray-700 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {new Date(item.updated_at).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    {isShared ? (
+                  </span>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(item: KnowledgeItem) => {
+                  const isShared = item.organization_id !== user?.organization_id;
+                  return isShared ? (
+                    <IconActionButton
+                      href={`/leader/knowledge-items/${item.id}/edit`}
+                      icon={<EyeIcon className="size-4" />}
+                      label="View (read-only — owned by another organization in your sharing group)"
+                      showLabel
+                    />
+                  ) : (
+                    <div className="flex items-center gap-1">
                       <IconActionButton
                         href={`/leader/knowledge-items/${item.id}/edit`}
-                        icon={<EyeIcon className="size-4" />}
-                        label="View (read-only — owned by another organization in your sharing group)"
-                        showLabel
+                        icon={<PencilIcon className="size-4" />}
+                        label="Edit"
                       />
-                    ) : (
-                      <div className="flex items-center gap-1">
+                      {item.current_version_id === null && (
                         <IconActionButton
-                          href={`/leader/knowledge-items/${item.id}/edit`}
-                          icon={<PencilIcon className="size-4" />}
-                          label="Edit"
+                          onClick={() => setConfirmDeleteItem(item)}
+                          disabled={pendingDeleteId === item.id}
+                          icon={<TrashBinIcon className="size-4" />}
+                          label="Delete (only available for items never published)"
+                          tone="danger"
                         />
-                        {item.current_version_id === null && (
-                          <IconActionButton
-                            onClick={() => setConfirmDeleteItem(item)}
-                            disabled={pendingDeleteId === item.id}
-                            icon={<TrashBinIcon className="size-4" />}
-                            label="Delete (only available for items never published)"
-                            tone="danger"
-                          />
-                        )}
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

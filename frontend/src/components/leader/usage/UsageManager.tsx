@@ -1,17 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import Badge from "@/components/ui/badge/Badge";
 import AvatarText from "@/components/ui/avatar/AvatarText";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
-import { ApiError, getLeaderUsage, LeaderUsage, UsagePool, UsagePoolStatus } from "@/lib/api";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
+import { ApiError, getLeaderUsage, LeaderUsage, UsagePool, UsagePoolStatus, UsagePoolUserUsage } from "@/lib/api";
 
 // docs/adr.md ADR-032 #2/#7 — fair-use is tracked independently per pool
 // (ADR-029 #6), so this reads the same 40% ratio the backend's
@@ -26,6 +20,13 @@ const FAIR_USE_ALERT_RATIO = 0.4;
 // can still have its own specific negotiated cap below this threshold —
 // that case still shows real numbers, only the sentinel itself is masked.
 const UNLIMITED_SENTINEL = 99999;
+
+// Derived row shape for the per-member breakdown table (see `rows` below).
+type UsageRow = UsagePoolUserUsage & {
+  roleplayUsed: number;
+  chatFairUse: boolean;
+  roleplayFairUse: boolean;
+};
 
 function statusBadge(status: UsagePoolStatus) {
   if (status === "blocked") return <Badge color="error">Blocked</Badge>;
@@ -116,6 +117,21 @@ export default function UsageManager() {
   const userIds = usage?.pools.chat.users.map((u) => u.agent_id) ?? [];
   const roleplayByUser = new Map(usage?.pools.roleplay.users.map((u) => [u.agent_id, u.used]) ?? []);
 
+  // ADR-076 (progress.md #48): the role-play count and fair-use highlights are
+  // merged into the row data — the Role-play column needs a sortable field and
+  // both cells' amber highlight is per-row state that a body template would
+  // otherwise read as a stale closure.
+  const rows: UsageRow[] = usage
+    ? usage.pools.chat.users.map((user) => {
+        const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
+        const chatFairUse =
+          usage.pools.chat.limit !== null && usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
+        const roleplayFairUse =
+          usage.pools.roleplay.limit !== null && usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
+        return { ...user, roleplayUsed, chatFairUse, roleplayFairUse };
+      })
+    : [];
+
   return (
     <div className="space-y-4">
       {error && (
@@ -157,62 +173,59 @@ export default function UsageManager() {
             {/* Desktop/tablet: table. ADR-067: lg:1024px split-point, not md:768px. */}
             <div className="hidden lg:block">
               <DataTableContainer bordered={false}>
-                <Table>
-                  <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-                    <TableRow>
-                      <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                        Team member
-                      </TableCell>
-                      <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                        Chat
-                      </TableCell>
-                      <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                        Role-play
-                      </TableCell>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-                    {userIds.length === 0 && (
-                      <TableRow>
-                        <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                          No active team members yet.
-                        </TableCell>
-                      </TableRow>
+                <DataTable
+                  value={rows}
+                  dataKey="agent_id"
+                  paginator
+                  rows={10}
+                  rowsPerPageOptions={[10, 25, 50]}
+                  emptyMessage={
+                    <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                      No active team members yet.
+                    </div>
+                  }
+                >
+                  <Column
+                    field="name"
+                    header="Team member"
+                    sortable
+                    headerClassName={STICKY_FIRST_COL_CLASS}
+                    bodyClassName={STICKY_FIRST_COL_CLASS}
+                    body={(user: UsageRow) => (
+                      <div className="flex items-center gap-3">
+                        <AvatarText name={user.name} className="h-8 w-8" />
+                        <span className="whitespace-nowrap text-gray-700 text-theme-sm dark:text-obsidian-on-surface-variant">{user.name}</span>
+                        {user.role === "leader" && (
+                          <Badge size="sm" color="primary">
+                            Leader
+                          </Badge>
+                        )}
+                      </div>
                     )}
-                    {usage.pools.chat.users.map((user) => {
-                      const roleplayUsed = roleplayByUser.get(user.agent_id) ?? 0;
-                      const chatFairUse = usage.pools.chat.limit !== null && usage.pools.chat.limit > 0 && user.used / usage.pools.chat.limit >= FAIR_USE_ALERT_RATIO;
-                      const roleplayFairUse =
-                        usage.pools.roleplay.limit !== null && usage.pools.roleplay.limit > 0 && roleplayUsed / usage.pools.roleplay.limit >= FAIR_USE_ALERT_RATIO;
-
-                      return (
-                        <TableRow key={user.agent_id}>
-                          <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                            <div className="flex items-center gap-3">
-                              <AvatarText name={user.name} className="h-8 w-8" />
-                              <span className="text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">{user.name}</span>
-                              {user.role === "leader" && (
-                                <Badge size="sm" color="primary">
-                                  Leader
-                                </Badge>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell
-                            className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}`}
-                          >
-                            {user.used.toLocaleString()}
-                          </TableCell>
-                          <TableCell
-                            className={`whitespace-nowrap px-5 py-4 text-start text-theme-sm ${roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"} ${STICKY_LAST_COL_CLASS}`}
-                          >
-                            {roleplayUsed.toLocaleString()}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                  />
+                  <Column
+                    field="used"
+                    header="Chat"
+                    sortable
+                    body={(user: UsageRow) => (
+                      <span className={`whitespace-nowrap text-theme-sm ${user.chatFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}`}>
+                        {user.used.toLocaleString()}
+                      </span>
+                    )}
+                  />
+                  <Column
+                    field="roleplayUsed"
+                    header="Role-play"
+                    sortable
+                    headerClassName={STICKY_LAST_COL_CLASS}
+                    bodyClassName={STICKY_LAST_COL_CLASS}
+                    body={(user: UsageRow) => (
+                      <span className={`whitespace-nowrap text-theme-sm ${user.roleplayFairUse ? "font-semibold text-warning-600 dark:text-warning-400" : "text-gray-700 dark:text-obsidian-on-surface-variant"}`}>
+                        {user.roleplayUsed.toLocaleString()}
+                      </span>
+                    )}
+                  />
+                </DataTable>
               </DataTableContainer>
             </div>
 
