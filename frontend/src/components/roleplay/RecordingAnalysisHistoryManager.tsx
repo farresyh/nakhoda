@@ -2,9 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Plus, Trash2 } from "lucide-react";
@@ -95,35 +94,40 @@ export default function RecordingAnalysisHistoryManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Recording
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Duration
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={4} />}
-              {!isLoading && recordings.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No recordings yet — upload a real client-meeting recording to get a coaching breakdown.
-                  </TableCell>
-                </TableRow>
-              )}
-              {recordings.map((recording) => (
-                <TableRow key={recording.id}>
-                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 4 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <DataTable
+              value={recordings}
+              paginator
+              rows={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No recordings yet — upload a real client-meeting recording to get a coaching breakdown.
+                </div>
+              }
+            >
+              <Column
+                field="label"
+                header="Recording"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(recording) => (
+                  <div>
                     <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
                       {recording.label ?? `Recording #${recording.id}`}
                     </span>
@@ -132,37 +136,54 @@ export default function RecordingAnalysisHistoryManager() {
                         {recording.analysis_summary}
                       </span>
                     )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  </div>
+                )}
+              />
+              <Column
+                field="duration_seconds"
+                header="Duration"
+                sortable
+                body={(recording) => (
+                  <span className="whitespace-nowrap text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                     {formatDuration(recording.duration_seconds)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={STATUS_COLOR[recording.status]}>
-                      {STATUS_LABEL[recording.status]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    <div className="flex items-center gap-3">
-                      <Link
-                        href={`/roleplay/recording-analysis/${recording.id}`}
-                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
-                      >
-                        View
-                      </Link>
-                      <button
-                        onClick={() => handleDelete(recording.id)}
-                        disabled={deletingId === recording.id}
-                        aria-label="Delete recording"
-                        className="text-error-500 hover:text-error-600 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </span>
+                )}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(recording: RecordingAnalysis) => (
+                  <Badge size="sm" color={STATUS_COLOR[recording.status]}>
+                    {STATUS_LABEL[recording.status]}
+                  </Badge>
+                )}
+              />
+              <Column
+                header="Actions"
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(recording) => (
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href={`/roleplay/recording-analysis/${recording.id}`}
+                      className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                    >
+                      View
+                    </Link>
+                    <button
+                      onClick={() => handleDelete(recording.id)}
+                      disabled={deletingId === recording.id}
+                      aria-label="Delete recording"
+                      className="text-error-500 hover:text-error-600 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 

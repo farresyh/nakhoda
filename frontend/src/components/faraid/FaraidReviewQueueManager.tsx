@@ -2,15 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import FaraidVerifyModal from "./FaraidVerifyModal";
 import { ApiError, FaraidCase, listFaraidReviewQueue } from "@/lib/api";
@@ -56,57 +49,80 @@ export default function FaraidReviewQueueManager() {
       </p>
 
       <DataTableContainer>
-        <Table>
-          <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-            <TableRow>
-              <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                No. Kes
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Status
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Pemilik
-              </TableCell>
-              <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                Tindakan
-              </TableCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-            {isLoading && <TableSkeletonRows columns={4} />}
-            {!isLoading && cases.length === 0 && (
-              <TableRow>
-                <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                  Tiada kes menunggu semakan.
-                </TableCell>
-              </TableRow>
-            )}
-            {cases.map((c) => (
-              <TableRow key={c.id}>
-                <TableCell className={`px-5 py-4 text-start font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface ${STICKY_FIRST_COL_CLASS}`}>
-                  <Link href={`/faraid/cases/${c.id}`} className="hover:underline">
-                    {c.case_number}
-                  </Link>
-                </TableCell>
-                <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                  <Badge size="sm" color={c.status === "review_required" ? "warning" : "success"}>
-                    {c.status === "review_required" ? "Perlu Semakan" : "Dikira"}
-                  </Badge>
-                </TableCell>
-                <TableCell className="whitespace-nowrap px-5 py-4 text-start text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                  {c.owner?.name ?? "—"}
-                </TableCell>
-                <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                  <FaraidVerifyModal
-                    faraidCase={c}
-                    onVerified={(updated) => setCases((prev) => prev.filter((x) => x.id !== updated.id))}
+        {isLoading ? (
+          <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex gap-5 px-5 py-4">
+                {Array.from({ length: 4 }).map((__, j) => (
+                  <div
+                    key={j}
+                    className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                    style={{ flexBasis: j === 0 ? "40%" : "15%" }}
                   />
-                </TableCell>
-              </TableRow>
+                ))}
+              </div>
             ))}
-          </TableBody>
-        </Table>
+          </div>
+        ) : (
+          <DataTable
+            value={cases}
+            paginator
+            rows={10}
+            rowsPerPageOptions={[10, 25, 50]}
+            emptyMessage={
+              <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                Tiada kes menunggu semakan.
+              </div>
+            }
+          >
+            <Column
+              field="case_number"
+              header="No. Kes"
+              sortable
+              headerClassName={STICKY_FIRST_COL_CLASS}
+              bodyClassName={STICKY_FIRST_COL_CLASS}
+              body={(c) => (
+                <Link
+                  href={`/faraid/cases/${c.id}`}
+                  className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface hover:underline"
+                >
+                  {c.case_number}
+                </Link>
+              )}
+            />
+            <Column
+              field="status"
+              header="Status"
+              sortable
+              body={(c) => (
+                <Badge size="sm" color={c.status === "review_required" ? "warning" : "success"}>
+                  {c.status === "review_required" ? "Perlu Semakan" : "Dikira"}
+                </Badge>
+              )}
+            />
+            <Column
+              field="owner.name"
+              header="Pemilik"
+              sortable
+              body={(c) => (
+                <span className="whitespace-nowrap text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  {c.owner?.name ?? "—"}
+                </span>
+              )}
+            />
+            <Column
+              header="Tindakan"
+              headerClassName={STICKY_LAST_COL_CLASS}
+              bodyClassName={STICKY_LAST_COL_CLASS}
+              body={(c) => (
+                <FaraidVerifyModal
+                  faraidCase={c}
+                  onVerified={(updated) => setCases((prev) => prev.filter((x) => x.id !== updated.id))}
+                />
+              )}
+            />
+          </DataTable>
+        )}
       </DataTableContainer>
     </div>
   );

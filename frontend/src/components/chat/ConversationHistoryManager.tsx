@@ -2,11 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import Badge from "@/components/ui/badge/Badge";
 import Input from "@/components/form/input/InputField";
 import IconActionButton from "@/components/common/IconActionButton";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import { PencilIcon, TrashBinIcon } from "@/icons";
 import { ApiError, Conversation, deleteConversation, listConversations, renameConversation } from "@/lib/api";
 
@@ -71,6 +71,19 @@ export default function ConversationHistoryManager() {
     }
   }
 
+  // PrimeReact DataTable only re-invokes Column `body` templates when the `value`
+  // prop's reference changes — a parent-state change (renamingId/renameValue) alone
+  // doesn't re-render cells, and any external state read inside a body template is
+  // the stale closure from mount. So EVERYTHING a body cell displays (which row is
+  // renaming, and the live rename value) is merged into the row data and a fresh
+  // array reference is produced every render — the value change is what actually
+  // re-invokes the templates, and reading from row data is what keeps them fresh.
+  const rows = conversations.map((c) => ({
+    ...c,
+    _isRenaming: renamingId === c.id,
+    _renameValue: renameValue,
+  }));
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
       <div className="mb-4 flex items-center justify-between">
@@ -84,92 +97,112 @@ export default function ConversationHistoryManager() {
 
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden overflow-hidden rounded-xl border border-gray-100 lg:block dark:border-obsidian-outline-variant">
-        <Table>
-          <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-            <TableRow>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Title
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Messages
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Review
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Question
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Updated
-              </TableCell>
-              <TableCell isHeader className="px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                Actions
-              </TableCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-            {isLoading ? (
-              <TableRow>
-                <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">Loading…</TableCell>
-              </TableRow>
-            ) : conversations.length === 0 ? (
-              <TableRow>
-                <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">No conversations yet.</TableCell>
-              </TableRow>
-            ) : (
-              conversations.map((conversation) => (
-                <TableRow key={conversation.id}>
-                  <TableCell className="px-5 py-4 text-start">
-                    {renamingId === conversation.id ? (
-                      <input
-                        autoFocus
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onBlur={() => submitRename(conversation.id)}
-                        onKeyDown={(e) => e.key === "Enter" && submitRename(conversation.id)}
-                        className="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface"
-                      />
-                    ) : (
-                      <Link href={`/chat?conversation=${conversation.id}`} className="text-brand-800 dark:text-brand-500 hover:underline">
-                        {conversation.title ?? "Untitled conversation"}
-                      </Link>
-                    )}
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                    {conversation.messages_count ?? 0}
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
-                    {conversation.review_state === "pending" && <Badge color="warning">Pending review</Badge>}
-                    {conversation.review_state === "reviewed" && <Badge color="success">Reviewed</Badge>}
-                    {!conversation.review_state && <span className="text-gray-400 text-theme-sm dark:text-obsidian-outline">—</span>}
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
-                    {conversation.resolved_question ? (
-                      <Link href={`/chat/questions/${conversation.resolved_question.id}`}>
-                        <Badge size="sm" color="success">
-                          {conversation.resolved_question.status === "published_as_knowledge"
-                            ? "Added to Knowledge"
-                            : "Answered by leader"}
-                        </Badge>
-                      </Link>
-                    ) : (
-                      <span className="text-gray-400 text-theme-sm dark:text-obsidian-outline">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                    {new Date(conversation.updated_at).toLocaleString()}
-                  </TableCell>
-                  <TableCell className="px-5 py-4 text-start">
-                    <div className="flex items-center gap-3">
-                      <IconActionButton onClick={() => startRename(conversation)} icon={<PencilIcon className="size-4" />} label="Rename" />
-                      <IconActionButton onClick={() => setConfirmDeleteConversation(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        {isLoading ? (
+          <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex gap-5 px-5 py-4">
+                {Array.from({ length: 6 }).map((__, j) => (
+                  <div
+                    key={j}
+                    className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                    style={{ flexBasis: j === 0 ? "40%" : "10%" }}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <DataTable
+            value={rows}
+            paginator
+            rows={10}
+            rowsPerPageOptions={[10, 25, 50]}
+            emptyMessage={
+              <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                No conversations yet.
+              </div>
+            }
+          >
+            <Column
+              field="title"
+              header="Title"
+              sortable
+              body={(c) =>
+                c._isRenaming ? (
+                  <input
+                    autoFocus
+                    value={c._renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onBlur={() => submitRename(c.id)}
+                    onKeyDown={(e) => e.key === "Enter" && submitRename(c.id)}
+                    className="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface"
+                  />
+                ) : (
+                  <Link href={`/chat?conversation=${c.id}`} className="text-brand-800 dark:text-brand-500 hover:underline">
+                    {c.title ?? "Untitled conversation"}
+                  </Link>
+                )
+              }
+            />
+            <Column
+              field="messages_count"
+              header="Messages"
+              sortable
+              body={(conversation) => (
+                <span className="text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  {conversation.messages_count ?? 0}
+                </span>
+              )}
+            />
+            <Column
+              field="review_state"
+              header="Review"
+              sortable
+              body={(conversation) => (
+                <>
+                  {conversation.review_state === "pending" && <Badge color="warning">Pending review</Badge>}
+                  {conversation.review_state === "reviewed" && <Badge color="success">Reviewed</Badge>}
+                  {!conversation.review_state && <span className="text-gray-400 text-theme-sm dark:text-obsidian-outline">—</span>}
+                </>
+              )}
+            />
+            <Column
+              header="Question"
+              body={(conversation) =>
+                conversation.resolved_question ? (
+                  <Link href={`/chat/questions/${conversation.resolved_question.id}`}>
+                    <Badge size="sm" color="success">
+                      {conversation.resolved_question.status === "published_as_knowledge"
+                        ? "Added to Knowledge"
+                        : "Answered by leader"}
+                    </Badge>
+                  </Link>
+                ) : (
+                  <span className="text-gray-400 text-theme-sm dark:text-obsidian-outline">—</span>
+                )
+              }
+            />
+            <Column
+              field="updated_at"
+              header="Updated"
+              sortable
+              body={(conversation) => (
+                <span className="text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  {new Date(conversation.updated_at).toLocaleString()}
+                </span>
+              )}
+            />
+            <Column
+              header="Actions"
+              body={(conversation) => (
+                <div className="flex items-center gap-3">
+                  <IconActionButton onClick={() => startRename(conversation)} icon={<PencilIcon className="size-4" />} label="Rename" />
+                  <IconActionButton onClick={() => setConfirmDeleteConversation(conversation)} icon={<TrashBinIcon className="size-4" />} label="Delete" tone="danger" />
+                </div>
+              )}
+            />
+          </DataTable>
+        )}
       </div>
 
       {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
