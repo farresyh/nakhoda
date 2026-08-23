@@ -2121,3 +2121,28 @@ Alternatif murah (URL-sync — `router.replace()` tolak `?conversation=` masuk a
 - **Tiada perubahan pada Bug 3's fix (PR #40)** — ADR ni lapisan berasingan (discoverability), bukan pembetulan lanjut pada `maxOutputTokens`/`NoObjectGeneratedError` yang dah dibina.
 
 ---
+
+## ADR-075: Knowledge Builder usage logging + cost breakdown "Details" per-purpose di Usage Analytics
+
+**Status:** Accepted — **dibina + verified (2026-08-23)**. 22/22 test baharu/dikemas kini lulus (`LlmUsageLogTest`, `PlatformUsageAnalyticsTest`), 930/930 backend test penuh lulus, `tsc --noEmit`/`eslint` frontend bersih. Live-verified end-to-end di dev stack sebenar: leader guna Knowledge Builder betul (chat turn → Generate Draft → Regenerate field satu field), 4 row `llm_usage_logs` (`purpose=knowledge_builder`) tercipta dengan token count sebenar; platform admin punya Usage Analytics → butang "Details" baharu papar pecahan kos betul (contoh org sedia ada dengan aktiviti pelbagai: Role-play 1,860 token $0.0048 + Chat 450 token $0.0002 = Total $0.0050, padan tepat dengan jadual utama). Lihat `docs/progress.md` untuk butiran build.
+
+**Konteks:** Audit ke atas ADR-069's cost-tracking (Slice 2) dedah dua gap, ditemui semasa perbualan dengan founder:
+
+1. **Knowledge Builder (BUILD-1..9, ADR-035 #5) tak pernah masuk skop ADR-069 #3's "4 daripada 5 LLM call-site"** — ia dibina lepas ADR-069, dan 3 LLM call site dia (`handleKnowledgeBuilderTurn`'s clarifying chat, `generateKnowledgeBuilderDraft`'s draf, `regenerateKnowledgeField`'s regenerate-satu-field) sememangnya tak pernah tulis row `llm_usage_logs` — token DeepSeek sebenar yang leader guna langsung tak nampak kat platform admin, walaupun ia reuse `checkChatQuota()`'s pool yang sama (ADR-035 #5).
+2. **"Usage Analytics" punya `total_tokens`/`estimated_cost_usd` (ADR-069 #6) sentiasa jumlah buta merentasi SEMUA purpose** — admin tak boleh tahu chat/roleplay/coaching/transcription yang mana sebenarnya bawa kos. Founder eksplisit nak lihat pecahan tu, tapi **jadual utama (chat count/roleplay count, extend `UsageService`, ADR-069 #2) mesti kekal tak disentuh** — dua analitik berasingan, bukan gantikan satu dengan yang lain.
+
+**Decision:**
+
+1. **`knowledge_builder` ditambah sebagai purpose ke-6** pada `llm_usage_logs.purpose` enum (migration CHECK-constraint-swap, pattern sama `2026_08_07_150002_add_quota_exceeded_to_messages_response_status.php`). Senarai penuh purpose kini: `chat`, `roleplay_turn`, `coaching`, `transcription_short`, `transcription_long`, `knowledge_builder`.
+2. **Ketiga-tiga LLM call site Knowledge Builder** (`frontend/src/lib/ai/knowledgeBuilder.ts`) diinstrumen `recordLlmUsage()`, ikut pattern fail-open try/catch yang sedia ada di `roleplay/coaching.ts` — tiada `after()` (fungsi-fungsi ni sudah synchronous, bukan streaming), `provider=deepseek`/`model=deepseek-chat` (kadar sama config `llm-rates.php` yang chat/coaching pakai — **tiada entry rate baharu diperlukan**, sebab kadar dikira ikut nama model, bukan purpose).
+3. **"Details" — pandangan analitik KEDUA, berasingan, bukan gantikan jadual sedia ada.** `PlatformUsageAnalyticsController::show()` tambah key `cost_breakdown` (array `{purpose, count, prompt_tokens, completion_tokens, audio_seconds, estimated_cost_usd}`, satu row setiap purpose yang wujud dalam range), **additive** sebelah `pools` yang sedia ada — jadual utama (chat/roleplay count) dan per-agent expand row (chevron) langsung tak disentuh. UI: butang "Details" baharu (ikon dollar) di setiap row `PlatformUsageAnalyticsManager.tsx`, `stopPropagation()` supaya tak toggle row expand sedia ada, buka `Modal` papar pecahan disusun ikut kos tertinggi dulu.
+4. **Purpose yang tiada log dalam range langsung tak papar** (bukan row `$0.00`) — `groupBy('purpose')` semula jadi kosong untuk purpose tanpa data. Ni **betul**, bukan bug: org yang cuma guna Knowledge Builder akan papar satu row je; org campuran papar semua purpose yang genuinely ada aktiviti.
+
+**Rationale:** #1/#2's punca sama macam ADR-069's asal (ADR-069 Rationale) — codebase ni pegang "cost dikira dari model, bukan purpose", jadi tambah purpose baharu tak perlukan kerja rate-table tambahan, cuma instrumentation di call-site. #3's "analitik kedua, bukan gantikan" ialah keputusan founder eksplisit semasa perbincangan — jadual chat/roleplay count (ADR-069 #2) sudah betul dan digunakan, gantung risiko pecah/ubah tingkah laku sedia ada tak berbaloi bila boleh tambah additive.
+
+**Consequence:**
+- Migration baharu, `LlmUsageLogController::store()`'s `Rule::in()` dan frontend `LlmUsagePurpose` type kena selari (kedua-dua dikemas kini sekali).
+- `docs/adr.md` ADR-069 #3's skop "4 daripada 5 call-site" kini historis — ADR ni catat pengembangan literal (Knowledge Builder = call-site ke-6, embedding kekal sengaja tak ditrack per ADR-069 #3's rationale asal, tak berubah).
+- Tiada perubahan tenant-isolation — `cost_breakdown` guna query `organization_id` yang sama seperti `pools`/`index()` sedia ada.
+
+---

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { checkChatQuota, QUOTA_EXCEEDED_REPLY, type UsageStatus } from "@/lib/chat/completion";
 
@@ -108,11 +109,27 @@ export async function handleKnowledgeBuilderTurn(request: NextRequest, body: Kno
   }));
 
   const credentials = await getLlmCredentials(request);
-  const { text } = await generateText({
+  const { text, usage } = await generateText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     system: SYSTEM_PROMPT,
     messages: history,
   });
+
+  // docs/adr.md ADR-069 #4 — fail-open, same reasoning as completion.ts's
+  // isolated usage-logging block: must never affect the reply that was
+  // just generated.
+  try {
+    await recordLlmUsage(request, {
+      provider: "deepseek",
+      model: "deepseek-chat",
+      purpose: "knowledge_builder",
+      prompt_tokens: usage.inputTokens,
+      cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+      completion_tokens: usage.outputTokens,
+    });
+  } catch (error) {
+    console.error("[llm/knowledge-builder] failed to record llm usage", error);
+  }
 
   const message = await createMessage(request, conversationId, {
     role: "assistant",
@@ -175,7 +192,7 @@ export async function generateKnowledgeBuilderDraft(request: NextRequest, conver
   const products = allProducts.filter((p) => p.organization_id === user.organization_id);
 
   const credentials = await getLlmCredentials(request);
-  const { object: draft } = await generateObject({
+  const { object: draft, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     schema: draftSchema,
     // A leader pasting a large source document (seen in production: a
@@ -196,6 +213,21 @@ export async function generateKnowledgeBuilderDraft(request: NextRequest, conver
       transcript,
     ].join("\n"),
   });
+
+  // docs/adr.md ADR-069 #4 — fail-open, same reasoning as
+  // handleKnowledgeBuilderTurn's usage-logging block above.
+  try {
+    await recordLlmUsage(request, {
+      provider: "deepseek",
+      model: "deepseek-chat",
+      purpose: "knowledge_builder",
+      prompt_tokens: usage.inputTokens,
+      cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+      completion_tokens: usage.outputTokens,
+    });
+  } catch (error) {
+    console.error("[llm/knowledge-builder] failed to record llm usage", error);
+  }
 
   const createRes = await backendFetch(request, "/api/leader/knowledge-items", {
     method: "POST",
@@ -238,7 +270,7 @@ export async function regenerateKnowledgeField(
   }
 
   const credentials = await getLlmCredentials(request);
-  const { text } = await generateText({
+  const { text, usage } = await generateText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
     system:
       "You regenerate one field of a knowledge base draft at a time. Return ONLY the new value as plain text — no quotes, no markdown, no explanation, no field name prefix.",
@@ -247,6 +279,21 @@ export async function regenerateKnowledgeField(
       JSON.stringify(body.currentDraft, null, 2),
     ].join("\n\n"),
   });
+
+  // docs/adr.md ADR-069 #4 — fail-open, same reasoning as the other two
+  // usage-logging blocks above.
+  try {
+    await recordLlmUsage(request, {
+      provider: "deepseek",
+      model: "deepseek-chat",
+      purpose: "knowledge_builder",
+      prompt_tokens: usage.inputTokens,
+      cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+      completion_tokens: usage.outputTokens,
+    });
+  } catch (error) {
+    console.error("[llm/knowledge-builder] failed to record llm usage", error);
+  }
 
   return { value: text.trim() };
 }

@@ -28,7 +28,7 @@ class LlmUsageLogController extends Controller
         $data = $request->validate([
             'provider' => ['required', 'string', 'max:50'],
             'model' => ['required', 'string', 'max:100'],
-            'purpose' => ['required', Rule::in(['chat', 'roleplay_turn', 'coaching', 'transcription_short'])],
+            'purpose' => ['required', Rule::in(['chat', 'roleplay_turn', 'coaching', 'transcription_short', 'knowledge_builder'])],
             'prompt_tokens' => ['nullable', 'integer', 'min:0'],
             'cached_tokens' => ['nullable', 'integer', 'min:0'],
             'completion_tokens' => ['nullable', 'integer', 'min:0'],

@@ -50,6 +50,25 @@ class LlmUsageLogTest extends TestCase
         $response->assertJsonPath('llm_usage_log.id', $log->id);
     }
 
+    public function test_agent_can_record_a_knowledge_builder_usage_log(): void
+    {
+        $agent = $this->agent();
+
+        $this->actingAs($agent)->postJson('/api/llm-usage-logs', [
+            'provider' => 'deepseek',
+            'model' => 'deepseek-chat',
+            'purpose' => 'knowledge_builder',
+            'prompt_tokens' => 200,
+            'cached_tokens' => 0,
+            'completion_tokens' => 300,
+        ])->assertCreated();
+
+        $log = LlmUsageLog::first();
+        $this->assertSame('knowledge_builder', $log->purpose);
+        $this->assertSame(200, $log->prompt_tokens);
+        $this->assertSame(300, $log->completion_tokens);
+    }
+
     public function test_agent_can_record_a_duration_based_transcription_log(): void
     {
         $agent = $this->agent();
