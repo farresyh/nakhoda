@@ -2146,3 +2146,35 @@ Alternatif murah (URL-sync — `router.replace()` tolak `?conversation=` masuk a
 - Tiada perubahan tenant-isolation — `cost_breakdown` guna query `organization_id` yang sama seperti `pools`/`index()` sedia ada.
 
 ---
+
+## ADR-076: PrimeReact (free/MIT) diterima sebagai lapisan primitif UI kedua, app-wide, foundation-first — mengatasi (supersede) ADR-019's larangan sistem template kedua
+
+**Status:** Accepted — dikunci semasa sesi grilling (chat-based, `AskUserQuestion`-style) 2026-08-23, sebelum sebarang kod ditulis.
+
+**Konteks:** ADR-011 kunci TailAdmin free sebagai asas UI; ADR-019 kunci TailAdmin sebagai **satu-satunya** asas sepanjang MVP dan tangguh sebarang sistem template/component kedua sampai "MVP disahkan oleh pilot sebenar" — belum ada pilot semasa ADR-019 ditulis. ADR-041 (2026-08-09) re-confirm status quo tu masih berdiri.
+
+Founder bawa `https://primereact.dev/components` (78 component, semua free/MIT — bahagian berbayar PrimeReact ialah template siap "PrimeBlocks", bukan component itu sendiri) dan minta component library app di-restructure jadi lebih moden/interaktif (motion/animation), tapi kekal laju. Audit dulu (lihat sesi ni) map setiap component sedia ada (`frontend/src/components`) kepada padanan PrimeReact — dapati keuntungan terbesar di `DataTable` (setiap `*Manager.tsx` hand-roll sort/expand/sticky-column sendiri, exactly apa yang ADR-066's "list-manager standard" cuba jaga konsisten secara konvensyen, bukan kod kongsi) dan gap sebenar di Toast (app ni langsung tiada sistem notification, error/success semua inline per-page).
+
+**Decision:**
+
+1. **Syarat "pilot sebenar" ADR-019 tunggu kini dipenuhi — supersede eksplisit.** JW dah jadi client production sebenar sejak ADR-044 (2026-08-10), dan client (10 leader, agensi insurans yang sama ADR-029/030) dah review sistem — 80% bersetuju dengan workflow/fungsi (bantahan yang tinggal ialah harga, bukan produk — lihat nota pricing-feedback progress.md). Founder eksplisit minta "lebih modern, lebih style, ada animation/motion" semasa sesi ni. Ni keputusan founder, direkodkan sebagai ADR baharu (append-only rule — ADR-019 sendiri TAK diedit, kekal sebagai rekod sejarah kenapa keputusan asal dibuat).
+
+2. **PrimeReact ditambah SEBELAH TailAdmin, bukan gantikan serta-merta.** `npm install primereact` (unstyled mode — lihat #3). Dua sistem component wujud serentak sepanjang migration — page yang belum migrate kekal 100% TailAdmin-based, tak block deploy mana-mana phase. Pattern sama macam ADR-041's dual-icon-system consequence (lucide-react + SVG asal hidup serentak, bukan satu terus gantikan lain).
+
+3. **Styling: "unstyled" mode PrimeReact + Tailwind passthru (`pt` prop) — TIADA theme siap (Aura/Lara/dsb) dipakai.** Obsidian Gold (ADR-047), radius 3-tier (ADR-041), spacing/typography `design-system/MASTER.md` kekal SATU-SATUNYA source of truth visual. PrimeReact bagi behaviour/accessibility/interaction (keyboard nav, focus-trap, ARIA, built-in sort/filter/pagination state) — bukan bahasa visual baharu. Ini elak buang kerja branding ADR-047 yang baru siap.
+
+4. **Sequencing — foundation-first, app-wide, satu primitif satu PR (bukan big-bang):** Button → Toast (capability baharu, bukan swap) → primitif form (InputText/Select/MultiSelect/Checkbox/Radio/ToggleSwitch/DatePicker) → Modal (Dialog + Drawer untuk mobile side-panel) → DataTable+Paginator (paling besar/highest-risk, deliberately last dalam foundation pass supaya pattern `pt`/tema dah settle dulu daripada primitif kecil). Lepas primitif settle, migrate Manager individu jadi kerja "adopt primitif sedia ada", bukan reka struktur baharu setiap kali. Setiap primitif ikut workflow sedia ada penuh: branch → PR → CI → merge, manual browser regression (golden path, dark mode, breakpoint mobile) sebelum merge — TIADA pengecualian dari disiplin AGENTS.md sedia ada untuk kerja UI ni.
+5. **Bundle-size/perf — mobile/iPad ialah device utama (ADR-041 #3), jadi disiplin import ketat wajib:** import per-component (`primereact/button`, `primereact/datatable`, dsb), BUKAN barrel import seluruh library. `npm run build` output (`.next` bundle size) disemak untuk delta ketara setiap PR primitif, bukan cuma di akhir.
+6. **Animation/motion: guna transition BUILT-IN component PrimeReact sahaja** (Dialog fade/scale, dropdown slide, dsb) — TIADA animation library tambahan (contoh Framer Motion) ditambah buat masa ni, elak risiko perf/bundle pada mobile. `prefers-reduced-motion` (carry-over sedia ada, `MASTER.md` §12) WAJIB dihormati pada setiap instance PrimeReact juga, tiada pengecualian.
+7. **Icon:** PrimeReact component yang perlukan icon dalaman (contoh sort-arrow DataTable, close-X Dialog) boleh guna `primeicons` (package rasmi PrimeReact) MINIMAL kalau perlu — app icon sedia ada (lucide-react + hand-rolled SVG, ADR-041) TAK dimigrate/disentuh. Tiga sistem icon serentak buat sementara dibenarkan, sambungan prinsip ADR-041 punya consequence yang sama.
+
+**Rationale:** Foundation-first (bukan page-by-page pilot) dipilih sebab kebanyakan "Strong fit" (Button/Input/Modal/Toast/DataTable) ialah primitif yang dipakai merentasi hampir semua ~30 halaman — migrate primitif sekali bermakna setiap page yang guna dia auto dapat upgrade tanpa re-touch struktur page satu-satu (padan dengan cara founder describe "betulkan component dulu, then step by step"). Unstyled+Tailwind (bukan theme siap) dipilih sebab brand Obsidian Gold (ADR-047) baru siap app-wide dan `MASTER.md` (ADR-041) dah jadi source-of-truth yang function — theme siap PrimeReact akan clash/duplicate kerja tu, bukan lengkapkan. Coexistence (bukan hard-cut) ikut pattern terbukti (dual-icon-system) — tak paksa satu PR besar-besaran yang tinggi risiko untuk app yang dah live serve traffic client sebenar (rule AGENTS.md's `main` auto-deploy). "Tiada animation library tambahan" khusus jawab keperluan founder "still laju tak delay" — animasi built-in PrimeReact dah cukup untuk rasa "modern/interactive" tanpa tambah dependency/bundle-weight baharu.
+
+**Consequence:**
+- `frontend/package.json` dapat dependency baharu `primereact` (+ `primeicons` kalau diperlukan komponen tertentu).
+- `design-system/MASTER.md` §6 (Components) perlu seksyen baharu "PrimeReact primitives" — didokumentasikan SATU primitif pada satu masa bila dia landed (bukan ditulis penuh awal untuk primitif yang belum wujud), ikut disiplin sedia ada MASTER.md (setiap keputusan trace balik ke kerja konkrit, bukan aspirational).
+- `docs/progress.md` jejak senarai foundation-pass (Button/Toast/form-primitif/Modal/DataTable) sebagai checklist berterusan, bukan satu entry sekali sahaja — sesi akan datang sambung dari mana ADR ni tinggal.
+- ADR-019's teks (Decision/Rationale/Consequence) TAK diubah — ia kekal rekod sejarah kenapa keputusan asal dibuat semasa itu (append-only). ADR ni ialah rekod bahawa keadaan (pilot sebenar + permintaan founder) yang ADR-019 tunggu, kini berlaku.
+- Halaman yang belum migrate (majoriti app buat sementara) kekal 100% TailAdmin — tiada regression dijangka pada halaman yang tak disentuh.
+
+---

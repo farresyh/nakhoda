@@ -2,7 +2,13 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-23, follow-up #37: ADR-075 (Knowledge Builder usage logging + per-purpose cost breakdown "Details" on Usage Analytics) built + live-verified end-to-end. Not yet PR'd.**
+## Status: **2026-08-23, same-day follow-up #39: ADR-076 (PrimeReact as second UI primitive layer, foundation-first, supersedes ADR-019) locked via chat-based grilling. Design-lock only — foundation-pass implementation (Button → Toast → form primitives → Modal → DataTable, one PR each) not started yet.**
+
+Session started from a production bug report: Sentry issue on `/platform/usage-analytics` (`TypeError: Cannot read properties of undefined (reading 'length')`, 2 events, both within 5 min of the ADR-075/PR#42 deploy). Root cause: a Vercel(frontend)/Forge(backend) deploy-timing race on the same commit — `CostBreakdown`/`AgentBreakdown` in `PlatformUsageAnalyticsManager.tsx` read `.length` off `detail.cost_breakdown`/`detail.pools.*.users` without a fallback, so the brief window where the new `cost_breakdown` field wasn't yet live on the backend crashed the page. **Fixed, PR #43, squash-merged to `main` (`dacc417`)** — both spots now default to `[]`. Sentry issue #7687373078 marked Resolved with a comment linking the fix commit.
+
+That closed out, founder pivoted to a UI-restructure ask: bring in `primereact` (78 free/MIT components) to modernize the component layer — more interactive, animation/motion, but still fast. This runs straight into **ADR-019**, which locked TailAdmin as the sole UI base until "a real pilot" validates the MVP — no pilot existed when ADR-019 was written. A chat-based grilling session (AskUserQuestion, 3 questions: rollout order, visual-identity approach, TailAdmin coexistence during migration) locked the shape as **ADR-076**: PrimeReact accepted as a second primitive layer (unstyled mode + Tailwind passthrough, so Obsidian Gold/ADR-047 branding stays — no PrimeReact theme pack), foundation-first (Button → Toast [a real gap — there's currently no toast/notification primitive anywhere in the app] → form primitives → Modal/Dialog+Drawer → DataTable+Paginator, each its own branch→PR→CI→merge, not a big-bang), coexisting with TailAdmin page-by-page (same pattern as ADR-041's dual-icon-system precedent) rather than a hard cut. Full Decision/Rationale/Consequence in `docs/adr.md` ADR-076 — don't re-derive here. **Nothing built yet** — next session picks up at the Button primitive.
+
+## Status (previous): **2026-08-23, follow-up #37: ADR-075 (Knowledge Builder usage logging + per-purpose cost breakdown "Details" on Usage Analytics) built + live-verified end-to-end. Not yet PR'd.**
 
 Started from a user question about whether Knowledge Builder's LLM calls were counted in Platform Admin's Usage Analytics — they weren't (ADR-069 #3 scoped only 4 call-sites, built before Knowledge Builder existed). Investigation also surfaced that Usage Analytics' `total_tokens`/`estimated_cost_usd` were already a blind sum across every purpose, with no way to see which feature actually drives cost. Full Decision/Rationale/Consequence in `docs/adr.md` ADR-075 — don't re-derive here.
 
@@ -14,7 +20,7 @@ Started from a user question about whether Knowledge Builder's LLM calls were co
 
 **Dev-environment note, not a product bug**: `backend/.env`'s `SANCTUM_STATEFUL_DOMAINS` needed a temporary `localhost:3001` addition for this session (port 3000 was occupied by an unrelated sibling project, `kedairuncitsoloz/admin`, running on this machine) — reverted back to the original 3-domain list after verification. A future session hitting the same port conflict should expect to re-add it temporarily, not treat its absence as a bug.
 
-Not yet committed as a PR — branch `feat/knowledge-builder-usage-tracking`, founder hasn't asked for that yet this session.
+**Stale-at-time-of-writing note, corrected by the next session**: this said "not yet committed as a PR" — it since merged as PR #42 (`cd06b3c`) and deployed to production, which is what surfaced the Sentry bug fixed in follow-up #39 above.
 
 ## Status (previous): **2026-08-21, same-day follow-up #36: ADR-074 (Builder Sessions) built + smoke-tested; "Teach the Assistant" renamed to "Builder" everywhere; a pre-existing `leaderFetch` bug found via smoke-testing and fixed.**
 
