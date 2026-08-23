@@ -4,6 +4,7 @@ use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AnswerFeedbackController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\ClientRecordController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FaraidController;
@@ -159,6 +160,15 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/recording-analyses/{recordingAnalysis}/start-analysis', [RecordingAnalysisController::class, 'startAnalysis']);
     Route::put('/recording-analyses/{recordingAnalysis}/analysis', [RecordingAnalysisController::class, 'storeAnalysis']);
     Route::delete('/recording-analyses/{recordingAnalysis}', [RecordingAnalysisController::class, 'destroy']);
+
+    // docs/adr.md ADR-077 — Client Tracker, generic for every org (not
+    // module-gated, unlike Calculators). Agent+leader accessible; #2's
+    // visibility split (agent=own, leader=org-wide view-only on agent rows)
+    // is enforced inside the controller, same bar as recording-analyses.
+    Route::get('/client-records', [ClientRecordController::class, 'index']);
+    Route::post('/client-records', [ClientRecordController::class, 'store']);
+    Route::put('/client-records/{clientRecord}', [ClientRecordController::class, 'update']);
+    Route::delete('/client-records/{clientRecord}', [ClientRecordController::class, 'destroy']);
 
     // docs/adr.md ADR-057 #3 — rule explanation register. Platform-level,
     // deliberately OUTSIDE the module:faraid_calculator gate (an org without

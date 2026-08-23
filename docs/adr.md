@@ -2180,3 +2180,51 @@ Founder bawa `https://primereact.dev/components` (78 component, semua free/MIT �
 - Halaman yang belum migrate (majoriti app buat sementara) kekal 100% TailAdmin — tiada regression dijangka pada halaman yang tak disentuh.
 
 ---
+
+## ADR-077: Client Tracker — tracker "Client Manager" tslagroup dibina sebagai feature generic default-semua-org (supersede deferral ADR-046 #2), per-owner scoping
+
+**Status:** Accepted — **dibina + verified (2026-08-23, full stack shipped: `client_records` migration/model/controller + `ClientRecordTest` suite 10 test, 940/940 backend tests, `tsc`/lint/build clean, Playwright live QA leader+agent session, PR #50)**. Status line dikemaskini 2026-08-23 (konvensyen status-line back-fill, lihat `docs/progress.md`; keputusan dalam ADR ni tak berubah). Dikunci semasa sesi grilling (AskUserQuestion, 2 pusingan) dengan founder, 2026-08-23, sebelum sebarang kod ditulis. **Nota pasca-build (sama PR, sebelum merge)**: satu bug ditemui semasa browser QA dan dibaiki dalam primitif — `ui/modal`'s `pt.mask` `flex items-center justify-center` + `overflow-y-auto` memotong bahagian atas dialog yang lebih tinggi dari viewport (flexbox-centering overflow trap); fix = mask buang centering + dialog `m-auto` (rujuk `progress.md` #50 + `MASTER.md` Modal section, bukan ulang di sini).
+
+**Konteks:** ADR-046 #2 (2026-08-11) sengaja menangguh 7 tracker/dashboard/CRM tool dari `https://tslagroup.my/index.html` (termasuk "Client Manager") sebab ia perlukan schema/backend/tenant-scoping sendiri — berbeza daripada 7 calculator JW yang dibina client-side sahaja. Keputusan asal ADR-046 ialah tracker tu perlukan "ADR berasingan bila keperluan sebenar nak dibina". Keperluan itu kini wujud: founder mahu tracker "Client Manager" dibina, TAPI bukan sebagai module JW-gated (`jw_calculators`) — sebagai **feature generic Nakhoda default untuk semua org**. Ini pengubahsuaian eksplisit keputusan ADR-046 #2 (yang membayangkan kerja ini nanti akan jadi modul client-specific macam calculator): founder sahkan guna proses ADR untuk ubah keputusan tu, jadi ADR ni ialah rekod supersede bagi deferral itu sahaja — ADR-046's teks (kalkulator JW + mechanism `enabled_modules`) tak diubah, kekal rekod sejarah.
+
+**Decision:**
+
+1. **Bina tracker "Client Manager" sebagai feature generic default-semua-org, BUKAN module-gated.** `client_records` table baharu, reachable oleh SEMUA org tanpa key `enabled_modules` (bezanya dengan Calculators `/tools` yang `requiresModule: "jw_calculators"`, ADR-046 #6). Tiada entry baharu dalam `App\Support\FeatureModules` — ini produk teras, bukan module client-specific. ADR ini supersede deferral ADR-046 #2 bagi "Client Manager" sahaja (6 tracker lain — Daily Activity Tracker, Agent PR Report, Two1two Dashboard, Start-Up Tracker, APA Tracker, Startup Payout, + Recruitment Pitch — Kekal tertangguh, tiada keperluan dinyatakan).
+
+2. **Per-owner scoping, bukan org-wide shared.** Setiap record ada `created_by` (FK `users`) sebagai pemilik. Agent: senarai/CUD **client sendiri sahaja** (`created_by = auth()->id()`). Leader: senarai = **semua client dalam org** (own + semua agent), tapi client milik agent lain adalah **view-only** — leader tak boleh edit/delete, hanya baca (pattern visibility-split sama macam SupportTicket ADR-070 #1, dan view-only UI macam Products shared ADR-030 #5). Leader punya client sendiri — full CRUD. Enforcement server-side (403 bila bukan owner cuba PUT/DELETE), bukan sekadar sembunyi butang UI.
+
+3. **`created_by` memakai nullable-friendly pattern `RoleplayScenario::creator()`** — relation bernama `creator()` (bukan `createdBy()`) sebab Eloquent serializer snake_case nama relation yang akan collide dengan raw column `created_by` dalam API response. Ownership check baca integer `created_by` terus, relation hanya untuk papar nama pemilik (column Owner leader view).
+
+4. **Schema `client_records`** (semua nullable kecuali `client_name` + `date`):
+   - `organization_id` (FK, `cascadeOnDelete`), `created_by` (FK `users`), `client_name` string, `date` date.
+   - `ic_number` / `certificate_number` / `phone_number` / `area` / `school_name` — string.
+   - `payment_status` enum `done`/`pending` (nullable, default null).
+   - `monthly_sen` int (RM dalam sen — convention Faraid, bukan float; papar sebagai RM dalam UI).
+   - `payment_collected` int 1/2/3 (bilangan bulan).
+   - `payment_method` enum `biro_angkasa`/`card`/`bank`.
+   - `due_date` / `issue_date` / `birthday` — date.
+   - `policy_status` enum `inforce`/`lapsed`/`pending`.
+   - `wasiat` / `retired` — boolean.
+   - **Tiada column "No"** — id auto-increment ialah nombor siri yang dipapar dalam jadual (tiada serial berasingan; nombor siri mungkin ada gap selepas delete — diterima, id ialah nombor rekod sebenar).
+
+5. **Endpoint: bare path `/api/client-records`** (agent+leader, bukan `/leader/*`) — agent kena akses, jadi ia bukan route leader-exclusive; visibility-split dikuatkuasa dalam controller (pattern sama `SupportTicketController`/`RecordingAnalysisController`). `index` menyokong filter server-side: `search` (client_name/ic_number/certificate_number/phone_number), `policy_status`, `payment_status`. Pagination kekal client-side oleh DataTable primitive (org scale ratusan-row, sama pattern manager lain — bukan server pagination).
+
+6. **Delete: hard delete + ConfirmDialog**, bukan soft-delete/deactivate. Client record ialah data operasi (tiada sejarah ber-audit macam knowledge, ADR-021); padan pattern `ConversationHistoryManager`/`SupportTickets`. `policy_status`/`payment_status` BUKAN status lifecycle (tiada konsep active/inactive macam Products) — ia field data.
+
+7. **UI: top-level nav item "Client Tracker"** (kedua-dua role, tiada `leaderOnly`, tiada `requiresModule`), mobile = More (tak dipin, ADR-048 #5 semangat — page bukan primary-action). Jadual subset **9 column**: No, Date, Client Name, IC Number, Phone, Monthly (RM), Payment Status badge, Policy Status badge, Actions — ditambah column **Owner** (10th) untuk leader sahaja (agent tak nampak). Badge: Inforce=success/hijau, Lapsed=error/merah, Pending=warning/kuning; Payment Done=success, Pending=warning. Search bar + dua dropdown filter (Policy Status, Payment Status). Modal Add/Edit guna form primitives (InputField/Select/DatePicker/Radio), required `client_name`+`date` sahaja. Leader buka record agent → modal view-only (pattern `isViewOnly` ProductsManager). Mobile card view `<lg` (ADR-067 pattern standard).
+
+8. **ADR-072 (public surface minimization) patuh:** API client baharu masuk dalam `frontend/src/lib/api/rest.ts` (leader module), TIDAK dalam `auth.ts`/pre-auth reachable — tiada endpoint client-tracker bocor dalam bundle halaman login.
+
+9. **Tiada AuditLogService / NotificationService untuk CRUD client record** — data operasi, bukan content ber-governance (Knowledge) mahupun event yang perlu notify sesiapa. Konsisten dengan CRUD Products/Categories/Agents yang tak audit.
+
+**Rationale:** #1 ialah perubahan keputusan asal ADR-046: tracker yang asalnya diandaikan bakal jadi kerja client-specific (macam calculator JW) sebenarnya umum (apa-apa agensi insurans/takaful tracking client), jadi diletak sebagai produk teras — `enabled_modules` mechanism kekal untuk kerja yang betul-betul client-specific, bukan dipakai untuk generic feature. #2's per-owner scoping (berbanding org-wide) jawab keperluan eksplisit founder (agent nampak client sendiri; leader nampak semua tapi tak sentuh client agent) — dan ia yang paling selamat: agent tak boleh lihat client agent lain (privasi), leader dapat oversight penuh tanpa kuasa mutasi ke atas kerja agent. #4's `monthly_sen` int ikut convention Faraid (elak floating-point currency bug), `date` dipanggil `date` (field pertama, default tarikh hari ni dalam UI). #5 bare path dipilih sebab agent ialah pengguna utama (mereka yang tracking client), dan pattern visibility-split dalam controller sudah proven (SupportTicket).
+
+**Consequence:**
+- Migration baharu `client_records` (semua column dari #4, index `(organization_id, created_by)`).
+- Model baharu `App\Models\ClientRecord` (BelongsToOrganization + HasFactory + `creator()` relation).
+- `ClientRecordController` (index/store/update/destroy) + route bare `/api/client-records` dalam group `auth:sanctum` sedia ada.
+- `ClientRecordFactory` + suite test `ClientRecordTest` (CRUD own, agent tak nampak agent lain, leader nampak semua, leader view-only 403 pada edit/delete record agent, org-isolation A↛B, filter search/policy_status/payment_status).
+- Frontend: types + 4 fungsi API dalam `rest.ts`; route `(admin)/(others-pages)/client-tracker` + `ClientTrackerManager.tsx`; nav item "Client Tracker" dalam `navItems.tsx`.
+- ADR-046's teks TAK diubah (append-only) — ADR ini ialah supersede rasmi bagi deferral #2 (Client Manager sahaja). 6 tracker lain + Recruitment Pitch kekal tertangguh.
+
+---

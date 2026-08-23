@@ -12,6 +12,7 @@ interface SelectProps {
   onChange: (value: string) => void;
   className?: string;
   defaultValue?: string;
+  disabled?: boolean;
 }
 
 // ADR-076: PrimeReact primitive (unstyled, root-level PrimeReactProvider). Was a native
@@ -23,6 +24,7 @@ const Select: React.FC<SelectProps> = ({
   onChange,
   className = "",
   defaultValue = "",
+  disabled = false,
 }) => {
   // Manage the selected value
   const [selectedValue, setSelectedValue] = useState<string>(defaultValue);
@@ -39,11 +41,14 @@ const Select: React.FC<SelectProps> = ({
       optionLabel="label"
       optionValue="value"
       placeholder={placeholder}
+      disabled={disabled}
       onChange={(e) => handleChange(e.value)}
       appendTo={typeof window !== "undefined" ? document.body : undefined}
       pt={{
         root: {
-          className: `relative flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:focus:border-brand-800 ${className}`,
+          className: `relative flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:focus:border-brand-800 ${className} ${
+            disabled ? "cursor-not-allowed bg-gray-50 opacity-70 dark:bg-gray-800" : ""
+          }`,
         },
         input: {
           className: `flex-1 truncate ${

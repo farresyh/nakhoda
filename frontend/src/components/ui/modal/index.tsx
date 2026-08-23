@@ -40,7 +40,7 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const contentClasses = isFullscreen
     ? "w-full h-full"
-    : `relative w-full rounded-xl bg-white dark:bg-gray-900 ${
+    : `relative w-full rounded-xl bg-white dark:bg-gray-900 m-auto ${
         size ? sizeClasses[size] : ""
       }`;
 
@@ -57,7 +57,15 @@ export const Modal: React.FC<ModalProps> = ({
       className={`${contentClasses} ${className ?? ""}`}
       pt={{
         mask: {
-          className: `fixed inset-0 z-999999 flex items-center justify-center overflow-y-auto ${
+          // Deliberately NOT `items-center justify-center`: flexbox centering
+          // clips a dialog taller than the viewport — its top overflows above
+          // the scroll container's reachable range, so the top is cut off and
+          // unreachable by scrolling up (found live on the ADR-077 client form).
+          // The dialog's own `m-auto` (contentClasses) centers it when it fits
+          // and top-aligns it at the scroll start when it doesn't (auto margins
+          // collapse to 0 on overflow) — the canonical "safe centering" pattern,
+          // so the whole dialog stays reachable via the mask's overflow-y-auto.
+          className: `fixed inset-0 z-999999 flex overflow-y-auto ${
             isFullscreen ? "" : "bg-gray-400/50 backdrop-blur-[32px]"
           }`,
         },
