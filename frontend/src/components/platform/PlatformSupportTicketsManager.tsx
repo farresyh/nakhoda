@@ -3,11 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Ticket, CircleDot, CheckCircle2 } from "lucide-react";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import Badge from "@/components/ui/badge/Badge";
 import StatCard from "@/components/common/StatCard";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Select from "@/components/form/Select";
 import { ApiError, SupportTicketCategory, SupportTicketCounts, SupportTicketPriority, SupportTicketSummary, listPlatformSupportTickets } from "@/lib/api";
 import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
@@ -101,66 +100,96 @@ export default function PlatformSupportTicketsManager() {
           </div>
         )}
 
-        <div className="hidden lg:block">
+        <div className={`hidden lg:block ${isRefetching ? "opacity-60 transition-opacity" : "transition-opacity"}`}>
           <DataTableContainer bordered={false}>
-            <Table>
-              <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-                <TableRow>
-                  <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                    Subject
-                  </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                    Organization
-                  </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                    Category
-                  </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                    Priority
-                  </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                    Created
-                  </TableCell>
-                  <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                    Status
-                  </TableCell>
-                </TableRow>
-              </TableHeader>
-              <TableBody className={`divide-y divide-gray-100 dark:divide-obsidian-outline-variant ${isRefetching ? "opacity-60" : ""}`}>
-                {isLoading && <TableSkeletonRows columns={6} />}
-                {!isLoading && tickets.length === 0 && (
-                  <TableRow>
-                    <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                      No support tickets.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {tickets.map((ticket) => (
-                  <TableRow key={ticket.id}>
-                    <TableCell className={`px-5 py-4 text-start max-w-md ${STICKY_FIRST_COL_CLASS}`}>
-                      <Link href={`/platform/support-tickets/${ticket.id}`} className="block font-medium text-gray-800 text-theme-sm hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface">
-                        {ticket.subject}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                      {ticket.creator?.organization?.name ?? "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                      {CATEGORY_LABEL[ticket.category]}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                      <Badge size="sm" color={priorityBadgeColor(ticket.priority)}>{priorityLabel(ticket.priority)}</Badge>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap px-5 py-4 text-gray-500 text-start text-theme-sm dark:text-obsidian-on-surface-variant">
-                      {new Date(ticket.created_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                      <Badge size="sm" color={STATUS_BADGE[ticket.status]}>{STATUS_LABEL[ticket.status]}</Badge>
-                    </TableCell>
-                  </TableRow>
+            {isLoading ? (
+              <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="flex gap-5 px-5 py-4">
+                    {Array.from({ length: 6 }).map((__, j) => (
+                      <div
+                        key={j}
+                        className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                        style={{ flexBasis: j === 0 ? "35%" : "13%" }}
+                      />
+                    ))}
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+            ) : (
+              <DataTable
+                value={tickets}
+                paginator
+                rows={5}
+                rowsPerPageOptions={[5, 10, 25]}
+                emptyMessage={
+                  <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                    No support tickets.
+                  </div>
+                }
+              >
+                <Column
+                  field="subject"
+                  header="Subject"
+                  sortable
+                  headerClassName={STICKY_FIRST_COL_CLASS}
+                  bodyClassName={STICKY_FIRST_COL_CLASS}
+                  body={(ticket: SupportTicketSummary) => (
+                    <Link href={`/platform/support-tickets/${ticket.id}`} className="block max-w-md font-medium text-gray-800 text-theme-sm hover:text-brand-800 dark:hover:text-brand-500 dark:text-obsidian-on-surface">
+                      {ticket.subject}
+                    </Link>
+                  )}
+                />
+                <Column
+                  field="creator.organization.name"
+                  header="Organization"
+                  sortable
+                  body={(ticket: SupportTicketSummary) => (
+                    <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                      {ticket.creator?.organization?.name ?? "—"}
+                    </span>
+                  )}
+                />
+                <Column
+                  field="category"
+                  header="Category"
+                  sortable
+                  body={(ticket: SupportTicketSummary) => (
+                    <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                      {CATEGORY_LABEL[ticket.category]}
+                    </span>
+                  )}
+                />
+                <Column
+                  field="priority"
+                  header="Priority"
+                  sortable
+                  body={(ticket: SupportTicketSummary) => (
+                    <Badge size="sm" color={priorityBadgeColor(ticket.priority)}>{priorityLabel(ticket.priority)}</Badge>
+                  )}
+                />
+                <Column
+                  field="created_at"
+                  header="Created"
+                  sortable
+                  body={(ticket: SupportTicketSummary) => (
+                    <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+                      {new Date(ticket.created_at).toLocaleDateString()}
+                    </span>
+                  )}
+                />
+                <Column
+                  field="status"
+                  header="Status"
+                  sortable
+                  headerClassName={STICKY_LAST_COL_CLASS}
+                  bodyClassName={STICKY_LAST_COL_CLASS}
+                  body={(ticket: SupportTicketSummary) => (
+                    <Badge size="sm" color={STATUS_BADGE[ticket.status]}>{STATUS_LABEL[ticket.status]}</Badge>
+                  )}
+                />
+              </DataTable>
+            )}
           </DataTableContainer>
         </div>
 
