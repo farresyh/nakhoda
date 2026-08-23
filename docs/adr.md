@@ -2149,7 +2149,7 @@ Alternatif murah (URL-sync — `router.replace()` tolak `?conversation=` masuk a
 
 ## ADR-076: PrimeReact (free/MIT) diterima sebagai lapisan primitif UI kedua, app-wide, foundation-first — mengatasi (supersede) ADR-019's larangan sistem template kedua
 
-**Status:** Accepted — dikunci semasa sesi grilling (chat-based, `AskUserQuestion`-style) 2026-08-23, sebelum sebarang kod ditulis.
+**Status:** Accepted — dikunci semasa sesi grilling (chat-based, `AskUserQuestion`-style) 2026-08-23, sebelum sebarang kod ditulis. Foundation-pass (Decision #4, kelima-lima primitif — Button/Toast/form-primitif/Modal+Drawer/DataTable+Paginator) dibina + browser-verified 2026-08-23 (sama hari), rujuk `docs/progress.md` untuk butiran per-primitif. Adopt Manager individu (langkah seterusnya per Decision #4) belum bermula.
 
 **Konteks:** ADR-011 kunci TailAdmin free sebagai asas UI; ADR-019 kunci TailAdmin sebagai **satu-satunya** asas sepanjang MVP dan tangguh sebarang sistem template/component kedua sampai "MVP disahkan oleh pilot sebenar" — belum ada pilot semasa ADR-019 ditulis. ADR-041 (2026-08-09) re-confirm status quo tu masih berdiri.
 
