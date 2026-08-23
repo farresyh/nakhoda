@@ -1,4 +1,5 @@
 import React, { ReactNode } from "react";
+import { Button as PrimeButton } from "primereact/button";
 
 interface ButtonProps {
   children: ReactNode; // Button text or content
@@ -13,6 +14,8 @@ interface ButtonProps {
   "aria-label"?: string;
 }
 
+// ADR-076: PrimeReact primitive (unstyled, root-level PrimeReactProvider) — behaviour/accessibility
+// from PrimeReact, all visuals still from this file's own Tailwind classes via `pt`.
 const Button: React.FC<ButtonProps> = ({
   children,
   size = "md",
@@ -22,7 +25,8 @@ const Button: React.FC<ButtonProps> = ({
   onClick,
   className = "",
   disabled = false,
-  ...rest
+  type,
+  "aria-label": ariaLabel,
 }) => {
   // Size Classes — sm/md heights are explicit (36px/44px), md matches Input/Select's h-11
   const sizeClasses = {
@@ -42,20 +46,25 @@ const Button: React.FC<ButtonProps> = ({
   };
 
   return (
-    <button
-      className={`inline-flex items-center justify-center font-medium gap-2 rounded-md transition cursor-pointer ${className} ${
-        sizeClasses[size]
-      } ${variantClasses[variant]} ${
-        disabled ? "cursor-not-allowed opacity-50" : ""
-      }`}
+    <PrimeButton
+      type={type}
+      aria-label={ariaLabel}
       onClick={onClick}
       disabled={disabled}
-      {...rest}
+      pt={{
+        root: {
+          className: `inline-flex items-center justify-center font-medium gap-2 rounded-md transition cursor-pointer ${className} ${
+            sizeClasses[size]
+          } ${variantClasses[variant]} ${
+            disabled ? "cursor-not-allowed opacity-50" : ""
+          }`,
+        },
+      }}
     >
       {startIcon && <span className="flex items-center">{startIcon}</span>}
       {children}
       {endIcon && <span className="flex items-center">{endIcon}</span>}
-    </button>
+    </PrimeButton>
   );
 };
 

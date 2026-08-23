@@ -99,6 +99,8 @@ Current: `sm` = `px-4 py-3` (~44px emergent height), `md` = `px-5 py-3.5` (~48px
 - `md` → `h-11 px-5 text-sm` (44px) — matches Input/Select exactly, the default for forms/toolbars
 - add `icon` size → `h-9 w-9` / `h-11 w-11` for icon-only buttons (touch-target minimum 44px met at `md`; `sm` icon buttons need `aria-label` + effectively ≥36px, acceptable for dense desktop toolbars but never the *only* way to trigger a mobile-critical action)
 
+**ADR-076 PrimeReact primitive (landed):** `ui/button/Button.tsx` now wraps `primereact/button`'s `Button` (v10.9.8, `v10-stable` — not `latest`, see ADR-076's own version note) instead of a bare `<button>`. Public prop API (`children`/`size`/`variant`/`startIcon`/`endIcon`/`onClick`/`disabled`/`className`/`type`/`aria-label`) is unchanged, so no call site (46 across the app) needed touching. `unstyled: true, ripple: false` is set once, globally, via `PrimeReactProvider` in root `layout.tsx` — every Tailwind class above is still passed in verbatim through PrimeReact's `pt.root` slot, not a theme. Every future primitive in the foundation pass (Toast → form primitives → Modal → DataTable) reuses this same global provider, doesn't need its own `unstyled`/`ripple` prop.
+
 ### Badge
 No change — `px-2.5 py-0.5 rounded-full`, sizes via font-size only. Already consistent. **Do** re-verify the success-variant contrast live in-browser (progress.md flagged this as fixed-then-regressed before — don't trust source alone).
 
