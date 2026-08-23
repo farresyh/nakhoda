@@ -1,4 +1,5 @@
 import React from "react";
+import { RadioButton } from "primereact/radiobutton";
 
 interface RadioProps {
   id: string; // Unique ID for the radio button
@@ -10,6 +11,8 @@ interface RadioProps {
   className?: string; // Optional custom classes for styling
 }
 
+// ADR-076: PrimeReact primitive (unstyled, root-level PrimeReactProvider) — same pattern as
+// ui/input/Radio.tsx, smaller size variant.
 const RadioSm: React.FC<RadioProps> = ({
   id,
   name,
@@ -25,31 +28,28 @@ const RadioSm: React.FC<RadioProps> = ({
       className={`flex cursor-pointer select-none items-center text-sm text-gray-500 dark:text-gray-400 ${className}`}
     >
       <span className="relative">
-        {/* Hidden Input */}
-        <input
-          type="radio"
-          id={id}
+        <RadioButton
+          inputId={id}
           name={name}
           value={value}
           checked={checked}
           onChange={() => onChange(value)}
-          className="sr-only"
+          pt={{
+            input: { className: "sr-only" },
+            box: {
+              className: `mr-2 flex h-4 w-4 items-center justify-center rounded-full border ${
+                checked
+                  ? "border-brand-500 bg-brand-500"
+                  : "bg-transparent border-gray-300 dark:border-gray-700"
+              }`,
+            },
+            icon: {
+              className: `h-1.5 w-1.5 rounded-full ${
+                checked ? "bg-brand-950" : "bg-white dark:bg-[#1e2636]"
+              }`,
+            },
+          }}
         />
-        {/* Styled Radio Circle */}
-        <span
-          className={`mr-2 flex h-4 w-4 items-center justify-center rounded-full border ${
-            checked
-              ? "border-brand-500 bg-brand-500"
-              : "bg-transparent border-gray-300 dark:border-gray-700"
-          }`}
-        >
-          {/* Inner Dot */}
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              checked ? "bg-brand-950" : "bg-white dark:bg-[#1e2636]"
-            }`}
-          ></span>
-        </span>
       </span>
       {label}
     </label>
