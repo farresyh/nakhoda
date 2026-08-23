@@ -23,6 +23,7 @@ use App\Http\Controllers\PlatformUsageAnalyticsController;
 use App\Http\Controllers\PlatformUserController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RecordingAnalysisController;
+use App\Http\Controllers\ReRankerLogController;
 use App\Http\Controllers\RetrievalController;
 use App\Http\Controllers\RoleplayScenarioController;
 use App\Http\Controllers\RoleplaySessionController;
@@ -106,6 +107,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::put('/messages/{message}', [MessageController::class, 'update']);
     Route::post('/messages/{message}/sources', [MessageController::class, 'storeSources']);
     Route::post('/messages/{message}/feedback', [MessageController::class, 'storeFeedback']);
+    // docs/adr.md ADR-038 follow-up #52 — one row per reRankChunks() call,
+    // sufficient or insufficient, called from completion.ts's after().
+    Route::post('/messages/{message}/re-ranker-log', [ReRankerLogController::class, 'store']);
 
     // Phase 5 (docs/prd.md §8.10 UQ-1, docs/adr.md ADR-024 #2) — called from
     // completion.ts after /api/retrieve returns sufficient=false. Leader-
