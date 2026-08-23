@@ -2,15 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
+import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -124,61 +117,83 @@ export default function PlatformOrganizationsManager() {
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-obsidian-outline-variant">
-              <TableRow>
-                <TableCell isHeader className={`px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_FIRST_COL_CLASS}`}>
-                  Name
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Tier
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Subscription
-                </TableCell>
-                <TableCell isHeader className="whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant">
-                  Status
-                </TableCell>
-                <TableCell isHeader className={`whitespace-nowrap px-5 py-3 font-medium text-gray-500 text-start text-theme-xs dark:text-obsidian-on-surface-variant ${STICKY_LAST_COL_CLASS}`}>
-                  {""}
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {isLoading && <TableSkeletonRows columns={5} />}
-              {!isLoading && organizations.length === 0 && (
-                <TableRow>
-                  <TableCell className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                    No organizations yet — create the first one.
-                  </TableCell>
-                </TableRow>
-              )}
-              {organizations.map((org) => (
-                <TableRow key={org.id}>
-                  <TableCell className={`px-5 py-4 text-start ${STICKY_FIRST_COL_CLASS}`}>
-                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{org.name}</span>
-                    <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{org.code}</span>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-                    {TIER_LABELS[org.tier] ?? org.tier}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <SubscriptionBadge status={org.subscription_status} />
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap px-5 py-4 text-start">
-                    <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
-                      {org.status === "active" ? "Active" : "Suspended"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                    <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
-                      View
-                    </Link>
-                  </TableCell>
-                </TableRow>
+          {isLoading ? (
+            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-5 px-5 py-4">
+                  {Array.from({ length: 5 }).map((__, j) => (
+                    <div
+                      key={j}
+                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
+                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
+                    />
+                  ))}
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : (
+            <DataTable
+              value={organizations}
+              paginator
+              rows={5}
+              rowsPerPageOptions={[5, 10, 25]}
+              emptyMessage={
+                <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
+                  No organizations yet — create the first one.
+                </div>
+              }
+            >
+              <Column
+                field="name"
+                header="Name"
+                sortable
+                headerClassName={STICKY_FIRST_COL_CLASS}
+                bodyClassName={STICKY_FIRST_COL_CLASS}
+                body={(org) => (
+                  <div>
+                    <span className="block font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
+                      {org.name}
+                    </span>
+                    <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">
+                      {org.code}
+                    </span>
+                  </div>
+                )}
+              />
+              <Column
+                field="tier"
+                header="Tier"
+                sortable
+                body={(org) => <span className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">{TIER_LABELS[org.tier] ?? org.tier}</span>}
+              />
+              <Column
+                field="subscription_status"
+                header="Subscription"
+                sortable
+                body={(org) => <SubscriptionBadge status={org.subscription_status} />}
+              />
+              <Column
+                field="status"
+                header="Status"
+                sortable
+                body={(org) => (
+                  <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
+                    {org.status === "active" ? "Active" : "Suspended"}
+                  </Badge>
+                )}
+              />
+              <Column
+                header=""
+                headerClassName={STICKY_LAST_COL_CLASS}
+                bodyClassName={STICKY_LAST_COL_CLASS}
+                body={(org) => (
+                  <Link href={`/platform/organizations/${org.id}`} className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline">
+                    View
+                  </Link>
+                )}
+              />
+            </DataTable>
+          )}
         </DataTableContainer>
       </div>
 
