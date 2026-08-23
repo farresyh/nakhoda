@@ -1646,6 +1646,18 @@ export async function listUsageAnalytics(range: UsageAnalyticsRange = {}): Promi
 
 export type UsageAnalyticsAgentRow = { agent_id: number; name: string; role: string; used: number };
 
+// Purpose-level split of the same llm_usage_logs rows the org-list row's
+// total_tokens/estimated_cost_usd already sum blindly across every purpose
+// — powers the "Details" breakdown, a separate view from `pools` above.
+export type UsageAnalyticsCostBreakdownRow = {
+  purpose: "chat" | "roleplay_turn" | "coaching" | "transcription_short" | "transcription_long" | "knowledge_builder";
+  count: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  audio_seconds: number;
+  estimated_cost_usd: number;
+};
+
 export type UsageAnalyticsDetail = {
   organization: { id: number; name: string; code: string; tier: "1" | "2" | "3" | "custom" };
   from: string;
@@ -1654,6 +1666,7 @@ export type UsageAnalyticsDetail = {
     chat: { used: number; users: UsageAnalyticsAgentRow[] };
     roleplay: { used: number; users: UsageAnalyticsAgentRow[] };
   };
+  cost_breakdown: UsageAnalyticsCostBreakdownRow[];
 };
 
 export async function getUsageAnalyticsDetail(

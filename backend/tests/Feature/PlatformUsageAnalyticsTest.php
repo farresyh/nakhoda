@@ -131,6 +131,52 @@ class PlatformUsageAnalyticsTest extends TestCase
         $this->assertSame(1, $users->firstWhere('agent_id', $agentB->id)['used']);
     }
 
+    public function test_show_returns_cost_breakdown_grouped_by_purpose(): void
+    {
+        $admin = $this->platformAdmin();
+        $organization = Organization::factory()->create();
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'model' => 'deepseek-chat',
+            'purpose' => 'chat',
+            'prompt_tokens' => 100,
+            'cached_tokens' => 0,
+            'completion_tokens' => 50,
+        ]);
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'model' => 'deepseek-chat',
+            'purpose' => 'knowledge_builder',
+            'prompt_tokens' => 200,
+            'cached_tokens' => 0,
+            'completion_tokens' => 300,
+        ]);
+        LlmUsageLog::factory()->create([
+            'organization_id' => $organization->id,
+            'model' => 'deepseek-chat',
+            'purpose' => 'knowledge_builder',
+            'prompt_tokens' => 100,
+            'cached_tokens' => 0,
+            'completion_tokens' => 100,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson("/api/platform/usage-analytics/{$organization->id}")
+            ->assertOk();
+
+        $breakdown = collect($response->json('cost_breakdown'));
+        $chatRow = $breakdown->firstWhere('purpose', 'chat');
+        $builderRow = $breakdown->firstWhere('purpose', 'knowledge_builder');
+
+        $this->assertSame(1, $chatRow['count']);
+        $this->assertSame(100, $chatRow['prompt_tokens']);
+        $this->assertSame(50, $chatRow['completion_tokens']);
+
+        $this->assertSame(2, $builderRow['count']);
+        $this->assertSame(300, $builderRow['prompt_tokens']);
+        $this->assertSame(400, $builderRow['completion_tokens']);
+    }
+
     public function test_index_includes_estimated_cost_from_llm_usage_logs_in_range(): void
     {
         $admin = $this->platformAdmin();

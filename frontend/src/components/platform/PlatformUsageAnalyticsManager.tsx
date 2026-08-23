@@ -12,11 +12,14 @@ import TableSkeletonRows from "@/components/ui/table/TableSkeletonRows";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
+import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
-import { ChevronDownIcon } from "@/icons";
+import { ChevronDownIcon, DollarLineIcon } from "@/icons";
 import {
   ApiError,
+  UsageAnalyticsCostBreakdownRow,
   UsageAnalyticsDetail,
   UsageAnalyticsRow,
   getUsageAnalyticsDetail,
@@ -24,6 +27,19 @@ import {
 } from "@/lib/api";
 
 const TIER_LABELS: Record<string, string> = { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", custom: "Unlimited" };
+
+// A second, separate analytics view from the chat/roleplay activity-count
+// table above — that table stays untouched. This is "which feature is
+// actually driving cost" (docs/adr.md ADR-069 #4), split by every purpose
+// llm_usage_logs.purpose supports, not just chat/roleplay.
+const PURPOSE_LABELS: Record<UsageAnalyticsCostBreakdownRow["purpose"], string> = {
+  chat: "Chat",
+  roleplay_turn: "Role-play",
+  coaching: "Coaching report",
+  transcription_short: "Transcription (short)",
+  transcription_long: "Transcription (long)",
+  knowledge_builder: "Knowledge Builder",
+};
 
 // docs/adr.md ADR-069 #5 — an estimate can be a fraction of a cent at this
 // call volume; a plain 2-decimal currency formatter would round everything
@@ -51,6 +67,9 @@ export default function PlatformUsageAnalyticsManager() {
   const [detailByOrg, setDetailByOrg] = useState<Record<number, UsageAnalyticsDetail>>({});
   const [detailLoadingOrgId, setDetailLoadingOrgId] = useState<number | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+
+  const { isOpen: isCostModalOpen, openModal: openCostModal, closeModal: closeCostModal } = useModal();
+  const [costModalOrgId, setCostModalOrgId] = useState<number | null>(null);
 
   async function refresh(from?: string, to?: string) {
     setIsLoading(true);
@@ -80,12 +99,7 @@ export default function PlatformUsageAnalyticsManager() {
     refresh(draftFrom || undefined, draftTo || undefined);
   }
 
-  async function toggleExpand(organizationId: number) {
-    if (expandedOrgId === organizationId) {
-      setExpandedOrgId(null);
-      return;
-    }
-    setExpandedOrgId(organizationId);
+  async function ensureDetailLoaded(organizationId: number) {
     if (detailByOrg[organizationId]) return;
 
     setDetailError(null);
@@ -98,6 +112,22 @@ export default function PlatformUsageAnalyticsManager() {
     } finally {
       setDetailLoadingOrgId(null);
     }
+  }
+
+  function toggleExpand(organizationId: number) {
+    if (expandedOrgId === organizationId) {
+      setExpandedOrgId(null);
+      return;
+    }
+    setExpandedOrgId(organizationId);
+    ensureDetailLoaded(organizationId);
+  }
+
+  function openCostDetails(organizationId: number, event: React.MouseEvent) {
+    event.stopPropagation();
+    setCostModalOrgId(organizationId);
+    openCostModal();
+    ensureDetailLoaded(organizationId);
   }
 
   return (
@@ -190,9 +220,19 @@ export default function PlatformUsageAnalyticsManager() {
                       {formatUsd(row.estimated_cost_usd)}
                     </TableCell>
                     <TableCell className={`whitespace-nowrap px-5 py-4 text-start ${STICKY_LAST_COL_CLASS}`}>
-                      <ChevronDownIcon
-                        className={`h-4 w-4 text-gray-400 transition-transform dark:text-obsidian-outline ${expandedOrgId === row.organization_id ? "rotate-180" : ""}`}
-                      />
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={(e) => openCostDetails(row.organization_id, e)}
+                          className="flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline dark:text-brand-400"
+                        >
+                          <DollarLineIcon className="h-3.5 w-3.5" />
+                          Details
+                        </button>
+                        <ChevronDownIcon
+                          className={`h-4 w-4 text-gray-400 transition-transform dark:text-obsidian-outline ${expandedOrgId === row.organization_id ? "rotate-180" : ""}`}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                   {expandedOrgId === row.organization_id && (
@@ -247,6 +287,16 @@ export default function PlatformUsageAnalyticsManager() {
                 className={`h-4 w-4 shrink-0 text-gray-400 transition-transform dark:text-obsidian-outline ${expandedOrgId === row.organization_id ? "rotate-180" : ""}`}
               />
             </button>
+            <div className="border-t border-gray-100 px-4 py-2 dark:border-obsidian-outline-variant">
+              <button
+                type="button"
+                onClick={(e) => openCostDetails(row.organization_id, e)}
+                className="flex items-center gap-1 text-theme-xs font-medium text-brand-500 hover:underline dark:text-brand-400"
+              >
+                <DollarLineIcon className="h-3.5 w-3.5" />
+                Cost breakdown Details
+              </button>
+            </div>
             {expandedOrgId === row.organization_id && (
               <div className="border-t border-gray-100 p-4 dark:border-obsidian-outline-variant">
                 <AgentBreakdown
@@ -259,6 +309,21 @@ export default function PlatformUsageAnalyticsManager() {
           </div>
         ))}
       </div>
+
+      <Modal isOpen={isCostModalOpen} onClose={closeCostModal} size="md" className="p-6">
+        <h3 className="mb-1 font-semibold text-gray-800 text-theme-lg dark:text-obsidian-on-surface">
+          Cost breakdown by purpose
+        </h3>
+        <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+          {costModalOrgId != null && rows.find((r) => r.organization_id === costModalOrgId)?.name}
+          {appliedFrom && appliedTo && ` · ${appliedFrom} to ${appliedTo}`}
+        </p>
+        <CostBreakdown
+          detail={costModalOrgId != null ? detailByOrg[costModalOrgId] : undefined}
+          isLoading={detailLoadingOrgId === costModalOrgId}
+          error={detailError}
+        />
+      </Modal>
     </div>
   );
 }
@@ -308,6 +373,55 @@ function AgentBreakdown({
             </span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function CostBreakdown({
+  detail,
+  isLoading,
+  error,
+}: {
+  detail: UsageAnalyticsDetail | undefined;
+  isLoading: boolean;
+  error: string | null;
+}) {
+  if (isLoading) {
+    return <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Loading breakdown…</p>;
+  }
+  if (error) {
+    return <p className="text-theme-sm text-error-600 dark:text-error-400">{error}</p>;
+  }
+  if (!detail) {
+    return null;
+  }
+  if (detail.cost_breakdown.length === 0) {
+    return <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">No LLM activity in this range.</p>;
+  }
+
+  const totalCost = detail.cost_breakdown.reduce((sum, row) => sum + row.estimated_cost_usd, 0);
+
+  return (
+    <div className="space-y-2">
+      {detail.cost_breakdown
+        .slice()
+        .sort((a, b) => b.estimated_cost_usd - a.estimated_cost_usd)
+        .map((row) => (
+          <div key={row.purpose} className="flex items-center justify-between gap-3 border-b border-gray-100 pb-2 text-theme-sm last:border-0 dark:border-obsidian-outline-variant">
+            <span className="text-gray-700 dark:text-obsidian-on-surface-variant">{PURPOSE_LABELS[row.purpose] ?? row.purpose}</span>
+            <span className="text-right text-gray-500 dark:text-obsidian-outline">
+              {row.audio_seconds > 0
+                ? `${row.audio_seconds.toLocaleString()}s audio`
+                : `${(row.prompt_tokens + row.completion_tokens).toLocaleString()} tokens`}
+              {" · "}
+              <span className="font-medium text-gray-800 dark:text-obsidian-on-surface">{formatUsd(row.estimated_cost_usd)}</span>
+            </span>
+          </div>
+        ))}
+      <div className="flex items-center justify-between pt-1 text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">
+        <span>Total</span>
+        <span>{formatUsd(totalCost)}</span>
       </div>
     </div>
   );

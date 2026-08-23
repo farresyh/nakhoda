@@ -8,6 +8,7 @@ use App\Services\LlmCostEstimator;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * docs/adr.md ADR-069 #2 — Platform Admin "Usage Analytics" page. Cross-org
@@ -99,7 +100,33 @@ class PlatformUsageAnalyticsController extends Controller
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'pools' => $pools,
+            'cost_breakdown' => $this->costBreakdown($organization, $from, $to),
         ]);
+    }
+
+    /**
+     * Per-purpose split of the same llm_usage_logs rows index()'s
+     * total_tokens/estimated_cost_usd already sum blindly across every
+     * purpose — this is the "which feature actually drives cost" view the
+     * Usage Analytics "Details" action surfaces, separate from the
+     * activity-count pools above.
+     */
+    private function costBreakdown(Organization $organization, Carbon $from, Carbon $to): Collection
+    {
+        $logs = LlmUsageLog::where('organization_id', $organization->id)
+            ->whereBetween('created_at', [$from, $to])
+            ->get();
+
+        return $logs->groupBy('purpose')->map(function (Collection $purposeLogs, string $purpose) {
+            return [
+                'purpose' => $purpose,
+                'count' => $purposeLogs->count(),
+                'prompt_tokens' => (int) $purposeLogs->sum('prompt_tokens'),
+                'completion_tokens' => (int) $purposeLogs->sum('completion_tokens'),
+                'audio_seconds' => (int) $purposeLogs->sum('audio_seconds'),
+                'estimated_cost_usd' => round($this->costEstimator->estimateTotal($purposeLogs), 4),
+            ];
+        })->values();
     }
 
     /**

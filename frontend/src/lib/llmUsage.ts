@@ -13,7 +13,7 @@ import { backendFetch } from "@/lib/server/backendFetch";
  * in Laravel (DeepInfraTranscriptionService, a queued job), which writes
  * its LlmUsageLog row directly in PHP with no HTTP round-trip.
  */
-export type LlmUsagePurpose = "chat" | "roleplay_turn" | "coaching" | "transcription_short";
+export type LlmUsagePurpose = "chat" | "roleplay_turn" | "coaching" | "transcription_short" | "knowledge_builder";
 
 export type LlmUsagePayload = {
   provider: string;
