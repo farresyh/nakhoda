@@ -12,7 +12,9 @@ import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 import { disambiguationIntroReply, insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
 
-async function getOrgLanguage(request: NextRequest): Promise<string> {
+// docs/adr.md ADR-081 — exported for src/lib/chat/followUps.ts's route, which
+// needs the same org-language lookup and shouldn't re-derive it.
+export async function getOrgLanguage(request: NextRequest): Promise<string> {
   try {
     const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
     if (res.ok) {

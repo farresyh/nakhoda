@@ -102,3 +102,25 @@ export async function sendChatMessage(
     usageStatus: data.usageStatus ?? usageStatus,
   };
 }
+
+/**
+ * docs/adr.md ADR-081 — client-initiated, fired after the main answer
+ * stream above has already finished. Ephemeral: on any failure this
+ * silently returns an empty array (ADR-081 #7 — no retry, no fallback to a
+ * static list, no error surfaced to the agent).
+ */
+export async function fetchFollowUpSuggestions(question: string, answer: string): Promise<string[]> {
+  try {
+    const res = await fetch("/llm/chat/follow-ups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ question, answer }),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.suggestions) ? data.suggestions : [];
+  } catch {
+    return [];
+  }
+}
