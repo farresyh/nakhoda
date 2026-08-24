@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AnswerFeedback;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\UnansweredQuestion;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -32,7 +33,7 @@ class MessageController extends Controller
         $data = $request->validate([
             'role' => ['required', Rule::in(['agent', 'assistant'])],
             'content' => ['nullable', 'string'],
-            'response_status' => ['nullable', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            'response_status' => ['nullable', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'quota_exceeded', 'in_progress', 'sync_failed'])],
         ]);
 
         $message = $conversation->messages()->create($data);
@@ -46,7 +47,11 @@ class MessageController extends Controller
 
         $data = $request->validate([
             'content' => ['nullable', 'string'],
-            'response_status' => ['required', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            'response_status' => ['required', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            // docs/adr.md ADR-080 #2 — only meaningful when
+            // response_status='disambiguation'; array shape enforced by the
+            // caller (completion.ts), not re-validated field-by-field here.
+            'disambiguation_options' => ['nullable', 'array'],
         ]);
 
         $message->update($data);
@@ -112,5 +117,38 @@ class MessageController extends Controller
         );
 
         return response()->json(['feedback' => $feedback], 201);
+    }
+
+    /**
+     * docs/adr.md ADR-080 #4 — called from completion.ts's after() once the
+     * agent's disambiguation pick has produced a full answer. `$message` is
+     * the ORIGINAL disambiguation message (response_status='disambiguation'),
+     * not the new answer message — used to locate the unanswered_questions
+     * row created back when insufficient was first detected (ADR-080 #2
+     * still creates that row unconditionally, so leader visibility is never
+     * lost regardless of what the agent does next). Informational only —
+     * does not touch `status`/the leader review workflow. Best-effort: no
+     * matching row (e.g. leader already resolved it) is a no-op, not an
+     * error, same fail-open spirit as every other after() call site.
+     */
+    public function storeAgentSelection(Request $request, Message $message)
+    {
+        abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        $data = $request->validate([
+            'chunk_label' => ['required', 'string'],
+        ]);
+
+        $question = UnansweredQuestion::where('message_id', $message->id)->first();
+        if (! $question) {
+            return response()->json(['updated' => false]);
+        }
+
+        $question->update([
+            'agent_selected_chunk_label' => $data['chunk_label'],
+            'agent_selected_at' => now(),
+        ]);
+
+        return response()->json(['updated' => true]);
     }
 }

@@ -21,6 +21,10 @@ export async function POST(request: NextRequest) {
     return await handleChatMessage(request, {
       conversationId: typeof body.conversationId === "number" ? body.conversationId : null,
       message: body.message,
+      // docs/adr.md ADR-080 #3/#4 — present only when the agent picked a
+      // disambiguation option rather than typing free text.
+      selectedChunk: body.selectedChunk && typeof body.selectedChunk === "object" ? body.selectedChunk : undefined,
+      disambiguationMessageId: typeof body.disambiguationMessageId === "number" ? body.disambiguationMessageId : undefined,
     });
   } catch (error) {
     if (error instanceof ChatError) {

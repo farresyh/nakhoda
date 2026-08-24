@@ -209,6 +209,18 @@ export default function UnansweredQuestionDetailClient({ questionId }: { questio
             </div>
           )}
 
+          {/* docs/adr.md ADR-080 #4 — the agent self-recovered via a
+              disambiguation pick; informational context only, doesn't
+              change how this question is reviewed/resolved below. */}
+          {question.agent_selected_chunk_label && (
+            <div className="mx-5 mt-4 rounded-lg border border-brand-300/40 bg-brand-50 px-4 py-3 dark:border-brand-500/20 dark:bg-brand-500/10">
+              <p className="text-theme-xs font-medium text-brand-800 dark:text-brand-400">Agent self-resolved via a suggested option</p>
+              <p className="mt-1 text-sm text-brand-700 dark:text-brand-300">
+                Picked: &quot;{question.agent_selected_chunk_label}&quot;
+              </p>
+            </div>
+          )}
+
           {question.merged_questions.length > 0 && (
             <div className="mx-5 mt-4 space-y-1 rounded-lg border border-gray-200 px-4 py-3 dark:border-gray-800">
               <p className="text-theme-xs font-medium text-gray-500 dark:text-gray-400">

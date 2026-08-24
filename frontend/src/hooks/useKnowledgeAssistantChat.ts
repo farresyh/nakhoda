@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { sendChatMessage, UsageStatus } from "@/lib/chat/client";
+import { DisambiguationOption, sendChatMessage, UsageStatus } from "@/lib/chat/client";
+import { insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
 import { getConversation, submitMessageFeedback } from "@/lib/api";
 
 export type ChatMessage = {
@@ -11,6 +12,9 @@ export type ChatMessage = {
   content: string;
   status: "streaming" | "done";
   feedback: "helpful" | "not_helpful" | "incorrect" | null;
+  // docs/adr.md ADR-080 #2 — only meaningful for role='assistant'.
+  responseStatus: string | null;
+  disambiguationOptions: DisambiguationOption[] | null;
 };
 
 /**
@@ -50,6 +54,8 @@ export function useKnowledgeAssistantChat() {
           content: m.content ?? "",
           status: "done" as const,
           feedback: m.feedback?.feedback_type ?? null,
+          responseStatus: m.response_status,
+          disambiguationOptions: m.disambiguation_options,
         }))
       );
     } catch (err) {
@@ -58,7 +64,13 @@ export function useKnowledgeAssistantChat() {
   }, []);
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (
+      text: string,
+      // docs/adr.md ADR-080 #3 — set only when the agent picked a
+      // disambiguation option rather than typing free text; `text` is then
+      // the option's label (a natural, transparent transcript entry).
+      disambiguation?: { selectedChunk: Omit<DisambiguationOption, "label">; disambiguationMessageId: number }
+    ) => {
       const trimmed = text.trim();
       if (!trimmed || isSending) return;
 
@@ -67,19 +79,37 @@ export function useKnowledgeAssistantChat() {
       const assistantMessageId = crypto.randomUUID();
       setMessages((prev) => [
         ...prev,
-        { id: agentMessageId, dbId: null, role: "agent", content: trimmed, status: "done", feedback: null },
-        { id: assistantMessageId, dbId: null, role: "assistant", content: "", status: "streaming", feedback: null },
+        { id: agentMessageId, dbId: null, role: "agent", content: trimmed, status: "done", feedback: null, responseStatus: null, disambiguationOptions: null },
+        { id: assistantMessageId, dbId: null, role: "assistant", content: "", status: "streaming", feedback: null, responseStatus: null, disambiguationOptions: null },
       ]);
       setIsSending(true);
 
       try {
-        const result = await sendChatMessage({ conversationId, message: trimmed }, (textSoFar) => {
-          setMessages((prev) => prev.map((m) => (m.id === assistantMessageId ? { ...m, content: textSoFar } : m)));
-        });
+        const result = await sendChatMessage(
+          {
+            conversationId,
+            message: trimmed,
+            selectedChunk: disambiguation?.selectedChunk,
+            disambiguationMessageId: disambiguation?.disambiguationMessageId,
+          },
+          (textSoFar) => {
+            setMessages((prev) => prev.map((m) => (m.id === assistantMessageId ? { ...m, content: textSoFar } : m)));
+          }
+        );
         setConversationId(result.conversationId);
         setUsageStatus(result.usageStatus);
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMessageId ? { ...m, status: "done", dbId: result.assistantMessageId } : m))
+          prev.map((m) =>
+            m.id === assistantMessageId
+              ? {
+                  ...m,
+                  status: "done",
+                  dbId: result.assistantMessageId,
+                  responseStatus: result.type === "instant" ? result.responseStatus : "answered",
+                  disambiguationOptions: result.type === "instant" ? result.disambiguationOptions : null,
+                }
+              : m
+          )
         );
       } catch (err) {
         const message = err instanceof Error ? err.message : "Something went wrong.";
@@ -93,6 +123,17 @@ export function useKnowledgeAssistantChat() {
     },
     [conversationId, isSending]
   );
+
+  // docs/adr.md ADR-080 #5 — "none of these" is client-side only. The
+  // unanswered_questions record already exists (created unconditionally
+  // when the disambiguation message was first produced), so there's nothing
+  // to call server-side — just swap the displayed content to the standard
+  // insufficient fallback and clear the options so the buttons disappear.
+  const dismissDisambiguation = useCallback((messageId: string, orgLanguage: string) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, content: insufficientKnowledgeReply(orgLanguage), disambiguationOptions: null } : m))
+    );
+  }, []);
 
   const giveFeedback = useCallback(
     async (messageId: string, feedbackType: "helpful" | "not_helpful" | "incorrect", reason?: string) => {
@@ -112,5 +153,16 @@ export function useKnowledgeAssistantChat() {
     [messages]
   );
 
-  return { conversationId, messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback };
+  return {
+    conversationId,
+    messages,
+    isSending,
+    error,
+    usageStatus,
+    sendMessage,
+    newChat,
+    loadConversation,
+    giveFeedback,
+    dismissDisambiguation,
+  };
 }

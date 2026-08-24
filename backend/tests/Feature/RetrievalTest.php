@@ -166,7 +166,9 @@ class RetrievalTest extends TestCase
         $response->assertJsonPath('chunks.0.content', 'The premium is calculated based on age and coverage amount.');
         $response->assertJsonPath('chunks.0.is_official_fact', true);
         $response->assertJsonPath('chunks.0.knowledge_version_id', $item->current_version_id);
-        $response->assertJsonStructure(['chunks' => [['chunk_source_field', 'chunk_index', 'similarity_score']]]);
+        // docs/adr.md ADR-080 #3 — the chunk's own PK, needed to re-fetch it
+        // by id when an agent picks a disambiguation option.
+        $response->assertJsonStructure(['chunks' => [['id', 'chunk_source_field', 'chunk_index', 'similarity_score']]]);
     }
 
     public function test_scope_product_only_returns_chunks_for_that_product(): void

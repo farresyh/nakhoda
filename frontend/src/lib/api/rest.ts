@@ -625,6 +625,8 @@ export type ConversationMessage = {
   role: "agent" | "assistant";
   content: string | null;
   response_status: string | null;
+  // docs/adr.md ADR-080 #2 — only meaningful when response_status='disambiguation'.
+  disambiguation_options: { id: number; knowledge_version_id: number; chunk_source_field: string; chunk_index: number; label: string }[] | null;
   created_at: string;
   feedback: { feedback_type: MessageFeedbackType } | null;
 };
@@ -854,6 +856,10 @@ export type UnansweredQuestionDetail = UnansweredQuestionSummary & {
   knowledge_item_id: number | null;
   resolution_answer_text: string | null;
   missing_context: string | null;
+  // docs/adr.md ADR-080 #4 — informational only, set when the agent
+  // recovered via a disambiguation pick (ADR-080 #3); doesn't affect `status`.
+  agent_selected_chunk_label: string | null;
+  agent_selected_at: string | null;
   resolved_at: string | null;
   resolved_by: TeamLeader | null;
   best_match: { id: number; question_text: string; status: UnansweredQuestionStatus } | null;
