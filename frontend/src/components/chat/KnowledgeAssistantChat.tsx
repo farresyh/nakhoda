@@ -8,10 +8,8 @@ import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons
 import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
-import { DisambiguationOption } from "@/lib/chat/client";
+import { DisambiguationOption, fetchFollowUpSuggestions } from "@/lib/chat/client";
 import { getAgentFacingSettings } from "@/lib/api";
-
-const FOLLOW_UP_SUGGESTIONS = ["Can you give an example?", "What if the customer pushes back on this?", "Explain that more simply."];
 
 // CHAT-14 — shown whenever the organization hasn't customized its own
 // reminder text (no Settings UI to do so until Phase 8, docs/adr.md
@@ -111,6 +109,11 @@ export default function KnowledgeAssistantChat() {
   const [orgLanguage, setOrgLanguage] = useState("ms");
   const scrollRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
+  // docs/adr.md ADR-081 — dynamic follow-up suggestions, keyed by the
+  // message id they belong to so a suggestion never lingers under a
+  // different (later) message once the agent keeps chatting.
+  const [followUps, setFollowUps] = useState<{ forMessageId: string; suggestions: string[] } | null>(null);
+  const followUpAttempted = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     getAgentFacingSettings()
@@ -139,7 +142,12 @@ export default function KnowledgeAssistantChat() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+    // docs/adr.md ADR-081 — suggestions pop in after `messages` has already
+    // settled (a separate async fetch, Decision #1), so without `followUps`
+    // here too they can land below the fold with nothing telling the agent
+    // to scroll down (same class of gap as ADR-074's flagged draft-error
+    // auto-scroll miss).
+  }, [messages, followUps]);
 
   function handleSend(text: string) {
     setInput("");
@@ -165,13 +173,33 @@ export default function KnowledgeAssistantChat() {
   }
 
   const lastMessage = messages[messages.length - 1];
-  // docs/adr.md ADR-081 Decision #6 (gate-only part, done now; the dynamic
-  // LLM-generated content stays deferred to ADR-081 proper) — previously
-  // fired for ANY status='done' assistant message (canned/blocked/
-  // insufficient/disambiguation included), which read as broken once
-  // disambiguation's own options row sat right above these unrelated
-  // generic suggestions. Gate to a real completed answer only.
+  // docs/adr.md ADR-080/ADR-081 Decision #10 — previously fired for ANY
+  // status='done' assistant message (canned/blocked/insufficient/
+  // disambiguation included), which read as broken once disambiguation's
+  // own options row sat right above these unrelated generic suggestions.
+  // Gate to a real completed answer only — also the trigger condition for
+  // fetching dynamic follow-ups below (no separate gate).
   const showFollowUps = lastMessage?.role === "assistant" && lastMessage.status === "done" && lastMessage.responseStatus === "answered" && !isSending;
+
+  // docs/adr.md ADR-081 Decision #1/#10 — fires once per message id, after
+  // the answer is fully done (never blocks/delays the answer itself).
+  // `followUpAttempted` guards against a duplicate fetch if this effect
+  // re-runs before the first fetch resolves (e.g. React StrictMode's
+  // double-invoke in dev). Silent on failure — fetchFollowUpSuggestions
+  // itself never throws, just resolves to [] (ADR-081 #7).
+  useEffect(() => {
+    if (!showFollowUps || !lastMessage) return;
+    if (followUpAttempted.current.has(lastMessage.id)) return;
+    followUpAttempted.current.add(lastMessage.id);
+
+    const question = messages[messages.length - 2]?.content ?? "";
+    const answer = lastMessage.content;
+
+    fetchFollowUpSuggestions(question, answer).then((suggestions) => {
+      setFollowUps({ forMessageId: lastMessage.id, suggestions });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showFollowUps, lastMessage?.id]);
 
   return (
     // ADR-048 — below `sm` this box needs its own budget, not the desktop
@@ -299,12 +327,15 @@ export default function KnowledgeAssistantChat() {
           </div>
         ))}
 
-        {/* CHAT-11 — suggested follow-up prompts after a completed answer. */}
-        {showFollowUps && (
+        {/* docs/adr.md ADR-081 — dynamic, LLM-generated follow-up prompts
+            after a completed answer (replaces CHAT-11's static array).
+            Pop-in only, no loading skeleton (Decision #8) — the pills
+            simply aren't here yet, then they are. */}
+        {showFollowUps && followUps?.forMessageId === lastMessage?.id && followUps.suggestions.length > 0 && (
           <div className="flex flex-wrap gap-2 pl-1">
-            {FOLLOW_UP_SUGGESTIONS.map((suggestion) => (
+            {followUps.suggestions.map((suggestion, i) => (
               <button
-                key={suggestion}
+                key={i}
                 onClick={() => handleSend(suggestion)}
                 className="rounded-full border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:border-brand-500/30 dark:text-brand-300 dark:hover:bg-obsidian-surface-container-high"
               >
