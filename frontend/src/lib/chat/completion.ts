@@ -2,7 +2,7 @@ import { streamText } from "ai";
 import { NextRequest } from "next/server";
 import { after } from "next/server";
 import { completionModel } from "@/lib/ai/provider";
-import { getLlmCredentials } from "@/lib/ai/credentials";
+import { getLlmCredentials, LlmCredentials } from "@/lib/ai/credentials";
 import { runGatekeeper } from "@/lib/chat/gatekeeper";
 import { reRankChunks } from "@/lib/chat/reRanker";
 import { retryWithJitter } from "@/lib/chat/reliability";
@@ -10,6 +10,7 @@ import { generateConversationTitle } from "@/lib/chat/titleGeneration";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
+import { disambiguationIntroReply, insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
 
 async function getOrgLanguage(request: NextRequest): Promise<string> {
   try {
@@ -25,37 +26,68 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
 
 /**
  * Orchestrates one chat turn for /llm/chat (docs/prd.md §8.3/§10/§13,
- * docs/adr.md ADR-023, ADR-038). Six possible outcomes per turn, in order:
+ * docs/adr.md ADR-023, ADR-038, ADR-080). Possible outcomes per turn, in
+ * order:
  *
  * 0. GET /api/usage/check's pool=chat status is 'blocked' (docs/adr.md
  *    ADR-029/ADR-032) — the org's monthly chat pool is exhausted, zero
  *    cost, runs before the gatekeeper so nothing downstream ever fires.
+ * 0.5. `body.selectedChunk` present (ADR-080 #3) — the agent picked a
+ *    disambiguation option from a PRIOR turn. Still a real-cost turn (quota
+ *    already checked above), but skips the gatekeeper/retrieve/re-rank
+ *    entirely and streams straight off the one already-known, re-fetched
+ *    chunk — see outcome 6 below, same streamAnswer() path.
  * 1. Gatekeeper layer 1 (blocked) — off-topic/prompt-injection, zero cost.
  * 2. Gatekeeper layer 2 (canned) — greeting/small-talk, zero cost.
  * 3. Gatekeeper layer 3 / /api/retrieve's gatekeeper_match — exact/near
  *    question_variations hit, zero embedding+LLM cost.
  * 4. /api/retrieve returns chunks → LLM re-ranker (ADR-038) determines
- *    relevance. If insufficient: one cheap `generateObject` call, instant
- *    JSON, background unanswered_questions record with missing_context.
- * 5. re-ranker sufficient=true — the only outcome that calls the full LLM
- *    for answer generation, streamed to the agent immediately; persistence
- *    happens in the background via `after()` (ADR-023 #7), never blocking
- *    what the agent sees.
+ *    relevance. If insufficient AND at least one chunk was retrieved
+ *    (ADR-080 #2): instant JSON with response_status='disambiguation' and
+ *    candidate chunk options for the agent to pick from — still creates the
+ *    unanswered_questions record unconditionally, so leader visibility
+ *    never depends on what the agent does with the options.
+ * 5. Insufficient with zero chunks retrieved — nothing to disambiguate,
+ *    unchanged from before ADR-080: instant JSON, background
+ *    unanswered_questions record with missing_context.
+ * 6. re-ranker sufficient=true (or outcome 0.5's disambiguation pick) — the
+ *    only outcomes that call the full LLM for answer generation, streamed
+ *    to the agent immediately; persistence happens in the background via
+ *    `after()` (ADR-023 #7), never blocking what the agent sees.
  *
  * Every outcome writes a message row up front (write-ahead,
- * response_status='in_progress') before doing anything else — outcomes
- * 0-4 fill it in synchronously; only outcome 5 defers the fill-in to the
- * background. Every outcome also carries the chat pool's `usageStatus`
- * ('ok'/'warning'/'blocked') so the UI can show a non-numeric usage banner
- * regardless of which outcome fired (ADR-032 #3).
+ * response_status='in_progress') before doing anything else — every
+ * instant outcome (0 through 5) fills it in synchronously; only outcome 6
+ * defers the fill-in to the background. Every outcome also carries the
+ * chat pool's `usageStatus` ('ok'/'warning'/'blocked') so the UI can show a
+ * non-numeric usage banner regardless of which outcome fired (ADR-032 #3).
  */
+
+// docs/adr.md ADR-080 #3 — identity only, never trusted with chunk content.
+// The client only ever received a `label` for these (see
+// DisambiguationOption below), so completion.ts always re-fetches the real
+// content server-side by `id` before it's allowed anywhere near a prompt.
+type SelectedChunkIdentity = {
+  id: number;
+  knowledge_version_id: number;
+  chunk_source_field: string;
+  chunk_index: number;
+};
 
 type ChatRequestBody = {
   conversationId: number | null;
   message: string;
+  // docs/adr.md ADR-080 #3 — present only when the agent picked a
+  // disambiguation option instead of typing a new free-text question.
+  selectedChunk?: SelectedChunkIdentity;
+  // docs/adr.md ADR-080 #4 — id of the original response_status=
+  // 'disambiguation' message, so the matching unanswered_questions row can
+  // be found and patched with the agent's pick.
+  disambiguationMessageId?: number;
 };
 
 type RetrievedChunk = {
+  id: number;
   knowledge_version_id: number;
   chunk_source_field: string;
   chunk_index: number;
@@ -64,8 +96,8 @@ type RetrievedChunk = {
   similarity_score: number;
 };
 
-const INSUFFICIENT_KNOWLEDGE_REPLY =
-  "I don't have approved knowledge to answer that confidently yet. I've noted the question so your leader can review it — in the meantime, please check with your leader directly for this one.";
+// docs/adr.md ADR-080 #2 — shown to the agent, never the raw chunk content.
+type DisambiguationOption = SelectedChunkIdentity & { label: string };
 
 // docs/adr.md ADR-029 #9 — never states an exact number to the agent, only
 // that the team-wide limit is reached.
@@ -134,7 +166,7 @@ async function createMessage(
 async function fillInMessage(
   request: NextRequest,
   messageId: number,
-  data: { content: string; response_status: string }
+  data: { content: string; response_status: string; disambiguation_options?: DisambiguationOption[] }
 ) {
   const res = await backendFetch(request, `/api/messages/${messageId}`, {
     method: "PUT",
@@ -206,16 +238,28 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     content: string,
     responseStatus: string,
     sources: Array<Record<string, unknown>> = [],
-    usageStatus: UsageStatus = "ok"
+    usageStatus: UsageStatus = "ok",
+    // docs/adr.md ADR-080 #2 — only set for response_status='disambiguation'.
+    disambiguationOptions?: DisambiguationOption[]
   ) => {
-    await fillInMessage(request, assistantMessage.id, { content, response_status: responseStatus });
+    await fillInMessage(request, assistantMessage.id, {
+      content,
+      response_status: responseStatus,
+      disambiguation_options: disambiguationOptions,
+    });
     await attachSources(request, assistantMessage.id, sources);
 
     return Response.json(
       {
         type: "instant",
         conversationId,
-        message: { id: assistantMessage.id, role: "assistant", content, response_status: responseStatus },
+        message: {
+          id: assistantMessage.id,
+          role: "assistant",
+          content,
+          response_status: responseStatus,
+          disambiguation_options: disambiguationOptions ?? null,
+        },
         // docs/adr.md ADR-032 #3 — the agent-facing UI reads this to show a
         // non-numeric "usage running high" banner at warning; never send
         // used/limit here, only the computed status (ADR-029 #9).
@@ -231,12 +275,124 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     );
   };
 
+  // docs/adr.md ADR-080 — streams the final answer for exactly one chunk
+  // array, shared by the normal sufficient path and the "agent picked a
+  // disambiguation option" path below (ADR-080 #3) so the persistence/
+  // usage-log after() blocks aren't duplicated between them.
+  const streamAnswer = async (chunksToUse: RetrievedChunk[], credentials: LlmCredentials, orgLanguage: string) => {
+    const result = streamText({
+      model: completionModel(credentials.deepseek_api_key ?? undefined),
+      system: buildSystemPrompt(chunksToUse, orgLanguage),
+      prompt: body.message,
+    });
+
+    after(async () => {
+      try {
+        const text = await result.text;
+        await retryWithJitter(() => fillInMessage(request, assistantMessage.id, { content: text, response_status: "answered" }));
+        await retryWithJitter(() =>
+          attachSources(
+            request,
+            assistantMessage.id,
+            chunksToUse.map((chunk) => ({
+              knowledge_version_id: chunk.knowledge_version_id,
+              chunk_source_field: chunk.chunk_source_field,
+              chunk_index: chunk.chunk_index,
+              similarity_score: chunk.similarity_score,
+            }))
+          )
+        );
+      } catch (error) {
+        console.error("[llm/chat] failed to persist the streamed answer after all retries", error);
+      }
+    });
+
+    // docs/adr.md ADR-069 #4 — its own isolated try/catch, independent of
+    // the message-persistence after() above: a usage-log failure must never
+    // be conflated with (or block) persisting the actual answer.
+    after(async () => {
+      try {
+        const usage = await result.usage;
+        await retryWithJitter(() =>
+          recordLlmUsage(request, {
+            provider: "deepseek",
+            model: "deepseek-chat",
+            purpose: "chat",
+            prompt_tokens: usage.inputTokens,
+            cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+            completion_tokens: usage.outputTokens,
+          })
+        );
+      } catch (error) {
+        console.error("[llm/chat] failed to record llm usage", error);
+      }
+    });
+
+    const streamResponse = result.toTextStreamResponse();
+    streamResponse.headers.set("X-Conversation-Id", String(conversationId));
+    streamResponse.headers.set("X-Chat-Response-Type", "stream");
+    streamResponse.headers.set("X-Assistant-Message-Id", String(assistantMessage.id));
+    streamResponse.headers.set("X-Usage-Status", chatUsageStatus);
+
+    return streamResponse;
+  };
+
   // docs/adr.md ADR-029 (Consequence)/ADR-032 #8 — runs before the
   // gatekeeper, ahead of any LLM/embedding cost. quota_exceeded joins the
   // zero-cost blocked/canned/gatekeeper_match class of outcomes.
   const chatUsageStatus = await checkChatQuota(request);
   if (chatUsageStatus === "blocked") {
     return respondInstantly(QUOTA_EXCEEDED_REPLY, "quota_exceeded", [], "blocked");
+  }
+
+  // docs/adr.md ADR-080 #3 — the agent picked a disambiguation option
+  // instead of typing free text. This is still a second real-cost turn
+  // (ADR-080 #6, quota already checked above), but gatekeeper/retrieve/
+  // re-rank are all skipped entirely — the chunk is already known, and the
+  // agent (a human) already made the relevance judgment a re-ranker call
+  // would otherwise make. The chunk's content is NEVER taken from the
+  // request body — only its identity — and is always re-fetched fresh here.
+  if (body.selectedChunk) {
+    // docs/adr.md ADR-080 follow-up — fetched once here, this IS a real-cost
+    // turn regardless (unlike the zero-cost paths below), so there's no
+    // "don't fetch on a free path" concern for this branch.
+    const orgLanguage = await getOrgLanguage(request);
+    const chunkRes = await backendFetch(request, `/api/knowledge-chunks/${body.selectedChunk.id}`, { method: "GET" });
+    if (!chunkRes.ok) {
+      // Rare edge case (chunk unpublished/deleted between the disambiguation
+      // response and the agent's click) — degrade to the same fallback text
+      // a normal insufficient turn gets, rather than a hard error.
+      return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
+    }
+    const { chunk } = await chunkRes.json();
+    const selectedChunk: RetrievedChunk = {
+      id: chunk.id,
+      knowledge_version_id: chunk.knowledge_version_id,
+      chunk_source_field: chunk.chunk_source_field,
+      chunk_index: chunk.chunk_index,
+      content: chunk.content,
+      is_official_fact: chunk.is_official_fact,
+      similarity_score: 1,
+    };
+
+    if (body.disambiguationMessageId) {
+      // docs/adr.md ADR-080 #4 — best-effort, informational only; never
+      // blocks or delays the actual answer below.
+      after(async () => {
+        try {
+          const res = await backendFetch(request, `/api/messages/${body.disambiguationMessageId}/agent-selected-chunk`, {
+            method: "POST",
+            body: JSON.stringify({ chunk_label: body.message }),
+          });
+          if (!res.ok) throw new Error(`agent-selected-chunk failed: ${res.status}`);
+        } catch (error) {
+          console.error("[llm/chat] failed to record the agent's disambiguation pick", error);
+        }
+      });
+    }
+
+    const credentials = await getLlmCredentials(request);
+    return streamAnswer([selectedChunk], credentials, orgLanguage);
   }
 
   const gatekeeperResult = runGatekeeper(body.message);
@@ -280,6 +436,12 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // ADR-038 — sufficiency is now an LLM semantic judgment, not a numeric
   // threshold comparison. The re-ranker reads all retrieved chunks and
   // determines which (if any) are genuinely relevant to the question.
+  //
+  // docs/adr.md ADR-080 follow-up — fetched here (not earlier) because this
+  // is the first point past the zero-cost gatekeeper/gatekeeper_match exits;
+  // reused below for chunk_labels, the disambiguation/insufficient replies,
+  // and the final streamed answer, so it's only ever fetched once per turn.
+  const orgLanguage = await getOrgLanguage(request);
   const credentials = await getLlmCredentials(request);
   const reRankResult = await reRankChunks(
     body.message,
@@ -289,6 +451,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       similarity_score: chunk.similarity_score,
     })),
     credentials.deepseek_api_key ?? undefined,
+    orgLanguage,
   );
 
   // docs/adr.md ADR-038 follow-up #52 — log every re-ranker verdict
@@ -322,6 +485,11 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // the old ADR-024 #2 path — no retry-with-jitter here, losing one record
     // to a transient failure isn't the same failure class as losing a
     // message the agent already saw.
+    //
+    // docs/adr.md ADR-080 #2 — this record is created UNCONDITIONALLY here,
+    // before the agent has any chance to disambiguate — leader visibility
+    // into the knowledge gap must never depend on what the agent does next
+    // (picks an option, dismisses, or just navigates away).
     after(async () => {
       try {
         const res = await backendFetch(request, "/api/unanswered-questions", {
@@ -339,67 +507,34 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       }
     });
 
-    return respondInstantly(INSUFFICIENT_KNOWLEDGE_REPLY, "insufficient", [], chatUsageStatus);
+    // docs/adr.md ADR-080 #2 — with at least one chunk retrieved, offer the
+    // agent a disambiguation choice instead of a dead-end escalation. A
+    // 0-chunk retrieval has nothing to disambiguate, so it keeps the
+    // original straight-to-insufficient behavior unchanged.
+    if (retrieval.chunks.length > 0) {
+      const disambiguationOptions: DisambiguationOption[] = reRankResult.chunk_labels
+        .map((label, index) => {
+          const chunk = retrieval.chunks[index];
+          if (!chunk) return null;
+          return {
+            id: chunk.id,
+            knowledge_version_id: chunk.knowledge_version_id,
+            chunk_source_field: chunk.chunk_source_field,
+            chunk_index: chunk.chunk_index,
+            label,
+          };
+        })
+        .filter((option): option is DisambiguationOption => option !== null);
+
+      return respondInstantly(disambiguationIntroReply(orgLanguage), "disambiguation", [], chatUsageStatus, disambiguationOptions);
+    }
+
+    return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
   }
 
   // ADR-038 #5 — only the chunks identified as relevant by the re-ranker
   // are used for answer generation and recorded as message_sources.
   const relevantChunks = reRankResult.relevant_chunk_indices.map((i) => retrieval.chunks[i]);
 
-  const orgLanguage = await getOrgLanguage(request);
-  const result = streamText({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
-    system: buildSystemPrompt(relevantChunks, orgLanguage),
-    prompt: body.message,
-  });
-
-  after(async () => {
-    try {
-      const text = await result.text;
-      await retryWithJitter(() => fillInMessage(request, assistantMessage.id, { content: text, response_status: "answered" }));
-      await retryWithJitter(() =>
-        attachSources(
-          request,
-          assistantMessage.id,
-          relevantChunks.map((chunk) => ({
-            knowledge_version_id: chunk.knowledge_version_id,
-            chunk_source_field: chunk.chunk_source_field,
-            chunk_index: chunk.chunk_index,
-            similarity_score: chunk.similarity_score,
-          }))
-        )
-      );
-    } catch (error) {
-      console.error("[llm/chat] failed to persist the streamed answer after all retries", error);
-    }
-  });
-
-  // docs/adr.md ADR-069 #4 — its own isolated try/catch, independent of the
-  // message-persistence after() above: a usage-log failure must never be
-  // conflated with (or block) persisting the actual answer.
-  after(async () => {
-    try {
-      const usage = await result.usage;
-      await retryWithJitter(() =>
-        recordLlmUsage(request, {
-          provider: "deepseek",
-          model: "deepseek-chat",
-          purpose: "chat",
-          prompt_tokens: usage.inputTokens,
-          cached_tokens: usage.inputTokenDetails.cacheReadTokens,
-          completion_tokens: usage.outputTokens,
-        })
-      );
-    } catch (error) {
-      console.error("[llm/chat] failed to record llm usage", error);
-    }
-  });
-
-  const streamResponse = result.toTextStreamResponse();
-  streamResponse.headers.set("X-Conversation-Id", String(conversationId));
-  streamResponse.headers.set("X-Chat-Response-Type", "stream");
-  streamResponse.headers.set("X-Assistant-Message-Id", String(assistantMessage.id));
-  streamResponse.headers.set("X-Usage-Status", chatUsageStatus);
-
-  return streamResponse;
+  return streamAnswer(relevantChunks, credentials, orgLanguage);
 }

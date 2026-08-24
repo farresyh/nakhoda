@@ -10,6 +10,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FaraidController;
 use App\Http\Controllers\FaraidSettlementController;
 use App\Http\Controllers\KnowledgeCategoryController;
+use App\Http\Controllers\KnowledgeChunkController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\LlmUsageLogController;
@@ -77,6 +78,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // Phase 4 (docs/prd.md §10) — agent + leader accessible, not
     // leader-only, unlike everything else in this file so far.
     Route::post('/retrieve', [RetrievalController::class, 'retrieve']);
+    // docs/adr.md ADR-080 #3 — re-fetch a specific chunk by id when the
+    // agent picks a disambiguation option; completion.ts never trusts
+    // client-echoed chunk content.
+    Route::get('/knowledge-chunks/{id}', [KnowledgeChunkController::class, 'show']);
     Route::get('/system-settings', [SystemSettingController::class, 'show']);
 
     // docs/adr.md ADR-035 #1/#2 — server-to-server only, called from
@@ -110,6 +115,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // docs/adr.md ADR-038 follow-up #52 — one row per reRankChunks() call,
     // sufficient or insufficient, called from completion.ts's after().
     Route::post('/messages/{message}/re-ranker-log', [ReRankerLogController::class, 'store']);
+    // docs/adr.md ADR-080 #4 — patches the unanswered_questions row created
+    // for $message (the original disambiguation message) once the agent's
+    // pick has produced an answer. Informational only, doesn't touch status.
+    Route::post('/messages/{message}/agent-selected-chunk', [MessageController::class, 'storeAgentSelection']);
 
     // Phase 5 (docs/prd.md §8.10 UQ-1, docs/adr.md ADR-024 #2) — called from
     // completion.ts after /api/retrieve returns sufficient=false. Leader-

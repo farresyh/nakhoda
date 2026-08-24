@@ -136,6 +136,10 @@ class RetrievalController extends Controller
         return response()->json([
             'gatekeeper_match' => false,
             'chunks' => $chunks->sortBy(fn (KnowledgeChunk $chunk) => $chunk->is_official_fact ? 0 : 1)->values()->map(fn (KnowledgeChunk $chunk) => [
+                // docs/adr.md ADR-080 #3 — the chunk's own PK, so a
+                // disambiguation pick can be re-fetched server-side by id
+                // rather than trusting client-echoed content.
+                'id' => $chunk->id,
                 'knowledge_version_id' => $chunk->knowledge_version_id,
                 'chunk_source_field' => $chunk->chunk_source_field,
                 'chunk_index' => $chunk->chunk_index,

@@ -6,9 +6,26 @@
  * to read a streaming body, not just check res.ok.
  */
 
+// docs/adr.md ADR-080 #2 — surfaced to the agent, label only (never raw
+// chunk content). #3's identity fields let a later selection be re-fetched
+// server-side by id instead of trusting anything echoed back by the client.
+export type DisambiguationOption = {
+  id: number;
+  knowledge_version_id: number;
+  chunk_source_field: string;
+  chunk_index: number;
+  label: string;
+};
+
 export type SendChatMessageInput = {
   conversationId: number | null;
   message: string;
+  // docs/adr.md ADR-080 #3 — present only when the agent picked a
+  // disambiguation option instead of typing a new free-text question.
+  selectedChunk?: Omit<DisambiguationOption, "label">;
+  // docs/adr.md ADR-080 #4 — id of the original response_status=
+  // 'disambiguation' message being responded to.
+  disambiguationMessageId?: number;
 };
 
 // docs/adr.md ADR-032 #3 — never carries used/limit, only the computed
@@ -21,6 +38,8 @@ export type InstantChatResult = {
   assistantMessageId: number;
   content: string;
   responseStatus: string;
+  // docs/adr.md ADR-080 #2 — only present when responseStatus==='disambiguation'.
+  disambiguationOptions: DisambiguationOption[] | null;
   usageStatus: UsageStatus;
 };
 
@@ -42,6 +61,8 @@ export async function sendChatMessage(
     body: JSON.stringify({
       conversationId: input.conversationId,
       message: input.message,
+      selectedChunk: input.selectedChunk,
+      disambiguationMessageId: input.disambiguationMessageId,
     }),
   });
 
@@ -77,6 +98,7 @@ export async function sendChatMessage(
     assistantMessageId,
     content: data.message.content,
     responseStatus: data.message.response_status,
+    disambiguationOptions: data.message.disambiguation_options ?? null,
     usageStatus: data.usageStatus ?? usageStatus,
   };
 }

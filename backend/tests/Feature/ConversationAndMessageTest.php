@@ -6,6 +6,7 @@ use App\Models\Conversation;
 use App\Models\KnowledgeVersion;
 use App\Models\Message;
 use App\Models\Organization;
+use App\Models\UnansweredQuestion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -172,5 +173,94 @@ class ConversationAndMessageTest extends TestCase
                 ['knowledge_version_id' => $version->id, 'chunk_source_field' => 'approved_content', 'chunk_index' => 0, 'similarity_score' => 0.5],
             ],
         ])->assertForbidden();
+    }
+
+    // docs/adr.md ADR-080 #2 — disambiguation is a real response_status,
+    // distinct from insufficient/answered, and carries the candidate
+    // chunk options for the frontend to render as buttons.
+    public function test_agent_can_fill_in_a_disambiguation_message_with_options(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        $message = Message::factory()->create([
+            'organization_id' => $organization->id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => null,
+            'response_status' => 'in_progress',
+        ]);
+
+        $options = [
+            ['id' => 501, 'knowledge_version_id' => 10, 'chunk_source_field' => 'approved_content', 'chunk_index' => 0, 'label' => 'Minimum entry age for this product'],
+            ['id' => 502, 'knowledge_version_id' => 11, 'chunk_source_field' => 'approved_content', 'chunk_index' => 0, 'label' => 'Medical underwriting requirements'],
+        ];
+
+        $response = $this->actingAs($agent)->putJson("/api/messages/{$message->id}", [
+            'content' => "I couldn't find an exact match. Here's what's closest — which one did you mean?",
+            'response_status' => 'disambiguation',
+            'disambiguation_options' => $options,
+        ])->assertOk();
+
+        $this->assertSame('disambiguation', $response->json('message.response_status'));
+        $this->assertCount(2, $response->json('message.disambiguation_options'));
+        $this->assertSame('Minimum entry age for this product', $response->json('message.disambiguation_options.0.label'));
+    }
+
+    // docs/adr.md ADR-080 #3/#4 — the agent's pick.
+    public function test_agent_can_record_which_disambiguation_option_they_selected(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        $disambiguationMessage = Message::factory()->create([
+            'organization_id' => $organization->id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'response_status' => 'disambiguation',
+        ]);
+        $question = UnansweredQuestion::factory()->create([
+            'organization_id' => $organization->id,
+            'conversation_id' => $conversation->id,
+            'message_id' => $disambiguationMessage->id,
+            'agent_id' => $agent->id,
+        ]);
+
+        $this->actingAs($agent)
+            ->postJson("/api/messages/{$disambiguationMessage->id}/agent-selected-chunk", [
+                'chunk_label' => 'Minimum entry age for this product',
+            ])
+            ->assertOk()
+            ->assertJson(['updated' => true]);
+
+        $question->refresh();
+        $this->assertSame('Minimum entry age for this product', $question->agent_selected_chunk_label);
+        $this->assertNotNull($question->agent_selected_at);
+    }
+
+    public function test_recording_agent_selection_is_a_no_op_when_no_matching_unanswered_question_exists(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+        $message = Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id]);
+
+        $this->actingAs($agent)
+            ->postJson("/api/messages/{$message->id}/agent-selected-chunk", ['chunk_label' => 'Something'])
+            ->assertOk()
+            ->assertJson(['updated' => false]);
+    }
+
+    public function test_agent_cannot_record_a_selection_on_another_agents_message(): void
+    {
+        $organization = Organization::factory()->create();
+        $ownerAgent = $this->agent($organization);
+        $otherAgent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $ownerAgent->id]);
+        $message = Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id]);
+
+        $this->actingAs($otherAgent)
+            ->postJson("/api/messages/{$message->id}/agent-selected-chunk", ['chunk_label' => 'Something'])
+            ->assertForbidden();
     }
 }

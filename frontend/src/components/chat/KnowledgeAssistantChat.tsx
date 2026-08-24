@@ -8,7 +8,8 @@ import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons
 import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
-import { getComplianceReminder } from "@/lib/api";
+import { DisambiguationOption } from "@/lib/chat/client";
+import { getAgentFacingSettings } from "@/lib/api";
 
 const FOLLOW_UP_SUGGESTIONS = ["Can you give an example?", "What if the customer pushes back on this?", "Explain that more simply."];
 
@@ -96,16 +97,27 @@ function TypingIndicator() {
 }
 
 export default function KnowledgeAssistantChat() {
-  const { messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback } = useKnowledgeAssistantChat();
+  const { messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback, dismissDisambiguation } =
+    useKnowledgeAssistantChat();
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [complianceReminder, setComplianceReminder] = useState(DEFAULT_COMPLIANCE_REMINDER);
+  // docs/adr.md ADR-037 Slice 1 / ADR-080 follow-up — the org's single
+  // authoritative language setting, needed client-side only for "None of
+  // these" (dismissDisambiguation) fixed-text selection; the real answer's
+  // language is decided server-side (completion.ts), this is unrelated to
+  // that. Reuses the same /api/system-settings call already made below for
+  // the compliance reminder — no extra request.
+  const [orgLanguage, setOrgLanguage] = useState("ms");
   const scrollRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    getComplianceReminder()
-      .then((text) => text && setComplianceReminder(text))
+    getAgentFacingSettings()
+      .then((settings) => {
+        if (settings.compliance_reminder_text) setComplianceReminder(settings.compliance_reminder_text);
+        if (settings.enabled_languages?.[0]) setOrgLanguage(settings.enabled_languages[0]);
+      })
       .catch(() => {});
   }, []);
 
@@ -134,6 +146,17 @@ export default function KnowledgeAssistantChat() {
     void sendMessage(text);
   }
 
+  // docs/adr.md ADR-080 #3 — the agent picked a disambiguation option;
+  // `option.label` becomes the agent-bubble text (a natural, transparent
+  // transcript entry), and the identity fields let the server re-fetch the
+  // real chunk content itself rather than trusting anything from here.
+  function handleSelectDisambiguationOption(option: DisambiguationOption, disambiguationMessageId: number) {
+    void sendMessage(option.label, {
+      selectedChunk: { id: option.id, knowledge_version_id: option.knowledge_version_id, chunk_source_field: option.chunk_source_field, chunk_index: option.chunk_index },
+      disambiguationMessageId,
+    });
+  }
+
   function handleCopy(id: string, content: string) {
     navigator.clipboard.writeText(content).then(() => {
       setCopiedId(id);
@@ -142,7 +165,13 @@ export default function KnowledgeAssistantChat() {
   }
 
   const lastMessage = messages[messages.length - 1];
-  const showFollowUps = lastMessage?.role === "assistant" && lastMessage.status === "done" && !isSending;
+  // docs/adr.md ADR-081 Decision #6 (gate-only part, done now; the dynamic
+  // LLM-generated content stays deferred to ADR-081 proper) — previously
+  // fired for ANY status='done' assistant message (canned/blocked/
+  // insufficient/disambiguation included), which read as broken once
+  // disambiguation's own options row sat right above these unrelated
+  // generic suggestions. Gate to a real completed answer only.
+  const showFollowUps = lastMessage?.role === "assistant" && lastMessage.status === "done" && lastMessage.responseStatus === "answered" && !isSending;
 
   return (
     // ADR-048 — below `sm` this box needs its own budget, not the desktop
@@ -189,40 +218,84 @@ export default function KnowledgeAssistantChat() {
           </div>
         )}
         {messages.map((message) => (
-          <div key={message.id} className={`flex items-end gap-2 ${message.role === "agent" ? "justify-end" : "justify-start"}`}>
-            {message.role === "assistant" && (
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500">
-                <Sparkles className="h-3.5 w-3.5 text-brand-950" />
-              </div>
-            )}
-            <div
-              className={`group relative max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
-                message.role === "agent"
-                  ? "bg-brand-500 text-brand-950"
-                  : "bg-gray-100 text-gray-800 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface"
-              }`}
-            >
-              {message.role === "assistant" && message.status === "streaming" && message.content === "" ? (
-                <TypingIndicator />
-              ) : (
-                <p className="whitespace-pre-wrap">{message.content}</p>
-              )}
-              {message.role === "assistant" && message.status === "done" && message.content && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-gray-400 dark:text-obsidian-on-surface-variant">
-                  <button
-                    onClick={() => handleCopy(message.id, message.content)}
-                    aria-label="Copy answer to clipboard"
-                    className="flex items-center gap-1 transition hover:text-gray-600 dark:hover:text-obsidian-on-surface"
-                  >
-                    <CopyIcon className="h-3.5 w-3.5" />
-                    {copiedId === message.id ? "Copied" : "Copy"}
-                  </button>
-                  {message.dbId && (
-                    <MessageFeedbackControls message={message} onFeedback={(type, reason) => giveFeedback(message.id, type, reason)} />
-                  )}
+          <div key={message.id} className="flex flex-col gap-1.5">
+            <div className={`flex items-end gap-2 ${message.role === "agent" ? "justify-end" : "justify-start"}`}>
+              {message.role === "assistant" && (
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-950" />
                 </div>
               )}
+              <div
+                className={`group relative max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
+                  message.role === "agent"
+                    ? "bg-brand-500 text-brand-950"
+                    : "bg-gray-100 text-gray-800 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface"
+                }`}
+              >
+                {message.role === "assistant" && message.status === "streaming" && message.content === "" ? (
+                  <TypingIndicator />
+                ) : (
+                  <p className="whitespace-pre-wrap">{message.content}</p>
+                )}
+                {message.role === "assistant" && message.status === "done" && message.content && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-gray-400 dark:text-obsidian-on-surface-variant">
+                    <button
+                      onClick={() => handleCopy(message.id, message.content)}
+                      aria-label="Copy answer to clipboard"
+                      className="flex items-center gap-1 transition hover:text-gray-600 dark:hover:text-obsidian-on-surface"
+                    >
+                      <CopyIcon className="h-3.5 w-3.5" />
+                      {copiedId === message.id ? "Copied" : "Copy"}
+                    </button>
+                    {message.dbId && (
+                      <MessageFeedbackControls message={message} onFeedback={(type, reason) => giveFeedback(message.id, type, reason)} />
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* docs/adr.md ADR-080 #2/#3/#5 — below the bubble (not inside
+                it, and not the CHAT-11 follow-up spot below — this is
+                per-message, ADR-081's is only ever the last message, and
+                response_status is mutually exclusive between the two so
+                they never compete for the same message). pl-9 aligns the
+                grid under the bubble's start (avatar w-7 + gap-2).
+
+                Mobile-first responsive column count (grid-cols-1 →
+                sm:grid-cols-2 → lg:grid-cols-3) — this product's agents use
+                it mostly on phone/tablet, not desktop, so a fixed 3-column
+                grid left labels truncated to near-unreadable on a phone
+                width. No `truncate` either — labels wrap (pill height grows
+                instead of hiding text); losing information the agent needs
+                to pick correctly matters more than perfectly even row
+                heights. rounded-xl (not rounded-full) since a fully pill
+                shape reads oddly once a label wraps to 2-3 lines. */}
+            {message.role === "assistant" &&
+              message.status === "done" &&
+              message.responseStatus === "disambiguation" &&
+              message.disambiguationOptions &&
+              message.disambiguationOptions.length > 0 && (
+                <div className="grid grid-cols-1 gap-1.5 pl-9 sm:grid-cols-2 lg:grid-cols-3">
+                  {message.disambiguationOptions.map((option) => (
+                    <button
+                      key={option.id}
+                      onClick={() => message.dbId && handleSelectDisambiguationOption(option, message.dbId)}
+                      disabled={isSending || !message.dbId}
+                      className="rounded-xl border border-brand-300 bg-white px-3 py-1.5 text-left text-xs text-brand-800 hover:bg-brand-50 disabled:opacity-50 dark:border-brand-500/30 dark:bg-obsidian-surface-container dark:text-brand-300 dark:hover:bg-obsidian-surface-container-high"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => dismissDisambiguation(message.id, orgLanguage)}
+                    disabled={isSending}
+                    className="rounded-xl border border-transparent px-3 py-1.5 text-left text-xs text-gray-400 hover:underline disabled:opacity-50 dark:text-obsidian-on-surface-variant"
+                  >
+                    None of these
+                  </button>
+                </div>
+              )}
           </div>
         ))}
 
