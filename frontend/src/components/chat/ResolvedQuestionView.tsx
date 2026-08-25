@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Badge from "@/components/ui/badge/Badge";
 import { ApiError, OwnUnansweredQuestion, getOwnUnansweredQuestion } from "@/lib/api";
+import { Streamdown } from "streamdown";
 
 /**
  * UQ-12 (docs/prd.md §8.10, docs/adr.md ADR-024 #5/#8) — the agent-facing
@@ -75,7 +76,9 @@ export default function ResolvedQuestionView({ questionId }: { questionId: numbe
                 {question.status === "published_as_knowledge" ? "Added to Knowledge Library" : "Answered by your leader"}
               </Badge>
             </div>
-            <p className="whitespace-pre-wrap text-theme-sm text-gray-700 dark:text-gray-300">{answer}</p>
+            <div className="text-theme-sm text-gray-700 dark:text-gray-300">
+              <Streamdown mode="static">{answer}</Streamdown>
+            </div>
           </div>
         )}
       </div>
