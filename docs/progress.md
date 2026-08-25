@@ -2,7 +2,7 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-24, follow-up #55: ADR-081 (dynamic follow-up prompts) reconstructed from scratch + built + real-browser QA'd on `feat/adr-081-dynamic-follow-ups`, one real bug found + fixed during QA. Not yet merged/deployed — branch pending PR.**
+## Status: **2026-08-24, follow-up #55: ADR-081 (dynamic follow-up prompts) reconstructed from scratch + built + real-browser QA'd + merged + deployed. PR #54 squash-merged to `main` (`f14502f`), Forge/Vercel auto-deploy fired per ADR-064.**
 
 Follow-up #54's ADR-080 branch was confirmed merged to `main` (PR #53, `af5fb9a`) before this session started. **Real gap found at session start**: `docs/adr.md` had no ADR-081 entry at all — follow-up #54's own text ("its ADR text is saved but the file wasn't committed") turned out to be wrong; it was never saved anywhere durable, just lost when that session's context ended. Only fragments survived in this file's own follow-up #54 prose (concept: dynamic LLM-generated follow-ups replacing CHAT-11's static array, gated on `response_status==='answered'`). Re-grilled the whole design from scratch this session (`grilling` skill, chat-based, `AskUserQuestion`-style, 10 rounds) before writing anything — full Decision/Rationale/Consequence/build-order text now lives in `docs/adr.md` ADR-081, this time actually committed to the branch.
 
@@ -18,7 +18,9 @@ Follow-up #54's ADR-080 branch was confirmed merged to `main` (PR #53, `af5fb9a`
 
 **Cleanup**: 1 throwaway conversation created during QA ("FWD Majestic Plan Minimum Age", 8 messages) deleted from the dev DB afterward via the UI's own Delete action. No knowledge items or other data created/modified this session (reused the 2 real published items — Zenith Plan/Aurora Plan — left in place from follow-up #54's own QA).
 
-**Next**: commit, push, open PR for `feat/adr-081-dynamic-follow-ups`, wait for CI, merge.
+**Merged + deployed 2026-08-24**: PR #54 squash-merged (`f14502f`), founder confirmed merge in-session. No Laravel changes in this ADR (Next.js only, no migration), so deploy risk is limited to the frontend bundle — no `php artisan migrate` step involved. Not separately re-verified against production after deploy (no backend state to check); the pre-merge branch QA above was against real DeepSeek + real local Postgres, same code that shipped.
+
+**Next**: no open follow-up from ADR-081 itself. Remaining backlog unchanged from before this session — see `docs/adr.md` for locked-but-unbuilt items (none currently) and this file's own "Open items not yet decided" section further down for anything still undecided.
 
 ## Status: **2026-08-24, follow-up #54: ADR-080 (agent disambiguation) built + real-browser QA'd on `feat/adr-080-agent-disambiguation`, one real bug found + fixed during QA. Not yet merged/deployed — branch pending founder's final local check before PR.**
 
