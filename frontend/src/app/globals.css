@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@source "../../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -202,6 +203,39 @@
    0px fallback is a no-op on Android/desktop, where the env() var is unset. */
 :root {
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Streamdown (Knowledge Assistant chat markdown rendering) reads its own
+   shadcn-style CSS variable set rather than Tailwind's --color-* tokens
+   directly, so its tables/code blocks are mapped onto the existing brand
+   palette here instead of shadcn's default gray/oklch set. `.dark` matches
+   the `@custom-variant dark` selector above, so this switches with the
+   same class the rest of the app already uses. */
+:root {
+  --background: var(--color-white);
+  --foreground: var(--color-gray-800);
+  --card: var(--color-white);
+  --card-foreground: var(--color-gray-800);
+  --muted: var(--color-gray-100);
+  --muted-foreground: var(--color-gray-500);
+  --border: var(--color-gray-200);
+  --input: var(--color-gray-200);
+  --primary: var(--color-brand-800);
+  --primary-foreground: var(--color-white);
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: var(--color-obsidian-surface-container);
+  --foreground: var(--color-obsidian-on-surface);
+  --card: var(--color-obsidian-surface-container);
+  --card-foreground: var(--color-obsidian-on-surface);
+  --muted: var(--color-obsidian-surface-container-high);
+  --muted-foreground: var(--color-obsidian-on-surface-variant);
+  --border: var(--color-obsidian-outline-variant);
+  --input: var(--color-obsidian-outline-variant);
+  --primary: var(--color-brand-500);
+  --primary-foreground: var(--color-obsidian-surface);
 }
 
 /*

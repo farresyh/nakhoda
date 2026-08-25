@@ -7,6 +7,7 @@ import Button from "@/components/ui/button/Button";
 import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
 import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
+import { Streamdown } from "streamdown";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
 import { DisambiguationOption, fetchFollowUpSuggestions } from "@/lib/chat/client";
 import { getAgentFacingSettings } from "@/lib/api";
@@ -254,14 +255,26 @@ export default function KnowledgeAssistantChat() {
                 </div>
               )}
               <div
-                className={`group relative max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
+                className={`group relative rounded-2xl px-4 py-2.5 text-sm ${
                   message.role === "agent"
-                    ? "bg-brand-500 text-brand-950"
-                    : "bg-gray-100 text-gray-800 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface"
+                    ? "max-w-[75%] bg-brand-500 text-brand-950"
+                    : // Assistant bubble gets more room than the user's own
+                      // short questions — GFM tables the LLM returns need
+                      // the width, or every 3-column table forces the
+                      // fullscreen expand just to read a short answer.
+                      "max-w-[90%] bg-gray-100 text-gray-800 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface"
                 }`}
               >
                 {message.role === "assistant" && message.status === "streaming" && message.content === "" ? (
                   <TypingIndicator />
+                ) : message.role === "assistant" ? (
+                  // Markdown feel to match ChatGPT/Gemini — bold, lists, and
+                  // tables the LLM outputs as GFM syntax now actually render
+                  // instead of showing raw `**`/`|` characters. Streamdown
+                  // (not plain react-markdown) because this bubble streams
+                  // token-by-token and needs to render incomplete markdown
+                  // without flicker mid-stream.
+                  <Streamdown mode={message.status === "streaming" ? "streaming" : "static"}>{message.content}</Streamdown>
                 ) : (
                   <p className="whitespace-pre-wrap">{message.content}</p>
                 )}
