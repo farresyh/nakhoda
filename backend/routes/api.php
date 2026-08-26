@@ -109,6 +109,12 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::put('/conversations/{conversation}', [ConversationController::class, 'update']);
     Route::delete('/conversations/{conversation}', [ConversationController::class, 'destroy']);
     Route::post('/conversations/{conversation}/messages', [MessageController::class, 'store']);
+    // docs/adr.md ADR-082 #1/#3 — completion.ts's per-turn history-fetch for
+    // conversation memory: last `limit` answered (question, answer) pairs
+    // only, oldest-first, never unbounded (unlike GET /conversations/{id}
+    // which the AI Knowledge Builder uses, ADR-035 #4 — deliberately
+    // different class of risk, see ADR-082 #9).
+    Route::get('/conversations/{conversation}/messages/history', [MessageController::class, 'history']);
     Route::put('/messages/{message}', [MessageController::class, 'update']);
     Route::post('/messages/{message}/sources', [MessageController::class, 'storeSources']);
     Route::post('/messages/{message}/feedback', [MessageController::class, 'storeFeedback']);

@@ -26,6 +26,9 @@ class SystemSettingController extends Controller
             // authenticated user (agent or leader) needs to read the org's
             // configured language for both completion routing and UI pre-fill.
             'enabled_languages' => $settings?->enabled_languages,
+            // docs/adr.md ADR-082 #2 — null means "use the platform default
+            // (3)"; completion.ts resolves that default, not this endpoint.
+            'chat_memory_turn_window' => $settings?->chat_memory_turn_window,
         ]);
     }
 }
