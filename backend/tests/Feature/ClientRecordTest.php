@@ -246,4 +246,142 @@ class ClientRecordTest extends TestCase
             ->assertJsonPath('client_records.0.issue_date', '2026-08-20')
             ->assertJsonPath('client_records.0.birthday', '1990-01-01');
     }
+
+    // docs/adr.md ADR-083 — bulk import. The frontend normalizes CSV rows and
+    // previews before submitting; the endpoint re-validates every row and
+    // re-derives duplicate classification against records the caller owns.
+
+    private function importPayload(array $records, string $mode = 'create_all'): array
+    {
+        return ['mode' => $mode, 'records' => $records];
+    }
+
+    public function test_import_create_all_inserts_every_row_as_owner(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->user($organization, 'agent');
+
+        $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'Ahmad', 'date' => '2026-08-23', 'ic_number' => '820101-10-1234', 'policy_status' => 'inforce'],
+            ['client_name' => 'Siti', 'date' => '2026-08-23', 'ic_number' => '830202-11-5678', 'monthly_sen' => 120000, 'payment_status' => 'done'],
+        ]))
+            ->assertOk()
+            ->assertJsonPath('created', 2)
+            ->assertJsonPath('updated', 0)
+            ->assertJsonPath('duplicates_skipped', 0)
+            ->assertJsonCount(0, 'skipped');
+
+        $rows = ClientRecord::query()->orderBy('client_name')->get();
+        $this->assertCount(2, $rows);
+        $this->assertTrue($rows->every(fn ($r) => $r->created_by === $agent->id));
+        $this->assertTrue($rows->every(fn ($r) => $r->organization_id === $organization->id));
+    }
+
+    public function test_import_skip_duplicates_keeps_existing_row(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->user($organization, 'agent');
+        $this->record($organization, $agent, ['client_name' => 'Existing', 'ic_number' => '820101-10-1234']);
+
+        $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'Existing', 'date' => '2026-08-23', 'ic_number' => '820101-10-1234'],
+            ['client_name' => 'Fresh', 'date' => '2026-08-23', 'ic_number' => '999999-99-9999'],
+        ], 'skip_duplicates'))
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('duplicates_skipped', 1);
+
+        $this->assertCount(2, ClientRecord::query()->get());
+    }
+
+    public function test_import_overwrite_updates_only_own_existing_record(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->user($organization, 'agent');
+        $existing = $this->record($organization, $agent, ['client_name' => 'Old Name', 'ic_number' => '820101-10-1234']);
+
+        $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'New Name', 'date' => '2026-08-23', 'ic_number' => '820101-10-1234', 'policy_status' => 'lapsed'],
+        ], 'overwrite'))
+            ->assertOk()
+            ->assertJsonPath('created', 0)
+            ->assertJsonPath('updated', 1)
+            ->assertJsonPath('duplicates_skipped', 0);
+
+        $this->assertCount(1, ClientRecord::query()->get());
+        $this->assertDatabaseHas('client_records', [
+            'id' => $existing->id,
+            'client_name' => 'New Name',
+            'policy_status' => 'lapsed',
+        ]);
+    }
+
+    public function test_import_leader_overwriting_agents_ic_creates_new_row_not_update(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->user($organization, 'leader');
+        $agent = $this->user($organization, 'agent');
+        $this->record($organization, $agent, ['client_name' => 'Agent Owns This', 'ic_number' => '820101-10-1234']);
+
+        // Same IC, but the row is owned by the agent — the leader must NOT
+        // overwrite it (ADR-077 #2 ownership rule, same bar as update()'s 403).
+        $this->actingAs($leader)->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'Leader Duplicate', 'date' => '2026-08-23', 'ic_number' => '820101-10-1234'],
+        ], 'overwrite'))
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('updated', 0)
+            ->assertJsonPath('duplicates_skipped', 0);
+
+        $this->assertCount(2, ClientRecord::query()->get());
+        $this->assertDatabaseHas('client_records', ['client_name' => 'Leader Duplicate']);
+        $this->assertDatabaseHas('client_records', ['client_name' => 'Agent Owns This']);
+    }
+
+    public function test_import_skips_invalid_rows_and_reports_reasons(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->user($organization, 'agent');
+
+        $response = $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'Valid One', 'date' => '2026-08-23'],
+            ['client_name' => 'Bad Enum', 'date' => '2026-08-23', 'policy_status' => 'paid_off'],
+            ['date' => '2026-08-23'],
+            ['client_name' => 'Bad Date', 'date' => 'not-a-date'],
+        ]))
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonCount(3, 'skipped');
+
+        $this->assertCount(1, ClientRecord::query()->get());
+        $this->assertEquals([2, 3, 4], array_column($response->json('skipped'), 'row'));
+    }
+
+    public function test_import_validates_mode_and_record_limit(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->user($organization, 'agent');
+
+        $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload([], 'create_all'))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('records');
+
+        $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'X', 'date' => '2026-08-23'],
+        ], 'rewrite_everything'))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('mode');
+
+        $many = array_map(fn () => ['client_name' => 'X', 'date' => '2026-08-23'], range(1, 501));
+        $this->actingAs($agent)->postJson('/api/client-records/import', $this->importPayload($many))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('records');
+    }
+
+    public function test_import_requires_authentication(): void
+    {
+        $this->postJson('/api/client-records/import', $this->importPayload([
+            ['client_name' => 'X', 'date' => '2026-08-23'],
+        ]))->assertUnauthorized();
+    }
 }

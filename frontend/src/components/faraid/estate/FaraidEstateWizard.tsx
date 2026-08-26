@@ -23,6 +23,7 @@ import {
   FaraidAssetStatus,
   FaraidAssetType,
   FaraidCalculationResult,
+  FaraidCaseHeirRow,
   FaraidConsentStatus,
   FaraidDeceasedGender,
   FaraidDraftUpdateInput,
@@ -118,6 +119,10 @@ export default function FaraidEstateWizard() {
 
   const [result, setResult] = useState<FaraidCalculationResult | null>(null);
   const [netEstateStatus, setNetEstateStatus] = useState<"unresolved" | "final" | null>(null);
+  // docs/adr.md ADR-063 — lock returns the persisted case with heir rows;
+  // passing them to FaraidResultView splits quick-mode grouped results per
+  // individual here exactly like the case-detail view does.
+  const [caseHeirs, setCaseHeirs] = useState<FaraidCaseHeirRow[] | undefined>(undefined);
 
   function setHeirCount(type: FaraidHeirType, count: number) {
     setHeirCounts((prev) => ({ ...prev, [type]: Math.max(0, count) }));
@@ -208,6 +213,7 @@ export default function FaraidEstateWizard() {
       const response = await lockFaraidCase(caseId);
       setResult(response.result);
       setNetEstateStatus(response.faraid_case.net_estate_status);
+      setCaseHeirs(response.faraid_case.heirs);
       setStep(5);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tidak dapat mengunci kes ini.");
@@ -555,7 +561,7 @@ export default function FaraidEstateWizard() {
               : "Kes ini telah dikunci dan disimpan di bawah Cases."
           }
         >
-          <FaraidResultView result={result} netEstateStatus={netEstateStatus ?? undefined} deceasedGender={deceasedGender} />
+          <FaraidResultView result={result} netEstateStatus={netEstateStatus ?? undefined} deceasedGender={deceasedGender} caseHeirs={caseHeirs} mode={mode} />
           <div className="mt-4">
             <button
               type="button"

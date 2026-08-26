@@ -2616,3 +2616,27 @@ export async function updateClientRecord(id: number, input: ClientRecordInput): 
 export async function deleteClientRecord(id: number): Promise<void> {
   await leaderFetch<void>(`/api/client-records/${id}`, { method: "DELETE" });
 }
+
+// docs/adr.md ADR-083 — bulk CSV import. The frontend normalizes + previews
+// rows locally (src/lib/clientImport/), then submits the final payload with a
+// duplicate-handling mode; the server re-validates every row and re-derives
+// duplicates against records the caller owns.
+export type ClientRecordImportMode = "create_all" | "skip_duplicates" | "overwrite";
+
+export type ClientRecordImportResult = {
+  created: number;
+  updated: number;
+  duplicates_skipped: number;
+  skipped: { row: number; reason: string }[];
+};
+
+export async function importClientRecords(
+  records: ClientRecordInput[],
+  mode: ClientRecordImportMode
+): Promise<ClientRecordImportResult> {
+  const data = await leaderFetch<ClientRecordImportResult>("/api/client-records/import", {
+    method: "POST",
+    body: JSON.stringify({ mode, records }),
+  });
+  return data;
+}
