@@ -15,6 +15,7 @@ import {
   FARAID_HEIR_TYPES,
   FaraidCalculateInput,
   FaraidCalculationResult,
+  FaraidCaseHeirRow,
   FaraidDeceasedGender,
   FaraidHeirImpedimentInput,
   FaraidHeirType,
@@ -43,6 +44,12 @@ export default function FaraidCalculatorForm() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<FaraidCalculationResult | null>(null);
   const [caseNumber, setCaseNumber] = useState<string | null>(null);
+  // docs/adr.md ADR-063 — the calculate response carries the persisted
+  // case (with heir rows + mode); passing them to FaraidResultView lets the
+  // quick-mode grouped result (e.g. 3 sons sharing one row) split per
+  // individual here exactly like the case-detail view does.
+  const [caseHeirs, setCaseHeirs] = useState<FaraidCaseHeirRow[] | undefined>(undefined);
+  const [caseMode, setCaseMode] = useState<"quick" | "named" | undefined>(undefined);
 
   function setCount(type: FaraidHeirType, count: number) {
     setHeirCounts((prev) => ({ ...prev, [type]: Math.max(0, count) }));
@@ -57,6 +64,8 @@ export default function FaraidCalculatorForm() {
     setNetEstateRm("");
     setResult(null);
     setCaseNumber(null);
+    setCaseHeirs(undefined);
+    setCaseMode(undefined);
     setError(null);
   }
 
@@ -109,6 +118,8 @@ export default function FaraidCalculatorForm() {
       const response = await calculateFaraidCase(payload);
       setResult(response.result);
       setCaseNumber(response.case.case_number);
+      setCaseHeirs(response.case.heirs);
+      setCaseMode(response.case.mode);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tidak dapat mengira faraid buat masa ini.");
     } finally {
@@ -214,7 +225,7 @@ export default function FaraidCalculatorForm() {
           title={`Keputusan${caseNumber ? ` — ${caseNumber}` : ""}`}
           desc={caseNumber ? "Kes ini telah disimpan di bawah Cases." : undefined}
         >
-          <FaraidResultView result={result} deceasedGender={deceasedGender} />
+          <FaraidResultView result={result} deceasedGender={deceasedGender} caseHeirs={caseHeirs} mode={caseMode} />
           {caseNumber && (
             <div className="mt-4">
               <button

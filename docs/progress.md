@@ -2,7 +2,24 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-26, follow-up #56: ADR-082 (Knowledge Assistant conversation memory + retrieval query condensation) built + real-browser QA'd on `feat/adr-082-conversation-memory`. Not yet merged/deployed.**
+## Status: **2026-08-26, follow-up #57: Client Tracker CSV import (ADR-083) + fix per-individual Faraid display di New Calculation. Satu branch `feat/faraid-result-consistency-client-import`. Belum merge/deploy.**
+
+Founder minta bundle beberapa fix dalam satu branch. Dua kerja disiapkan:
+
+### Fix #1 — Faraid result view konsisten (bug tercicir commit `072d1f8`)
+Commit `072d1f8` (ADR-063) tambah `splitHeirsForDisplay()` (per-individual display untuk quick-mode grouped: 3 anak lelaki → 3 baris `#1/#2/#3`) tetapi cuma wire ke `FaraidCaseDetailClient`. Dua call site lain tertinggal → **New Calculation papar grouped, History papar split untuk kes yang sama** (betul-betul simptom yang founder laporkan). Fix: pass `caseHeirs` + `mode` ke `FaraidResultView` di `FaraidCalculatorForm.tsx` (state baharu, diisi dari `response.case` dalam `handleSubmit`, clear dalam `reset()`) dan `FaraidEstateWizard.tsx` (state `caseHeirs` diisi dari `response.faraid_case.heirs` dalam `handleLock`, pass `mode` dari state sedia ada). Verified browser live: New Calculation 3 Anak Lelaki kini papar 3 baris 1/3 (`#1/#2/#3`) dalam senarai DAN pokok keluarga — konsisten dengan History.
+
+### Fix #2 — Client Tracker CSV import (ADR-083, `docs/adr.md`)
+Agent boleh import dataset client dari CSV dan bukannya isi manual. Reka bentuk penuh (3 keputusan founder via AskUserQuestion): **CSV sahaja**, **invalid row = skip + laporan jelas**, **duplicate = preview + pilihan mode (create all / skip / overwrite)**.
+
+- **Frontend parsing + mapping** (`frontend/src/lib/clientImport/`): `csv.ts` (parser hand-rolled ~60 baris — quotes/escape/newline-dalam-quotes, UTF-8 BOM, fallback `windows-1252`, auto-delimiter koma/semicolon/tab, zero dependency), `fields.ts` (registry 17 field, alias BM/EN per field — pairing ikut NAMA header bukan posisi; unknown header → "Ignore" default, manual override via dropdown; normalizer per field: `"RM 1,200.50"`→`120050`, tarikh `15/03/2025`/Excel-serial→`Y-m-d`, enum BM/EN "Aktif"→`inforce`, yes/no→boolean), `classify.ts` (klasifikasi row `new`/`duplicate`/`exists_elsewhere`/`error` + `applyMode()` untuk 3 mode; duplicate = padan IC dengan rekod yang caller boleh update ATAU ulang dalam-file; overwrite = last-wins dalam-file).
+- **Backend** (`ClientRecordController::import()`, route `POST /api/client-records/import`, bare group): refactor `validated()` → `rules()` + `validated()` (tak ubah tingkah laku store/update, disahkan suite), `Validator` per-row guna rules sama, transaction, max 500 row, row invalid diskip + dilapor (tak block), response `{created, updated, duplicates_skipped, skipped}`. Overwrite skop = rekod milik caller sahaja (ADR-077 #2 terpelihara — leader tak boleh timpa rekod agent; server re-derive, jangan percaya client).
+- **UI** (`ClientImportModal.tsx` + butang Import di toolbar): modal 2 fasa — petakan header (jadual Sheet Column | Example | dropdown field, auto-match) → preview (ringkasan new/duplicate/exists-elsewhere/errors + senarai duplikat + senarai error + radio 3 mode) → skrin keputusan. English sahaja (keputusan founder — language sync di luar skop). `importClientRecords()` dalam `rest.ts`.
+- **Verified**: 966/966 backend tests (6 test baharu import: create_all bulk, skip, overwrite, leader-tak-boleh-overwrite-agent, invalid-row skip+report, mode/limit/401). `tsc --noEmit`/`npm run lint`/`npm run build` clean. Logic parser/classify disahkan via throwaway `tsx` script 45 assertion (dipadam). Browser QA live (agent.ali, real Postgres): import CSV BM+EN header campur order (`Nama Pelanggan`, `IC`, `Premium Bulanan`, `Status`, `Tarikh`, `Komentar`-unknown) — auto-map betul semua, `Komentar`→Ignore; preview 2 new/1 duplicate/1 error tepat; **skip_duplicates** → 2 created, Siti duplicate diskip, Fatimah error-date diskip; **overwrite** → 3 updated (Siti dapat `policy_status=inforce` dari "Aktif" — disahkan DB); **create_all** → 3 created (duplikat jadi row baru). Zero console errors. Data QA dibersihkan (6 client_records + 1 faraid case FRD-00011 dipadam via tinker).
+
+**Next**: founder local click-through, commit + push + open PR (bundle 2 fix), CI, merge. Tiada item tertangguh baru.
+
+
 
 ADR-082 was locked in the previous session (chat-based grilling, `docs/adr.md`, committed on `docs/adr-082-knowledge-assistant-memory`). This session built it, on a new branch (`feat/adr-082-conversation-memory`) branched from that docs commit.
 

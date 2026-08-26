@@ -13,6 +13,7 @@ import Select from "@/components/form/Select";
 import Radio from "@/components/form/input/Radio";
 import IconActionButton from "@/components/common/IconActionButton";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import ClientImportModal from "./ClientImportModal";
 import { EyeIcon, PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import {
   ApiError,
@@ -194,6 +195,7 @@ export default function ClientTrackerManager() {
   const [isSaving, setIsSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ClientRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   // docs/adr.md ADR-077 #2 — a row is editable only by its owner (agent's own
   // record, or a leader's own record). A leader viewing an agent's record
@@ -313,6 +315,9 @@ export default function ClientTrackerManager() {
           ))}
         </select>
         <div className="ml-auto flex items-center gap-3">
+          <Button size="sm" variant="outline" onClick={() => setShowImport(true)}>
+            Import
+          </Button>
           <Button size="sm" startIcon={<PlusIcon />} onClick={openCreateModal}>
             Add Client
           </Button>
@@ -823,6 +828,15 @@ export default function ClientTrackerManager() {
         isConfirming={isDeleting}
         onConfirm={handleDelete}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      {/* Bulk CSV import (docs/adr.md ADR-083). */}
+      <ClientImportModal
+        isOpen={showImport}
+        onClose={() => setShowImport(false)}
+        onImported={() => {
+          refetch();
+        }}
       />
     </div>
   );
