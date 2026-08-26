@@ -11,6 +11,7 @@ import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 import { disambiguationIntroReply, insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
+import { condenseRetrievalQuery, fetchChatHistory, historyToModelMessages, HistoryPair } from "@/lib/chat/memory";
 
 // docs/adr.md ADR-081 — exported for src/lib/chat/followUps.ts's route, which
 // needs the same org-language lookup and shouldn't re-derive it.
@@ -281,11 +282,20 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // array, shared by the normal sufficient path and the "agent picked a
   // disambiguation option" path below (ADR-080 #3) so the persistence/
   // usage-log after() blocks aren't duplicated between them.
-  const streamAnswer = async (chunksToUse: RetrievedChunk[], credentials: LlmCredentials, orgLanguage: string) => {
+  const streamAnswer = async (
+    chunksToUse: RetrievedChunk[],
+    credentials: LlmCredentials,
+    orgLanguage: string,
+    // docs/adr.md ADR-082 #1 — last N `answered` pairs (ADR-082 #2/#3),
+    // empty on a conversation's first turn. Shared by both the normal
+    // sufficient path and the selectedChunk disambiguation-pick path
+    // (ADR-080 #3), same as chunksToUse already is.
+    history: HistoryPair[]
+  ) => {
     const result = streamText({
       model: completionModel(credentials.deepseek_api_key ?? undefined),
       system: buildSystemPrompt(chunksToUse, orgLanguage),
-      prompt: body.message,
+      messages: [...historyToModelMessages(history), { role: "user", content: body.message }],
     });
 
     after(async () => {
@@ -394,7 +404,11 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     }
 
     const credentials = await getLlmCredentials(request);
-    return streamAnswer([selectedChunk], credentials, orgLanguage);
+    // docs/adr.md ADR-082 #1 — this is still a real generation call within
+    // Knowledge Assistant chat, so it gets memory too; no condensation here
+    // (there's no /api/retrieve call on this branch to condense a query for).
+    const history = await fetchChatHistory(request, conversationId);
+    return streamAnswer([selectedChunk], credentials, orgLanguage, history);
   }
 
   const gatekeeperResult = runGatekeeper(body.message);
@@ -405,10 +419,18 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     return respondInstantly(gatekeeperResult.message, "canned", [], chatUsageStatus);
   }
 
+  // docs/adr.md ADR-082 #1/#4/#10 — fetched here (first point past the
+  // zero-cost gatekeeper exits) so the SAME credentials + history fetch
+  // serve both the condensation call below and, further down, chunk_labels/
+  // the disambiguation/insufficient replies/the final streamed answer.
+  const credentials = await getLlmCredentials(request);
+  const history = await fetchChatHistory(request, conversationId);
+  const retrievalQuery = await condenseRetrievalQuery(history, body.message, credentials.deepseek_api_key ?? undefined);
+
   const retrieveRes = await backendFetch(request, "/api/retrieve", {
     method: "POST",
     body: JSON.stringify({
-      query: body.message,
+      query: retrievalQuery,
     }),
   });
   if (!retrieveRes.ok) throw new ChatError("Retrieval failed.", retrieveRes.status);
@@ -443,10 +465,16 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // is the first point past the zero-cost gatekeeper/gatekeeper_match exits;
   // reused below for chunk_labels, the disambiguation/insufficient replies,
   // and the final streamed answer, so it's only ever fetched once per turn.
+  // credentials/history were already fetched above for the condensation
+  // step (docs/adr.md ADR-082 #4/#10) — not re-fetched here.
   const orgLanguage = await getOrgLanguage(request);
-  const credentials = await getLlmCredentials(request);
   const reRankResult = await reRankChunks(
-    body.message,
+    // docs/adr.md ADR-082 follow-up — the condensed, standalone query
+    // (identical to raw body.message on turn 1 / any standalone question),
+    // so the re-ranker's judgment and chunk_labels are grounded in the same
+    // resolved question retrieval actually searched for, not a dangling
+    // pronoun the chunks were never selected against.
+    retrievalQuery,
     retrieval.chunks.map((chunk, i) => ({
       index: i,
       content: chunk.content,
@@ -538,5 +566,5 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // are used for answer generation and recorded as message_sources.
   const relevantChunks = reRankResult.relevant_chunk_indices.map((i) => retrieval.chunks[i]);
 
-  return streamAnswer(relevantChunks, credentials, orgLanguage);
+  return streamAnswer(relevantChunks, credentials, orgLanguage, history);
 }

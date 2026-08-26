@@ -41,6 +41,47 @@ class MessageController extends Controller
         return response()->json(['message' => $message], 201);
     }
 
+    /**
+     * docs/adr.md ADR-082 #1/#3 — conversation memory for the Knowledge
+     * Assistant: the last `limit` (question, answer) pairs whose assistant
+     * row is `response_status='answered'`, oldest-first (ready to prepend
+     * as-is before the current turn in completion.ts's `messages` array).
+     * Every other response_status (canned/blocked/insufficient/
+     * disambiguation/etc., ADR-082 #3) is excluded — a zero-cost canned
+     * reply isn't a real conversational turn and would mislead the model's
+     * tone/context. The question for each answer is simply the nearest
+     * preceding role='agent' row (ADR-023 #7's write-ahead pattern always
+     * writes agent-then-assistant in strict sequence, never interleaved
+     * with another conversation's rows) — no explicit question_message_id
+     * link exists or is needed.
+     */
+    public function history(Request $request, Conversation $conversation)
+    {
+        abort_if($conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        $data = $request->validate(['limit' => ['sometimes', 'integer', 'min:1', 'max:20']]);
+        $limit = $data['limit'] ?? 3;
+
+        $answers = $conversation->messages()
+            ->where('role', 'assistant')
+            ->where('response_status', 'answered')
+            ->orderByDesc('created_at')
+            ->limit($limit)
+            ->get(['id', 'content']);
+
+        $pairs = $answers->reverse()->values()->map(function (Message $answer) use ($conversation) {
+            $question = $conversation->messages()
+                ->where('role', 'agent')
+                ->where('id', '<', $answer->id)
+                ->orderByDesc('id')
+                ->first(['content']);
+
+            return ['question' => $question?->content, 'answer' => $answer->content];
+        })->filter(fn (array $pair) => $pair['question'] !== null)->values();
+
+        return response()->json(['pairs' => $pairs]);
+    }
+
     public function update(Request $request, Message $message)
     {
         abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');

@@ -251,6 +251,62 @@ class ConversationAndMessageTest extends TestCase
             ->assertJson(['updated' => false]);
     }
 
+    // docs/adr.md ADR-082 #1/#3 — conversation-memory history: only
+    // response_status='answered' pairs come back, oldest-first, windowed.
+    public function test_history_returns_only_answered_pairs_oldest_first_within_the_window(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+
+        // Turn 1 — answered.
+        Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'agent', 'content' => 'Q1']);
+        Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => 'A1', 'response_status' => 'answered']);
+
+        // Turn 2 — insufficient, must be excluded even though it's role=assistant.
+        Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'agent', 'content' => 'Q2']);
+        Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => null, 'response_status' => 'insufficient']);
+
+        // Turn 3 — answered.
+        Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'agent', 'content' => 'Q3']);
+        Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => 'A3', 'response_status' => 'answered']);
+
+        $response = $this->actingAs($agent)->getJson("/api/conversations/{$conversation->id}/messages/history?limit=3")->assertOk();
+
+        $pairs = $response->json('pairs');
+        $this->assertCount(2, $pairs);
+        $this->assertSame(['question' => 'Q1', 'answer' => 'A1'], $pairs[0]);
+        $this->assertSame(['question' => 'Q3', 'answer' => 'A3'], $pairs[1]);
+    }
+
+    public function test_history_respects_the_limit_and_keeps_only_the_most_recent_pairs(): void
+    {
+        $organization = Organization::factory()->create();
+        $agent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $agent->id]);
+
+        foreach (['Q1' => 'A1', 'Q2' => 'A2', 'Q3' => 'A3'] as $question => $answer) {
+            Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'agent', 'content' => $question]);
+            Message::factory()->create(['organization_id' => $organization->id, 'conversation_id' => $conversation->id, 'role' => 'assistant', 'content' => $answer, 'response_status' => 'answered']);
+        }
+
+        $response = $this->actingAs($agent)->getJson("/api/conversations/{$conversation->id}/messages/history?limit=1")->assertOk();
+
+        $pairs = $response->json('pairs');
+        $this->assertCount(1, $pairs);
+        $this->assertSame(['question' => 'Q3', 'answer' => 'A3'], $pairs[0]);
+    }
+
+    public function test_agent_cannot_read_history_of_another_agents_conversation(): void
+    {
+        $organization = Organization::factory()->create();
+        $ownerAgent = $this->agent($organization);
+        $otherAgent = $this->agent($organization);
+        $conversation = Conversation::factory()->create(['organization_id' => $organization->id, 'agent_id' => $ownerAgent->id]);
+
+        $this->actingAs($otherAgent)->getJson("/api/conversations/{$conversation->id}/messages/history")->assertForbidden();
+    }
+
     public function test_agent_cannot_record_a_selection_on_another_agents_message(): void
     {
         $organization = Organization::factory()->create();

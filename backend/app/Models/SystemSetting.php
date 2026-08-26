@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable([
     'organization_id', 'compliance_reminder_text', 'unanswered_similarity_threshold',
     'quick_start_prompts', 'welcome_message', 'fallback_message', 'enabled_languages',
+    'chat_memory_turn_window',
 ])]
 class SystemSetting extends Model
 {
