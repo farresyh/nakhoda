@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\RecordingAnalysis;
-use App\Services\DeepInfraTranscriptionService;
+use App\Services\OpenAiTranscriptionService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * docs/adr.md ADR-040 #6/#7/#9, provider per ADR-042 — fetches the uploaded
- * audio from R2, splits and transcribes it (DeepInfraTranscriptionService), stitches the transcript,
+ * docs/adr.md ADR-040 #6/#7/#9, provider per ADR-084 — fetches the uploaded
+ * audio from R2, splits and transcribes it (OpenAiTranscriptionService), stitches the transcript,
  * then lands on ready_for_review for the agent to check before analysis runs
  * (never auto-advances to analyzing — that's a separate agent-triggered step,
  * Slice 4). The R2 object is deleted once transcription succeeds OR once
@@ -34,7 +34,7 @@ class TranscribeRecordingAnalysis implements ShouldQueue
 
     public function __construct(private readonly RecordingAnalysis $recordingAnalysis) {}
 
-    public function handle(DeepInfraTranscriptionService $transcription): void
+    public function handle(OpenAiTranscriptionService $transcription): void
     {
         $recording = $this->recordingAnalysis;
         $recording->update(['status' => 'transcribing']);

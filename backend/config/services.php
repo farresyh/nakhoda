@@ -19,9 +19,14 @@ return [
     ],
 
     // Embeddings only (docs/adr.md ADR-004/ADR-006) — LLM completion is
-    // called from frontend/, never from here.
+    // called from frontend/, never from here. `transcribe_key` (ADR-084) is
+    // the platform's own OpenAI key for long-recording transcription
+    // (OpenAiTranscriptionService, gpt-transcribe) — deliberately a separate
+    // key from `key` for cost-tracking isolation, same reasoning as
+    // frontend's OPENAI_ROLEPLAY_API_KEY split (ADR-027).
     'openai' => [
         'key' => env('OPENAI_API_KEY'),
+        'transcribe_key' => env('OPENAI_TRANSCRIBE_API_KEY'),
     ],
 
     // docs/adr.md ADR-040 #2/#6 — long-recording transcription only

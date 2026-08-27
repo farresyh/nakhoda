@@ -11,6 +11,12 @@ use RuntimeException;
 use Throwable;
 
 /**
+ * DORMANT FALLBACK as of docs/adr.md ADR-084 — the long-recording path now
+ * runs on OpenAiTranscriptionService (gpt-transcribe). This class is wired to
+ * no caller but kept intact and tested: revert = swap the type hint in
+ * TranscribeRecordingAnalysis::handle() back to this. Everything below
+ * describes the DeepInfra behaviour it still implements.
+ *
  * docs/adr.md ADR-042 — supersedes ADR-040 #2/#6's Groq pick (PAYG blocked,
  * enterprise-contact-only as of 2026-08). Same chunking strategy, different
  * host and — per ADR-063 — the FULL whisper-large-v3 model (not turbo): the
