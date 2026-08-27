@@ -482,8 +482,8 @@ Environment tab, never committed)
 | `MAIL_FROM_ADDRESS` | `accounts@appnakhoda.com` (ADR-065 #4) |
 | `DEEPSEEK_API_KEY` | Platform completion key (ADR-006) |
 | `OPENAI_API_KEY` | Embeddings |
-| `GROQ_API_KEY` | Long-recording transcription (ADR-040 #2) |
-| `DEEPINFRA_API_KEY` | Not wired into code yet — leave blank unless that migration happened by deploy time |
+| `OPENAI_TRANSCRIBE_API_KEY` | **Long-recording transcription — "Analyze a Recording" (ADR-084, OpenAI `gpt-transcribe`, `OpenAiTranscriptionService`).** Required — the feature 503s without it. Can be the same OpenAI account as `OPENAI_API_KEY`; separate var purely for cost-tracking isolation. Supersedes `DEEPINFRA_API_KEY` for this path (2026-08-27). |
+| `GROQ_API_KEY` / `DEEPINFRA_API_KEY` | **Dead/dormant** — the previous transcription providers (ADR-040 #2 / ADR-042 / ADR-062), kept as a documented fallback. `DeepInfraTranscriptionService` is still one type-hint away in the job. Not read by any current code path; leave the existing values in place. |
 | `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`/`R2_BUCKET`/`R2_ENDPOINT` | From 3.4 |
 | `INTERNAL_API_SECRET` | Generate with `php artisan tinker --execute="echo bin2hex(random_bytes(32));"` — **must exactly match** the frontend's `INTERNAL_API_SECRET` below, or BYOK routing silently fails closed to platform credentials (a BYOK org's completions would silently bill the platform's own key — this bit dev before, see `docs/progress.md` 2026-08-08) |
 | `SENTRY_LARAVEL_DSN` | `https://743b303b56c532f0ac2a71de8446b4f1@o4511270505545728.ingest.us.sentry.io/4511927028416512` (nakhoda-backend project — same DSN as local dev, safe to reuse, Sentry separates environments by tag not by DSN) |
@@ -502,8 +502,8 @@ Production scope)
 | `DEEPSEEK_API_KEY` | Same key as backend's (or a separate one — founder's call on cost-tracking granularity) |
 | `OPENAI_ROLEPLAY_API_KEY` | GPT-4o roleplay-turn only (ADR-027) — deliberately separate from any embeddings key |
 | `INTERNAL_API_SECRET` | **Must exactly match** backend's value above |
-| `DEEPINFRA_API_KEY` | Short-clip voice-to-text for the chat mic input (`frontend/src/lib/ai/transcription.ts`, provider per ADR-042). **Was missing entirely until 2026-08-19** — see the session note below the table. |
-| `GROQ_API_KEY` | **Dead/unused** — the code this documented (short-clip voice-to-text) moved to `DEEPINFRA_API_KEY` above per ADR-042 (2026-08-17), but this row and the actual Vercel var were never cleaned up. Left in place deliberately (founder's call, 2026-08-19) — harmless, not read by any current code path. Don't treat its presence as meaning Groq is still in use. |
+| `OPENAI_TRANSCRIBE_API_KEY` | **Short-clip voice-to-text for the chat mic input (`frontend/src/lib/ai/transcription.ts`, ADR-084, OpenAI `gpt-transcribe`).** Required — the mic input 503s ("Voice transcription isn't configured yet.") without it. Same key value can be used on backend + frontend; own var for cost-tracking isolation. A BYOK org uses its own `byok_openai_api_key_encrypted` instead, routed via `getLlmCredentials()`. |
+| `DEEPINFRA_API_KEY` / `GROQ_API_KEY` | **Dead/dormant** — previous short-clip providers (ADR-042 / ADR-040). Kept as a git-revert fallback. Not read by any current code path; leave in place. `DEEPINFRA_API_KEY` was itself missing until 2026-08-19 — see the session note below; **the same "check every deployment target after a provider swap" lesson applies to `OPENAI_TRANSCRIBE_API_KEY` now**. |
 | `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` | `https://18af69f04f979debf9219833751b8f58@o4511270505545728.ingest.us.sentry.io/4511927035953152` (nakhoda-frontend project, both vars same DSN — server SDK and browser SDK read different var names) |
 
 **Real gap found and fixed (2026-08-19)**: while verifying §10's checklist,

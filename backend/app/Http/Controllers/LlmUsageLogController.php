@@ -17,9 +17,9 @@ use Illuminate\Validation\Rule;
  * secret leak, so the plain auth:sanctum bar every other agent/leader route
  * uses is proportionate here.
  *
- * transcription_long (DeepInfraTranscriptionService, Laravel-side queued
- * job) never calls this HTTP endpoint — it writes the row directly in PHP,
- * no round-trip needed since it's already in Laravel.
+ * transcription_long (OpenAiTranscriptionService, Laravel-side queued job)
+ * never calls this HTTP endpoint — it writes the row directly in PHP, no
+ * round-trip needed since it's already in Laravel.
  */
 class LlmUsageLogController extends Controller
 {

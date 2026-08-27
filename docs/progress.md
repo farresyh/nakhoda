@@ -2,7 +2,23 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-26, follow-up #57: Client Tracker CSV import (ADR-083) + fix per-individual Faraid display di New Calculation. Satu branch `feat/faraid-result-consistency-client-import`. Belum merge/deploy.**
+## Status: **2026-08-27, follow-up #58: Transcription provider swap DeepInfra whisper → OpenAI `gpt-transcribe` (ADR-084), kedua-dua path. Branch `feat/gpt-transcribe-swap`. Belum merge/deploy, belum live-QA.**
+
+Founder lapor transkripsi whisper DeepInfra tak tepat untuk loghat BM, rojak (BM+English), dan pertuturan slow. Keputusan (tiada gril — reversible, corak sama ADR-042): tukar terus kedua-dua path ke OpenAI `gpt-transcribe` (model STT disyorkan OpenAI, WER lebih baik + terima senarai bahasa untuk rojak), utamakan quality atas kos (~10x long-path, absolute masih <$0.50/rakaman 90-min), simpan DeepInfra sebagai fallback dorman. Reka bentuk penuh: `docs/adr.md` ADR-084.
+
+**Dibina:**
+- **Backend**: `app/Services/OpenAiTranscriptionService.php` baharu (endpoint `/v1/audio/transcriptions`, model `gpt-transcribe`, `languages[]` = semua `enabled_languages` bukan hanya bila-tepat-satu, chunk transcode ke MP3 mono 96kbps untuk limit keras 25MB OpenAI, usage dari `usage.seconds`). `TranscribeRecordingAnalysis` inject kelas baharu. `config/services.php` `openai.transcribe_key`, `config/llm-rates.php` `gpt-transcribe => 0.0045`. `DeepInfraTranscriptionService` ditanda DORMANT (kod tak diubah, test kekal hijau — revert = tukar satu type-hint).
+- **Frontend**: `src/lib/ai/transcription.ts` ditulis semula (OpenAI, `languages[]`, key `credentials.openai_api_key ?? process.env.OPENAI_TRANSCRIBE_API_KEY`). Tiada perubahan `getLlmCredentials`/`LlmCredentialsController`.
+- **Env baharu**: `OPENAI_TRANSCRIBE_API_KEY` — berasingan dari `OPENAI_API_KEY`/`OPENAI_ROLEPLAY_API_KEY` untuk isolasi cost-tracking (alasan ADR-027). BYOK guna `byok_openai_api_key_encrypted` sedia ada (satu key OpenAI per org). Ditambah ke `.env`/`.env.local` (kosong, founder isi) + kedua-dua `.env.example`.
+- **Tests**: `tests/Feature/OpenAiTranscriptionServiceTest.php` baharu (8 test). `DeepInfraTranscriptionServiceTest` kekal. **975/975 backend**, `tsc`/lint/`next build` clean.
+- **API contract verified live (2026-08-27)** — `curl` sebenar ke OpenAI (klip rojak BM+English, `say` Amira ms_MY): model `gpt-transcribe` sah, `languages[]` berulang diterima, respons bawa `usage.seconds`, webm/opus diterima, rojak code-switch bersih. Backend service disahkan end-to-end via tinker (org 1, ffmpeg + panggilan + `LlmUsageLog` betul). Short-path by construction + build. Founder dah isi `OPENAI_TRANSCRIBE_API_KEY` di `backend/.env` + `frontend/.env.local`.
+
+**Next / BELUM SIAP:**
+1. **A/B accuracy lawan rakaman agent SEBENAR** (bukan TTS) — loghat/slow speech, banding gpt-transcribe vs whisper. QA founder lepas deploy. Kalau tak cukup baik: Mesolitica (long-path) atau ElevenLabs Scribe v2.
+2. **Deploy**: `OPENAI_TRANSCRIBE_API_KEY` kena ditambah pada **Vercel (frontend)** — founder kata akan masukkan di **Forge (backend)** selepas deploy. Pelajaran follow-up #26 (Vercel terlepas key masa swap lepas). `deploy-runbook.md` §4.1/§4.2 dah dikemas kini.
+3. Founder review + push + PR + CI + merge.
+
+## Status (previous): **2026-08-26, follow-up #57: Client Tracker CSV import (ADR-083) + fix per-individual Faraid display di New Calculation. Satu branch `feat/faraid-result-consistency-client-import`. Belum merge/deploy.**
 
 Founder minta bundle beberapa fix dalam satu branch. Dua kerja disiapkan:
 

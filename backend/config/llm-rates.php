@@ -44,13 +44,18 @@ return [
 
     // USD per minute of audio.
     'duration_models' => [
-        // docs/adr.md ADR-042 #1 — short-clip path (frontend/src/lib/ai/
-        // transcription.ts).
+        // docs/adr.md ADR-084 — both transcription paths (long: backend
+        // OpenAiTranscriptionService; short: frontend/src/lib/ai/
+        // transcription.ts) now run on OpenAI gpt-transcribe. ~10x the old
+        // whisper-large-v3 rate, ~22x turbo — deliberate, quality over cost
+        // (still sub-$0.50 for a 90-minute recording).
+        'gpt-transcribe' => 0.0045,
+        // docs/adr.md ADR-042 #1 — DeepInfra short-clip path, kept as a
+        // dormant fallback rate (see DeepInfraTranscriptionService).
         'whisper-large-v3-turbo' => 0.0002,
-        // docs/adr.md ADR-062 — long-recording path (backend
-        // DeepInfraTranscriptionService), full model not turbo, swapped
-        // deliberately for the hallucination fix — a materially different
-        // rate, don't collapse the two into one entry.
+        // docs/adr.md ADR-062 — DeepInfra long-recording path, dormant
+        // fallback. Full model not turbo — a materially different rate,
+        // don't collapse the two into one entry.
         'whisper-large-v3' => 0.00045,
     ],
 
