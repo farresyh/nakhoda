@@ -222,47 +222,105 @@ export default function EstateCostCalculator() {
             </p>
           </div>
 
-          {/* Butang Toggle Rujukan 6 Fasa (Dari PDF) */}
-          <button
-            type="button"
-            onClick={() => setShowPhaseDetails(!showPhaseDetails)}
-            className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white p-3 text-left text-theme-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
-          >
-            <span className="flex items-center gap-1.5">
-              <FileText size={14} className="text-brand-600 dark:text-brand-400" />
-              <span>Lihat Pecahan 6 Fasa Kos Tunai (Rujukan PDF)</span>
-            </span>
-            {showPhaseDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
+          {/* Butang Toggle & Info Rujukan 6 Fasa */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowPhaseDetails(!showPhaseDetails)}
+                className="flex flex-1 items-center justify-between rounded-lg border border-gray-200 bg-white p-3 text-left text-theme-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
+              >
+                <span className="flex items-center gap-1.5">
+                  <FileText size={14} className="text-brand-600 dark:text-brand-400" />
+                  <span>Pecahan 6 Fasa Kos Tunai Pusaka</span>
+                </span>
+                {showPhaseDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
 
-          {/* Accordion 6 Fasa Kos Pusaka */}
-          {showPhaseDetails && (
-            <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 space-y-2.5 text-[11px] sm:text-theme-xs dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container-high/30">
-              <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
-                6 Fasa Kos Tunai (Cash-Out) Pentadbiran Pusaka:
-              </div>
-              <div className="space-y-2 text-gray-600 dark:text-obsidian-on-surface-variant">
-                <div className="border-l-2 border-brand-500 pl-2.5">
-                  <strong>Fasa 1 — Jenazah & Hospital:</strong> RM 3,000 – RM 15,000+
-                </div>
-                <div className="border-l-2 border-brand-500 pl-2.5">
-                  <strong>Fasa 2 — Sijil Faraid & Peguam Syarie:</strong> RM 100 – RM 10,000
-                </div>
-                <div className="border-l-2 border-brand-500 pl-2.5">
-                  <strong>Fasa 3 — Mahkamah Tinggi (LA, Bon Penjamin & Penilai):</strong> RM 13,000 – RM 76,000+
-                </div>
-                <div className="border-l-2 border-brand-500 pl-2.5">
-                  <strong>Fasa 4 — Pelunasan Cukai LHDN & Hutang:</strong> Wajib selesai sebelum agihan
-                </div>
-                <div className="border-l-2 border-brand-500 pl-2.5">
-                  <strong>Fasa 5 — Pindah Milik Aset (Tanah, SSM, CDS, JPJ):</strong> RM 5,000 – RM 17,000
-                </div>
-                <div className="border-l-2 border-brand-500 pl-2.5">
-                  <strong>Fasa 6 — Luar Jangka & Litigasi Saman:</strong> RM 35,000 – RM 120,000+
-                </div>
+              <div className="ml-1.5 shrink-0">
+                <FormulaInfo title="Objektif & Hujah Pitching 6 Fasa Kos Pusaka">
+                  <p>
+                    <strong>🎯 Kenapa Perlu Tunjuk 6 Fasa Ini Kepada Pelanggan?</strong>
+                  </p>
+                  <p>
+                    <strong>1. Harta Si Mati Dibekukan Serta-merta:</strong> Ramai pelanggan menyangka waris boleh guna duit dalam akaun bank si mati untuk urus pusaka. Realitinya, semua akaun dibekukan dan waris <strong>wajib sediakan wang tunai poket sendiri dahulu</strong> untuk melunaskan fasa 1 hingga 6.
+                  </p>
+                  <p>
+                    <strong>2. Justifikasi Kos Telus:</strong> Menerangkan secara terperinci punca kos pentadbiran boleh melonjak puluhan ribu ringgit (peguam sivil LA, bon penjamin, duti pejabat tanah, fi penilai, dan kos litigasi).
+                  </p>
+                  <p>
+                    <strong>3. Peranan Hibah Takaful Sebagai Pelincir:</strong> Di bawah Akta IFSA 2013, <strong>Hibah Takaful tidak dibekukan & tidak masuk pusaka</strong>. Pampasan tunai yang cair terus kepada penama (7–14 hari) menjadi dana penyelamat bagi melunaskan semua kos 6 fasa ini tanpa waris perlu berhutang.
+                  </p>
+                </FormulaInfo>
               </div>
             </div>
-          )}
+
+            {/* Accordion 6 Fasa Kos Pusaka (Kaya dengan fakta & penerangan) */}
+            {showPhaseDetails && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-3 text-[11px] sm:text-theme-xs dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container-high/30">
+                {/* Notice Box */}
+                <div className="rounded-lg bg-brand-50 p-2.5 text-brand-900 dark:bg-brand-500/10 dark:text-brand-300">
+                  💡 <strong>Fakta Penting:</strong> Semua kos di bawah adalah <strong>kos tunai (cash-out)</strong> yang mesti didahulukan oleh waris dari poket sendiri sebelum harta dan akaun si mati boleh dicairkan.
+                </div>
+
+                <div className="space-y-2.5 text-gray-600 dark:text-obsidian-on-surface-variant">
+                  <div className="border-l-2 border-brand-500 pl-2.5">
+                    <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                      Fasa 1 — Pengurusan Jenazah & Hospital: <span className="text-brand-600 dark:text-brand-400">RM 3,000 – RM 15,000+</span>
+                    </div>
+                    <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Meliputi kos bil hospital/ICU terakhir, pengurusan jenazah, kos pengebumian, tanah kubur, dan pengangkutan.
+                    </div>
+                  </div>
+
+                  <div className="border-l-2 border-brand-500 pl-2.5">
+                    <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                      Fasa 2 — Pengesahan Waris & Mahkamah Syariah: <span className="text-brand-600 dark:text-brand-400">RM 100 – RM 10,000</span>
+                    </div>
+                    <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Fi Sijil Faraid rasmi (RM100–RM300) dan kos Peguam Syarie (RM3k–RM10k) sekiranya terdapat pertikaian nasab, status perkahwinan, atau anak angkat.
+                    </div>
+                  </div>
+
+                  <div className="border-l-2 border-brand-500 pl-2.5">
+                    <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                      Fasa 3 — Mahkamah Tinggi Sivil: <span className="text-brand-600 dark:text-brand-400">RM 13,000 – RM 76,000+</span>
+                    </div>
+                    <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Fi Peguam Surat Kuasa Pentadbir / LA (RM10k–RM50k), kos bon pengecualian 2 orang penjamin (RM3k–RM8k), dan fi penilai hartanah bertauliah (0.25%–0.5%).
+                    </div>
+                  </div>
+
+                  <div className="border-l-2 border-brand-500 pl-2.5">
+                    <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                      Fasa 4 — Pelunasan Cukai LHDN & Hutang Bank: <span className="text-warning-600 dark:text-orange-400">Wajib Dilunaskan</span>
+                    </div>
+                    <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Taksiran tunggakan cukai pendapatan si mati dan baki pinjaman rumah/peribadi tanpa perlindungan MRTT/MLTT wajib diselesaikan sebelum pelepasan surat kuasa dikeluarkan.
+                    </div>
+                  </div>
+
+                  <div className="border-l-2 border-brand-500 pl-2.5">
+                    <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                      Fasa 5 — Pindah Milik Aset Kepada Waris: <span className="text-brand-600 dark:text-brand-400">RM 5,000 – RM 17,000</span>
+                    </div>
+                    <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Duti setem pindah milik kasih sayang di Pejabat Tanah (RM3k–RM10k/unit), fi CoSec & SSM saham Sdn Bhd (RM1.5k–RM5k), pemindahan akaun CDS saham (RM200–RM1k), dan tukar nama JPJ kenderaan.
+                    </div>
+                  </div>
+
+                  <div className="border-l-2 border-brand-500 pl-2.5">
+                    <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                      Fasa 6 — Luar Jangka & Risiko Litigasi: <span className="text-error-600 dark:text-error-400">RM 35,000 – RM 120,000+</span>
+                    </div>
+                    <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Kos penyelenggaraan & cukai pintu harta terbiar bertahun-tahun (RM5k–RM20k) dan kos peguam litigasi jika waris saling menyaman atas dakwaan salah guna kuasa pentadbir (RM30k–RM100k+).
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
