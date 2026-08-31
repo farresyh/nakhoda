@@ -2,7 +2,19 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-31, follow-up #62: Penyelarasan Real-Time Reactive bagi CashValue, Hibah, dan FamilySurvival Calculator (/tools, ADR-046). Branch `feat/standardize-realtime-calculators`.**
+## Status: **2026-09-01, follow-up #63: Peningkatan Kualiti & UI Eksekutif Analyze a Recording (Sales Role-play, ADR-085). Branch `feat/enhanced-recording-analysis-pipeline`.**
+
+Rombakan menyeluruh enjin analisis rakaman jualan sebenar (45–60 minit) daripada model prompt tunggal kepada **Multi-Stage Processing Pipeline (GPT-4o)** bersama reka bentuk UI baharu eksekutif dan 100% responsif mudah alih.
+
+**Dibina:**
+- **`recordingAnalysis.ts`**:
+  - **Stage 1 (Pre-Pass)**: Pemisahan dialog `[Ejen]` vs `[Klien]` secara automatik dan penapisan borak santai prospek kepada objek `client_profile` (Latar Belakang, Keperluan Utama, Bajet Komitmen, Hasil Sesi) dengan fallback selamat ("Tidak dinyatakan dalam rakaman").
+  - **Stage 2 (Coaching Deep-Pass)**: Penilaian perbualan berstruktur mengikut 4 tiang teras jualan (`DEFAULT_SALES_METHODOLOGY`: Discovery, Presentation, Objection Handling, Closing) bersama penghasilan 3–6 momen bimbingan berstruktur (Trigger Klien ➔ Ayat Ejen ➔ Isu ➔ Skrip Percakapan Sebenar).
+- **`RecordingAnalysisController.php`**: Menerima transkrip berstruktur `[Ejen]` vs `[Klien]` untuk disimpan semula ke pangkalan data beserta metadata `pillar` dan `client_context`.
+- **`RecordingAnalysisDetailClient.tsx`**: Reka bentuk UI eksekutif baharu dengan Kad Profil Prospek di atas, Kad Skor & 4 Bar Prestasi Fasa Jualan, Kad Momen Interaktif dengan butang "Salin Skrip", dan transkrip berformat skrip dialog.
+- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10.9s).
+
+## Status (previous): **2026-08-31, follow-up #62: Penyelarasan Real-Time Reactive bagi CashValue, Hibah, dan FamilySurvival Calculator (/tools, ADR-046). PR #64 MERGED (`c7d03cf`), deployed.**
 
 Penyelarasan piawaian UX bagi 3 kalkulator JW Agency Suite (`CashValueCalculator.tsx`, `HibahCalculator.tsx`, dan `FamilySurvivalCalculator.tsx`) kepada mod 100% Real-Time Reactive (tanpa butang manual "Kira") selaras dengan tanda aras `GajiCalculator.tsx`, `TaxReliefCalculator.tsx`, dan `EstateCostCalculator.tsx`.
 
@@ -35,7 +47,7 @@ Founder lapor transkripsi whisper DeepInfra tak tepat untuk loghat BM, rojak (BM
 1. **A/B accuracy lawan rakaman agent SEBENAR** (bukan TTS) — loghat/slow speech, banding gpt-transcribe vs whisper simpan. Kalau tak cukup baik: Mesolitica (long-path) atau ElevenLabs Scribe v2. DeepInfra kekal dorman (revert = satu type-hint / `git revert`).
 2. Founder smoke-test live: mic button chat + "Analyze a Recording" upload di production.
 
-## Status (previous): **2026-08-26, follow-up #57: Client Tracker CSV import (ADR-083) + fix per-individual Faraid display di New Calculation. Satu branch `feat/faraid-result-consistency-client-import`. Belum merge/deploy.**
+## Status (previous): **2026-08-26, follow-up #57: Client Tracker CSV import (ADR-083) + fix per-individual Faraid display di New Calculation. PR #58 MERGED (`ace9823`), deployed.**
 
 Founder minta bundle beberapa fix dalam satu branch. Dua kerja disiapkan:
 
@@ -50,7 +62,7 @@ Agent boleh import dataset client dari CSV dan bukannya isi manual. Reka bentuk 
 - **UI** (`ClientImportModal.tsx` + butang Import di toolbar): modal 2 fasa — petakan header (jadual Sheet Column | Example | dropdown field, auto-match) → preview (ringkasan new/duplicate/exists-elsewhere/errors + senarai duplikat + senarai error + radio 3 mode) → skrin keputusan. English sahaja (keputusan founder — language sync di luar skop). `importClientRecords()` dalam `rest.ts`.
 - **Verified**: 966/966 backend tests (6 test baharu import: create_all bulk, skip, overwrite, leader-tak-boleh-overwrite-agent, invalid-row skip+report, mode/limit/401). `tsc --noEmit`/`npm run lint`/`npm run build` clean. Logic parser/classify disahkan via throwaway `tsx` script 45 assertion (dipadam). Browser QA live (agent.ali, real Postgres): import CSV BM+EN header campur order (`Nama Pelanggan`, `IC`, `Premium Bulanan`, `Status`, `Tarikh`, `Komentar`-unknown) — auto-map betul semua, `Komentar`→Ignore; preview 2 new/1 duplicate/1 error tepat; **skip_duplicates** → 2 created, Siti duplicate diskip, Fatimah error-date diskip; **overwrite** → 3 updated (Siti dapat `policy_status=inforce` dari "Aktif" — disahkan DB); **create_all** → 3 created (duplikat jadi row baru). Zero console errors. Data QA dibersihkan (6 client_records + 1 faraid case FRD-00011 dipadam via tinker).
 
-**Next**: founder local click-through, commit + push + open PR (bundle 2 fix), CI, merge. Tiada item tertangguh baru.
+**Merged + deployed**: PR #58 squash-merged (`ace9823`), CI hijau, live di production. Tiada item tertangguh baru.
 
 
 

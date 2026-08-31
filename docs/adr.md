@@ -2475,3 +2475,44 @@ Alternatif dipertimbang & ditolak (direkod supaya tak diulang tanya):
 - **Deploy**: `OPENAI_TRANSCRIBE_API_KEY` kena ditambah pada **kedua-dua** Forge (backend, long-path) DAN Vercel (frontend, short-path) sebelum feature berfungsi di production — pelajaran `progress.md` 2026-08-19 follow-up #26 (Vercel terlepas `DEEPINFRA_API_KEY` masa swap lepas): selepas swap provider, semak setiap deployment target. `docs/deploy-runbook.md` §4.2 kena dikemas kini.
 - **API contract verified live (2026-08-27)** — lihat Status di atas: `curl` sebenar mengesahkan model, `languages[]` berulang, `usage.seconds`, input webm/opus, auto-detect, rojak code-switch; backend service disahkan end-to-end via tinker. **Masih belum: A/B accuracy lawan whisper pada rakaman agent SEBENAR** (bukan TTS) untuk loghat/slow — kalau `gpt-transcribe` tak cukup baik di situ, calon seterusnya Mesolitica (long-path) atau Scribe v2. `whisper-large-v3`/turbo masih boleh dibanding sebab DeepInfra kekal dorman.
 - **ADR-040 kekal**: #1/#3/#5/#9/#10/#12/#16/#17 tak disentuh. ADR-042 #2-#7 (nota provider-comparison, amaran field `cost`) kekal sebagai rekod. ADR-062 #3 (timeout 600s) dikekalkan dalam `OpenAiTranscriptionService`; #4 (tiada preprocessing) kekal.
+
+---
+
+## ADR-085: Analyze a Recording — Multi-Stage Dialogue Structuring & Consultative Coaching Pipeline (supersedes ADR-040 #8 single-prompt analysis)
+
+**Status:** Accepted — dibina + verified (2026-09-01, 975/975 backend test, `tsc`/lint/`next build` 58/58 clean; lihat `docs/progress.md` follow-up #63).
+
+### Konteks
+
+Ciri "Analyze a Recording" (ADR-040) bertujuan membantu ejen dan leader mengulang kaji rakaman perbualan jualan sebenar dengan pelanggan (45–60 minit). Namun, rakaman dunia sebenar mengandungi borak santai/kisah lama pelanggan (~60–70% perbualan), perbualan bercampur aduk, dan dialek tempatan. Pendekatan asal ADR-040 #8 (satu panggilan `generateObject` tunggal ke atas seluruh teks transkrip mentah) menghadapi dua isu kritikal:
+1. **Tiada Pemisahan Dialog (*No Speaker Diarization*):** Transkrip OpenAI `gpt-transcribe` adalah blok teks bersambung tanpa label siapa yang bercakap. LLM kerap keliru membezakan ayat Ejen dan Klien.
+2. **Konteks Cair / Terbeban (*Attention Dilution*):** Teks sepanjang 1 jam menyebabkan model terbeban dan hanya mengulas *keyword* rawak atau memberi nasihat umum yang kurang tepat.
+
+Founder meminta penambahbaikan kualiti analisis (sasaran ketepatan >75%–85%) dengan reka bentuk UI yang moden, eksekutif, dan responsif pada peranti mudah alih (telefon/iPad).
+
+### Decision
+
+1. **Multi-Stage Processing Pipeline (GPT-4o)** menggantikan panggilan tunggal:
+   - **Stage 1 (Pre-Pass): Dialogue Structuring & Context Profiling** — Menukar teks mentah kepada format dialog berlabel `[Ejen]` dan `[Klien]`, serta mengekstrak objek `client_profile` (Latar Belakang, Keperluan Utama, Bajet/Komitmen, Hasil Sesi) daripada borak santai pelanggan.
+   - **Stage 2 (Coaching Deep-Pass): Consultative Sales Evaluation** — Menilai perbualan berstruktur mengikut 4 tiang teras jualan (`DEFAULT_SALES_METHODOLOGY`: Discovery, Presentation, Objection Handling, Closing), menghasilkan skor fasa (`pillar_scores`), rumusan eksekutif, dan 3–6 detik bimbingan jualan (`analysis_moments`).
+2. **Format Kad Momen Berstruktur (Before ➔ After Context):**
+   - Setiap momen merangkumi: `pillar`, `client_context` (pencetus klien), `quote` (ayat sebenar ejen), `score` (0-100), `issue` (kritikan metodologi), `suggestion` (strategi), `better_response_example` (skrip perbualan percakapan harian BM yang natural), dan `why` (rasional psikologi).
+3. **Penyimpanan Transkrip Berstruktur:** Transkrip yang telah diperkemas dengan label `[Ejen]` dan `[Klien]` disimpan semula ke pangkalan data supaya ejen dapat membaca semula dialog yang kemas.
+4. **Fallback Pintar Profil Klien:** Jika butiran umur/keluarga/bajet tidak dinyatakan dalam audio, sistem secara eksplisit menetapkan label *"Tidak dinyatakan dalam rakaman"* atau *"Anggaran"* untuk mengelakkan *hallucination*.
+5. **Reka Bentuk UI Eksekutif & 100% Mobile Responsive:**
+   - Kad Profil Prospek di bahagian atas.
+   - Kad Skor Keseluruhan & 4 Bar Prestasi Fasa Jualan.
+   - Kad Momen Interaktif lengkap dengan butang "Salin Skrip".
+   - Transkrip berformat skrip dialog dengan penggayaan visual berbeza untuk Ejen vs Klien.
+
+### Rationale
+
+- Pemisahan 2 peringkat menyelesaikan punca utama kekeliruan LLM: dengan melabel siapa bercakap terlebih dahulu, analisis bimbingan hanya menilai tindakan Ejen.
+- Menyaring borak santai menjadi *Client Profile* memberikan nilai tambah besar kepada leader/ejen untuk memahami prospek dalam 10 saat tanpa perlu mendengar audio 1 jam.
+- Skrip cadangan perkataan-demi-perkataan (*verbatim script*) memberi panduan konkrit yang boleh terus diamalkan ejen.
+
+### Consequence
+
+- **Backend**: `RecordingAnalysisController::storeAnalysis()` dikemas kini untuk menerima `transcript` berstruktur serta metadata `pillar` dan `client_context`. Tiada migration DB diperlukan (`analysis_moments` JSON & `transcript` TEXT sedia ada).
+- **Frontend**: `recordingAnalysis.ts` direka bentuk semula dengan multi-stage pipeline. `api/rest.ts` menampung jenis data baharu. `RecordingAnalysisDetailClient.tsx` dinaik taraf kepada UI eksekutif responsif.
+- **Tests**: 975/975 backend test lulus, `tsc --noEmit`, ESLint, dan `npm run build` (58/58 route) bersih.

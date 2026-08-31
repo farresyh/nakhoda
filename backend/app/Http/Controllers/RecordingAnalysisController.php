@@ -163,18 +163,25 @@ class RecordingAnalysisController extends Controller
             'analysis_moments.*.suggestion' => ['required_with:analysis_moments', 'string'],
             'analysis_moments.*.better_response_example' => ['required_with:analysis_moments', 'string'],
             'analysis_moments.*.why' => ['required_with:analysis_moments', 'string'],
+            'analysis_moments.*.pillar' => ['sometimes', 'nullable', 'string'],
+            'analysis_moments.*.client_context' => ['sometimes', 'nullable', 'string'],
+            'transcript' => ['sometimes', 'nullable', 'string'],
             'analysis_error' => ['required_without:analysis_summary', 'nullable', 'string'],
         ]);
 
         if (! empty($data['analysis_error'])) {
             $recordingAnalysis->update(['status' => 'ready_for_review', 'error_message' => $data['analysis_error']]);
         } else {
-            $recordingAnalysis->update([
+            $updateData = [
                 'status' => 'completed',
                 'analysis_summary' => $data['analysis_summary'],
                 'analysis_moments' => $data['analysis_moments'],
                 'error_message' => null,
-            ]);
+            ];
+            if (isset($data['transcript']) && ! empty($data['transcript'])) {
+                $updateData['transcript'] = $data['transcript'];
+            }
+            $recordingAnalysis->update($updateData);
         }
 
         return response()->json(['recording_analysis' => $recordingAnalysis->fresh()]);
