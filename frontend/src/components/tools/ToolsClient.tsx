@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import LifeFirstCalculator from "./calculators/LifeFirstCalculator";
 import GajiCalculator from "./calculators/GajiCalculator";
 import CashValueCalculator from "./calculators/CashValueCalculator";
+import TaxReliefCalculator from "./calculators/TaxReliefCalculator";
 import BscCalculator from "./calculators/BscCalculator";
 import HibahCalculator from "./calculators/HibahCalculator";
 import DameStrategyCalculator from "./calculators/DameStrategyCalculator";
@@ -23,6 +24,7 @@ const CATEGORIES: Category[] = [
       { key: "life_first", label: "Life First", Component: LifeFirstCalculator },
       { key: "gaji", label: "Gaji Calculator", Component: GajiCalculator },
       { key: "cash_value", label: "Cash Value Calculator", Component: CashValueCalculator },
+      { key: "tax_relief", label: "Pelepasan Cukai", Component: TaxReliefCalculator },
     ],
   },
   {
