@@ -2,7 +2,7 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-01, follow-up #63: Peningkatan Kualiti & UI Eksekutif Analyze a Recording (Sales Role-play, ADR-085). Branch `feat/enhanced-recording-analysis-pipeline`.**
+## Status: **2026-09-01, follow-up #63: Peningkatan Kualiti & UI Eksekutif Analyze a Recording (Sales Role-play, ADR-085). PR #65 MERGED (`e487025`), deployed.**
 
 Rombakan menyeluruh enjin analisis rakaman jualan sebenar (45–60 minit) daripada model prompt tunggal kepada **Multi-Stage Processing Pipeline (GPT-4o)** bersama reka bentuk UI baharu eksekutif dan 100% responsif mudah alih.
 
