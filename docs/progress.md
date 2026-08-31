@@ -2,13 +2,17 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-31, follow-up #61: Penambahan Pelepasan Asas Diri Individu (RM 9,000) ke dalam Tax Relief Calculator (/tools, ADR-046). Branch `feat/tax-relief-individual-relief`.**
+## Status: **2026-08-31, follow-up #62: Penyelarasan Real-Time Reactive bagi CashValue, Hibah, dan FamilySurvival Calculator (/tools, ADR-046). Branch `feat/standardize-realtime-calculators`.**
 
-Founder minta tambah pilihan Pelepasan Asas Diri Individu LHDN (RM 9,000) ke dalam Kalkulator Pelepasan Cukai bagi membolehkan ejen memilih mod pengiraan pelepasan penuh e-Filing (sehingga RM 20,000) atau mod khusus caruman insurans sahaja (sehingga RM 11,000).
+Penyelarasan piawaian UX bagi 3 kalkulator JW Agency Suite (`CashValueCalculator.tsx`, `HibahCalculator.tsx`, dan `FamilySurvivalCalculator.tsx`) kepada mod 100% Real-Time Reactive (tanpa butang manual "Kira") selaras dengan tanda aras `GajiCalculator.tsx`, `TaxReliefCalculator.tsx`, dan `EstateCostCalculator.tsx`.
 
 **Dibina:**
-- **Frontend Component**: `frontend/src/components/tools/calculators/TaxReliefCalculator.tsx` dikemaskini — menambah toggle/checkbox reaktif `Pelepasan Asas Diri (RM 9,000)`, formula penjimatan cukai dinamik merangkumi pelepasan asas diri automatik Seksyen 46(1)(a) + pelepasan insurans nyawa & perubatan, paparan dwi-metrik (Jumlah refund e-Filing keseluruhan vs penjimatan subsidi khusus insurans), baris keputusan terperinci, dan jadual rujukan pelepasan penuh RM 20,000.
-- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10.0s).
+- **`CashValueCalculator.tsx`**: Ditukar ke mod real-time dengan initial state realistik (`RM 200/bln`, `2020–2026`), butang preset caruman pantas, dan paparan kad anggaran nilai tunai BNM 40% sentiasa aktif.
+- **`HibahCalculator.tsx`**: Ditukar ke mod real-time dengan initial state (`Umur 30`, `Gaji RM 5k`, `Berkahwin 10 thn`), butang preset gaji & umur, dan kad cadangan pampasan hibah sentiasa reaktif.
+- **`FamilySurvivalCalculator.tsx`**: Ditukar ke mod real-time dengan initial state (`Gaji RM 5k`, `Belanja RM 2.5k`, `Simpanan RM 15k`), kad tempoh survival dinamik dengan kod warna amaran pintar (Kritikal / Berisiko / Stabil / ∞), serta pecahan liabiliti hutang.
+- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10.1s).
+
+## Status (previous): **2026-08-31, follow-up #61: Penambahan Pelepasan Asas Diri Individu (RM 9,000) ke dalam Tax Relief Calculator (/tools, ADR-046). PR #63 MERGED (`8c9a6a4`), deployed.**
 
 ## Status (previous): **2026-08-31, follow-up #60: Kalkulator Kos Pengurusan Harta Pusaka (Estate Cost Calculator) ditambah ke JW Agency Calculator Suite (/tools, ADR-046). PR #62 MERGED (`c2ab9ba`), deployed.**
 
