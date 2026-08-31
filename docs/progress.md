@@ -2,16 +2,16 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-31, follow-up #59: Kalkulator Pelepasan Cukai Insurans / Tax Relief Calculator ditambah ke JW Agency Calculator Suite (/tools, ADR-046). Branch `feat/jw-tax-relief-calculator`.**
+## Status: **2026-08-31, follow-up #60: Kalkulator Kos Pengurusan Harta Pusaka (Estate Cost Calculator) ditambah ke JW Agency Calculator Suite (/tools, ADR-046). Branch `feat/jw-estate-cost-calculator`.**
 
-Founder minta tambah kalkulator baharu dalam JW Agency Calculator Suite (`/tools`, ADR-046) bagi membolehkan ejen mengira penjimatan cukai (*tax refund*) dan subsidi kos bersih caruman takaful/insurans untuk kakitangan kerajaan (berpencen/KWSP) dan pekerja swasta.
+Founder minta tambah kalkulator kos pentadbiran pusaka (*Estate Administration & Worst-Case Cost Calculator*) berpandukan rujukan perbandingan 3 saluran (JKPTG, Amanah Raya Berhad, Mahkamah Tinggi Sivil) dan 6 Fasa Kos Tunai (*Cash-Out Buffer*).
 
 **Dibina:**
-- **Frontend Component**: `frontend/src/components/tools/calculators/TaxReliefCalculator.tsx` baharu — menyokong status skim pekerjaan (*Kerajaan Berpencen* max RM11,000 / *Kerajaan KWSP & Swasta* max RM7,000), kekerapan bayaran (bulanan/tahunan), pengiraan pelepasan had LHDN (Nyawa RM7k/3k, Perubatan RM4k), penentuan kadar cukai marginal (pilihan bracket/PCB atau anggaran pendapatan tahunan), pengiraan penjimatan cukai tahunan (*tax refund*) & bulanan, kad pitching *Kos Bersih Sebenar* (menunjukkan diskaun subsidi cukai %), pecahan penuh baris keputusan (`ResultRow`), dan jadual rujukan pantas *tax bracket* LHDN.
-- **Real-Time Reactive Interaction**: Pengiraan berlaku secara langsung (*real-time reactive*) pada setiap perubahan input tanpa memerlukan butang kira manual (selaras dengan *Gaji Calculator*).
-- **Mobile Responsiveness Enhancements**: Menyelaras `Select.tsx` (PrimeReact dropdown) dengan `min-w-0 max-w-full` dan `min-w-0 truncate` agar teks pilihan panjang tidak meregangkan container pada skrin mudah alih; menambah `w-full min-w-0` pada `CalculatorGrid.tsx`, `ResultCard.tsx`, dan `TaxReliefCalculator.tsx`; serta menjadikan baris keputusan (`ResultRow`) fleksibel dengan `items-baseline justify-between gap-3 min-w-0 shrink-0 text-right`.
-- **Routing & Navigation**: Didaftarkan dalam `ToolsClient.tsx` di bawah kategori `AE Tools` (`/tools?calc=tax_relief`).
-- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10s), live testing pada desktop dan mobile view disahkan kemas oleh founder.
+- **Frontend Component**: `frontend/src/components/tools/calculators/EstateCostCalculator.tsx` baharu — menyokong input nilai harta pusaka (dengan preset butang pantas), toggle pemilikan hartanah (harta tak alih) & status pertikaian waris, penentuan kelayakan automatik mengikut saluran statutori, pengiraan kos pentadbiran biasa vs kos senario terburuk (*worst-case scenario*), kad analisis kecairan tunai segera (*Hibah Takaful cash buffer*), 3 kad perbandingan saluran lengkap dengan senarai risiko luar jangka, serta accordion rujukan terperinci 6 Fasa Kos Tunai Pusaka.
+- **Routing & Navigation**: Didaftarkan dalam `ToolsClient.tsx` di bawah kategori `AE Plan` (`/tools?calc=estate_cost`).
+- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10.1s).
+
+## Status (previous): **2026-08-31, follow-up #59: Kalkulator Pelepasan Cukai Insurans / Tax Relief Calculator ditambah ke JW Agency Calculator Suite (/tools, ADR-046). PR #61 MERGED (`a1972fe`), deployed.**
 
 ## Status (previous): **2026-08-27, follow-up #58: Transcription provider swap DeepInfra whisper → OpenAI `gpt-transcribe` (ADR-084), kedua-dua path. PR #59 MERGED (`8d9342a`), deployed. `OPENAI_TRANSCRIBE_API_KEY` diletak founder di Vercel + Forge. Baki: A/B accuracy lawan rakaman agent sebenar.**
 

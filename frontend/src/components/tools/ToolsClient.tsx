@@ -10,6 +10,7 @@ import BscCalculator from "./calculators/BscCalculator";
 import HibahCalculator from "./calculators/HibahCalculator";
 import DameStrategyCalculator from "./calculators/DameStrategyCalculator";
 import FamilySurvivalCalculator from "./calculators/FamilySurvivalCalculator";
+import EstateCostCalculator from "./calculators/EstateCostCalculator";
 
 type CalcItem = { key: string; label: string; Component: React.ComponentType };
 type Category = { key: string; label: string; items: CalcItem[] };
@@ -35,6 +36,7 @@ const CATEGORIES: Category[] = [
       { key: "hibah", label: "Hibah Calculator", Component: HibahCalculator },
       { key: "dame", label: "DAME Strategy", Component: DameStrategyCalculator },
       { key: "family_survival", label: "Tempoh Survival Keluarga", Component: FamilySurvivalCalculator },
+      { key: "estate_cost", label: "Kos Pengurusan Pusaka", Component: EstateCostCalculator },
     ],
   },
 ];
