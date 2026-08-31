@@ -14,26 +14,28 @@ import {
   listLlmProviderBalances,
   recordLlmProviderBalance,
   refreshDeepseekBalance,
+  refreshElevenlabsBalance,
 } from "@/lib/api";
 
-// docs/adr.md ADR-069 #7 — deepseek is the one live-API provider
-// (DeepSeekBalanceService); the other 3 have no balance endpoint (confirmed
-// via research — OpenAI's usage/cost APIs are spend-history only,
-// DeepInfra's API reference lists no billing endpoint) so they stay
-// manual-entry.
+// docs/adr.md ADR-069 #7, ADR-086 — deepseek and elevenlabs are live-API providers;
+// the other 3 stay manual-entry.
 const PROVIDER_META: Record<LlmBalanceProvider, { label: string; description: string; live: boolean }> = {
   deepseek: { label: "DeepSeek", description: "Chat + coaching report", live: true },
+  elevenlabs: { label: "ElevenLabs", description: "Scribe v2 transcription", live: true },
   openai_embedding: { label: "OpenAI — Embeddings", description: "Knowledge chunk embedding", live: false },
   openai_roleplay: { label: "OpenAI — Roleplay", description: "GPT-4o, separate account (ADR-027)", live: false },
-  deepinfra: { label: "DeepInfra", description: "Voice transcription", live: false },
+  deepinfra: { label: "DeepInfra", description: "Voice transcription (fallback)", live: false },
 };
 
-const PROVIDER_ORDER: LlmBalanceProvider[] = ["deepseek", "openai_embedding", "openai_roleplay", "deepinfra"];
+const PROVIDER_ORDER: LlmBalanceProvider[] = ["deepseek", "elevenlabs", "openai_embedding", "openai_roleplay", "deepinfra"];
 
 // Same reasoning as Usage Analytics' formatUsd — a fraction-of-a-cent
-// balance shouldn't round down to "$0.00".
-function formatUsd(amount: string | number): string {
+// balance shouldn't round down to "$0.00". For ElevenLabs, format as remaining credits.
+function formatBalance(provider: LlmBalanceProvider, amount: string | number): string {
   const n = typeof amount === "string" ? parseFloat(amount) : amount;
+  if (provider === "elevenlabs") {
+    return `${Math.round(n).toLocaleString()} credits`;
+  }
   return `$${n.toFixed(n < 1 ? 4 : 2)}`;
 }
 
@@ -47,8 +49,8 @@ export default function PlatformBalanceProviderManager() {
   const [balances, setBalances] = useState<Record<LlmBalanceProvider, LlmProviderBalanceSummary> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
-  const [refreshingDeepseek, setRefreshingDeepseek] = useState(false);
-  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [refreshingProvider, setRefreshingProvider] = useState<LlmBalanceProvider | null>(null);
+  const [refreshErrors, setRefreshErrors] = useState<Record<string, string | null>>({});
 
   const { isOpen, openModal, closeModal } = useModal();
   const [editingProvider, setEditingProvider] = useState<LlmBalanceProvider | null>(null);
@@ -73,16 +75,23 @@ export default function PlatformBalanceProviderManager() {
     refresh();
   }, []);
 
-  async function handleRefreshDeepseek() {
-    setRefreshError(null);
-    setRefreshingDeepseek(true);
+  async function handleRefreshLive(provider: "deepseek" | "elevenlabs") {
+    setRefreshErrors((prev) => ({ ...prev, [provider]: null }));
+    setRefreshingProvider(provider);
     try {
-      await refreshDeepseekBalance();
+      if (provider === "deepseek") {
+        await refreshDeepseekBalance();
+      } else if (provider === "elevenlabs") {
+        await refreshElevenlabsBalance();
+      }
       await refresh();
     } catch (err) {
-      setRefreshError(err instanceof ApiError ? err.message : "Unable to refresh DeepSeek's balance.");
+      setRefreshErrors((prev) => ({
+        ...prev,
+        [provider]: err instanceof ApiError ? err.message : `Unable to refresh ${PROVIDER_META[provider].label}'s balance.`,
+      }));
     } finally {
-      setRefreshingDeepseek(false);
+      setRefreshingProvider(null);
     }
   }
 
@@ -122,9 +131,9 @@ export default function PlatformBalanceProviderManager() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {isLoading &&
-          Array.from({ length: 4 }).map((_, i) => (
+          Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="h-40 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
           ))}
 
@@ -135,6 +144,8 @@ export default function PlatformBalanceProviderManager() {
             const summary = balances[provider];
             const latest = summary?.latest ?? null;
             const stale = latest ? daysAgo(latest.created_at) > STALE_AFTER_DAYS : false;
+            const isRefreshing = refreshingProvider === provider;
+            const error = refreshErrors[provider];
 
             return (
               <div key={provider} className="flex flex-col rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
@@ -149,7 +160,7 @@ export default function PlatformBalanceProviderManager() {
                 <div className="mt-4 flex-1">
                   {latest ? (
                     <>
-                      <p className="text-title-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">{formatUsd(latest.amount)}</p>
+                      <p className="text-title-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">{formatBalance(provider, latest.amount)}</p>
                       <p className={`mt-1 text-theme-xs ${stale ? "font-medium text-warning-600 dark:text-warning-400" : "text-gray-400 dark:text-obsidian-outline"}`}>
                         As of {new Date(latest.created_at).toLocaleDateString()} ({daysAgo(latest.created_at)}d ago)
                         {stale && " — stale"}
@@ -163,10 +174,10 @@ export default function PlatformBalanceProviderManager() {
                 <div className="mt-4">
                   {meta.live ? (
                     <>
-                      <Button size="sm" variant="outline" onClick={handleRefreshDeepseek} disabled={refreshingDeepseek}>
-                        {refreshingDeepseek ? "Refreshing..." : "Refresh"}
+                      <Button size="sm" variant="outline" onClick={() => handleRefreshLive(provider as "deepseek" | "elevenlabs")} disabled={isRefreshing}>
+                        {isRefreshing ? "Refreshing..." : "Refresh"}
                       </Button>
-                      {refreshError && <p className="mt-2 text-theme-xs text-error-600 dark:text-error-400">{refreshError}</p>}
+                      {error && <p className="mt-2 text-theme-xs text-error-600 dark:text-error-400">{error}</p>}
                     </>
                   ) : (
                     <Button size="sm" variant="outline" onClick={() => openUpdateModal(provider)}>

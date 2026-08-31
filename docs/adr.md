@@ -2516,3 +2516,46 @@ Founder meminta penambahbaikan kualiti analisis (sasaran ketepatan >75%–85%) d
 - **Backend**: `RecordingAnalysisController::storeAnalysis()` dikemas kini untuk menerima `transcript` berstruktur serta metadata `pillar` dan `client_context`. Tiada migration DB diperlukan (`analysis_moments` JSON & `transcript` TEXT sedia ada).
 - **Frontend**: `recordingAnalysis.ts` direka bentuk semula dengan multi-stage pipeline. `api/rest.ts` menampung jenis data baharu. `RecordingAnalysisDetailClient.tsx` dinaik taraf kepada UI eksekutif responsif.
 - **Tests**: 975/975 backend test lulus, `tsc --noEmit`, ESLint, dan `npm run build` (58/58 route) bersih.
+
+---
+
+## ADR-086: Integration of ElevenLabs Scribe v2 for Recording Analysis & Live Balance Provider (supersedes ADR-084 for long-recording transcription)
+
+**Status:** Accepted — dibina + verified (2026-09-01, 981/981 backend tests passing, `tsc`/ESLint/`npm run build` 58/58 clean; lihat `docs/progress.md` follow-up #64).
+
+### Konteks
+
+Dalam ADR-084, OpenAI `gpt-transcribe` dipilih bagi menggantikan DeepInfra whisper. Walau bagaimanapun, `gpt-transcribe` memulangkan satu blok teks panjang tanpa membezakan penutur (*no speaker diarization*), menyebabkan peringkat analisis Stage 1 (ADR-085) perlu bergantung pada pemisahan ayat LLM. Selain itu, founder ingin memantau baki penggunaan penyedia transkripsi secara langsung di Platform Admin Console (*Live Balance Check*), sama seperti integrasi DeepSeek (ADR-069 #7).
+
+Founder memilih untuk menggunakan **ElevenLabs Scribe v2** (`diarize=true`) untuk saluran rakaman panjang (*Analyze a Recording*) dan menyambungkan semakan baki langsung akaun ElevenLabs.
+
+### Decision
+
+1. **Long-Path Transcription Tukar ke ElevenLabs Scribe v2:**
+   - Menggunakan model `scribe_v2` melalui endpoint `POST https://api.elevenlabs.io/v1/speech-to-text`.
+   - Parameter `diarize=true` dan `tag_audio_events=true` diaktifkan secara natif.
+   - Respons `words` berlabel `speaker_id` disusun terus menjadi format dialog `[Ejen]` vs `[Klien]` di peringkat servis backend (`ElevenLabsTranscriptionService`), menghasilkan transkripsi berstruktur yang tepat sebelum disalurkan ke Stage 2 AI Coaching Evaluator.
+2. **OpenAiTranscriptionService & DeepInfraTranscriptionService Kekal Sebagai Fallback Dorman:**
+   - Kedua-dua servis lama kekal utuh dalam kod dan dilindungi oleh suite ujian unit masing-masing.
+3. **Semakan Baki Langsung (*Live Balance Provider*):**
+   - Menambah `ElevenLabsBalanceService` yang memanggil `GET https://api.elevenlabs.io/v1/user/subscription` dengan header `xi-api-key`.
+   - Mengira baki kredit/karakter yang tinggal (`character_limit - character_count`) dan menyediakannya di endpoint `POST /api/platform/llm-balances/refresh-elevenlabs`.
+   - Menambah kad **ElevenLabs** di halaman **Platform Admin ➔ Balance Provider** dengan butang **"Refresh Live"**.
+4. **Isolasi Kunci Persekitaran:**
+   - Kunci `ELEVENLABS_API_KEY` hanya diletakkan di fail `.env` backend (Forge) tanpa memerlukan konfigurasi di frontend Vercel kerana transkripsi rakaman panjang diproses sepenuhnya di Laravel Queue Worker.
+5. **Kadar Kos & Logging:**
+   - `config/llm-rates.php`: `scribe_v2` ditetapkan pada $0.00367/minit ($0.22/jam audio).
+   - Penggunaan direkodkan ke `llm_usage_logs` dengan `provider='elevenlabs'`, `model='scribe_v2'`, `purpose='transcription_long'`.
+
+### Rationale
+
+- Scribe v2 memberikan ketepatan transkripsi tinggi merangkumi 90+ bahasa dengan pengesanan suara berasingan secara automatik (*native diarization*), menghapuskan tekaan penutur pada peringkat LLM.
+- Kos operasi sangat kompetitif ($0.22/jam audio), di mana pelan langganan asas (Starter ~$5/bulan) mampu menampung lebih 20 jam rakaman audio sebulan.
+- Ciri semakan baki langsung memudahkan pihak pentadbir platform menyemak baki kredit akaun tanpa perlu log masuk ke dashboard pihak ketiga secara manual.
+
+### Consequence
+
+- **Backend**: `app/Services/ElevenLabsTranscriptionService.php` & `app/Services/ElevenLabsBalanceService.php` baharu; `TranscribeRecordingAnalysis` inject servis baharu; `config/services.php` `elevenlabs.key`; `config/llm-rates.php` `scribe_v2`; `PlatformLlmBalanceController` mengendalikan penyedia `elevenlabs` dan refresh; `routes/api.php` route `refresh-elevenlabs`.
+- **Frontend**: `lib/api/rest.ts` menambah `elevenlabs` ke `LlmBalanceProvider` dan `refreshElevenlabsBalance()`; `PlatformBalanceProviderManager.tsx` memaparkan kad ElevenLabs live dengan pemformatan kredit.
+- **Tests**: `tests/Feature/ElevenLabsTranscriptionServiceTest.php` & `tests/Feature/ElevenLabsBalanceServiceTest.php` baharu; `PlatformLlmBalanceTest.php` dikemas kini. 981/981 ujian backend lulus.
+

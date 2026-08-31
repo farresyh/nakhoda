@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\RecordingAnalysis;
-use App\Services\OpenAiTranscriptionService;
+use App\Services\ElevenLabsTranscriptionService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,14 +13,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * docs/adr.md ADR-040 #6/#7/#9, provider per ADR-084 — fetches the uploaded
- * audio from R2, splits and transcribes it (OpenAiTranscriptionService), stitches the transcript,
- * then lands on ready_for_review for the agent to check before analysis runs
- * (never auto-advances to analyzing — that's a separate agent-triggered step,
- * Slice 4). The R2 object is deleted once transcription succeeds OR once
- * retries are exhausted — audio is never kept longer than it takes to
- * transcribe it (ADR-040 #9). Runs with no authenticated user (queue
- * worker), same pattern as ExtractSourceDocumentText (Phase 3).
+ * docs/adr.md ADR-040 #6/#7/#9, provider per ADR-086 — fetches the uploaded
+ * audio from R2, splits and transcribes it (ElevenLabsTranscriptionService Scribe v2 with speaker diarization),
+ * stitches the transcript with [Ejen] and [Klien] labels, then lands on ready_for_review.
  */
 class TranscribeRecordingAnalysis implements ShouldQueue
 {
@@ -34,7 +29,7 @@ class TranscribeRecordingAnalysis implements ShouldQueue
 
     public function __construct(private readonly RecordingAnalysis $recordingAnalysis) {}
 
-    public function handle(OpenAiTranscriptionService $transcription): void
+    public function handle(ElevenLabsTranscriptionService $transcription): void
     {
         @ini_set('memory_limit', '512M');
 
