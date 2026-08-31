@@ -44,7 +44,7 @@ export function ResultRow({
           ? "text-warning-600 dark:text-orange-400"
           : tone === "brand"
             ? "text-brand-800 dark:text-brand-500"
-            : "";
+            : "text-gray-800 dark:text-obsidian-on-surface";
 
   return (
     <div className="flex items-baseline justify-between gap-3 py-2.5 text-theme-sm">
