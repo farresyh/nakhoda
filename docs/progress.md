@@ -2,14 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-08-31, follow-up #60: Kalkulator Kos Pengurusan Harta Pusaka (Estate Cost Calculator) ditambah ke JW Agency Calculator Suite (/tools, ADR-046). Branch `feat/jw-estate-cost-calculator`.**
+## Status: **2026-08-31, follow-up #61: Penambahan Pelepasan Asas Diri Individu (RM 9,000) ke dalam Tax Relief Calculator (/tools, ADR-046). Branch `feat/tax-relief-individual-relief`.**
 
-Founder minta tambah kalkulator kos pentadbiran pusaka (*Estate Administration & Worst-Case Cost Calculator*) berpandukan rujukan perbandingan 3 saluran (JKPTG, Amanah Raya Berhad, Mahkamah Tinggi Sivil) dan 6 Fasa Kos Tunai (*Cash-Out Buffer*).
+Founder minta tambah pilihan Pelepasan Asas Diri Individu LHDN (RM 9,000) ke dalam Kalkulator Pelepasan Cukai bagi membolehkan ejen memilih mod pengiraan pelepasan penuh e-Filing (sehingga RM 20,000) atau mod khusus caruman insurans sahaja (sehingga RM 11,000).
 
 **Dibina:**
-- **Frontend Component**: `frontend/src/components/tools/calculators/EstateCostCalculator.tsx` baharu — menyokong input nilai harta pusaka (dengan preset butang pantas), toggle pemilikan hartanah (harta tak alih) & status pertikaian waris, penentuan kelayakan automatik mengikut saluran statutori, pengiraan kos pentadbiran biasa vs kos senario terburuk (*worst-case scenario*), kad analisis kecairan tunai segera (*Hibah Takaful cash buffer*), 3 kad perbandingan saluran lengkap dengan senarai risiko luar jangka, serta accordion rujukan terperinci 6 Fasa Kos Tunai Pusaka.
-- **Routing & Navigation**: Didaftarkan dalam `ToolsClient.tsx` di bawah kategori `AE Plan` (`/tools?calc=estate_cost`).
-- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10.1s).
+- **Frontend Component**: `frontend/src/components/tools/calculators/TaxReliefCalculator.tsx` dikemaskini — menambah toggle/checkbox reaktif `Pelepasan Asas Diri (RM 9,000)`, formula penjimatan cukai dinamik merangkumi pelepasan asas diri automatik Seksyen 46(1)(a) + pelepasan insurans nyawa & perubatan, paparan dwi-metrik (Jumlah refund e-Filing keseluruhan vs penjimatan subsidi khusus insurans), baris keputusan terperinci, dan jadual rujukan pelepasan penuh RM 20,000.
+- **Verified**: 975/975 backend tests passing, `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error, 0 warning), `npm run build` Next.js production build 58/58 routes generated clean (10.0s).
+
+## Status (previous): **2026-08-31, follow-up #60: Kalkulator Kos Pengurusan Harta Pusaka (Estate Cost Calculator) ditambah ke JW Agency Calculator Suite (/tools, ADR-046). PR #62 MERGED (`c2ab9ba`), deployed.**
 
 ## Status (previous): **2026-08-31, follow-up #59: Kalkulator Pelepasan Cukai Insurans / Tax Relief Calculator ditambah ke JW Agency Calculator Suite (/tools, ADR-046). PR #61 MERGED (`a1972fe`), deployed.**
 

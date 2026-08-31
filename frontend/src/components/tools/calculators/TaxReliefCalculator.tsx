@@ -5,7 +5,7 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Select from "@/components/form/Select";
 import Badge from "@/components/ui/badge/Badge";
-import { DollarSign, Info, Sparkles, TrendingDown } from "lucide-react";
+import { DollarSign, Info, Sparkles, TrendingDown, UserCheck } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
 import FormulaInfo from "../FormulaInfo";
 import { ResultCard, ResultRow } from "../ResultCard";
@@ -50,6 +50,7 @@ function getRateFromIncome(income: number): number {
 
 export default function TaxReliefCalculator() {
   const [employmentStatus, setEmploymentStatus] = useState<EmploymentStatus>("gov_pension");
+  const [includeIndividualRelief, setIncludeIndividualRelief] = useState(true);
   const [frequency, setFrequency] = useState<ContributionFrequency>("monthly");
   const [lifeContribution, setLifeContribution] = useState("300");
   const [medicalContribution, setMedicalContribution] = useState("250");
@@ -60,7 +61,11 @@ export default function TaxReliefCalculator() {
   // Limits based on employment status
   const maxLifeLimit = employmentStatus === "gov_pension" ? 7000 : 3000;
   const maxMedicalLimit = 4000;
-  const maxTotalLimit = maxLifeLimit + maxMedicalLimit;
+  const maxInsuranceLimit = maxLifeLimit + maxMedicalLimit;
+
+  // Individual Relief (LHDN S46(1)(a))
+  const individualReliefAmount = includeIndividualRelief ? 9000 : 0;
+  const maxCombinedLimit = individualReliefAmount + maxInsuranceLimit;
 
   // Numerical inputs
   const lifeInput = parseFloat(lifeContribution) || 0;
@@ -76,20 +81,25 @@ export default function TaxReliefCalculator() {
   // Eligible Tax Relief (Capped at LHDN limits)
   const eligibleLifeRelief = Math.min(annualLife, maxLifeLimit);
   const eligibleMedRelief = Math.min(annualMed, maxMedicalLimit);
-  const totalEligibleRelief = eligibleLifeRelief + eligibleMedRelief;
+  const eligibleInsuranceRelief = eligibleLifeRelief + eligibleMedRelief;
+  const totalEligibleRelief = individualReliefAmount + eligibleInsuranceRelief;
 
   // Resolved Tax Rate
   const effectiveTaxRate = taxMode === "bracket" ? taxBracketRate : getRateFromIncome(incomeInput);
 
-  // Tax Savings
+  // Total Tax Savings (e-Filing Total)
   const annualTaxSavings = totalEligibleRelief * (effectiveTaxRate / 100);
   const monthlyTaxSavings = annualTaxSavings / 12;
 
+  // Insurance-Only Specific Tax Savings (For Net Cost & Pitching)
+  const insuranceTaxSavingsAnnual = eligibleInsuranceRelief * (effectiveTaxRate / 100);
+  const insuranceTaxSavingsMonthly = insuranceTaxSavingsAnnual / 12;
+
   // Net Cost & Pitching Metrics
-  const netMonthlyCost = Math.max(0, monthlyContributionEquivalent - monthlyTaxSavings);
-  const netAnnualCost = Math.max(0, totalAnnualContribution - annualTaxSavings);
+  const netMonthlyCost = Math.max(0, monthlyContributionEquivalent - insuranceTaxSavingsMonthly);
+  const netAnnualCost = Math.max(0, totalAnnualContribution - insuranceTaxSavingsAnnual);
   const subsidyPercent =
-    totalAnnualContribution > 0 ? (annualTaxSavings / totalAnnualContribution) * 100 : 0;
+    totalAnnualContribution > 0 ? (insuranceTaxSavingsAnnual / totalAnnualContribution) * 100 : 0;
 
   return (
     <CalculatorGrid>
@@ -99,18 +109,21 @@ export default function TaxReliefCalculator() {
           <h4 className="text-base sm:text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
             Kalkulator Pelepasan Cukai
           </h4>
-          <FormulaInfo title="Pelepasan Cukai Insurans & Takaful (LHDN)">
+          <FormulaInfo title="Pelepasan Cukai Individu & Insurans (LHDN)">
             <p>
-              <strong>Kakitangan Kerajaan (Berpencen)</strong>: Pelepasan penuh Insurans Nyawa sehingga{" "}
-              <strong>RM 7,000</strong> + Insurans Perubatan & Pendidikan sehingga <strong>RM 4,000</strong> (Jumlah Maksimum: <strong>RM 11,000</strong>).
+              <strong>1. Pelepasan Asas Individu (RM 9,000):</strong> Diberikan secara automatik oleh LHDN di bawah Seksyen 46(1)(a) Akta Cukai Pendapatan 1967 kepada setiap pembayar cukai warganegara.
             </p>
             <p>
-              <strong>Kakitangan Kerajaan (KWSP) & Swasta</strong>: Pelepasan Insurans Nyawa terhad kepada{" "}
+              <strong>2. Kakitangan Kerajaan (Berpencen):</strong> Pelepasan penuh Insurans Nyawa sehingga{" "}
+              <strong>RM 7,000</strong> + Insurans Perubatan & Pendidikan sehingga <strong>RM 4,000</strong> (Jumlah Insurans: <strong>RM 11,000</strong> | Keseluruhan: <strong>RM 20,000</strong>).
+            </p>
+            <p>
+              <strong>3. Kerajaan (KWSP) & Swasta:</strong> Pelepasan Insurans Nyawa terhad kepada{" "}
               <strong>RM 3,000</strong> (berkongsi had KWSP RM 4,000) + Insurans Perubatan & Pendidikan sehingga{" "}
-              <strong>RM 4,000</strong> (Jumlah Maksimum: <strong>RM 7,000</strong>).
+              <strong>RM 4,000</strong> (Jumlah Insurans: <strong>RM 7,000</strong> | Keseluruhan: <strong>RM 16,000</strong>).
             </p>
             <p>
-              <strong>Penjimatan Cukai Tahunan</strong> = Jumlah Pelepasan Layak × Kadar Cukai Marginal (%)
+              <strong>Penjimatan Cukai Tahunan</strong> = Jumlah Pelepasan Diiktiraf × Kadar Cukai Marginal (%)
             </p>
             <p>
               <strong>Penjimatan Cukai Bulanan</strong> = Penjimatan Tahunan ÷ 12
@@ -132,11 +145,11 @@ export default function TaxReliefCalculator() {
               options={[
                 {
                   value: "gov_pension",
-                  label: "Kerajaan — Skim Berpencen (Max RM 11,000)",
+                  label: "Kerajaan — Skim Berpencen (Insurans Max RM 11,000)",
                 },
                 {
                   value: "gov_kwsp_private",
-                  label: "Kerajaan (KWSP) / Swasta (Max RM 7,000)",
+                  label: "Kerajaan (KWSP) / Swasta (Insurans Max RM 7,000)",
                 },
               ]}
               defaultValue={employmentStatus}
@@ -146,15 +159,38 @@ export default function TaxReliefCalculator() {
               <Info size={13} className="shrink-0" />
               <span>
                 {employmentStatus === "gov_pension"
-                  ? "Had LHDN: Nyawa RM 7,000 + Perubatan RM 4,000"
-                  : "Had LHDN: Nyawa RM 3,000 + Perubatan RM 4,000"}
+                  ? "Had Insurans: Nyawa RM 7,000 + Perubatan RM 4,000"
+                  : "Had Insurans: Nyawa RM 3,000 + Perubatan RM 4,000"}
               </span>
             </div>
           </div>
 
+          {/* Toggle Pelepasan Asas Diri Individu (RM 9,000) */}
+          <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container-high/50">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div className="min-w-0 pr-2">
+                <div className="flex items-center gap-1.5">
+                  <UserCheck size={15} className="shrink-0 text-brand-600 dark:text-brand-400" />
+                  <span className="text-theme-xs sm:text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">
+                    Pelepasan Asas Diri (RM 9,000)
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-obsidian-on-surface-variant">
+                  Pelepasan automatik LHDN Seksyen 46(1)(a) bagi setiap warganegara
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={includeIndividualRelief}
+                onChange={(e) => setIncludeIndividualRelief(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500 dark:border-gray-600 dark:bg-obsidian-surface-container"
+              />
+            </label>
+          </div>
+
           {/* Kekerapan Bayaran */}
           <div>
-            <Label>Kekerapan Nilai Caruman</Label>
+            <Label>Kekerapan Nilai Caruman Insurans</Label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -303,14 +339,18 @@ export default function TaxReliefCalculator() {
               Ringkasan Penjimatan Cukai
             </span>
             <Badge color="success">
-              {effectiveTaxRate > 0 ? `Tax Bracket ${effectiveTaxRate}%` : "Bebas Cukai"}
+              {includeIndividualRelief
+                ? `e-Filing Penuh (Max ${formatRM(maxCombinedLimit)})`
+                : `Insurans Sahaja (Max ${formatRM(maxInsuranceLimit)})`}
             </Badge>
           </div>
 
           {/* Big Headline Hero */}
           <div className="mb-4 rounded-xl sm:rounded-2xl bg-brand-50 p-4 sm:p-5 text-center dark:bg-brand-500/10">
             <div className="text-[11px] sm:text-theme-xs font-medium uppercase tracking-wider text-gray-500 dark:text-obsidian-on-surface-variant">
-              Anggaran Pemulangan Cukai (Tax Refund Setahun)
+              {includeIndividualRelief
+                ? "Anggaran Pemulangan Cukai e-Filing (Termasuk Diri RM 9k)"
+                : "Anggaran Pemulangan Cukai Dari Insurans Sahaja"}
             </div>
             <div className="mt-1 text-2xl sm:text-3xl lg:text-4xl font-black text-brand-800 dark:text-brand-500">
               {formatRM(annualTaxSavings)}
@@ -326,7 +366,7 @@ export default function TaxReliefCalculator() {
             <div className="mb-4 rounded-xl border border-success-200 bg-success-50/50 p-3.5 sm:p-4 dark:border-success-500/20 dark:bg-success-500/10">
               <div className="flex items-center gap-1.5 font-bold text-success-800 dark:text-success-400 text-theme-xs sm:text-theme-sm">
                 <TrendingDown size={15} className="shrink-0" />
-                <span>Analisis Kos Bersih Sebenar</span>
+                <span>Analisis Kos Bersih Sebenar Caruman Insurans</span>
               </div>
               <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
                 <div className="rounded-lg bg-white/60 p-2 dark:bg-obsidian-surface-container">
@@ -338,7 +378,7 @@ export default function TaxReliefCalculator() {
                 <div className="rounded-lg bg-white/60 p-2 dark:bg-obsidian-surface-container">
                   <div className="text-[10px] sm:text-theme-xs text-success-600 dark:text-success-400">Subsidi Cukai</div>
                   <div className="mt-0.5 text-[11px] sm:text-theme-sm font-bold text-success-600 dark:text-success-400 truncate">
-                    − {formatRM(monthlyTaxSavings)}/bln
+                    − {formatRM(insuranceTaxSavingsMonthly)}/bln
                   </div>
                 </div>
                 <div className="rounded-lg bg-success-100/70 p-2 dark:bg-success-500/20">
@@ -349,7 +389,7 @@ export default function TaxReliefCalculator() {
                 </div>
               </div>
               <p className="mt-2.5 text-[11px] sm:text-theme-xs leading-relaxed text-success-700 dark:text-success-400">
-                💡 <strong>Kelebihan Pelanggan:</strong> Daripada caruman RM {Math.round(monthlyContributionEquivalent).toLocaleString()}/bln, kos bersih hanya <strong>{formatRM(netMonthlyCost)}/bln</strong> kerana LHDN memberi subsidi <strong>{subsidyPercent.toFixed(1)}%</strong> pelepasan cukai!
+                💡 <strong>Kelebihan Pelanggan:</strong> Daripada caruman RM {Math.round(monthlyContributionEquivalent).toLocaleString()}/bln, kos bersih hanya <strong>{formatRM(netMonthlyCost)}/bln</strong> kerana LHDN memberi subsidi tunai <strong>{subsidyPercent.toFixed(1)}%</strong> ({formatRM(insuranceTaxSavingsAnnual)}/thn)!
               </p>
             </div>
           )}
@@ -364,6 +404,15 @@ export default function TaxReliefCalculator() {
                   : "Kerajaan (KWSP) / Swasta"
               }
             />
+            {includeIndividualRelief && (
+              <ResultRow
+                label="Pelepasan Asas Diri (LHDN)"
+                tag="Automatik"
+                value={formatRM(9000)}
+                bold
+                tone="brand"
+              />
+            )}
             <ResultRow
               label="Caruman Nyawa Setahun"
               tag={`Had: ${formatRM(maxLifeLimit)}`}
@@ -385,8 +434,8 @@ export default function TaxReliefCalculator() {
               tone="brand"
             />
             <ResultRow
-              label="Jumlah Pelepasan Layak"
-              tag={`Max: ${formatRM(maxTotalLimit)}`}
+              label="Jumlah Pelepasan Diiktiraf"
+              tag={`Max: ${formatRM(maxCombinedLimit)}`}
               value={formatRM(totalEligibleRelief)}
               bold
             />
@@ -396,17 +445,24 @@ export default function TaxReliefCalculator() {
               bold
             />
             <ResultRow
-              label="Anggaran Pemulangan Cukai"
+              label="Jumlah Pemulangan Cukai (Refund)"
               value={formatRM(annualTaxSavings)}
               bold
               tone="success"
             />
             <ResultRow
-              label="Penjimatan Bulanan Purata"
+              label="Penjimatan Bulanan Setara"
               value={`${formatRM(monthlyTaxSavings)} / bulan`}
               bold
               tone="success"
             />
+            {includeIndividualRelief && (
+              <ResultRow
+                label="Penjimatan Dari Insurans Sahaja"
+                value={`${formatRM(insuranceTaxSavingsAnnual)} / tahun (${formatRM(insuranceTaxSavingsMonthly)}/bln)`}
+                tone="brand"
+              />
+            )}
             <ResultRow
               label="Kos Bersih Caruman (Setahun)"
               value={formatRM(netAnnualCost)}
@@ -419,7 +475,7 @@ export default function TaxReliefCalculator() {
         <div className="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
           <h5 className="mb-2.5 flex items-center gap-1.5 text-[11px] sm:text-theme-xs font-bold uppercase tracking-wider text-gray-500 dark:text-obsidian-on-surface-variant">
             <DollarSign size={13} className="shrink-0" />
-            Jadual Potensi Tuntutan Maksimum (Pelepasan RM 11k)
+            Jadual Anggaran Penjimatan Maksimum (Pelepasan Penuh RM 20k)
           </h5>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px] sm:text-theme-xs">
@@ -427,34 +483,34 @@ export default function TaxReliefCalculator() {
                 <tr className="border-b border-gray-100 text-gray-400 dark:border-obsidian-outline-variant dark:text-obsidian-outline">
                   <th className="pb-1.5 font-medium">Pendapatan</th>
                   <th className="pb-1.5 font-medium">Kadar</th>
-                  <th className="pb-1.5 font-medium text-right">Max / Thn</th>
-                  <th className="pb-1.5 font-medium text-right">Jimat / Bln</th>
+                  <th className="pb-1.5 font-medium text-right">e-Filing (RM 20k)</th>
+                  <th className="pb-1.5 font-medium text-right">Insurans Sahaja (RM 11k)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-obsidian-outline-variant/50">
                 <tr className={effectiveTaxRate === 6 ? "bg-brand-50/50 font-bold dark:bg-brand-500/10" : ""}>
                   <td className="py-1 text-gray-700 dark:text-obsidian-on-surface">RM 35k – RM 50k</td>
                   <td className="py-1 text-gray-500 dark:text-obsidian-on-surface-variant">6%</td>
-                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 660</td>
-                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 55.00</td>
+                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 1,200 (RM 100/bln)</td>
+                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 660</td>
                 </tr>
                 <tr className={effectiveTaxRate === 11 ? "bg-brand-50/50 font-bold dark:bg-brand-500/10" : ""}>
                   <td className="py-1 text-gray-700 dark:text-obsidian-on-surface">RM 50k – RM 70k</td>
                   <td className="py-1 text-gray-500 dark:text-obsidian-on-surface-variant">11%</td>
-                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 1,210</td>
-                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 100.83</td>
+                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 2,200 (RM 183/bln)</td>
+                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 1,210</td>
                 </tr>
                 <tr className={effectiveTaxRate === 19 ? "bg-brand-50/50 font-bold dark:bg-brand-500/10" : ""}>
                   <td className="py-1 text-gray-700 dark:text-obsidian-on-surface">RM 70k – RM 100k (Cikgu)</td>
                   <td className="py-1 text-gray-500 dark:text-obsidian-on-surface-variant">19%</td>
-                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 2,090</td>
-                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 174.17</td>
+                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 3,800 (RM 316/bln)</td>
+                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 2,090</td>
                 </tr>
                 <tr className={effectiveTaxRate === 25 ? "bg-brand-50/50 font-bold dark:bg-brand-500/10" : ""}>
                   <td className="py-1 text-gray-700 dark:text-obsidian-on-surface">RM 100k – RM 400k</td>
                   <td className="py-1 text-gray-500 dark:text-obsidian-on-surface-variant">25%</td>
-                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 2,750</td>
-                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 229.17</td>
+                  <td className="py-1 text-right font-medium text-brand-600 dark:text-brand-400">RM 5,000 (RM 416/bln)</td>
+                  <td className="py-1 text-right text-gray-500 dark:text-obsidian-on-surface-variant">RM 2,750</td>
                 </tr>
               </tbody>
             </table>
