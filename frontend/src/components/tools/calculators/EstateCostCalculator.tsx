@@ -4,16 +4,19 @@ import React, { useState } from "react";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Badge from "@/components/ui/badge/Badge";
+import { Modal } from "@/components/ui/modal";
 import {
   Building,
   ChevronDown,
   ChevronUp,
   FileText,
   Gavel,
+  HelpCircle,
   Landmark,
   ShieldAlert,
   Sparkles,
   TrendingDown,
+  X,
 } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
 import FormulaInfo from "../FormulaInfo";
@@ -52,7 +55,8 @@ export default function EstateCostCalculator() {
   const [estateValue, setEstateValue] = useState("1500000");
   const [hasImmovable, setHasImmovable] = useState(true);
   const [hasDispute, setHasDispute] = useState(false);
-  const [showPhaseDetails, setShowPhaseDetails] = useState(false);
+  const [showPhaseDetails, setShowPhaseDetails] = useState(true);
+  const [showPhaseInfoModal, setShowPhaseInfoModal] = useState(false);
 
   const val = parseFloat(estateValue) || 0;
 
@@ -222,51 +226,45 @@ export default function EstateCostCalculator() {
             </p>
           </div>
 
-          {/* Butang Toggle & Info Rujukan 6 Fasa */}
+          {/* Bahagian Pecahan 6 Fasa Kos Tunai */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setShowPhaseDetails(!showPhaseDetails)}
                 className="flex flex-1 items-center justify-between rounded-lg border border-gray-200 bg-white p-3 text-left text-theme-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
               >
                 <span className="flex items-center gap-1.5">
-                  <FileText size={14} className="text-brand-600 dark:text-brand-400" />
+                  <FileText size={15} className="text-brand-600 dark:text-brand-400" />
                   <span>Pecahan 6 Fasa Kos Tunai Pusaka</span>
                 </span>
                 {showPhaseDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
 
-              <div className="ml-1.5 shrink-0">
-                <FormulaInfo title="Objektif & Hujah Pitching 6 Fasa Kos Pusaka">
-                  <p>
-                    <strong>🎯 Kenapa Perlu Tunjuk 6 Fasa Ini Kepada Pelanggan?</strong>
-                  </p>
-                  <p>
-                    <strong>1. Harta Si Mati Dibekukan Serta-merta:</strong> Ramai pelanggan menyangka waris boleh guna duit dalam akaun bank si mati untuk urus pusaka. Realitinya, semua akaun dibekukan dan waris <strong>wajib sediakan wang tunai poket sendiri dahulu</strong> untuk melunaskan fasa 1 hingga 6.
-                  </p>
-                  <p>
-                    <strong>2. Justifikasi Kos Telus:</strong> Menerangkan secara terperinci punca kos pentadbiran boleh melonjak puluhan ribu ringgit (peguam sivil LA, bon penjamin, duti pejabat tanah, fi penilai, dan kos litigasi).
-                  </p>
-                  <p>
-                    <strong>3. Peranan Hibah Takaful Sebagai Pelincir:</strong> Di bawah Akta IFSA 2013, <strong>Hibah Takaful tidak dibekukan & tidak masuk pusaka</strong>. Pampasan tunai yang cair terus kepada penama (7–14 hari) menjadi dana penyelamat bagi melunaskan semua kos 6 fasa ini tanpa waris perlu berhutang.
-                  </p>
-                </FormulaInfo>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowPhaseInfoModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-3 text-theme-xs font-bold text-brand-800 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300"
+                title="Kenapa 6 Fasa ini ditunjukkan?"
+              >
+                <HelpCircle size={14} className="text-brand-600 dark:text-brand-400" />
+                <span className="hidden sm:inline">Panduan Ejen</span>
+                <span className="sm:hidden">Info</span>
+              </button>
             </div>
 
-            {/* Accordion 6 Fasa Kos Pusaka (Kaya dengan fakta & penerangan) */}
+            {/* Accordion 6 Fasa Kos Pusaka */}
             {showPhaseDetails && (
               <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-3 text-[11px] sm:text-theme-xs dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container-high/30">
                 {/* Notice Box */}
                 <div className="rounded-lg bg-brand-50 p-2.5 text-brand-900 dark:bg-brand-500/10 dark:text-brand-300">
-                  💡 <strong>Fakta Penting:</strong> Semua kos di bawah adalah <strong>kos tunai (cash-out)</strong> yang mesti didahulukan oleh waris dari poket sendiri sebelum harta dan akaun si mati boleh dicairkan.
+                  💡 <strong>Fakta Penting Ejen:</strong> Semua akaun bank si mati dibekukan serta-merta. Kos 6 fasa di bawah adalah <strong>kos tunai (*cash-out*)</strong> yang wajib didahulukan menggunakan duit poket waris sendiri.
                 </div>
 
                 <div className="space-y-2.5 text-gray-600 dark:text-obsidian-on-surface-variant">
                   <div className="border-l-2 border-brand-500 pl-2.5">
                     <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
-                      Fasa 1 — Pengurusan Jenazah & Hospital: <span className="text-brand-600 dark:text-brand-400">RM 3,000 – RM 15,000+</span>
+                      Fasa 1 — Jenazah & Hospital: <span className="text-brand-600 dark:text-brand-400">RM 3,000 – RM 15,000+</span>
                     </div>
                     <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
                       Meliputi kos bil hospital/ICU terakhir, pengurusan jenazah, kos pengebumian, tanah kubur, dan pengangkutan.
@@ -284,7 +282,7 @@ export default function EstateCostCalculator() {
 
                   <div className="border-l-2 border-brand-500 pl-2.5">
                     <div className="font-bold text-gray-800 dark:text-obsidian-on-surface">
-                      Fasa 3 — Mahkamah Tinggi Sivil: <span className="text-brand-600 dark:text-brand-400">RM 13,000 – RM 76,000+</span>
+                      Fasa 3 — Mahkamah Tinggi Sivil (LA & Penjamin): <span className="text-brand-600 dark:text-brand-400">RM 13,000 – RM 76,000+</span>
                     </div>
                     <div className="mt-0.5 text-gray-500 dark:text-obsidian-on-surface-variant">
                       Fi Peguam Surat Kuasa Pentadbir / LA (RM10k–RM50k), kos bon pengecualian 2 orang penjamin (RM3k–RM8k), dan fi penilai hartanah bertauliah (0.25%–0.5%).
@@ -323,6 +321,56 @@ export default function EstateCostCalculator() {
           </div>
         </div>
       </div>
+
+      {/* Modal Penerangan Objektif 6 Fasa Untuk Ejen */}
+      <Modal
+        isOpen={showPhaseInfoModal}
+        onClose={() => setShowPhaseInfoModal(false)}
+        size="md"
+        showCloseButton={false}
+      >
+        <div className="p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+                <FileText size={20} />
+              </div>
+              <h4 className="text-lg font-bold text-gray-800 dark:text-obsidian-on-surface">
+                Panduan Ejen: Kenapa Tunjuk 6 Fasa?
+              </h4>
+            </div>
+            <button
+              onClick={() => setShowPhaseInfoModal(false)}
+              className="rounded-full p-1 text-gray-400 hover:bg-gray-100 dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="space-y-3.5 text-theme-sm text-gray-600 dark:text-obsidian-on-surface-variant leading-relaxed">
+            <div className="rounded-xl border border-warning-200 bg-warning-50/70 p-3.5 text-warning-900 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300">
+              <strong className="block text-theme-sm font-bold">1. Menghapuskan Salah Faham Pelanggan</strong>
+              <p className="mt-1 text-theme-xs">
+                Ramai pelanggan sangka waris boleh terus gunakan duit dalam akaun bank si mati untuk urus pusaka. Realitinya, <strong>semua akaun dibekukan serta-merta</strong>. Waris wajib bayar fasa 1 hingga 6 menggunakan duit poket mereka sendiri dahulu.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5 text-brand-900 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-300">
+              <strong className="block text-theme-sm font-bold">2. Justifikasi Kenapa Kos Boleh Mencecah Puluhan Ribu Ringgit</strong>
+              <p className="mt-1 text-theme-xs">
+                Bila kalkulator memaparkan kos terburuk puluhan ribu, 6 fasa ini memberi bukti telus di mana wang tunai dihabiskan — fi peguam sivil, bon 2 penjamin bernilai sama dengan harta, duti pejabat tanah, dan carian rasmi.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-success-200 bg-success-50/70 p-3.5 text-success-900 dark:border-success-500/20 dark:bg-success-500/10 dark:text-success-300">
+              <strong className="block text-theme-sm font-bold">3. Closing Hook: Peranan Hibah Takaful Sebagai Pelincir</strong>
+              <p className="mt-1 text-theme-xs">
+                Di bawah Akta IFSA 2013, <strong>pampasan Hibah Takaful tidak dibekukan & tidak masuk pusaka</strong>. Duit pampasan yang cair dalam 7–14 hari terus ke akaun penama inilah yang dijadikan <strong>Dana Tunai Segera</strong> untuk melunaskan kos 6 fasa ini tanpa waris perlu berhutang.
+              </p>
+            </div>
+          </div>
+        </div>
+      </Modal>
 
       {/* Result Column */}
       <div className="w-full min-w-0 space-y-4">
