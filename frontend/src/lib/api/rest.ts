@@ -1709,10 +1709,10 @@ export async function getUsageAnalyticsDetail(
   return leaderFetch(`/api/platform/usage-analytics/${organizationId}${query ? `?${query}` : ""}`);
 }
 
-// docs/adr.md ADR-069 #7 — "Balance Provider" page. 4 fixed platform-level
+// docs/adr.md ADR-069 #7, ADR-086 — "Balance Provider" page. Fixed platform-level
 // accounts, not org-scoped (BYOK org keys are a separate, out-of-scope
 // concern) — mirrors PlatformLlmBalanceController::PROVIDERS exactly.
-export type LlmBalanceProvider = "deepseek" | "openai_embedding" | "openai_roleplay" | "deepinfra";
+export type LlmBalanceProvider = "deepseek" | "openai_embedding" | "openai_roleplay" | "deepinfra" | "elevenlabs";
 
 export type LlmProviderBalanceEntry = {
   id: number;
@@ -1752,6 +1752,14 @@ export async function recordLlmProviderBalance(
 export async function refreshDeepseekBalance(): Promise<LlmProviderBalanceEntry> {
   const data = await leaderFetch<{ llm_provider_balance: LlmProviderBalanceEntry }>(
     "/api/platform/llm-provider-balances/refresh-deepseek",
+    { method: "POST" }
+  );
+  return data.llm_provider_balance;
+}
+
+export async function refreshElevenlabsBalance(): Promise<LlmProviderBalanceEntry> {
+  const data = await leaderFetch<{ llm_provider_balance: LlmProviderBalanceEntry }>(
+    "/api/platform/llm-provider-balances/refresh-elevenlabs",
     { method: "POST" }
   );
   return data.llm_provider_balance;

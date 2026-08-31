@@ -2,7 +2,19 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-01, follow-up #63: Peningkatan Kualiti & UI Eksekutif Analyze a Recording (Sales Role-play, ADR-085). PR #65 MERGED (`e487025`), deployed.**
+## Status: **2026-09-01, follow-up #64: Integrasi ElevenLabs Scribe v2 & Semakan Baki Langsung Platform Admin (ADR-086). Branch `feat/elevenlabs-transcription-and-balance-provider`.**
+
+Peralihan enjin transkripsi rakaman jualan (*Analyze a Recording*) kepada **ElevenLabs Scribe v2** dengan ciri *Native Speaker Diarization* (`diarize=true`) serta penyediaan semakan baki langsung akaun ElevenLabs di konsol Platform Admin (*Balance Provider*).
+
+**Dibina:**
+- **`ElevenLabsTranscriptionService.php`**: Menghantar fail audio rakaman ke `POST https://api.elevenlabs.io/v1/speech-to-text` dengan model `scribe_v2`, `diarize=true`, dan `tag_audio_events=true`. Menyusun tatasusunan perkataan berlabel `speaker_id` kepada teks dialog kemas `[Ejen]` vs `[Klien]`. Merekodkan penggunaan ke `llm_usage_logs` (`model='scribe_v2'`).
+- **`ElevenLabsBalanceService.php`**: Memanggil `GET https://api.elevenlabs.io/v1/user/subscription` dengan header `xi-api-key` dan memulangkan baki kredit karakter semasa (`character_limit - character_count`).
+- **`TranscribeRecordingAnalysis.php`**: Menggantikan `OpenAiTranscriptionService` kepada `ElevenLabsTranscriptionService`. `OpenAiTranscriptionService` & `DeepInfraTranscriptionService` kekal sebagai fallback dorman.
+- **`PlatformLlmBalanceController.php` & `routes/api.php`**: Menambah pembekal `elevenlabs` ke `PROVIDERS` dan menyediakan endpoint `POST /api/platform/llm-balances/refresh-elevenlabs`.
+- **`rest.ts` & `PlatformBalanceProviderManager.tsx`**: Menambah kad pembekal ElevenLabs dengan butang "Refresh Live" serta format baki kredit.
+- **Verified**: 981/981 backend tests passing (termasuk ujian unit & integrasi untuk kedua-dua servis baharu), `tsc --noEmit` clean (0 error), `npm run lint` clean (0 error), `npm run build` Next.js production build 58/58 routes generated clean (13.6s).
+
+## Status (previous): **2026-09-01, follow-up #63: Peningkatan Kualiti & UI Eksekutif Analyze a Recording (Sales Role-play, ADR-085). PR #65 MERGED (`e487025`), deployed.**
 
 Rombakan menyeluruh enjin analisis rakaman jualan sebenar (45–60 minit) daripada model prompt tunggal kepada **Multi-Stage Processing Pipeline (GPT-4o)** bersama reka bentuk UI baharu eksekutif dan 100% responsif mudah alih.
 

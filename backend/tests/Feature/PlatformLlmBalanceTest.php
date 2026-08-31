@@ -25,7 +25,7 @@ class PlatformLlmBalanceTest extends TestCase
         ]);
     }
 
-    public function test_index_returns_all_4_providers_with_null_latest_when_never_recorded(): void
+    public function test_index_returns_all_5_providers_with_null_latest_when_never_recorded(): void
     {
         $admin = $this->platformAdmin();
 
@@ -33,7 +33,7 @@ class PlatformLlmBalanceTest extends TestCase
 
         $balances = $response->json('balances');
         $this->assertEqualsCanonicalizing(
-            ['deepseek', 'openai_embedding', 'openai_roleplay', 'deepinfra'],
+            ['deepseek', 'openai_embedding', 'openai_roleplay', 'deepinfra', 'elevenlabs'],
             array_keys($balances)
         );
         $this->assertNull($balances['openai_embedding']['latest']);
@@ -123,13 +123,35 @@ class PlatformLlmBalanceTest extends TestCase
         $this->assertSame(0, LlmProviderBalance::count());
     }
 
+    public function test_refresh_elevenlabs_calls_the_live_api_and_records_the_result(): void
+    {
+        config(['services.elevenlabs.key' => 'el-test-key']);
+        Http::fake([
+            'api.elevenlabs.io/v1/user/subscription' => Http::response([
+                'tier' => 'starter',
+                'character_count' => 12000,
+                'character_limit' => 30000,
+            ]),
+        ]);
+        $admin = $this->platformAdmin();
+
+        $response = $this->actingAs($admin)->postJson('/api/platform/llm-provider-balances/refresh-elevenlabs')->assertCreated();
+
+        $balance = LlmProviderBalance::first();
+        $this->assertSame('elevenlabs', $balance->provider);
+        $this->assertSame('18000.0000', $balance->amount);
+        $this->assertSame($admin->id, $balance->recorded_by);
+        $response->assertJsonPath('llm_provider_balance.provider', 'elevenlabs');
+        Http::assertSent(fn ($request) => $request->hasHeader('xi-api-key', 'el-test-key'));
+    }
+
     public function test_balance_provider_routes_are_not_reachable_by_a_leader(): void
     {
         $organization = Organization::factory()->create();
         $leader = User::factory()->create(['organization_id' => $organization->id, 'role' => 'leader', 'status' => 'active']);
 
         $this->actingAs($leader)->getJson('/api/platform/llm-provider-balances')->assertForbidden();
-        $this->actingAs($leader)->postJson('/api/platform/llm-provider-balances', ['provider' => 'deepinfra', 'amount' => 1])->assertForbidden();
-        $this->actingAs($leader)->postJson('/api/platform/llm-provider-balances/refresh-deepseek')->assertForbidden();
+        $this->actingAs($leader)->postJson('/api/platform/llm-provider-balances', ['provider' => 'elevenlabs', 'amount' => 1])->assertForbidden();
+        $this->actingAs($leader)->postJson('/api/platform/llm-provider-balances/refresh-elevenlabs')->assertForbidden();
     }
 }

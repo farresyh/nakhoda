@@ -53,6 +53,12 @@ return [
         'key' => env('DEEPSEEK_API_KEY'),
     ],
 
+    // docs/adr.md ADR-086 — ElevenLabs Scribe v2 for Analyze a Recording
+    // transcription with speaker diarization & live balance check.
+    'elevenlabs' => [
+        'key' => env('ELEVENLABS_API_KEY'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

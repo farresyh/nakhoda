@@ -395,13 +395,12 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/usage-analytics', [PlatformUsageAnalyticsController::class, 'index']);
         Route::get('/usage-analytics/{organization}', [PlatformUsageAnalyticsController::class, 'show']);
 
-        // docs/adr.md ADR-069 #7 — "Balance Provider" page. index() = all
-        // 4 provider accounts' latest + short history; store() = manual
-        // entry (openai_embedding/openai_roleplay/deepinfra, deepseek as
-        // fallback); refresh-deepseek = the one live-API provider.
+        // docs/adr.md ADR-069 #7, ADR-086 — "Balance Provider" page.
+        // DeepSeek and ElevenLabs support live balance API refresh.
         Route::get('/llm-provider-balances', [PlatformLlmBalanceController::class, 'index']);
         Route::post('/llm-provider-balances', [PlatformLlmBalanceController::class, 'store']);
         Route::post('/llm-provider-balances/refresh-deepseek', [PlatformLlmBalanceController::class, 'refreshDeepseek']);
+        Route::post('/llm-provider-balances/refresh-elevenlabs', [PlatformLlmBalanceController::class, 'refreshElevenlabs']);
 
         // docs/adr.md ADR-070 — founder-side. Cross-org (OrganizationScope
         // no-ops for a platform_admin, same as usage-analytics above).

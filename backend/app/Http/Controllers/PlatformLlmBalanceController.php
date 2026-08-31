@@ -4,19 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\LlmProviderBalance;
 use App\Services\DeepSeekBalanceService;
+use App\Services\ElevenLabsBalanceService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * docs/adr.md ADR-069 #7 — Platform Admin "Balance Provider" page. 4 fixed
- * provider accounts: deepseek (chat+coaching), openai_embedding
- * (OPENAI_API_KEY), openai_roleplay (OPENAI_ROLEPLAY_API_KEY, a separate
- * account per ADR-027), deepinfra (transcription). BYOK org keys are out of
- * scope — this tracks the platform's own accounts only.
+ * docs/adr.md ADR-069 #7, ADR-086 — Platform Admin "Balance Provider" page.
+ * Tracks platform-level accounts: deepseek, openai_embedding, openai_roleplay,
+ * deepinfra, elevenlabs. DeepSeek and ElevenLabs support live balance API refresh.
  */
 class PlatformLlmBalanceController extends Controller
 {
-    public const PROVIDERS = ['deepseek', 'openai_embedding', 'openai_roleplay', 'deepinfra'];
+    public const PROVIDERS = ['deepseek', 'openai_embedding', 'openai_roleplay', 'deepinfra', 'elevenlabs'];
 
     /**
      * One entry per provider — latest reading plus a short history
@@ -45,11 +44,8 @@ class PlatformLlmBalanceController extends Controller
     }
 
     /**
-     * Manual entry for the 3 providers with no balance API (and, if ever
-     * needed, a manual fallback for deepseek too) — the founder reads the
-     * provider's own dashboard and types the balance here. Saves BALANCE,
-     * never a top-up amount (ADR-069 #7) — cost/spend is tracked
-     * separately via llm_usage_logs.
+     * Manual entry for providers with no balance API (and, if ever
+     * needed, a manual fallback) — saves BALANCE, never top-up.
      */
     public function store(Request $request)
     {
@@ -67,10 +63,7 @@ class PlatformLlmBalanceController extends Controller
     }
 
     /**
-     * The one provider with a real balance API — calls it live and records
-     * the result as a normal history row (same table, same shape as a
-     * manual entry) so the page's "as of [date]" logic is identical for
-     * all 4 cards regardless of how the row was created.
+     * DeepSeek live balance refresh.
      */
     public function refreshDeepseek(Request $request, DeepSeekBalanceService $deepseek)
     {
@@ -78,6 +71,23 @@ class PlatformLlmBalanceController extends Controller
 
         $balance = LlmProviderBalance::create([
             'provider' => 'deepseek',
+            'amount' => $amount,
+            'note' => 'Live refresh',
+            'recorded_by' => $request->user()->id,
+        ]);
+
+        return response()->json(['llm_provider_balance' => $balance], 201);
+    }
+
+    /**
+     * ElevenLabs live balance refresh (ADR-086).
+     */
+    public function refreshElevenlabs(Request $request, ElevenLabsBalanceService $elevenlabs)
+    {
+        $amount = $elevenlabs->fetchBalance();
+
+        $balance = LlmProviderBalance::create([
+            'provider' => 'elevenlabs',
             'amount' => $amount,
             'note' => 'Live refresh',
             'recorded_by' => $request->user()->id,

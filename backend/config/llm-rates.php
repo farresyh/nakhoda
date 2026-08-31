@@ -44,6 +44,8 @@ return [
 
     // USD per minute of audio.
     'duration_models' => [
+        // docs/adr.md ADR-086 — ElevenLabs Scribe v2 ($0.22/hour = $0.003666/minute).
+        'scribe_v2' => 0.00367,
         // docs/adr.md ADR-084 — both transcription paths (long: backend
         // OpenAiTranscriptionService; short: frontend/src/lib/ai/
         // transcription.ts) now run on OpenAI gpt-transcribe. ~10x the old
