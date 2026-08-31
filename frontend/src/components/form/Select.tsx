@@ -46,12 +46,12 @@ const Select: React.FC<SelectProps> = ({
       appendTo={typeof window !== "undefined" ? document.body : undefined}
       pt={{
         root: {
-          className: `relative flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:focus:border-brand-800 ${className} ${
+          className: `relative flex h-11 w-full min-w-0 max-w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:focus:border-brand-800 ${className} ${
             disabled ? "cursor-not-allowed bg-gray-50 opacity-70 dark:bg-gray-800" : ""
           }`,
         },
         input: {
-          className: `flex-1 truncate ${
+          className: `flex-1 min-w-0 truncate ${
             selectedValue
               ? "text-gray-800 dark:text-white/90"
               : "text-gray-400 dark:text-gray-400"

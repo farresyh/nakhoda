@@ -19,7 +19,7 @@ export function ResultCard({
         ? "border-error-200 bg-error-50 dark:border-error-500/20 dark:bg-error-500/10"
         : "border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container";
 
-  return <div className={`rounded-xl border p-5 ${toneClasses} ${className}`}>{children}</div>;
+  return <div className={`w-full min-w-0 rounded-xl border p-4 sm:p-5 ${toneClasses} ${className}`}>{children}</div>;
 }
 
 export function ResultRow({
@@ -47,16 +47,16 @@ export function ResultRow({
             : "";
 
   return (
-    <div className="flex items-center justify-between py-2.5 text-theme-sm">
-      <span className="text-gray-500 dark:text-obsidian-on-surface-variant">
-        {label}
+    <div className="flex items-baseline justify-between gap-3 py-2.5 text-theme-sm">
+      <span className="min-w-0 text-gray-500 dark:text-obsidian-on-surface-variant">
+        <span>{label}</span>
         {tag && (
-          <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800 dark:bg-brand-500/15 dark:text-brand-500">
+          <span className="ml-1.5 inline-block rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800 dark:bg-brand-500/15 dark:text-brand-500">
             {tag}
           </span>
         )}
       </span>
-      <span className={`${bold ? "font-black" : "font-medium"} ${toneClass}`}>{value}</span>
+      <span className={`shrink-0 text-right ${bold ? "font-black" : "font-medium"} ${toneClass}`}>{value}</span>
     </div>
   );
 }
