@@ -1307,6 +1307,27 @@ export async function suggestCategory(title: string, approved_content: string): 
 // docs/adr.md ADR-040 #10/#17 — "Analyze a Recording" (On-the-Spot Coach
 // only). Fully private to the uploading agent — every function here talks to
 // agent-scoped-only Laravel routes, no leader equivalent exists anywhere.
+export type ClientProfile = {
+  background?: string;
+  main_needs?: string;
+  budget_context?: string;
+  outcome_status?: string;
+};
+
+export type PillarScores = {
+  discovery?: number;
+  presentation?: number;
+  objection_handling?: number;
+  closing?: number;
+};
+
+export type ParsedAnalysisSummary = {
+  overall_score?: number;
+  pillar_scores?: PillarScores;
+  client_profile?: ClientProfile;
+  executive_summary?: string;
+};
+
 export type RecordingAnalysisMoment = {
   quote: string;
   issue: string;
@@ -1314,6 +1335,8 @@ export type RecordingAnalysisMoment = {
   suggestion: string;
   better_response_example: string;
   why: string;
+  pillar?: string;
+  client_context?: string;
 };
 
 export type RecordingAnalysisStatus = "uploaded" | "transcribing" | "ready_for_review" | "analyzing" | "completed" | "failed";

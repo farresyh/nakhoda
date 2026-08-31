@@ -19,38 +19,95 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
   return "ms";
 }
 
-function analysisLanguageInstruction(languageCode: string): string {
+function stage1LanguageInstruction(languageCode: string): string {
   const name = resolveLanguageName(languageCode);
   return [
-    `Write this entire analysis in ${name}.`,
-    `Every string value in your JSON output — analysis_summary, and each moment's quote/issue/suggestion/why — must be written entirely in ${name}, not English, unless ${name} literally is English.`,
-    "Only the JSON field/key names themselves stay in English (that's the schema, not the content).",
+    `You are an expert sales transcription and dialogue analyst specializing in Malaysian insurance/takaful advisory meetings.`,
+    `Your role is to structure raw transcripts into clear dialogue turns ([Ejen] vs [Klien]) and extract the prospect's background profile.`,
+    `Write the client_profile values in ${name}. If any detail was not mentioned in the audio, state "Tidak dinyatakan dalam rakaman" or "Anggaran: ...".`,
+    `Only the JSON field/key names themselves stay in English (that's the schema, not the content).`,
   ].join(" ");
 }
 
-const analysisSchema = z.object({
-  analysis_summary: z.string().describe("A short overall summary of how this real client conversation went against the sales methodology."),
+function stage2LanguageInstruction(languageCode: string): string {
+  const name = resolveLanguageName(languageCode);
+  return [
+    `You are a master consultative sales coach evaluating an agent's client meeting transcript.`,
+    `Write your entire evaluation (executive_summary, pillar names, and each moment's quote/client_context/issue/suggestion/better_response_example/why) in ${name}.`,
+    `The better_response_example MUST be written as a natural, word-for-word spoken script in Malaysian context (natural spoken Bahasa Melayu/rojak).`,
+    `Only the JSON field/key names themselves stay in English (that's the schema, not the content).`,
+  ].join(" ");
+}
+
+const stage1StructuringSchema = z.object({
+  structured_transcript: z
+    .string()
+    .describe("The formatted transcript with clear [Ejen] and [Klien] speaker tags on each conversational turn."),
+  client_profile: z.object({
+    background: z
+      .string()
+      .describe("Prospect profile: estimated age, family members/dependents, occupation/retirement status, or 'Tidak dinyatakan dalam rakaman'."),
+    main_needs: z
+      .string()
+      .describe("Prospect core needs, medical/health concerns, income protection worries, or 'Tidak dinyatakan dalam rakaman'."),
+    budget_context: z
+      .string()
+      .describe("Prospect affordability context, discussed monthly contribution, or 'Tidak dinyatakan dalam rakaman'."),
+    outcome_status: z
+      .string()
+      .describe("Session outcome or next steps agreed upon (e.g. agreed to policy, requested time to discuss with family, or rejected)."),
+  }),
+});
+
+const stage2CoachingSchema = z.object({
+  overall_score: z
+    .number()
+    .min(0)
+    .max(100)
+    .describe("Overall consultative selling score (0-100) based on adherence to the sales methodology."),
+  pillar_scores: z.object({
+    discovery: z.number().min(0).max(100).describe("Score for Problem & Fact Discovery (Penerokaan)"),
+    presentation: z.number().min(0).max(100).describe("Score for Solution & Plan Presentation (Pembentangan)"),
+    objection_handling: z.number().min(0).max(100).describe("Score for Handling Client Hesitations/Objections (Pengendalian Bantahan)"),
+    closing: z.number().min(0).max(100).describe("Score for Closing & Next Step Agreement (Penutupan)"),
+  }),
+  executive_summary: z
+    .string()
+    .describe("A concise coaching summary of how the agent performed against the consultative sales methodology, highlighting key strengths and areas of growth."),
   analysis_moments: z
     .array(
       z.object({
-        quote: z.string().describe("A short direct quote from the agent's own words in the transcript."),
-        issue: z.string().describe("What was wrong, missed, or could be improved about this moment, judged against the sales methodology — or what the agent did well, if this moment is a strength."),
-        score: z.number().min(0).max(100).describe("How well the agent's quoted words followed the sales methodology in this specific moment, 0-100."),
-        suggestion: z.string().describe("A concrete, better way the agent could have said this."),
-        better_response_example: z.string().describe("One concrete example response the agent could literally say to the customer in this situation, written word-for-word as a script in the customer's language."),
-        why: z.string().describe("Why the suggested alternative works better."),
+        pillar: z
+          .string()
+          .describe("Sales pillar name, e.g. 'Penerokaan Masalah', 'Pembentangan Pelan', 'Pengendalian Bantahan', 'Penutupan'."),
+        client_context: z
+          .string()
+          .describe("A brief note or quote of what the client said right before this moment that prompted the agent."),
+        quote: z
+          .string()
+          .describe("A short direct quote of the agent's actual words in the transcript."),
+        issue: z
+          .string()
+          .describe("What was wrong, missed, or could be improved about this moment, judged against the sales methodology — or what the agent did well."),
+        score: z
+          .number()
+          .min(0)
+          .max(100)
+          .describe("Score for how well the agent's quoted words followed the methodology in this specific moment (0-100)."),
+        suggestion: z
+          .string()
+          .describe("Concrete strategic advice on how the agent could have approached this moment better."),
+        better_response_example: z
+          .string()
+          .describe("One concrete, word-for-word spoken Malaysian script (in natural spoken Bahasa Melayu) that the agent could literally say to the customer in this situation."),
+        why: z
+          .string()
+          .describe("Why the suggested alternative script works better psychologically and consultatively."),
       })
     )
-    .describe("Moment-by-moment findings across the whole conversation, most important first."),
+    .describe("3 to 6 key moment findings across the whole conversation, ordered from most important to least."),
 });
 
-/**
- * docs/adr.md ADR-040 #8 — "Analyze a Recording" reuses the same
- * DEFAULT_SALES_METHODOLOGY and the same GPT-4o override (ADR-039 #3/#7) the
- * client was specifically impressed by for On-the-Spot Coach — deliberately
- * NOT completionModel() (DeepSeek), unlike the full-scenario coaching report
- * (coaching.ts), which stays on the platform default.
- */
 export class RecordingAnalysisError extends Error {
   constructor(
     message: string,
@@ -84,37 +141,94 @@ export async function generateRecordingAnalysis(request: NextRequest, recordingA
 
   const credentials = await getLlmCredentials(request);
   const orgLanguage = await getOrgLanguage(request);
+  const model = roleplayCompletionModel(credentials.openai_api_key ?? undefined);
 
-  const prompt = [
-    "You are a sales coach reviewing a transcript of a real client meeting an agent uploaded for feedback — this is NOT a role-play simulation, it's a genuine past conversation.",
-    "The agent's training follows this sales methodology. Identify specific moments in the transcript where the agent's own words followed it well or deviated from it:",
-    DEFAULT_SALES_METHODOLOGY,
-    "",
-    "Full transcript (may include filler, speech-recognition errors, and both sides of the conversation if a customer was present):",
-    recording.transcript,
-    "",
-    "For each notable moment, quote the agent's actual words, explain the issue against the methodology (or what they did well), score how well the agent's quoted words followed the methodology in that moment (0-100), suggest a concretely better alternative, and give one example response the agent could literally say in the customer's language. Ground every point in what genuinely happened in this transcript, not generic sales advice. The score is a training aid, not an official employee assessment.",
-  ].join("\n");
-
-  let analysis: z.infer<typeof analysisSchema>;
+  // ---------------------------------------------------------------------------
+  // Stage 1: Dialogue Structuring & Prospect Profile Extraction (Pre-Pass)
+  // ---------------------------------------------------------------------------
+  let stage1Result: z.infer<typeof stage1StructuringSchema>;
   try {
-    const result = await generateObject({
-      model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
-      schema: analysisSchema,
-      system: analysisLanguageInstruction(orgLanguage),
-      prompt,
+    const stage1Prompt = [
+      "You are analyzing a raw transcript from a real face-to-face or phone sales meeting in Malaysia between an insurance/takaful agent and a prospect/client.",
+      "The meeting may contain casual banter, small talk, background stories, or rambling from the client alongside product discussions.",
+      "",
+      "TASK 1: Structure the transcript into clean, readable dialogue turns with clear speaker tags: `[Ejen]` and `[Klien]`.",
+      "TASK 2: Extract the prospect's background, needs, budget context, and session outcome into the client_profile object.",
+      "If any profile field was not mentioned in the perbualan, explicitly state 'Tidak dinyatakan dalam rakaman' or 'Anggaran: ...'.",
+      "",
+      "Raw transcript:",
+      recording.transcript,
+    ].join("\n");
+
+    const result1 = await generateObject({
+      model,
+      schema: stage1StructuringSchema,
+      system: stage1LanguageInstruction(orgLanguage),
+      prompt: stage1Prompt,
     });
-    analysis = result.object;
+    stage1Result = result1.object;
   } catch (error) {
-    console.error("[llm/recording-analysis] generation failed", error);
-    await reportFailure(request, recordingAnalysisId, "The analysis couldn't be generated. Please try again.");
+    console.error("[llm/recording-analysis] Stage 1 structuring failed", error);
+    await reportFailure(request, recordingAnalysisId, "The dialogue structuring step couldn't be completed. Please try again.");
     throw new RecordingAnalysisError("The analysis couldn't be generated. Please try again.", 502);
   }
 
+  // ---------------------------------------------------------------------------
+  // Stage 2: Consultative Sales Methodology Deep Evaluation (Coaching-Pass)
+  // ---------------------------------------------------------------------------
+  let stage2Result: z.infer<typeof stage2CoachingSchema>;
+  try {
+    const stage2Prompt = [
+      "You are a sales coach reviewing an agent's performance in a real client conversation.",
+      "The agent is trained on this consultative selling methodology:",
+      DEFAULT_SALES_METHODOLOGY,
+      "",
+      "Client Profile extracted from conversation:",
+      JSON.stringify(stage1Result.client_profile, null, 2),
+      "",
+      "Structured Transcript of the meeting:",
+      stage1Result.structured_transcript,
+      "",
+      "Review the agent's specific spoken turns [Ejen] against the sales methodology.",
+      "Evaluate the 4 sales pillars (Discovery, Presentation, Objection Handling, Closing).",
+      "Identify 3 to 6 notable moments where the agent followed it well or deviated.",
+      "For each moment, quote the agent's words, note the client trigger, score the turn (0-100), explain the issue, and provide a word-for-word Malaysian spoken script example in better_response_example.",
+    ].join("\n");
+
+    const result2 = await generateObject({
+      model,
+      schema: stage2CoachingSchema,
+      system: stage2LanguageInstruction(orgLanguage),
+      prompt: stage2Prompt,
+    });
+    stage2Result = result2.object;
+  } catch (error) {
+    console.error("[llm/recording-analysis] Stage 2 coaching evaluation failed", error);
+    await reportFailure(request, recordingAnalysisId, "The coaching evaluation step couldn't be completed. Please try again.");
+    throw new RecordingAnalysisError("The analysis couldn't be generated. Please try again.", 502);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 3: Packaging & Storage
+  // ---------------------------------------------------------------------------
+  const structuredSummary = JSON.stringify({
+    overall_score: stage2Result.overall_score,
+    pillar_scores: stage2Result.pillar_scores,
+    client_profile: stage1Result.client_profile,
+    executive_summary: stage2Result.executive_summary,
+  });
+
+  const putPayload = {
+    analysis_summary: structuredSummary,
+    analysis_moments: stage2Result.analysis_moments,
+    transcript: stage1Result.structured_transcript,
+  };
+
   const putRes = await backendFetch(request, `/api/recording-analyses/${recordingAnalysisId}/analysis`, {
     method: "PUT",
-    body: JSON.stringify(analysis),
+    body: JSON.stringify(putPayload),
   });
+
   if (!putRes.ok) {
     throw new RecordingAnalysisError("The analysis was generated but could not be saved.", putRes.status);
   }

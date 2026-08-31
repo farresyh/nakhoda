@@ -36,7 +36,13 @@ class TranscribeRecordingAnalysis implements ShouldQueue
 
     public function handle(OpenAiTranscriptionService $transcription): void
     {
-        $recording = $this->recordingAnalysis;
+        @ini_set('memory_limit', '512M');
+
+        $recording = $this->recordingAnalysis->fresh();
+        if (! $recording || empty($recording->object_key) || in_array($recording->status, ['ready_for_review', 'analyzing', 'completed'], true)) {
+            return;
+        }
+
         $recording->update(['status' => 'transcribing']);
 
         $localPath = $this->downloadFromR2($recording->object_key);
@@ -47,14 +53,23 @@ class TranscribeRecordingAnalysis implements ShouldQueue
             @unlink($localPath);
         }
 
-        $recording->update(['status' => 'ready_for_review', 'transcript' => $text]);
+        $recording->update(['status' => 'ready_for_review', 'transcript' => $text, 'error_message' => null]);
         $this->discardAudio($recording);
     }
 
     private function downloadFromR2(string $objectKey): string
     {
         $localPath = sys_get_temp_dir().'/'.Str::uuid().'-'.basename($objectKey);
-        file_put_contents($localPath, Storage::disk('r2')->get($objectKey));
+        $readStream = Storage::disk('r2')->readStream($objectKey);
+
+        if ($readStream !== null && is_resource($readStream)) {
+            $writeStream = fopen($localPath, 'w');
+            stream_copy_to_stream($readStream, $writeStream);
+            fclose($writeStream);
+            fclose($readStream);
+        } else {
+            file_put_contents($localPath, Storage::disk('r2')->get($objectKey));
+        }
 
         return $localPath;
     }
@@ -74,10 +89,15 @@ class TranscribeRecordingAnalysis implements ShouldQueue
      */
     public function failed(\Throwable $exception): void
     {
-        $this->recordingAnalysis->update([
+        $recording = $this->recordingAnalysis->fresh();
+        if (! $recording || in_array($recording->status, ['ready_for_review', 'analyzing', 'completed'], true)) {
+            return;
+        }
+
+        $recording->update([
             'status' => 'failed',
             'error_message' => 'Transcription failed unexpectedly. Try uploading again — if it keeps failing, contact support.',
         ]);
-        $this->discardAudio($this->recordingAnalysis);
+        $this->discardAudio($recording);
     }
 }

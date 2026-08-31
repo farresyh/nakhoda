@@ -140,17 +140,24 @@ class OpenAiTranscriptionService
         // a fixed 600s ceiling stays well below the queued job's own 1800s
         // timeout, so a genuinely hung provider call fails here rather than
         // silently stalling.
-        $request = Http::timeout(600)->withToken($key)
-            ->asMultipart()
-            ->attach('file', file_get_contents($chunkPath), basename($chunkPath))
-            ->attach('model', self::MODEL);
+        $fileResource = fopen($chunkPath, 'r');
+        try {
+            $request = Http::timeout(600)->withToken($key)
+                ->asMultipart()
+                ->attach('file', $fileResource, basename($chunkPath))
+                ->attach('model', self::MODEL);
 
-        // Repeated `languages[]` multipart fields — one per enabled language.
-        foreach ($languages as $language) {
-            $request = $request->attach('languages[]', $language);
+            // Repeated `languages[]` multipart fields — one per enabled language.
+            foreach ($languages as $language) {
+                $request = $request->attach('languages[]', $language);
+            }
+
+            $response = $request->post(self::ENDPOINT)->throw();
+        } finally {
+            if (is_resource($fileResource)) {
+                fclose($fileResource);
+            }
         }
-
-        $response = $request->post(self::ENDPOINT)->throw();
 
         $this->logUsage($organization, $response->json('usage.seconds') ?? $response->json('duration'));
 
