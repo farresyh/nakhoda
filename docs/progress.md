@@ -2,7 +2,7 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-01, follow-up #64: Integrasi ElevenLabs Scribe v2 & Semakan Baki Langsung Platform Admin (ADR-086). Branch `feat/elevenlabs-transcription-and-balance-provider`.**
+## Status: **2026-09-01, follow-up #64: Integrasi ElevenLabs Scribe v2 & Semakan Baki Langsung Platform Admin (ADR-086). PR #67 MERGED (`7e7a352`), deployed.**
 
 Peralihan enjin transkripsi rakaman jualan (*Analyze a Recording*) kepada **ElevenLabs Scribe v2** dengan ciri *Native Speaker Diarization* (`diarize=true`) serta penyediaan semakan baki langsung akaun ElevenLabs di konsol Platform Admin (*Balance Provider*).
 
