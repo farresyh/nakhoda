@@ -326,7 +326,7 @@ export default function TaxReliefCalculator() {
             <div className="mb-4 rounded-xl border border-success-200 bg-success-50/50 p-3.5 sm:p-4 dark:border-success-500/20 dark:bg-success-500/10">
               <div className="flex items-center gap-1.5 font-bold text-success-800 dark:text-success-400 text-theme-xs sm:text-theme-sm">
                 <TrendingDown size={15} className="shrink-0" />
-                <span>Analisis Kos Bersih Sebenar (Pitching Ejen)</span>
+                <span>Analisis Kos Bersih Sebenar</span>
               </div>
               <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
                 <div className="rounded-lg bg-white/60 p-2 dark:bg-obsidian-surface-container">
