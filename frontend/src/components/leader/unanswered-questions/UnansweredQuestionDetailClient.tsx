@@ -9,6 +9,7 @@ import Select from "@/components/form/Select";
 import ResolveQuestionForm from "./ResolveQuestionForm";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ChevronLeftIcon } from "@/icons";
+import { ExternalLink, Globe } from "lucide-react";
 import {
   ApiError,
   TeamLeader,
@@ -218,6 +219,41 @@ export default function UnansweredQuestionDetailClient({ questionId }: { questio
               <p className="mt-1 text-sm text-brand-700 dark:text-brand-300">
                 Picked: &quot;{question.agent_selected_chunk_label}&quot;
               </p>
+            </div>
+          )}
+
+          {/* docs/adr.md ADR-087 #4 — Web Search Draft card for leader self-learning review */}
+          {question.web_draft_answer && (
+            <div className="mx-5 mt-4 rounded-xl border border-amber-300/60 bg-amber-50/70 p-4 dark:border-amber-500/20 dark:bg-amber-500/10">
+              <div className="flex items-center gap-2 text-amber-900 dark:text-amber-300">
+                <Globe className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <h4 className="text-theme-sm font-semibold">Draf Jawapan Carian Web (Self-Learning)</h4>
+              </div>
+              {question.web_search_query && (
+                <p className="mt-1 text-theme-xs text-amber-800/80 dark:text-amber-400/80">
+                  <span className="font-medium">Carian Query:</span> &ldquo;{question.web_search_query}&rdquo;
+                </p>
+              )}
+              <div className="mt-2.5 rounded-lg border border-amber-200/60 bg-white/95 p-3 text-theme-sm text-gray-800 dark:border-amber-500/20 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface">
+                <p className="whitespace-pre-wrap">{question.web_draft_answer}</p>
+              </div>
+              {question.web_search_sources && question.web_search_sources.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-theme-xs text-amber-900 dark:text-amber-300">
+                  <span className="font-medium">Sumber:</span>
+                  {question.web_search_sources.map((source, idx) => (
+                    <a
+                      key={idx}
+                      href={source.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-amber-300/60 bg-white px-2 py-0.5 text-xs text-amber-900 hover:border-amber-500 dark:border-amber-500/30 dark:bg-obsidian-surface-container-high dark:text-amber-300"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span className="max-w-[150px] truncate">{source.title}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable([
     'organization_id', 'compliance_reminder_text', 'unanswered_similarity_threshold',
     'quick_start_prompts', 'welcome_message', 'fallback_message', 'enabled_languages',
-    'chat_memory_turn_window',
+    'chat_memory_turn_window', 'enable_web_search_fallback',
 ])]
 class SystemSetting extends Model
 {
@@ -24,5 +24,6 @@ class SystemSetting extends Model
     protected $casts = [
         'quick_start_prompts' => 'array',
         'enabled_languages' => 'array',
+        'enable_web_search_fallback' => 'boolean',
     ];
 }

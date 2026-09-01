@@ -29,12 +29,12 @@ export default function ResolveQuestionForm({
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
 
-  const [answerText, setAnswerText] = useState("");
+  const [answerText, setAnswerText] = useState(question.web_draft_answer ?? "");
 
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(question.web_draft_answer ? question.question_text : "");
   const [categoryId, setCategoryId] = useState<string>(question.category_id ? String(question.category_id) : "");
   const [productId, setProductId] = useState<string>(question.product_id ? String(question.product_id) : "");
-  const [approvedContent, setApprovedContent] = useState("");
+  const [approvedContent, setApprovedContent] = useState(question.web_draft_answer ?? "");
   // Pre-filled with the original phrasing so this exact question keeps
   // matching gatekeeper layer 3 (docs/adr.md ADR-012 point 3) going forward.
   const [questionVariations, setQuestionVariations] = useState(question.question_text);
@@ -98,6 +98,12 @@ export default function ResolveQuestionForm({
       {error && (
         <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
           {error}
+        </div>
+      )}
+
+      {question.web_draft_answer && (
+        <div className="rounded-lg border border-amber-300/60 bg-amber-50/70 px-3.5 py-2 text-theme-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          ✨ Form ini telah dipra-isi secara automatik daripada draf carian web. Anda boleh menyunting sebelum menerbitkannya ke Pustaka Pengetahuan.
         </div>
       )}
 

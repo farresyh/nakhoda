@@ -2559,3 +2559,85 @@ Founder memilih untuk menggunakan **ElevenLabs Scribe v2** (`diarize=true`) untu
 - **Frontend**: `lib/api/rest.ts` menambah `elevenlabs` ke `LlmBalanceProvider` dan `refreshElevenlabsBalance()`; `PlatformBalanceProviderManager.tsx` memaparkan kad ElevenLabs live dengan pemformatan kredit.
 - **Tests**: `tests/Feature/ElevenLabsTranscriptionServiceTest.php` & `tests/Feature/ElevenLabsBalanceServiceTest.php` baharu; `PlatformLlmBalanceTest.php` dikemas kini. 981/981 ujian backend lulus.
 
+---
+
+## ADR-087: Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI
+
+**Status:** Accepted — locked via grilling session 2026-09-01.
+
+### Konteks
+
+Sebelum ADR ini, Knowledge Assistant chat (`/chat`, agent-facing) adalah sistem tertutup (*closed-system RAG*): apabila maklumat tiada dalam Knowledge Library agensi (`re-ranker insufficient` dan tiada chunk mirip), sistem hanya memulangkan jawapan penolakan (*"Maklumat belum ada dalam library"*) dan mencipta rekod `unanswered_questions` untuk Leader. Kelemahannya:
+1. Ejen menghadapi "jalan buntu" (*dead-end*) untuk soalan fakta umum industri (contoh: pelepasan cukai LHDN terkini, dasar BNM/OPR, undang-undang pusaka am, berita ekonomi pasaran).
+2. Leader perlu memasukkan semua maklumat ensiklopedia dunia secara manual ke dalam library agensi.
+
+ADR-087 memperkenalkan **Web Search Fallback (Layer 2)** yang dipicu secara *opt-in* oleh ejen, dikuasakan oleh OpenAI Web Search, dan dihubungkan terus ke kitaran pembelajaran kendiri (*Self-Learning Knowledge Flywheel*) melalui modul `unanswered_questions`.
+
+### Decision
+
+1. **Trigger & UX Flow (Agent Opt-In):**
+   - Apabila `/api/retrieve` + LLM re-ranker mengesahkan `insufficient` (dan disambiguation ADR-080 ditolak atau tiada pilihan), assistant memaparkan mesej penolakan standard berserta satu butang tindakan: **`[🌐 Cari di Web Luar]`**.
+   - Carian web **hanya** dipanggil apabila ejen menekan butang tersebut secara eksplisit. Tiada auto-search tanpa izin ejen — menjimatkan kos API dan mendidik ejen sedar perbezaan sumber.
+   - Jawapan carian web distrim dengan **Banner Amaran Berwarna Jingga/Kuning** (⚠️ *"Maklumat dijana dari carian web luar dan BUKAN polisi rasmi agensi. Sila sahkan dengan Leader sebelum berkongsi dengan pelanggan."*) berserta senarai pautan sumber rujukan (*citations*).
+
+2. **Provider: OpenAI Responses Web Search (Akaun & Key Sedia Ada):**
+   - Menggunakan OpenAI Responses API dengan `model: 'gpt-4o-mini'` (atau `gpt-4o`) dan `tools: [{ type: 'web_search_preview' }]` menggunakan `OPENAI_API_KEY` / `OPENAI_ROLEPLAY_API_KEY` sedia ada.
+   - Tiada keperluan membuka akaun atau perkhidmatan pembekal pihak ketiga baharu (Tavily dsb).
+
+3. **Query Sanitization & PDPA Compliance (Zero Data Leakage):**
+   - Sebelum query dihantar ke OpenAI Web Search, satu langkah penapisan (*Query Sanitization*) dijalankan (menggunakan fungsi LLM query condensation ADR-082) untuk **membuang sebarang maklumat peribadi (PII)** seperti nama pelanggan, nombor IC, nombor telefon, atau butiran sulit prospek.
+   - Hanya soalan fakta yang digeneralisasikan dihantar ke enjin carian.
+
+4. **Self-Learning Knowledge Flywheel (Penyepaduan ke Unanswered Questions):**
+   - Apabila carian web selesai dan jawapan diberikan kepada ejen, rekod `unanswered_questions` yang berkaitan dikemaskini dengan:
+     - `web_search_query`: Teks query yang telah disanitasi.
+     - `web_search_sources`: Senarai URL dan tajuk sumber rujukan (JSON).
+     - `web_draft_answer`: Ringkasan jawapan web yang dijana.
+   - **Tindakan Leader di Portal (`/leader/unanswered-questions/{id}`):**
+     - Leader melihat soalan ejen bersama kad draf jawapan carian web yang siap sedia.
+     - Form penyelesaian (Resolve) secara automatik dipra-isi (*pre-filled*) dengan tajuk dan kandungan draf web tersebut.
+     - Leader hanya perlu menyemak, mengedit jika perlu, dan menekan butang **"Publish as Knowledge"** (1-klik).
+     - Sebaik sahaja diterbitkan, kandungannya di-chunk dan di-embed ke dalam `pgvector` agensi. Soalan yang sama pada masa hadapan akan terus dijawab dari **Layer 1 (Library)** dengan kos carian sifar!
+
+5. **Kiraan Kuota & Kos (2 Unit Quota Per Web Search):**
+   - Mengikut prinsip ADR-080 #6: Turn asal (Library RAG) menggunakan 1 unit kuota mesej, dan tindakan ejen menekan butang `[Cari di Web Luar]` menggunakan **1 unit tambahan (Jumlah: 2 unit kuota)**.
+   - Kos token direkodkan dalam `llm_usage_logs` di bawah `purpose='chat'`.
+
+6. **Kawalan Agensi (Organization Settings Toggle):**
+   - Field baharu `system_settings.enable_web_search_fallback` (boolean, default: `true`).
+   - Leader yang mahukan persekitaran tertutup 100% (contoh: agensi dengan pematuhan sangat ketat) boleh mematikan fungsi ini di menu Settings.
+
+### Rationale
+
+- **Opt-in button** mengelakkan pembaziran kos API untuk soalan santai/tidak berkaitan, serta mendidik ejen supaya sentiasa peka bahawa jawapan tersebut bukan dari dokumen dalaman agensi.
+- **OpenAI Web Search** menghapuskan beban menguruskan pelbagai akaun pembekal luar dan menyatukan bil di bawah OpenAI sedia ada.
+- **Flywheel ke Unanswered Questions** mengubah beban kerja Leader daripada "menulis dokumen dari kosong" kepada "menyemak draf yang AI telah carikan", mempercepatkan pertumbuhan Knowledge Library agensi secara organik.
+
+### Consequence
+
+- **Database Migrations**:
+  - `system_settings` menambah column `enable_web_search_fallback` (boolean, default true).
+  - `messages.response_status` enum menambah nilai `web_search_answered`.
+  - `messages` menambah column `web_search_sources` (json nullable).
+  - `unanswered_questions` menambah column `web_search_query` (text nullable), `web_draft_answer` (text nullable), dan `web_search_sources` (json nullable).
+- **Backend API**:
+  - `SystemSettingController::show()` memulangkan `enable_web_search_fallback`.
+  - `SettingsController::update()` membenarkan leader mengemaskini `enable_web_search_fallback`.
+  - `MessageController::store()` & `update()` mengesahkan `web_search_answered` dan `web_search_sources`.
+  - `MessageController::storeWebDraft()` / endpoint berkaitan mengemas kini `unanswered_questions` dengan draf web search.
+  - `UnansweredQuestionController::show()` memulangkan maklumat draf web search.
+- **Frontend (Next.js)**:
+  - Modul `frontend/src/lib/chat/webSearch.ts` untuk menguruskan query sanitization & panggilan OpenAI Responses Web Search API.
+  - `completion.ts` menyokong flag/payload `isWebSearch` atau endpoint khas `/llm/chat/web-search`.
+  - `KnowledgeAssistantChat.tsx`: Butang `[🌐 Cari di Web Luar]` pada mesej `insufficient`, paparan jawapan web bersama disclaimer amaran dan pautan rujukan.
+  - `UnansweredQuestionDetailClient.tsx` & `ResolveQuestionForm.tsx`: Paparan kad "Draf Jawapan Web" berserta butang pantas "Pra-isi ke Knowledge".
+
+### Build Order
+
+- **Slice 0 (Backend Schema & Settings):** 3 migrations (`system_settings.enable_web_search_fallback`, `messages.response_status` + `messages.web_search_sources`, `unanswered_questions` 3 column draf web) + Eloquent model fillable/casts + controller endpoints & unit tests.
+- **Slice 1 (OpenAI Web Search Service & Sanitizer in Next.js):** Modul `frontend/src/lib/chat/webSearch.ts` (query sanitizer + OpenAI Responses API call dengan streaming/citation extraction + usage logging) + Route handler `/llm/chat/web-search`.
+- **Slice 2 (Frontend Agent Chat UI):** Butang opt-in pada mesej insufficient, banner amaran, kad citations, dan handling status `web_search_answered`.
+- **Slice 3 (Leader Review & Self-Learning UI):** Paparan draf web di `UnansweredQuestionDetailClient` + auto-prefill di `ResolveQuestionForm`.
+- **Slice 4 (QA & Verification):** Test suite (981+ backend tests passing), `tsc --noEmit`, ESLint, `next build` clean, dan ujian pelayar sebenar.
+
+

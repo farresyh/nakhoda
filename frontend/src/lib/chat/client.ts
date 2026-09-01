@@ -26,6 +26,10 @@ export type SendChatMessageInput = {
   // docs/adr.md ADR-080 #4 — id of the original response_status=
   // 'disambiguation' message being responded to.
   disambiguationMessageId?: number;
+  // docs/adr.md ADR-087 #1 — present when the agent opted into web search.
+  webSearch?: {
+    originalMessageId?: number;
+  };
 };
 
 // docs/adr.md ADR-032 #3 — never carries used/limit, only the computed
@@ -40,6 +44,8 @@ export type InstantChatResult = {
   responseStatus: string;
   // docs/adr.md ADR-080 #2 — only present when responseStatus==='disambiguation'.
   disambiguationOptions: DisambiguationOption[] | null;
+  // docs/adr.md ADR-087 #1 — only present when responseStatus==='web_search_answered'.
+  webSearchSources?: Array<{ title: string; url: string }> | null;
   usageStatus: UsageStatus;
 };
 
@@ -63,6 +69,7 @@ export async function sendChatMessage(
       message: input.message,
       selectedChunk: input.selectedChunk,
       disambiguationMessageId: input.disambiguationMessageId,
+      webSearch: input.webSearch,
     }),
   });
 
@@ -99,6 +106,7 @@ export async function sendChatMessage(
     content: data.message.content,
     responseStatus: data.message.response_status,
     disambiguationOptions: data.message.disambiguation_options ?? null,
+    webSearchSources: data.message.web_search_sources ?? null,
     usageStatus: data.usageStatus ?? usageStatus,
   };
 }

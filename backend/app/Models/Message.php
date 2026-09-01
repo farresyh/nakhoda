@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * reliability sweep job that detects stuck in_progress rows runs with no
  * authenticated user, same reasoning as KnowledgeChunk.
  */
-#[Fillable(['organization_id', 'conversation_id', 'role', 'content', 'response_status', 'disambiguation_options'])]
+#[Fillable(['organization_id', 'conversation_id', 'role', 'content', 'response_status', 'disambiguation_options', 'web_search_sources'])]
 class Message extends Model
 {
     use BelongsToOrganization, HasFactory;
@@ -27,7 +27,11 @@ class Message extends Model
         // docs/adr.md ADR-080 #2 — array of {id, knowledge_version_id,
         // chunk_source_field, chunk_index, label}, only meaningful when
         // response_status='disambiguation'.
-        return ['disambiguation_options' => 'array'];
+        // docs/adr.md ADR-087 #1 — array of {title, url} citations.
+        return [
+            'disambiguation_options' => 'array',
+            'web_search_sources' => 'array',
+        ];
     }
 
     public function conversation(): BelongsTo

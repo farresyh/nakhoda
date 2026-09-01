@@ -29,6 +29,8 @@ class SystemSettingController extends Controller
             // docs/adr.md ADR-082 #2 — null means "use the platform default
             // (3)"; completion.ts resolves that default, not this endpoint.
             'chat_memory_turn_window' => $settings?->chat_memory_turn_window,
+            // docs/adr.md ADR-087 — web search fallback toggle (defaults to true).
+            'enable_web_search_fallback' => (bool) ($settings?->enable_web_search_fallback ?? true),
         ]);
     }
 }

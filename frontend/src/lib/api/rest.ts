@@ -627,6 +627,8 @@ export type ConversationMessage = {
   response_status: string | null;
   // docs/adr.md ADR-080 #2 — only meaningful when response_status='disambiguation'.
   disambiguation_options: { id: number; knowledge_version_id: number; chunk_source_field: string; chunk_index: number; label: string }[] | null;
+  // docs/adr.md ADR-087 #1 — only meaningful when response_status='web_search_answered'.
+  web_search_sources: { title: string; url: string }[] | null;
   created_at: string;
   feedback: { feedback_type: MessageFeedbackType } | null;
 };
@@ -860,6 +862,10 @@ export type UnansweredQuestionDetail = UnansweredQuestionSummary & {
   // recovered via a disambiguation pick (ADR-080 #3); doesn't affect `status`.
   agent_selected_chunk_label: string | null;
   agent_selected_at: string | null;
+  // docs/adr.md ADR-087 #4 — draft answer from OpenAI web search for leader review.
+  web_search_query: string | null;
+  web_draft_answer: string | null;
+  web_search_sources: { title: string; url: string }[] | null;
   resolved_at: string | null;
   resolved_by: TeamLeader | null;
   best_match: { id: number; question_text: string; status: UnansweredQuestionStatus } | null;
@@ -1120,6 +1126,7 @@ export type AgentFacingSettings = {
   welcome_message: string | null;
   fallback_message: string | null;
   enabled_languages: string[] | null;
+  enable_web_search_fallback: boolean;
 };
 
 export async function getAgentFacingSettings(): Promise<AgentFacingSettings> {
@@ -1150,6 +1157,7 @@ export type LeaderSettings = {
     welcome_message: string | null;
     fallback_message: string | null;
     enabled_languages: string[] | null;
+    enable_web_search_fallback: boolean;
   };
 };
 
@@ -1164,6 +1172,7 @@ export type LeaderSettingsInput = Partial<{
   welcome_message: string | null;
   fallback_message: string | null;
   enabled_languages: string[] | null;
+  enable_web_search_fallback: boolean;
 }>;
 
 export async function getLeaderSettings(): Promise<LeaderSettings> {

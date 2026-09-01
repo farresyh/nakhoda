@@ -25,6 +25,8 @@ export async function POST(request: NextRequest) {
       // disambiguation option rather than typing free text.
       selectedChunk: body.selectedChunk && typeof body.selectedChunk === "object" ? body.selectedChunk : undefined,
       disambiguationMessageId: typeof body.disambiguationMessageId === "number" ? body.disambiguationMessageId : undefined,
+      // docs/adr.md ADR-087 #1 — present when the agent opted into web search.
+      webSearch: body.webSearch && typeof body.webSearch === "object" ? body.webSearch : undefined,
     });
   } catch (error) {
     if (error instanceof ChatError) {

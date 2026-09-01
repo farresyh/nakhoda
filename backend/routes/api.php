@@ -125,6 +125,9 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // for $message (the original disambiguation message) once the agent's
     // pick has produced an answer. Informational only, doesn't touch status.
     Route::post('/messages/{message}/agent-selected-chunk', [MessageController::class, 'storeAgentSelection']);
+    // docs/adr.md ADR-087 #4 — patches the unanswered_questions row with
+    // OpenAI web search draft answer, query, and sources for leader review.
+    Route::post('/messages/{message}/web-draft', [MessageController::class, 'storeWebDraft']);
 
     // Phase 5 (docs/prd.md §8.10 UQ-1, docs/adr.md ADR-024 #2) — called from
     // completion.ts after /api/retrieve returns sufficient=false. Leader-
