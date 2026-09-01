@@ -2,7 +2,7 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-01, follow-up #65: Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI (ADR-087). Dibina + diverifikasi.**
+## Status: **2026-09-01, follow-up #65: Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI (ADR-087). PR #69 MERGED (`a2f1c0a`), deployed.**
 
 Pelaksanaan saluran carian web luar berasaskan **OpenAI Responses Web Search (`gpt-4o-mini`)** bersama enjin *Self-Learning Flywheel* yang menghubungkan carian fallback ejen terus ke dalam borang penyelesaian pengetahuan leader (*Unanswered Questions*) secara pra-isi (*auto-prefilled*).
 
