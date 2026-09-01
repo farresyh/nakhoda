@@ -33,6 +33,7 @@ export default function SettingsManager() {
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [fallbackMessage, setFallbackMessage] = useState("");
   const [enabledLanguages, setEnabledLanguages] = useState<string[]>([]);
+  const [enableWebSearchFallback, setEnableWebSearchFallback] = useState(true);
 
   function applySettings(data: LeaderSettings) {
     setSettings(data);
@@ -48,6 +49,7 @@ export default function SettingsManager() {
     setWelcomeMessage(data.system_settings.welcome_message ?? "");
     setFallbackMessage(data.system_settings.fallback_message ?? "");
     setEnabledLanguages(data.system_settings.enabled_languages ?? []);
+    setEnableWebSearchFallback(data.system_settings.enable_web_search_fallback ?? true);
   }
 
   useEffect(() => {
@@ -76,6 +78,7 @@ export default function SettingsManager() {
       welcome_message: welcomeMessage.trim() === "" ? null : welcomeMessage,
       fallback_message: fallbackMessage.trim() === "" ? null : fallbackMessage,
       enabled_languages: enabledLanguages.length === 0 ? null : enabledLanguages,
+      enable_web_search_fallback: enableWebSearchFallback,
     };
     // A typed replacement key always wins over a "clear" checkbox left
     // checked by accident; omitting the field entirely (neither typed nor
@@ -319,6 +322,22 @@ export default function SettingsManager() {
             </button>
           </div>
         </div>
+      </section>
+
+      <section className="rounded-lg border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container md:p-6">
+        <h3 className="mb-1 text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Web Search Fallback</h3>
+        <p className="mb-4 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+          Apabila carian pustaka tidak menjumpai jawapan, benarkan ejen menggunakan carian web luar (OpenAI Responses Web Search) dan simpan draf jawapan untuk semakan leader.
+        </p>
+        <label className="flex items-center gap-2.5 text-theme-sm text-gray-700 dark:text-obsidian-on-surface">
+          <input
+            type="checkbox"
+            checked={enableWebSearchFallback}
+            onChange={(e) => setEnableWebSearchFallback(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-400"
+          />
+          <span>Benarkan ejen menekan &ldquo;Cari di Web Luar&rdquo; jika maklumat tiada dalam perpustakaan</span>
+        </label>
       </section>
 
       <div className="flex justify-end">

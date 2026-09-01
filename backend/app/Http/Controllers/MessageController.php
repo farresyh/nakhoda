@@ -33,7 +33,7 @@ class MessageController extends Controller
         $data = $request->validate([
             'role' => ['required', Rule::in(['agent', 'assistant'])],
             'content' => ['nullable', 'string'],
-            'response_status' => ['nullable', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            'response_status' => ['nullable', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded', 'in_progress', 'sync_failed'])],
         ]);
 
         $message = $conversation->messages()->create($data);
@@ -42,10 +42,10 @@ class MessageController extends Controller
     }
 
     /**
-     * docs/adr.md ADR-082 #1/#3 — conversation memory for the Knowledge
+     * docs/adr.md ADR-082 #1/#3, ADR-087 — conversation memory for the Knowledge
      * Assistant: the last `limit` (question, answer) pairs whose assistant
-     * row is `response_status='answered'`, oldest-first (ready to prepend
-     * as-is before the current turn in completion.ts's `messages` array).
+     * row is `response_status='answered'` or `web_search_answered`, oldest-first
+     * (ready to prepend as-is before the current turn in completion.ts's `messages` array).
      * Every other response_status (canned/blocked/insufficient/
      * disambiguation/etc., ADR-082 #3) is excluded — a zero-cost canned
      * reply isn't a real conversational turn and would mislead the model's
@@ -64,7 +64,7 @@ class MessageController extends Controller
 
         $answers = $conversation->messages()
             ->where('role', 'assistant')
-            ->where('response_status', 'answered')
+            ->whereIn('response_status', ['answered', 'web_search_answered'])
             ->orderByDesc('created_at')
             ->limit($limit)
             ->get(['id', 'content']);
@@ -88,11 +88,14 @@ class MessageController extends Controller
 
         $data = $request->validate([
             'content' => ['nullable', 'string'],
-            'response_status' => ['required', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            'response_status' => ['required', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded', 'in_progress', 'sync_failed'])],
             // docs/adr.md ADR-080 #2 — only meaningful when
             // response_status='disambiguation'; array shape enforced by the
             // caller (completion.ts), not re-validated field-by-field here.
             'disambiguation_options' => ['nullable', 'array'],
+            // docs/adr.md ADR-087 — only meaningful when
+            // response_status='web_search_answered'; citations array {title, url}.
+            'web_search_sources' => ['nullable', 'array'],
         ]);
 
         $message->update($data);
@@ -188,6 +191,36 @@ class MessageController extends Controller
         $question->update([
             'agent_selected_chunk_label' => $data['chunk_label'],
             'agent_selected_at' => now(),
+        ]);
+
+        return response()->json(['updated' => true]);
+    }
+
+    /**
+     * docs/adr.md ADR-087 #4 — called from completion.ts's after() when an
+     * OpenAI web search turn produces an answer for the agent. Updates the
+     * matching unanswered_questions row (located via message_id) with the
+     * sanitized search query, the draft answer, and the citations/sources.
+     */
+    public function storeWebDraft(Request $request, Message $message)
+    {
+        abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        $data = $request->validate([
+            'web_search_query' => ['required', 'string'],
+            'web_draft_answer' => ['required', 'string'],
+            'web_search_sources' => ['nullable', 'array'],
+        ]);
+
+        $question = UnansweredQuestion::where('message_id', $message->id)->first();
+        if (! $question) {
+            return response()->json(['updated' => false]);
+        }
+
+        $question->update([
+            'web_search_query' => $data['web_search_query'],
+            'web_draft_answer' => $data['web_draft_answer'],
+            'web_search_sources' => $data['web_search_sources'] ?? null,
         ]);
 
         return response()->json(['updated' => true]);

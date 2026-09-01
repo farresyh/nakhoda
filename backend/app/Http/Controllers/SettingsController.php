@@ -34,6 +34,7 @@ class SettingsController extends Controller
                 'welcome_message' => $settings?->welcome_message,
                 'fallback_message' => $settings?->fallback_message,
                 'enabled_languages' => $settings?->enabled_languages,
+                'enable_web_search_fallback' => (bool) ($settings?->enable_web_search_fallback ?? true),
             ],
         ]);
     }
@@ -56,6 +57,7 @@ class SettingsController extends Controller
             'fallback_message' => ['sometimes', 'nullable', 'string'],
             'enabled_languages' => ['sometimes', 'nullable', 'array'],
             'enabled_languages.*' => ['string'],
+            'enable_web_search_fallback' => ['sometimes', 'boolean'],
         ]);
 
         $organization = $request->user()->organization;
@@ -104,6 +106,7 @@ class SettingsController extends Controller
 
         $settingsUpdates = array_intersect_key($data, array_flip([
             'compliance_reminder_text', 'welcome_message', 'fallback_message', 'enabled_languages',
+            'enable_web_search_fallback',
         ]));
         if ($settingsUpdates !== []) {
             SystemSetting::query()->updateOrCreate(

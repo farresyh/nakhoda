@@ -2,7 +2,35 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-01, follow-up #64: Integrasi ElevenLabs Scribe v2 & Semakan Baki Langsung Platform Admin (ADR-086). PR #67 MERGED (`7e7a352`), deployed.**
+## Status: **2026-09-01, follow-up #65: Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI (ADR-087). Dibina + diverifikasi.**
+
+Pelaksanaan saluran carian web luar berasaskan **OpenAI Responses Web Search (`gpt-4o-mini`)** bersama enjin *Self-Learning Flywheel* yang menghubungkan carian fallback ejen terus ke dalam borang penyelesaian pengetahuan leader (*Unanswered Questions*) secara pra-isi (*auto-prefilled*).
+
+**Dibina:**
+- **Backend Migrations & Models**:
+  - `add_enable_web_search_fallback_to_system_settings_table`: Menambah toggle `enable_web_search_fallback` (default true).
+  - `add_web_search_answered_to_messages_table`: Mengemaskini CHECK constraint PostgreSQL `messages_response_status_check` dengan `web_search_answered` dan menambah kolum `web_search_sources` (JSON).
+  - `add_web_search_draft_to_unanswered_questions_table`: Menambah `web_search_query`, `web_draft_answer`, dan `web_search_sources` (JSON).
+  - Dikemaskini `SystemSetting.php`, `Message.php`, `UnansweredQuestion.php`.
+- **Backend Controllers & Routes**:
+  - `MessageController.php`: Validasi `web_search_answered` & `web_search_sources`, memasukkan jawapan carian web ke dalam `history()`, serta menyediakan endpoint `POST /api/messages/{message}/web-draft`.
+  - `SystemSettingController.php` & `SettingsController.php`: Menyokong `enable_web_search_fallback`.
+  - `UnansweredQuestionController.php`: Memulangkan maklumat carian draf web dalam perincian soalan.
+  - `routes/api.php`: Mendaftarkan route `/messages/{message}/web-draft`.
+- **Frontend Services & Orchestration**:
+  - `frontend/src/lib/chat/webSearch.ts`: Servis sanitasi query (penapisan PII mengikut PDPA) dan pemanggilan langsung ke OpenAI Responses API (`gpt-4o-mini` with `web_search_preview`).
+  - `frontend/src/lib/chat/completion.ts` & `frontend/src/app/llm/chat/route.ts`: Menyokong turn carian web `body.webSearch`, mengemas kini `unanswered_questions` melalui background `after()`, dan merekodkan penggunaan token OpenAI.
+  - `frontend/src/lib/chat/client.ts` & `frontend/src/hooks/useKnowledgeAssistantChat.ts`: Mengendalikan payload web search, status `web_search_answered`, dan senarai sumber rujukan (*citations*).
+- **Frontend Agent & Leader UI**:
+  - `KnowledgeAssistantChat.tsx`: Menampilkan butang `[🌐 Cari di Web Luar]` pada mesej `insufficient`, banner amaran jingga (*Dijana dari Carian Web Luar*), dan senarai pautan rujukan (*citations*).
+  - `UnansweredQuestionDetailClient.tsx`: Kad khas *Draf Jawapan Carian Web (Self-Learning)* dengan pautan sumber.
+  - `ResolveQuestionForm.tsx`: Pra-isi (*auto-prefilled*) tajuk dan teks jawapan secara automatik daripada draf carian web bagi penerbitan 1-klik oleh leader.
+  - `SettingsManager.tsx`: Toggle kawalan leader untuk mengaktifkan/menyahaktifkan carian web fallback agensi.
+- **Verified**:
+  - Backend: `987/987` tests passing (termasuk `WebSearchFallbackTest.php` 6/6 tests).
+  - Frontend: `tsc --noEmit` clean (0 errors), `npm run lint` clean (0 errors), `npm run build` Next.js production build 58/58 routes generated clean (4.8s).
+
+## Status (previous): **2026-09-01, follow-up #64: Integrasi ElevenLabs Scribe v2 & Semakan Baki Langsung Platform Admin (ADR-086). PR #67 MERGED (`7e7a352`), deployed.**
 
 Peralihan enjin transkripsi rakaman jualan (*Analyze a Recording*) kepada **ElevenLabs Scribe v2** dengan ciri *Native Speaker Diarization* (`diarize=true`) serta penyediaan semakan baki langsung akaun ElevenLabs di konsol Platform Admin (*Balance Provider*).
 

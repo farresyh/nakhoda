@@ -12,6 +12,7 @@ import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 import { disambiguationIntroReply, insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
 import { condenseRetrievalQuery, fetchChatHistory, historyToModelMessages, HistoryPair } from "@/lib/chat/memory";
+import { sanitizeSearchQuery, performOpenAiWebSearch, WebSearchCitation } from "@/lib/chat/webSearch";
 
 // docs/adr.md ADR-081 — exported for src/lib/chat/followUps.ts's route, which
 // needs the same org-language lookup and shouldn't re-derive it.
@@ -87,6 +88,11 @@ type ChatRequestBody = {
   // 'disambiguation' message, so the matching unanswered_questions row can
   // be found and patched with the agent's pick.
   disambiguationMessageId?: number;
+  // docs/adr.md ADR-087 #1 — present when the agent explicitly opted into
+  // web search after an insufficient turn.
+  webSearch?: {
+    originalMessageId?: number;
+  };
 };
 
 type RetrievedChunk = {
@@ -169,7 +175,12 @@ async function createMessage(
 async function fillInMessage(
   request: NextRequest,
   messageId: number,
-  data: { content: string; response_status: string; disambiguation_options?: DisambiguationOption[] }
+  data: {
+    content: string;
+    response_status: string;
+    disambiguation_options?: DisambiguationOption[];
+    web_search_sources?: WebSearchCitation[];
+  }
 ) {
   const res = await backendFetch(request, `/api/messages/${messageId}`, {
     method: "PUT",
@@ -243,12 +254,15 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     sources: Array<Record<string, unknown>> = [],
     usageStatus: UsageStatus = "ok",
     // docs/adr.md ADR-080 #2 — only set for response_status='disambiguation'.
-    disambiguationOptions?: DisambiguationOption[]
+    disambiguationOptions?: DisambiguationOption[],
+    // docs/adr.md ADR-087 #1 — only set for response_status='web_search_answered'.
+    webSearchSources?: WebSearchCitation[]
   ) => {
     await fillInMessage(request, assistantMessage.id, {
       content,
       response_status: responseStatus,
       disambiguation_options: disambiguationOptions,
+      web_search_sources: webSearchSources,
     });
     await attachSources(request, assistantMessage.id, sources);
 
@@ -262,6 +276,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
           content,
           response_status: responseStatus,
           disambiguation_options: disambiguationOptions ?? null,
+          web_search_sources: webSearchSources ?? null,
         },
         // docs/adr.md ADR-032 #3 — the agent-facing UI reads this to show a
         // non-numeric "usage running high" banner at warning; never send
@@ -355,6 +370,81 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   const chatUsageStatus = await checkChatQuota(request);
   if (chatUsageStatus === "blocked") {
     return respondInstantly(QUOTA_EXCEEDED_REPLY, "quota_exceeded", [], "blocked");
+  }
+
+  // docs/adr.md ADR-087 — the agent opted into OpenAI Web Search after a
+  // library-insufficient turn. Consumes 1 unit quota for this turn (2 units
+  // total with the initial turn), sanitizes query to strip PII, calls OpenAI
+  // Responses API with web_search_preview, and records draft to unanswered_questions.
+  if (body.webSearch) {
+    const orgLanguage = await getOrgLanguage(request);
+    const credentials = await getLlmCredentials(request);
+    const history = await fetchChatHistory(request, conversationId);
+
+    const sanitizedQuery = await sanitizeSearchQuery(
+      body.message,
+      history,
+      credentials.deepseek_api_key ?? undefined
+    );
+
+    try {
+      const searchResult = await performOpenAiWebSearch(
+        sanitizedQuery,
+        orgLanguage,
+        credentials.openai_api_key ?? undefined
+      );
+
+      if (body.webSearch.originalMessageId) {
+        after(async () => {
+          try {
+            const res = await backendFetch(
+              request,
+              `/api/messages/${body.webSearch!.originalMessageId}/web-draft`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  web_search_query: sanitizedQuery,
+                  web_draft_answer: searchResult.text,
+                  web_search_sources: searchResult.citations,
+                }),
+              }
+            );
+            if (!res.ok) throw new Error(`web-draft patch failed: ${res.status}`);
+          } catch (error) {
+            console.error("[llm/chat] failed to record web search draft", error);
+          }
+        });
+      }
+
+      after(async () => {
+        try {
+          await retryWithJitter(() =>
+            recordLlmUsage(request, {
+              provider: "openai",
+              model: "gpt-4o-mini",
+              purpose: "chat",
+              prompt_tokens: searchResult.usage?.promptTokens ?? 0,
+              cached_tokens: 0,
+              completion_tokens: searchResult.usage?.completionTokens ?? 0,
+            })
+          );
+        } catch (error) {
+          console.error("[llm/chat] failed to record web search usage", error);
+        }
+      });
+
+      return respondInstantly(
+        searchResult.text,
+        "web_search_answered",
+        [],
+        chatUsageStatus,
+        undefined,
+        searchResult.citations
+      );
+    } catch (err) {
+      console.error("[llm/chat] web search failed, degrading to standard fallback", err);
+      return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
+    }
   }
 
   // docs/adr.md ADR-080 #3 — the agent picked a disambiguation option

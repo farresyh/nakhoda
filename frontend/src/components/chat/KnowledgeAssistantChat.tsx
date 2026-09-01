@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Button from "@/components/ui/button/Button";
 import { AlertIcon, ChatIcon, CopyIcon, ListIcon, PaperPlaneIcon } from "@/icons/index";
-import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ExternalLink, Globe, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import VoiceRecordButton from "@/components/voice/VoiceRecordButton";
 import { Streamdown } from "streamdown";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
@@ -96,7 +96,7 @@ function TypingIndicator() {
 }
 
 export default function KnowledgeAssistantChat() {
-  const { messages, isSending, error, usageStatus, sendMessage, newChat, loadConversation, giveFeedback, dismissDisambiguation } =
+  const { messages, isSending, error, usageStatus, sendMessage, sendWebSearch, newChat, loadConversation, giveFeedback, dismissDisambiguation } =
     useKnowledgeAssistantChat();
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -108,6 +108,8 @@ export default function KnowledgeAssistantChat() {
   // that. Reuses the same /api/system-settings call already made below for
   // the compliance reminder — no extra request.
   const [orgLanguage, setOrgLanguage] = useState("ms");
+  // docs/adr.md ADR-087 #6 — leader-controlled toggle for web search fallback.
+  const [enableWebSearch, setEnableWebSearch] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
   // docs/adr.md ADR-081 — dynamic follow-up suggestions, keyed by the
@@ -121,6 +123,7 @@ export default function KnowledgeAssistantChat() {
       .then((settings) => {
         if (settings.compliance_reminder_text) setComplianceReminder(settings.compliance_reminder_text);
         if (settings.enabled_languages?.[0]) setOrgLanguage(settings.enabled_languages[0]);
+        if (typeof settings.enable_web_search_fallback === "boolean") setEnableWebSearch(settings.enable_web_search_fallback);
       })
       .catch(() => {});
   }, []);
@@ -161,9 +164,22 @@ export default function KnowledgeAssistantChat() {
   // real chunk content itself rather than trusting anything from here.
   function handleSelectDisambiguationOption(option: DisambiguationOption, disambiguationMessageId: number) {
     void sendMessage(option.label, {
-      selectedChunk: { id: option.id, knowledge_version_id: option.knowledge_version_id, chunk_source_field: option.chunk_source_field, chunk_index: option.chunk_index },
-      disambiguationMessageId,
+      disambiguation: {
+        selectedChunk: { id: option.id, knowledge_version_id: option.knowledge_version_id, chunk_source_field: option.chunk_source_field, chunk_index: option.chunk_index },
+        disambiguationMessageId,
+      },
     });
+  }
+
+  // docs/adr.md ADR-087 #1 — the agent opted into web search fallback
+  // after getting an insufficient reply.
+  function handleWebSearchClick(message: ChatMessage) {
+    const messageIdx = messages.findIndex((m) => m.id === message.id);
+    const precedingAgentMessage = messageIdx > 0 ? messages[messageIdx - 1] : null;
+    const questionText = precedingAgentMessage?.content || "";
+    if (questionText && message.dbId) {
+      sendWebSearch(questionText, message.dbId);
+    }
   }
 
   function handleCopy(id: string, content: string) {
@@ -268,13 +284,40 @@ export default function KnowledgeAssistantChat() {
                 {message.role === "assistant" && message.status === "streaming" && message.content === "" ? (
                   <TypingIndicator />
                 ) : message.role === "assistant" ? (
-                  // Markdown feel to match ChatGPT/Gemini — bold, lists, and
-                  // tables the LLM outputs as GFM syntax now actually render
-                  // instead of showing raw `**`/`|` characters. Streamdown
-                  // (not plain react-markdown) because this bubble streams
-                  // token-by-token and needs to render incomplete markdown
-                  // without flicker mid-stream.
-                  <Streamdown mode={message.status === "streaming" ? "streaming" : "static"}>{message.content}</Streamdown>
+                  <>
+                    {/* docs/adr.md ADR-087 #1 — Banner indicating web search origin */}
+                    {message.responseStatus === "web_search_answered" && (
+                      <div className="mb-2.5 flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                        <Globe className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>Dijana dari Carian Web Luar (Bukan Polisi Rasmi Agensi)</span>
+                      </div>
+                    )}
+                    {/* Markdown feel to match ChatGPT/Gemini — bold, lists, and
+                        tables the LLM outputs as GFM syntax now actually render
+                        instead of showing raw `**`/`|` characters. Streamdown
+                        (not plain react-markdown) because this bubble streams
+                        token-by-token and needs to render incomplete markdown
+                        without flicker mid-stream. */}
+                    <Streamdown mode={message.status === "streaming" ? "streaming" : "static"}>{message.content}</Streamdown>
+                    {/* docs/adr.md ADR-087 #1 — Citations / web search sources */}
+                    {message.status === "done" && message.webSearchSources && message.webSearchSources.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-gray-200/60 pt-2 text-xs text-gray-500 dark:border-obsidian-outline-variant/60">
+                        <span className="font-medium text-gray-600 dark:text-obsidian-on-surface">Sumber:</span>
+                        {message.webSearchSources.map((source, idx) => (
+                          <a
+                            key={idx}
+                            href={source.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs text-brand-700 hover:border-brand-400 hover:text-brand-900 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-brand-300 dark:hover:bg-obsidian-surface-container-high"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span className="max-w-[150px] truncate">{source.title}</span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <p className="whitespace-pre-wrap">{message.content}</p>
                 )}
@@ -295,6 +338,23 @@ export default function KnowledgeAssistantChat() {
                 )}
               </div>
             </div>
+
+            {/* docs/adr.md ADR-087 #1 — Opt-in Web Search Fallback button on insufficient turn */}
+            {message.role === "assistant" &&
+              message.status === "done" &&
+              message.responseStatus === "insufficient" &&
+              enableWebSearch && (
+                <div className="pl-9 pt-0.5">
+                  <button
+                    onClick={() => handleWebSearchClick(message)}
+                    disabled={isSending || !message.dbId}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/80 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
+                  >
+                    <Globe className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+                    Cari di Web Luar
+                  </button>
+                </div>
+              )}
 
             {/* docs/adr.md ADR-080 #2/#3/#5 — below the bubble (not inside
                 it, and not the CHAT-11 follow-up spot below — this is

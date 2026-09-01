@@ -22,6 +22,7 @@ use Pgvector\Laravel\Vector;
     'similar_question_count', 'best_match_id', 'best_match_similarity', 'merged_into_id',
     'knowledge_item_id', 'resolution_answer_text', 'missing_context', 'resolved_by', 'resolved_at', 'embedding',
     'agent_selected_chunk_label', 'agent_selected_at',
+    'web_search_query', 'web_draft_answer', 'web_search_sources',
 ])]
 class UnansweredQuestion extends Model
 {
@@ -40,6 +41,7 @@ class UnansweredQuestion extends Model
             'embedding' => Vector::class,
             'resolved_at' => 'datetime',
             'agent_selected_at' => 'datetime',
+            'web_search_sources' => 'array',
         ];
     }
 
