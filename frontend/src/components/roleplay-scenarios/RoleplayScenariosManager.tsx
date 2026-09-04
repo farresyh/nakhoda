@@ -14,7 +14,7 @@ import TextArea from "@/components/form/input/TextArea";
 import Select from "@/components/form/Select";
 import IconActionButton from "@/components/common/IconActionButton";
 import { PencilIcon, PlusIcon } from "@/icons";
-import { Mic, Play, Zap } from "lucide-react";
+import { Mic, Play, Sparkles, Zap } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -30,6 +30,7 @@ import {
   listRoleplayScenarios,
   listRoleplayTrainingTypes,
   setRoleplayScenarioStatus,
+  suggestRoleplayScenario,
   updateRoleplayScenario,
 } from "@/lib/api";
 
@@ -75,6 +76,7 @@ export default function RoleplayScenariosManager() {
   const [form, setForm] = useState<RoleplayScenarioInput>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const [pendingStatusId, setPendingStatusId] = useState<number | null>(null);
 
   async function refresh() {
@@ -167,6 +169,34 @@ export default function RoleplayScenariosManager() {
       setFormError(err instanceof ApiError ? err.message : "Unable to save scenario.");
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleEnhanceWithAi() {
+    if (!form.title.trim() || isEnhancing) return;
+    setIsEnhancing(true);
+    setFormError(null);
+    try {
+      const selectedTrainingType = trainingTypes.find((t) => t.id === form.training_type_id);
+      const selectedProduct = products.find((p) => p.id === form.product_id);
+      const suggestion = await suggestRoleplayScenario({
+        title: form.title,
+        training_type_name: selectedTrainingType?.name ?? null,
+        product_name: selectedProduct?.name ?? null,
+        customer_personality: form.customer_personality || null,
+        rough_brief: form.situation_brief || null,
+      });
+      setForm((prev) => ({
+        ...prev,
+        situation_brief: suggestion.situation_brief,
+        customer_personality: prev.customer_personality.trim()
+          ? prev.customer_personality
+          : suggestion.customer_personality,
+      }));
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Tidak dapat menjana cadangan AI.");
+    } finally {
+      setIsEnhancing(false);
     }
   }
 
@@ -532,9 +562,21 @@ export default function RoleplayScenariosManager() {
             </div>
           </div>
           <div>
-            <Label htmlFor="scenario-brief">
-              Situation Brief <span className="text-error-500">*</span>
-            </Label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <Label htmlFor="scenario-brief">
+                Situation Brief <span className="text-error-500">*</span>
+              </Label>
+              <button
+                type="button"
+                onClick={handleEnhanceWithAi}
+                disabled={isEnhancing || !form.title.trim()}
+                className="inline-flex items-center gap-1.5 text-theme-xs font-medium text-brand-800 hover:underline disabled:opacity-50 dark:text-brand-500"
+                title={!form.title.trim() ? "Isi tajuk dahulu untuk menggunakan bantuan AI" : "Kembangkan senario menggunakan AI"}
+              >
+                <Sparkles className={`h-3.5 w-3.5 ${isEnhancing ? "animate-spin" : ""}`} />
+                {isEnhancing ? "Menjana..." : "✨ Kembangkan dengan AI"}
+              </button>
+            </div>
             <TextArea
               rows={5}
               placeholder="Concrete backstory the AI customer will act from, e.g. 'Customer already has a competitor policy, wants to compare price, skeptical of insurance agents.'"

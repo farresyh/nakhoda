@@ -2701,5 +2701,72 @@ Dalam ADR-083 (Client Tracker CSV import), agent dan leader boleh mengimport fai
 3. **Slice 3 (UI Integration):** Sambungkan Fasa 1.5 ke dalam `ClientImportModal.tsx` bersama visual indicator AI.
 4. **Slice 4 (Verification & Testing):** Uji pelbagai sampel CSV (header pelik, format rojak, enum variasi), sahkan tiada ralat TypeScript (`tsc`), linting bersih, dan suite ujian backend kekal 987/987 hijau.
 
+---
+
+## ADR-089: Humanized Sales Role-play Ecosystem — AI Scenario Enhancement, Pembumian Sosioekonomi Guru Malaysia, Dialog Dinamik Anti-Broken-Record, dan Laporan Bimbingan Berkalibrasi
+
+**Status:** Accepted — persetujuan reka bentuk dicapai 2026-09-04 selepas analisis ujian pengeluaran sebenar (*real production transcript review*).
+
+### Konteks
+
+Ujian sebenar terhadap ciri Sales Role-play (Full Scenario) mendedahkan beberapa batasan ketara dalam pengalaman pengguna:
+1. **AI Pelanggan Menjadi "Broken Record" (Lingkaran Statik):** Dalam ujian sebenar bertema *Bantahan: Premium Terlalu Mahal (Hard)*, AI pelanggan mengulangi frasa yang sama secara robotik (*"Saya faham... tapi kena bincang dengan suami dulu... bajet keutamaan kami"*) pada setiap pusingan, walaupun ejen telah mengemukakan pelbagai hujah (musibah anak, kematian kedua ibu bapa, desakan IC). AI gagal memandu perbualan atau bertindak balas secara natural terhadap taktik ejen.
+2. **Sekatan Maklumat Luar Terlalu Ketat:** Arahan prompt asal (*"Never invent specific facts..."*) disalah erti oleh model sehingga ia takut untuk membawa butiran peribadi realistik (gaji, pekerjaan, anak sekolah, pinjaman). Akibatnya, AI tidak berani mereka latar belakang peribadi yang hidup.
+3. **Kekangan Ejen Mengarang *Situation Brief*:** Pada modal *Add Scenario*, ejen/leader lazimnya hanya menaip 1-2 baris draf ringkas. Kerana *input* brief terlalu pendek dan beku, *output* watak AI menjadi sempit dan kaku.
+4. **Pasaran Teras Takaful di Malaysia (Penjawat Awam / Guru):** Guru sekolah merupakan segmen prospek terbesar yang mempunyai ekosistem kewangan tersendiri:
+   - Had potongan 60% slip gaji (Pekeliling JPA/Biro ANGKASA).
+   - Pinjaman peribadi Koperasi (Koperasi Guru, Bank Rakyat) & pembiayaan perumahan LPPSA.
+   - Kemudahan perubatan Surat Jaminan kerajaan (GL, Perintah Am Bab F, Wad Kelas 1) yang mencetuskan bantahan *"Buat apa bazir kad perubatan swasta?"*.
+   - Skim Pencen & Pencen Terbitan JPA untuk waris jika meninggal dunia.
+   - Keharmonian rumah tangga & tradisi keputusan kewangan bersama suami.
+5. **Laporan Bimbingan (*Coaching Report*) Terlalu Umum:** Laporan pasca-sesi cenderung menghasilkan poin klise buku teks tanpa memetik ayat sebenar ejen, contoh ayat pembetulan berbunyi formal/kaku seperti surat rasmi, dan kurang mencerminkan teguran seorang *Agency Leader* yang berpengalaman.
+
+### Keputusan
+
+1. **Ciri "✨ Kembangkan dengan AI" pada Modal Add/Edit Scenario:**
+   - Tambah butang pembantu AI bersebelahan label `Situation Brief` dalam `RoleplayScenariosManager.tsx`.
+   - Menggunakan DeepSeek (`completionModel()`) melalui laluan API baharu `POST /llm/roleplay-scenario-suggest`.
+   - Mengambil input tajuk, jenis latihan, produk, personaliti, dan draf ringkas, lalu mengembangkan senario yang kaya dengan profil demografi, pekerjaan, situasi keluarga, punca keraguan, dan kriteria yang diperlukan untuk meyakinkan mereka.
+
+2. **Dua Sempadan Maklumat yang Jelas (*Dual-Boundary Grounding*):**
+   - **Konteks Realiti Hidup Pelanggan (Bebas 100%):** Model diberikan kebebasan penuh untuk mensimulasikan realiti kehidupan masyarakat Malaysia — potongan gaji Angkasa/koperasi, belanja persekolahan anak, tanggapan terhadap GL kerajaan/pencen, dan keraguan lazim terhadap syarikat insurans.
+   - **Fakta Rasmi Produk (Terkawal RAG):** Model kekal dilarang mereka-reka syarat kontrak produk rasmi syarikat yang ejen jual. Sebagai pelanggan, AI bersikap seperti pengguna biasa yang bertanya dan meragui kesesuaian produk, bukan mendakwa terma polisi secara palsu.
+
+3. **Dialog Dinamik Anti-Broken-Record & Reaksi Terhadap Gaya Ejen:**
+   - Model dilarang keras mengulangi bantahan atau ayat yang sama setiap pusingan.
+   - Model memajukan perbualan: Jika ejen menyoal secara berhemah (*consultative*), pelanggan membuka sedikit maklumat bajet/keluarga. Jika ejen menggunakan taktik menakut-nakutkan kematian atau mendesak meminta IC secara tergesa-gesa, pelanggan bertindak balas secara defensif atau menegur tekanan tersebut secara natural.
+   - Pada tahap kesukaran `Hard`, pelanggan kekal skeptikal dengan mengemukakan sudut kebimbangan yang *berbeza* (cth: GL kerajaan, simpanan kecemasan, pandangan suami), bukan mengulang skrip yang sama.
+
+4. **Laporan Bimbingan Berkalibrasi (Persona Leader Coach):**
+   - AI menilai sebagai **Takaful Agency Leader Coach** yang tajam, mendidik, dan empati.
+   - **Wajibkan Petikan Dialog Sebenar:** Poin kekuatan dan kelemahan mesti memetik kata-kata atau pusingan sebenar ejen dalam transkrip.
+   - **Skrip Percakapan Melayu Sebenar (`better_response_example`):** Contoh ayat pembetulan mesti ditulis dalam bahasa percakapan harian yang lancar dan natural, sedia untuk diujarkan kepada prospek.
+   - **Skor Berjustifikasi:** Skor mencerminkan pematuhan terhadap metodologi jualan konsultatif (`DEFAULT_SALES_METHODOLOGY`).
+
+### Rationale
+
+- Ejen memerlukan latihan yang mencerminkan bantahan sebenar di lapangan (seperti guru sekolah yang risau potongan gaji Angkasa dan bergantung pada GL kerajaan).
+- Menghapuskan perangkap *broken record* menjadikan sesi roleplay interaktif, mencabar, dan bernilai tinggi untuk membina keyakinan ejen.
+- Menjimatkan masa ejen dan leader dalam mencipta senario melalui bantuan satu klik AI.
+- Laporan bimbingan yang memetik dialog sebenar memberikan maklum balas yang jauh lebih berkesan berbanding nasihat generik.
+
+### Consequence
+
+- Fail servis baharu: `frontend/src/lib/ai/scenarioSuggest.ts`.
+- Laluan API baharu: `frontend/src/app/llm/roleplay-scenario-suggest/route.ts`.
+- Kemas kini komponen `frontend/src/components/roleplay-scenarios/RoleplayScenariosManager.tsx` (butang AI Enhance).
+- Penalaan menyeluruh system prompt dalam `frontend/src/lib/roleplay/completion.ts` (watak pelanggan, biografi guru/penjawat awam, anti-broken-record, sempadan maklumat luar).
+- Penalaan prompt laporan bimbingan dalam `frontend/src/lib/roleplay/coaching.ts` (petikan transkrip, skrip percakapan natural).
+- Tiada sebarang perubahan skema pangkalan data atau migration Laravel diperlukan — struktur jadual `roleplay_scenarios`, `roleplay_sessions`, dan `roleplay_messages` sedia ada dikekalkan 100%.
+
+### Build Order
+
+1. **Slice 1 (AI Scenario Suggestion Service & API):** Cipta `scenarioSuggest.ts` dan route `POST /llm/roleplay-scenario-suggest` menggunakan DeepSeek.
+2. **Slice 2 (UI Integration di Modal Add Scenario):** Tambah butang `✨ Kembangkan dengan AI` pada textarea `Situation Brief` di `RoleplayScenariosManager.tsx`.
+3. **Slice 3 (Humanized Turn Prompt Tuning):** Tala `completion.ts` dengan biografi sosioekonomi guru/penjawat awam, hak guna maklumat luar, dan peraturan dialog dinamik anti-broken-record.
+4. **Slice 4 (Coaching Report Prompt Tuning):** Tala `coaching.ts` dengan Leader Coach persona, kewajipan petikan dialog sebenar, dan contoh skrip percakapan Melayu natural.
+5. **Slice 5 (Verification & QA):** Sahkan ketiadaan ralat TypeScript, linting bersih, suite ujian backend 987/987 hijau, dan semak kefungsian penuh di persekitaran tempatan.
+
+
 
 

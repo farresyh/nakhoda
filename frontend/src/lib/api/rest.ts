@@ -2697,3 +2697,23 @@ export async function getClientImportAiSuggestions(payload: {
   });
 }
 
+// docs/adr.md ADR-089 — AI Scenario Enhancement
+export type RoleplayScenarioSuggestion = {
+  customer_personality: string;
+  situation_brief: string;
+};
+
+export async function suggestRoleplayScenario(payload: {
+  title?: string;
+  training_type_name?: string | null;
+  product_name?: string | null;
+  customer_personality?: string | null;
+  rough_brief?: string | null;
+}): Promise<RoleplayScenarioSuggestion> {
+  return leaderFetch<RoleplayScenarioSuggestion>("/llm/roleplay-scenario-suggest", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+
