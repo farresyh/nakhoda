@@ -2680,3 +2680,20 @@ export async function importClientRecords(
   });
   return data;
 }
+
+// docs/adr.md ADR-088 — Zero-PII AI normalizer for Client Tracker CSV imports.
+export type ClientImportAiSuggestion = {
+  header_mappings: Array<{ colIndex: number; field: string }>;
+  value_mappings: Record<string, Record<string, string | number | boolean | null>>;
+};
+
+export async function getClientImportAiSuggestions(payload: {
+  unmappedHeaders: Array<{ colIndex: number; header: string; samples: string[] }>;
+  unmappedEnumValues: Array<{ field: string; rawValues: string[] }>;
+}): Promise<ClientImportAiSuggestion> {
+  return leaderFetch<ClientImportAiSuggestion>("/llm/client-import-suggest", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+

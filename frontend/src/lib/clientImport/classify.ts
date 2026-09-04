@@ -19,9 +19,9 @@ export type ImportMode = "create_all" | "skip_duplicates" | "overwrite";
 // = matches an existing record owned by someone else (leader view only); the
 // caller may not overwrite it (ADR-077 #2), so it imports as a new row.
 export type ImportRowOutcome =
-  | { rowNumber: number; kind: "new"; input: ClientRecordInput }
-  | { rowNumber: number; kind: "duplicate"; input: ClientRecordInput; existing: ClientRecord | null }
-  | { rowNumber: number; kind: "exists_elsewhere"; input: ClientRecordInput; existing: ClientRecord }
+  | { rowNumber: number; kind: "new"; input: ClientRecordInput; warnings?: string[] }
+  | { rowNumber: number; kind: "duplicate"; input: ClientRecordInput; existing: ClientRecord | null; warnings?: string[] }
+  | { rowNumber: number; kind: "exists_elsewhere"; input: ClientRecordInput; existing: ClientRecord; warnings?: string[] }
   | { rowNumber: number; kind: "error"; reasons: string[] };
 
 export type ImportClassification = {
@@ -30,6 +30,7 @@ export type ImportClassification = {
   duplicateCount: number;
   existsElsewhereCount: number;
   errorCount: number;
+  warningCount: number;
 };
 
 export function classifyRows(
@@ -37,7 +38,8 @@ export function classifyRows(
   dataRows: string[][],
   mapping: ClientImportFieldMapping,
   existing: ClientRecord[],
-  currentUserId: number
+  currentUserId: number,
+  customValueMappings?: Record<string, Record<string, unknown>>
 ): ImportClassification {
   const existingByIc = new Map<string, ClientRecord>();
   for (const r of existing) {
@@ -58,50 +60,60 @@ export function classifyRows(
     // Header is sheet row 1, so the first data row is sheet row 2.
     const rowNumber = i + 2;
     const input: Partial<ClientRecordInput> = {};
-    const reasons: string[] = [];
+    const fatalReasons: string[] = [];
+    const warnings: string[] = [];
 
     for (const field of CLIENT_IMPORT_FIELDS) {
       const col = fieldColumn.get(field.key);
       if (col === undefined) {
-        if (field.required) reasons.push(`${field.label} is not mapped`);
+        if (field.required) fatalReasons.push(`${field.label} is not mapped`);
         continue;
       }
-      const res = field.toValue(cells[col] ?? "");
+      const cellVal = cells[col] ?? "";
+      const fieldCustomMap = customValueMappings ? customValueMappings[field.key] : undefined;
+      const res = field.toValue(cellVal, fieldCustomMap);
       if (!res.ok) {
-        reasons.push(`${field.label}: ${res.reason}`);
+        if (field.required) {
+          fatalReasons.push(`${field.label}: ${res.reason}`);
+        } else if (cellVal.trim() !== "") {
+          // docs/adr.md ADR-088: Soft validation — an unrecognized optional field
+          // does NOT drop the client record. Set to null and issue a warning.
+          warnings.push(`${field.label}: "${cellVal.trim()}" not recognized (left empty)`);
+        }
         continue;
       }
       if (res.value !== null) (input as Record<string, unknown>)[field.key] = res.value;
     }
 
-    if (reasons.length > 0) {
-      rows.push({ rowNumber, kind: "error", reasons });
+    if (fatalReasons.length > 0) {
+      rows.push({ rowNumber, kind: "error", reasons: fatalReasons });
       return;
     }
 
     // Required fields are guaranteed present here (unmapped/missing required
-    // fields pushed an error above), so the partial input is complete.
+    // fields pushed a fatal error above), so the partial input is complete.
     const finalInput = input as ClientRecordInput;
+    const rowWarnings = warnings.length > 0 ? warnings : undefined;
 
     const ic = finalInput.ic_number?.trim();
     if (ic) {
       const match = existingByIc.get(ic);
       if (match) {
         if (match.created_by === currentUserId) {
-          rows.push({ rowNumber, kind: "duplicate", input: finalInput, existing: match });
+          rows.push({ rowNumber, kind: "duplicate", input: finalInput, existing: match, warnings: rowWarnings });
         } else {
-          rows.push({ rowNumber, kind: "exists_elsewhere", input: finalInput, existing: match });
+          rows.push({ rowNumber, kind: "exists_elsewhere", input: finalInput, existing: match, warnings: rowWarnings });
         }
         return;
       }
       if (seenFileIc.has(ic)) {
-        rows.push({ rowNumber, kind: "duplicate", input: finalInput, existing: null });
+        rows.push({ rowNumber, kind: "duplicate", input: finalInput, existing: null, warnings: rowWarnings });
         return;
       }
       seenFileIc.set(ic, rowNumber);
     }
 
-    rows.push({ rowNumber, kind: "new", input: finalInput });
+    rows.push({ rowNumber, kind: "new", input: finalInput, warnings: rowWarnings });
   });
 
   return {
@@ -110,6 +122,7 @@ export function classifyRows(
     duplicateCount: rows.filter((r) => r.kind === "duplicate").length,
     existsElsewhereCount: rows.filter((r) => r.kind === "exists_elsewhere").length,
     errorCount: rows.filter((r) => r.kind === "error").length,
+    warningCount: rows.filter((r) => r.kind !== "error" && !!r.warnings && r.warnings.length > 0).length,
   };
 }
 

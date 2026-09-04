@@ -10,11 +10,17 @@ import {
   ApiError,
   ClientRecord,
   ClientRecordImportResult,
+  getClientImportAiSuggestions,
   importClientRecords,
   listClientRecords,
 } from "@/lib/api";
 import { ParsedCsv, readCsvFile } from "@/lib/clientImport/csv";
-import { CLIENT_IMPORT_FIELD_OPTIONS, ClientImportFieldKey, suggestField } from "@/lib/clientImport/fields";
+import {
+  CLIENT_IMPORT_FIELD_OPTIONS,
+  CLIENT_IMPORT_FIELDS,
+  ClientImportFieldKey,
+  suggestField,
+} from "@/lib/clientImport/fields";
 import {
   applyMode,
   classifyRows,
@@ -24,14 +30,12 @@ import {
   ImportPlan,
 } from "@/lib/clientImport/classify";
 
-// docs/adr.md ADR-083 — bulk CSV import with a header-mapping + preview step.
+// docs/adr.md ADR-083 & ADR-088 — bulk CSV import with a header-mapping + preview step.
 // Headers are paired by NAME (never position) via the field registry in
 // src/lib/clientImport/fields.ts; unrecognised headers default to "Ignore"
-// and can be mapped manually. Every row is classified (new / duplicate /
-// owned-by-someone-else / error) against the caller's existing records, and
-// the user picks how duplicates behave before anything is submitted. UI text
-// is English-only (founder decision, 2026-08-26): language sync with the
-// org settings is explicitly out of scope for now.
+// and can be mapped manually or auto-aligned by Zero-PII AI (ADR-088).
+// Every row is classified (new / duplicate / owned-by-someone-else / error)
+// with soft-validation for non-critical fields.
 
 const MODE_OPTIONS: { value: ImportMode; label: string; hint: string }[] = [
   { value: "create_all", label: "Create everything", hint: "Import all rows, including ones that match an existing record." },
@@ -64,6 +68,70 @@ function buildAutoMapping(headers: string[]): ClientImportFieldMapping {
   return mapping;
 }
 
+function collectAiScanPayload(
+  headers: string[],
+  rows: string[][],
+  currentMapping: ClientImportFieldMapping
+) {
+  const unmappedHeaders: Array<{ colIndex: number; header: string; samples: string[] }> = [];
+  const enumFields: ClientImportFieldKey[] = [
+    "payment_method",
+    "policy_status",
+    "payment_status",
+    "payment_collected",
+    "wasiat",
+    "retired",
+  ];
+
+  headers.forEach((header, col) => {
+    if (currentMapping[col] === "ignore" && header.trim() !== "") {
+      const samples: string[] = [];
+      for (const row of rows) {
+        const val = (row[col] ?? "").trim();
+        if (val && !samples.includes(val)) {
+          samples.push(val);
+          if (samples.length >= 3) break;
+        }
+      }
+      unmappedHeaders.push({ colIndex: col, header: header.trim(), samples });
+    }
+  });
+
+  const fieldToCol = new Map<ClientImportFieldKey, number>();
+  Object.entries(currentMapping).forEach(([col, field]) => {
+    if (field !== "ignore") fieldToCol.set(field, Number(col));
+  });
+
+  const unmappedEnumValues: Array<{ field: ClientImportFieldKey; rawValues: string[] }> = [];
+
+  for (const fieldKey of enumFields) {
+    const col = fieldToCol.get(fieldKey);
+    if (col === undefined) continue;
+    const fieldDef = CLIENT_IMPORT_FIELDS.find((f) => f.key === fieldKey);
+    if (!fieldDef) continue;
+
+    const uniqueUnrecognized = new Set<string>();
+    for (const row of rows) {
+      const raw = (row[col] ?? "").trim();
+      if (!raw) continue;
+      const res = fieldDef.toValue(raw);
+      if (!res.ok) {
+        uniqueUnrecognized.add(raw);
+        if (uniqueUnrecognized.size >= 15) break;
+      }
+    }
+
+    if (uniqueUnrecognized.size > 0) {
+      unmappedEnumValues.push({
+        field: fieldKey,
+        rawValues: Array.from(uniqueUnrecognized),
+      });
+    }
+  }
+
+  return { unmappedHeaders, unmappedEnumValues };
+}
+
 export default function ClientImportModal({
   isOpen,
   onClose,
@@ -84,6 +152,65 @@ export default function ClientImportModal({
   const [fileError, setFileError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<ClientRecordImportResult | null>(null);
+  const [isAiScanning, setIsAiScanning] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [customValueMappings, setCustomValueMappings] = useState<Record<string, Record<string, unknown>>>({});
+
+  const executeAiScan = useCallback(
+    async (headers: string[], rows: string[][], curMapping: ClientImportFieldMapping) => {
+      const payload = collectAiScanPayload(headers, rows, curMapping);
+      if (payload.unmappedHeaders.length === 0 && payload.unmappedEnumValues.length === 0) {
+        return;
+      }
+
+      setIsAiScanning(true);
+      setFileError(null);
+      try {
+        const suggestions = await getClientImportAiSuggestions(payload);
+        let matchedColumns = 0;
+        let normalizedValues = 0;
+
+        if (suggestions.header_mappings && suggestions.header_mappings.length > 0) {
+          setMapping((prev) => {
+            const next = { ...prev };
+            const currentlyMappedFields = new Set(Object.values(next).filter((v) => v !== "ignore"));
+            for (const m of suggestions.header_mappings) {
+              const f = m.field as ClientImportFieldKey | "ignore";
+              if (f !== "ignore" && !currentlyMappedFields.has(f) && next[m.colIndex] === "ignore") {
+                next[m.colIndex] = f;
+                currentlyMappedFields.add(f);
+                matchedColumns++;
+              }
+            }
+            return next;
+          });
+        }
+
+        if (suggestions.value_mappings && Object.keys(suggestions.value_mappings).length > 0) {
+          setCustomValueMappings((prev) => {
+            const merged = { ...prev };
+            for (const [fKey, valMap] of Object.entries(suggestions.value_mappings)) {
+              merged[fKey] = { ...(merged[fKey] || {}), ...valMap };
+              normalizedValues += Object.keys(valMap).length;
+            }
+            return merged;
+          });
+        }
+
+        if (matchedColumns > 0 || normalizedValues > 0) {
+          const parts: string[] = [];
+          if (matchedColumns > 0) parts.push(`${matchedColumns} column${matchedColumns > 1 ? "s" : ""}`);
+          if (normalizedValues > 0) parts.push(`${normalizedValues} categorical value${normalizedValues > 1 ? "s" : ""}`);
+          setAiSummary(`✨ AI auto-matched ${parts.join(" and ")}.`);
+        }
+      } catch (err) {
+        console.error("[ClientImportModal] AI scan error (fail-open)", err);
+      } finally {
+        setIsAiScanning(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -95,6 +222,9 @@ export default function ClientImportModal({
     setFileError(null);
     setImporting(false);
     setResult(null);
+    setIsAiScanning(false);
+    setAiSummary(null);
+    setCustomValueMappings({});
     // Fresh comparison set for duplicate detection — unfiltered, so a search
     // or status filter active in the manager can't skew it.
     listClientRecords({})
@@ -102,39 +232,44 @@ export default function ClientImportModal({
       .catch(() => setExisting([]));
   }, [isOpen]);
 
-  const onDrop = useCallback(async (files: File[]) => {
-    const file = files?.[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      setFileError("Please choose a .csv file. Export your spreadsheet to CSV first.");
-      return;
-    }
-    setFileError(null);
-    try {
-      const parsedCsv = await readCsvFile(file);
-      if (parsedCsv.headers.length === 0 || parsedCsv.rows.length === 0) {
-        setFileError("The file has a header but no data rows. Check it and try again.");
+  const onDrop = useCallback(
+    async (files: File[]) => {
+      const file = files?.[0];
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith(".csv")) {
+        setFileError("Please choose a .csv file. Export your spreadsheet to CSV first.");
         return;
       }
-      setParsed(parsedCsv);
-      setMapping(buildAutoMapping(parsedCsv.headers));
-      setPhase("map");
-    } catch {
-      setFileError("Could not read that file. Make sure it is a valid CSV.");
-    }
-  }, []);
+      setFileError(null);
+      try {
+        const parsedCsv = await readCsvFile(file);
+        if (parsedCsv.headers.length === 0 || parsedCsv.rows.length === 0) {
+          setFileError("The file has a header but no data rows. Check it and try again.");
+          return;
+        }
+        const initialMapping = buildAutoMapping(parsedCsv.headers);
+        setParsed(parsedCsv);
+        setMapping(initialMapping);
+        setPhase("map");
+        void executeAiScan(parsedCsv.headers, parsedCsv.rows, initialMapping);
+      } catch {
+        setFileError("Could not read that file. Make sure it is a valid CSV.");
+      }
+    },
+    [executeAiScan]
+  );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: { ".csv": [] },
+    accept: { "text/csv": [".csv"] },
     multiple: false,
     maxSize: 5 * 1024 * 1024,
   });
 
   const classification: ImportClassification | null = useMemo(() => {
     if (!parsed || existing === null) return null;
-    return classifyRows(parsed.headers, parsed.rows, mapping, existing, currentUserId);
-  }, [parsed, mapping, existing, currentUserId]);
+    return classifyRows(parsed.headers, parsed.rows, mapping, existing, currentUserId, customValueMappings);
+  }, [parsed, mapping, existing, currentUserId, customValueMappings]);
 
   const plan: ImportPlan | null = useMemo(() => {
     if (!classification) return null;
@@ -228,6 +363,26 @@ export default function ClientImportModal({
             </button>
           </div>
 
+          {isAiScanning && (
+            <div className="flex items-center gap-2.5 rounded-lg border border-brand-200 bg-brand-50 px-3.5 py-2 text-theme-sm text-brand-700 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-400">
+              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-500 border-r-transparent" />
+              <span>✨ AI is scanning unmapped columns and categorical values...</span>
+            </div>
+          )}
+
+          {aiSummary && !isAiScanning && (
+            <div className="flex items-center justify-between rounded-lg border border-success-200 bg-success-50 px-3.5 py-2 text-theme-sm text-success-700 dark:border-success-500/20 dark:bg-success-500/10 dark:text-success-400">
+              <span>{aiSummary}</span>
+              <button
+                type="button"
+                onClick={() => void executeAiScan(parsed.headers, parsed.rows, mapping)}
+                className="text-theme-xs font-semibold uppercase tracking-wider underline hover:opacity-80"
+              >
+                Re-scan
+              </button>
+            </div>
+          )}
+
           {requiredUnmapped.length > 0 && (
             <div className="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-theme-sm text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
               {requiredUnmapped.map((f) => (f === "client_name" ? "Client Name" : "Date")).join(" and ")}{" "}
@@ -236,9 +391,20 @@ export default function ClientImportModal({
           )}
 
           <div>
-            <h5 className="mb-2 text-theme-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-obsidian-on-surface-variant">
-              Column Mapping
-            </h5>
+            <div className="mb-2 flex items-center justify-between">
+              <h5 className="text-theme-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-obsidian-on-surface-variant">
+                Column Mapping
+              </h5>
+              {!isAiScanning && (
+                <button
+                  type="button"
+                  onClick={() => void executeAiScan(parsed.headers, parsed.rows, mapping)}
+                  className="text-theme-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
+                >
+                  ✨ AI Auto-Align
+                </button>
+              )}
+            </div>
             <div className="max-h-64 overflow-y-auto rounded-lg border border-gray-200 dark:border-obsidian-outline-variant">
               <table className="w-full text-left text-theme-sm">
                 <thead className="bg-gray-50 text-theme-xs uppercase tracking-wide text-gray-500 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
@@ -293,6 +459,9 @@ export default function ClientImportModal({
                 {classification.existsElsewhereCount > 0 && (
                   <Badge color="info">{classification.existsElsewhereCount} owned by others</Badge>
                 )}
+                {classification.warningCount > 0 && (
+                  <Badge color="warning">{classification.warningCount} with warnings (imported)</Badge>
+                )}
                 <Badge color="error">{classification.errorCount} with errors</Badge>
               </div>
               <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
@@ -329,10 +498,36 @@ export default function ClientImportModal({
                 </div>
               )}
 
+              {classification.warningCount > 0 && (
+                <div className="mt-3 max-h-36 overflow-y-auto rounded-lg border border-warning-200 bg-warning-50/70 p-3 dark:border-warning-500/20 dark:bg-warning-500/10">
+                  <p className="mb-1 text-theme-xs font-semibold uppercase tracking-wide text-warning-800 dark:text-warning-400">
+                    Unrecognized optional fields (imported safely, field left empty)
+                  </p>
+                  <ul className="space-y-1 text-theme-sm text-warning-700 dark:text-warning-300">
+                    {classification.rows
+                      .filter(
+                        (r): r is Extract<typeof r, { kind: "new" | "duplicate" | "exists_elsewhere" }> =>
+                          r.kind !== "error" && !!r.warnings && r.warnings.length > 0
+                      )
+                      .slice(0, 10)
+                      .map((r) => (
+                        <li key={r.rowNumber}>
+                          Row {r.rowNumber} ({r.input.client_name ?? "Client"}): {r.warnings?.join("; ")}
+                        </li>
+                      ))}
+                  </ul>
+                  {classification.warningCount > 10 && (
+                    <p className="mt-1 text-theme-xs text-warning-600 dark:text-warning-400">
+                      …and {classification.warningCount - 10} more
+                    </p>
+                  )}
+                </div>
+              )}
+
               {classification.errorCount > 0 && (
                 <div className="mt-3 max-h-40 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
                   <p className="mb-2 text-theme-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-obsidian-on-surface-variant">
-                    Rows with errors (will be skipped)
+                    Rows with errors (missing Client Name or Date — will be skipped)
                   </p>
                   <ul className="space-y-1 text-theme-sm text-error-600 dark:text-error-400">
                     {classification.rows
