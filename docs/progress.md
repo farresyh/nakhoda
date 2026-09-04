@@ -2,7 +2,30 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-04, follow-up #66: Smart AI-Assisted CSV Importer untuk Client Tracker (ADR-088). On `feat/adr-088-smart-client-import`.**
+## Status: **2026-09-04, follow-up #67: Humanized Sales Role-play Ecosystem (ADR-089). On `feat/adr-089-humanized-roleplay-ecosystem`.**
+
+Menaik taraf ekosistem Sales Role-play untuk menyelesaikan masalah AI pelanggan berlagak "broken record", membumikan perwatakan pelanggan dengan sosioekonomi tempatan (khususnya guru sekolah/penjawat awam di Malaysia), menyediakan ciri satu-klik AI Scenario Enhancement, serta mengkalibrasi laporan bimbingan pasca-sesi berasaskan dialog sebenar.
+
+**Dibina:**
+- **AI Scenario Enhancement ("✨ Kembangkan dengan AI")**:
+  - `frontend/src/lib/ai/scenarioSuggest.ts`: Servis berasaskan DeepSeek (`completionModel()`) untuk menjana latar belakang situasi yang kaya, profil demografi, komitmen kewangan, dan punca keraguan realistik daripada draf ringkas.
+  - `frontend/src/app/llm/roleplay-scenario-suggest/route.ts`: Endpoint terhad authenticated `POST /llm/roleplay-scenario-suggest` bersama rekod penggunaan LLM.
+  - `frontend/src/lib/api/rest.ts`: Eksport fungsi client `suggestRoleplayScenario()`.
+  - `frontend/src/components/roleplay-scenarios/RoleplayScenariosManager.tsx`: Butang `✨ Kembangkan dengan AI` bersebelahan label `Situation Brief` pada modal Add/Edit Scenario.
+- **Humanized Turn System Prompt & Malaysian Grounding (`completion.ts`)**:
+  - Pemisahan sempadan maklumat dwi-lapisan (*Dual-Boundary Grounding*): Kebebasan kreatif penuh untuk realiti kehidupan peribadi Malaysia vs kawalan ketat bagi klausa kontrak produk syarikat.
+  - Pembumian sosioekonomi guru sekolah / penjawat awam: Had potongan 60% slip gaji Biro ANGKASA, pinjaman koperasi (Koperasi Guru, Bank Rakyat), pembiayaan LPPSA, Surat Jaminan kerajaan (GL, Wad Kelas 1), dan Pencen Terbitan JPA.
+  - Peraturan dinamik anti-broken-record: Melarang pengulangan bantahan yang sama setiap pusingan dan mengarahkan tindak balas natural terhadap taktik desakan/menakut-nakutkan ejen (cth: ugut kematian atau minta IC gopoh).
+- **Calibrated Agency Leader Coaching Report (`coaching.ts`)**:
+  - Persona Takaful Agency Leader Coach yang tajam, mendidik, dan empati.
+  - Kewajipan memetik ayat atau pusingan sebenar ejen dalam `strengths` dan `improvement_areas`.
+  - Contoh jawapan `better_response_example` ditulis dalam bahasa percakapan Melayu harian (*spoken script*) yang natural, bukan bahasa buku teks.
+  - Skor 0-100 diselaraskan dengan pematuhan metodologi jualan konsultatif (`DEFAULT_SALES_METHODOLOGY`).
+- **Verified**:
+  - Backend: `987/987` tests passing (Roleplay tests 60/60 passing).
+  - Frontend: `tsc -p frontend/tsconfig.json --noEmit` clean (0 errors), `npm run lint` clean (0 errors).
+
+## Status (previous): **2026-09-04, follow-up #66: Smart AI-Assisted CSV Importer untuk Client Tracker (ADR-088). PR #70 MERGED, deployed.**
 
 Penyelesaian menyeluruh isu keciciran data dan pemetaan lajur/kategori pada CSV Client Tracker melalui gabungan *Soft-Validation* deterministik bagi medan pilihan dan saluran *AI Semantic Normalizer* (Zero-PII) berasaskan DeepSeek.
 

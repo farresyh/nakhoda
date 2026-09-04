@@ -48,12 +48,37 @@ function coachingLanguageInstruction(languageCode: string): string {
 }
 
 const coachingSchema = z.object({
-  strengths: z.array(z.string()).describe("What the agent did well during this role-play, as short bullet points."),
-  improvement_areas: z.array(z.string()).describe("Concrete areas the agent could improve, as short bullet points."),
-  missed_concerns: z.array(z.string()).describe("Customer concerns or objections the agent didn't address, if any. Empty array if none."),
-  better_response_example: z.string().describe("One concrete example of a better response the agent could have given at some point in the conversation."),
-  recommended_next_step: z.string().describe("One concrete, actionable next step for the agent's development."),
-  score: z.number().int().min(0).max(100).describe("An indicative 0-100 training score for this session."),
+  strengths: z
+    .array(z.string())
+    .describe(
+      "What the agent did well during this role-play, as bullet points. Reference specific moments or phrases where they followed consultative selling principles."
+    ),
+  improvement_areas: z
+    .array(z.string())
+    .describe(
+      "Concrete areas the agent must improve, as bullet points. MUST cite the agent's actual words or specific conversational turns (e.g. pointing out where they used fear tactics, guilt, rushed to a product, or skipped budget discovery) and explain why it was counterproductive."
+    ),
+  missed_concerns: z
+    .array(z.string())
+    .describe(
+      "Customer concerns, life circumstances, or hesitations that the agent ignored, rushed past, or failed to explore (e.g. children's schooling, reliance on government GL, or spouse's financial role). Empty array if none."
+    ),
+  better_response_example: z
+    .string()
+    .describe(
+      "One concrete, word-for-word spoken Malaysian script (in natural conversational Bahasa Melayu / rojak, NOT formal textbook translation) that the agent could literally say to this customer to handle the hesitation consultatively without pressure."
+    ),
+  recommended_next_step: z
+    .string()
+    .describe("One concrete, actionable development step for the agent to practice before their next real prospect meeting."),
+  score: z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .describe(
+      "An indicative 0-100 training score calibrated strictly against the sales methodology. If the agent pushed fear tactics, guilt-tripping, or demanded closing/IC prematurely before solving the budget/need gap, score realistically (e.g. 50-65) to reflect that pushy selling damages trust."
+    ),
 });
 
 export class RoleplayCoachingError extends Error {
@@ -106,21 +131,24 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
   const factCheckChunks = await fetchFactCheckChunks(request, agentText, session.product_id);
 
   const prompt = [
-    `You are a sales coach reviewing a completed role-play training transcript. Scenario: "${session.scenario_title}" (training focus: ${session.training_type_name}, difficulty: ${session.difficulty}).`,
-    "The agent is the trainee being coached; the customer turns were played by an AI simulating this situation:",
+    `You are an experienced, sharp, and empathetic Malaysian Takaful Agency Leader Coach reviewing a completed sales role-play training transcript.`,
+    `Scenario: "${session.scenario_title}" (Training Focus: ${session.training_type_name}, Difficulty: ${session.difficulty}).`,
+    "Customer Background & Context:",
     session.situation_brief,
-    // ADR-039 #4 — the embedded default methodology is the grading rubric.
     "",
-    "The agent's training follows this sales methodology. Grade the transcript primarily against it — did the agent ask permission and discover the customer's situation before recommending, or jump straight to a product? Point out where they followed it and where they deviated:",
+    "The agent is being evaluated on consultative selling (penasihat dipercayai, bukan jurujual terdesak). Grade the transcript strictly against this sales methodology:",
     DEFAULT_SALES_METHODOLOGY,
+    "",
+    "Core Coaching Principles:",
+    "1. NO GENERIC TEXTBOOK ADVICE: In improvement_areas and strengths, you MUST quote or specifically reference the agent's actual words from the transcript (e.g. where they pushed death scenarios, asked for IC prematurely, or handled an objection smoothly).",
+    "2. SPOKEN MALAYSIAN SCRIPT: The better_response_example MUST be written in natural, fluent spoken Bahasa Melayu (the way an experienced MDRT/agency leader talks in front of a real Malaysian prospect), NOT rigid academic text.",
+    "3. HONEST & CALIBRATED SCORING: If the agent relied on scare tactics, guilt, or rushed closing without discovering budget limits and understanding household priorities, reflect that honestly in the score (do not give an unearned 80-90; award 50-65 with constructive feedback on how to fix it).",
     "",
     "Approved knowledge available to fact-check what the agent claimed (if any):",
     factCheckChunks.length > 0 ? factCheckChunks.join("\n\n") : "(none available)",
     "",
-    "Full transcript:",
+    "Full Transcript to evaluate:",
     transcript,
-    "",
-    "Give specific, actionable coaching feedback grounded in what actually happened in this transcript — not generic sales advice.",
   ].join("\n");
 
   const credentials = await getLlmCredentials(request);
