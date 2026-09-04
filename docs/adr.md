@@ -2640,4 +2640,66 @@ ADR-087 memperkenalkan **Web Search Fallback (Layer 2)** yang dipicu secara *opt
 - **Slice 3 (Leader Review & Self-Learning UI):** Paparan draf web di `UnansweredQuestionDetailClient` + auto-prefill di `ResolveQuestionForm`.
 - **Slice 4 (QA & Verification):** Test suite (981+ backend tests passing), `tsc --noEmit`, ESLint, `next build` clean, dan ujian pelayar sebenar.
 
+---
+
+## ADR-088: Smart AI-Assisted CSV Importer untuk Client Tracker — Normalisasi Semantik Zero-PII dan Dasar Soft-Validation bagi Medan Pilihan
+
+**Status:** Accepted — dibina + verified (2026-09-04, full stack shipped, 987/987 backend tests, tsc/lint/build clean, feat/adr-088-smart-client-import).
+
+### Konteks
+
+Dalam ADR-083 (Client Tracker CSV import), agent dan leader boleh mengimport fail CSV. Namun dalam penggunaan sebenar, dua isu utama timbul:
+1. **Lajur Pilihan (*Dropdown/Select*) Kosong/Tidak Terisi**: Header dalam spreadsheet ejen kerap menggunakan istilah yang tidak tepat padan dengan kamus alias tempatan (cth: `Kaedah`, `Cara Bayar`, `Status Sijil`, `Pelan`), menyebabkan lajur tersebut secara senyap menjadi `— Ignore —` dan tidak diimport. Selain itu, nilai cell enum seperti *"Direct Debit"*, *"Potongan Gaji"*, *"Autodebit"*, *"FPX"*, atau *"Biro"* tidak dapat dipadankan oleh regex sempit.
+2. **Data Klien Ditolak Sepenuhnya (*Hard Row Rejection*)**: Jika satu medan pilihan gagal diparse (cth: format tarikh luar kebiasaan atau ejaan status `In-force`), baris itu diklasifikasikan sebagai `error` dan dibuang terus (*skipped*) oleh sistem, mengakibatkan rekod penting klien tercicir.
+
+### Keputusan
+
+1. **Dasar Soft-Validation bagi Medan Pilihan:**
+   - Hanya `client_name` dan `date` adalah medan wajib untuk kewujudan rekod.
+   - Kegagalan parsing pada sebarang medan pilihan (cth: `payment_method`, `due_date`, `school_name`, dsb.) **TIDAK lagi membuang keseluruhan baris klien**.
+   - Nilai yang gagal diparse pada medan pilihan dinormalkan kepada `null` (data klien asas seperti Nama, IC, Telefon tetap disimpan), dengan amaran mesra dipaparkan di jadual pratonton. Baris hanya dikira sebagai `error` jika medan wajib (`client_name` atau `date`) ketiadaan data.
+
+2. **Perluasan Kamus Sinonim Tempatan (Deterministik):**
+   - Tambah istilah industri takaful & insurans Malaysia yang lazim ke dalam `src/lib/clientImport/fields.ts`:
+     - `payment_method`: `direct debit`, `autodebit`, `potongan gaji`, `biro gaji`, `fpx`, `bank islam`, dsb.
+     - `policy_status`: `berkuatkuasa`, `lulus`, `tamat`, `batal`, `ntu`, `in-force`, dsb.
+     - `payment_status`: `sudah bayar`, `lunas`, `settle`, `unpaid`, `tunggak`, dsb.
+     - `wasiat` / `retired`: simbol `/`, `✓`, `ada`, `tiada`, `x`.
+
+3. **Saluran AI Semantic Normalizer (Fasa 1.5):**
+   - Menggunakan DeepSeek (`completionModel()`) melalui route Next.js baharu `POST /llm/client-import-suggest`.
+   - **Prinsip Zero-PII (Privasi PDPA & Jimat Kos):** AI **TIDAK** menerima data peribadi pelanggan (Nama, IC, No Telefon TIDAK dihantar). Sebaliknya, sistem hanya mengekstrak:
+     - Senarai nama header lajur yang berstatus `— Ignore —` berserta 2-3 sampel nilai generik.
+     - Senarai nilai-nilai unik bagi lajur enum/kategori (cth: `["BA", "Auto Debit", "CC", "Cash"]`).
+   - LLM memulangkan struktur JSON:
+     - `header_mappings`: Cadangan padanan lajur unmapped kepada field sistem yang sah.
+     - `value_mappings`: Kamus terjemahan nilai unik kepada nilai enum sistem yang sah (cth: `"BA"` ➔ `"biro_angkasa"`).
+   - Penggunaan token direkodkan melalui `recordLlmUsage` di bawah `purpose='client_import'` (atau folded into generic/chat jika purpose terhad).
+
+4. **Integrasi UX/UI Pintar di `ClientImportModal.tsx`:**
+   - **Smart Auto-Scan**: Sebaik sahaja fail CSV dimuat naik, sistem menjalankan regex match tempatan. Jika terdapat lajur unmapped atau nilai tidak standard, modal secara automatik (atau dengan indikator jelas) menjalankan AI normalizer di latar belakang.
+   - **Visual Feedback**: Memaparkan lencana status bantuan AI (contoh: *"✨ AI memadankan 2 lajur & 12 nilai secara automatik"*) dengan pilihan untuk pengguna mengubah pemetaan secara manual.
+
+### Rationale
+
+- **Soft validation** memastikan data perniagaan klien tidak hilang semata-mata kerana format sampingan yang tidak lengkap.
+- **Zero-PII architecture** mematuhi undang-undang privasi (PDPA) dan mengurangkan kos token kepada paras minimum (<200 tokens per import) dengan latensi yang sangat pantas (<1-2 saat).
+- **Pendekatan hibrid (Deterministik + AI)** mengekalkan kelajuan pemprosesan regex tempatan untuk 90% kes biasa, dan hanya menggunakan AI untuk kes-kes istilah variasi tinggi.
+
+### Consequence
+
+- Fail lib baharu: `frontend/src/lib/ai/clientImportNormalizer.ts`.
+- Route baharu: `frontend/src/app/llm/client-import-suggest/route.ts`.
+- Penambahbaikan `frontend/src/lib/clientImport/fields.ts` (kamus sinonim diperluaskan) dan `frontend/src/lib/clientImport/classify.ts` (soft-validation logic).
+- Pengemaskinian `frontend/src/components/client-tracker/ClientImportModal.tsx` untuk integrasi fasa normalisasi AI dan paparan pratonton yang lebih fleksibel.
+- Tiada sebarang perubahan skema pangkalan data atau migration Laravel diperlukan — struktur jadual `client_records` dan endpoint `POST /api/client-records/import` sedia ada kekal serasi sepenuhnya.
+
+### Build Order
+
+1. **Slice 1 (Deterministik & Soft Validation):** Perluaskan kamus sinonim di `fields.ts` dan ubah `classify.ts` supaya kegagalan medan pilihan tidak membatalkan baris (soft validation).
+2. **Slice 2 (AI Semantic Normalizer Backend Service):** Bina `clientImportNormalizer.ts` dan route handler Next.js `/llm/client-import-suggest` dengan Zod schema + DeepSeek.
+3. **Slice 3 (UI Integration):** Sambungkan Fasa 1.5 ke dalam `ClientImportModal.tsx` bersama visual indicator AI.
+4. **Slice 4 (Verification & Testing):** Uji pelbagai sampel CSV (header pelik, format rojak, enum variasi), sahkan tiada ralat TypeScript (`tsc`), linting bersih, dan suite ujian backend kekal 987/987 hijau.
+
+
 

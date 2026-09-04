@@ -2,7 +2,32 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-01, follow-up #65: Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI (ADR-087). PR #69 MERGED (`a2f1c0a`), deployed.**
+## Status: **2026-09-04, follow-up #66: Smart AI-Assisted CSV Importer untuk Client Tracker (ADR-088). On `feat/adr-088-smart-client-import`.**
+
+Penyelesaian menyeluruh isu keciciran data dan pemetaan lajur/kategori pada CSV Client Tracker melalui gabungan *Soft-Validation* deterministik bagi medan pilihan dan saluran *AI Semantic Normalizer* (Zero-PII) berasaskan DeepSeek.
+
+**Dibina:**
+- **Frontend Normalizer & Fields (`src/lib/clientImport/fields.ts`)**:
+  - Diperluaskan kamus alias tajuk lajur (BM & EN) merangkumi istilah industri takaful/insurans Malaysia (cth: `cara potongan`, `kaedah bayaran`, `status sijil`, `caruman bulanan`, `tarikh mula`, dll).
+  - Diperluaskan kamus sinonim bagi nilai enum: `payment_method` (`potongan gaji`, `direct debit`, `autodebit`, `fpx`, nama-nama bank tempatan), `policy_status` (`berkuatkuasa`, `lulus`, `batal`, `ntu`, `in-force`), `payment_status` (`lunas`, `sudah bayar`, `tunggak`), `parseYesNo` (`ada`, `tiada`, `/`, `✓`, `x`).
+  - Sokongan `customMap` dalam setiap penormaan nilai untuk menerima terjemahan semantik dinamik.
+- **Frontend Soft-Validation & Row Classifier (`src/lib/clientImport/classify.ts`)**:
+  - Pengasingan ralat kritikal (ketiadaan `client_name` atau `date`) berbanding amaran medan pilihan (`warnings`).
+  - Kegagalan parsing pada sebarang medan pilihan tidak lagi membuang baris rekod klien ke dalam `error` — baris kekal diimport sebagai `new` atau `duplicate` dengan medan berkenaan disetkan kepada `null`.
+- **Frontend AI Semantic Normalizer Service & API Route**:
+  - `frontend/src/lib/ai/clientImportNormalizer.ts`: Logik Zero-PII yang hanya menghantar tajuk lajur unmapped beserta 2-3 sampel generik, serta senarai nilai unik enum ke DeepSeek (`completionModel()`).
+  - `frontend/src/app/llm/client-import-suggest/route.ts`: Endpoint terhad authenticated yang memulangkan cadangan pemetaan lajur (`header_mappings`) dan kamus nilai unik (`value_mappings`).
+  - `frontend/src/lib/api/rest.ts`: Fungsi `getClientImportAiSuggestions()`.
+- **Frontend UI Integration (`ClientImportModal.tsx`)**:
+  - Auto-scan pintar dan butang manual `✨ AI Auto-Align` untuk menyelaraskan lajur dan nilai tidak seragam secara automatik.
+  - Paparan lencana status bantuan AI (`✨ AI auto-matched X column(s) and Y categorical value(s)`).
+  - Kad amaran mesra untuk baris yang mengandungi medan pilihan tidak dapat diparse (disimpan selamat dengan nilai kosong).
+  - Penjelasan ralat yang lebih jelas bahawa hanya baris ketiadaan Nama atau Tarikh sahaja yang diskip.
+- **Verified**:
+  - Backend: `987/987` tests passing (`ClientRecordTest` 17/17 passing).
+  - Frontend: `tsc -p frontend/tsconfig.json --noEmit` clean (0 errors), `npm run lint` clean (0 errors), `npm run build` Next.js production build 59/59 routes generated clean (termasuk route baharu `/llm/client-import-suggest`).
+
+## Status (previous): **2026-09-01, follow-up #65: Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI (ADR-087). PR #69 MERGED (`a2f1c0a`), deployed.**
 
 Pelaksanaan saluran carian web luar berasaskan **OpenAI Responses Web Search (`gpt-4o-mini`)** bersama enjin *Self-Learning Flywheel* yang menghubungkan carian fallback ejen terus ke dalam borang penyelesaian pengetahuan leader (*Unanswered Questions*) secara pra-isi (*auto-prefilled*).
 
