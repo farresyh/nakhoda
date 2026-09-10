@@ -2767,6 +2767,72 @@ Ujian sebenar terhadap ciri Sales Role-play (Full Scenario) mendedahkan beberapa
 4. **Slice 4 (Coaching Report Prompt Tuning):** Tala `coaching.ts` dengan Leader Coach persona, kewajipan petikan dialog sebenar, dan contoh skrip percakapan Melayu natural.
 5. **Slice 5 (Verification & QA):** Sahkan ketiadaan ralat TypeScript, linting bersih, suite ujian backend 987/987 hijau, dan semak kefungsian penuh di persekitaran tempatan.
 
+---
+
+## ADR-090: Smart Document Ingestion Pipeline — OpenAI Vision OCR Fallback, AI Multi-Topic Splitting, Quotation PII Sanitization, & Financial Table Structuring (supersedes ADR-022 #2 and expands ADR-022 #3)
+
+**Status:** Accepted — dibina + verified (2026-09-11, 5/5 slices, lihat `docs/progress.md`). Dikunci melalui sesi grilling 2026-09-10 (rekod keputusan penuh di bawah).
+
+### Konteks
+
+Dalam ADR-022 (Phase 3), saluran Document Ingestion direka bentuk dengan dua kekangan awal:
+1. **Penolakan Keras PDF Imej / Scanned (ADR-022 #2):** Sistem hanya menggunakan parser teks percuma `smalot/pdfparser`. Sekiranya PDF berasaskan imej, imbasan telefon, atau *flattened screenshot*, sistem menolaknya secara mutlak (`Couldn't find any extractable text...`) tanpa sebarang OCR.
+2. **Satu Dokumen = Tepat Satu Draf (ADR-022 #3):** Sistem mengandaikan setiap fail muat naik hanya menghasilkan satu `knowledge_items` row. Dalam operasi agensi sebenar (khususnya industri takaful/insurans), dokumen produk seperti *Benefit Illustration & Product Disclosure Sheet* lazimnya tebal (15–30 muka surat) dan merangkumi pelbagai topik bebas (PDS, Terma Pengecualian Polisi, Jadual Caruman, dan berbilang *Fund Fact Sheets*). Memaksa dokumen tebal menjadi satu Knowledge Item mencetuskan risiko ralat HTTP 502 / `NoObjectGeneratedError` di Next.js, melebihi siling aksara RAG (2,000 huruf), dan merosakkan ketepatan carian semantik ejen.
+3. **Pencemaran Data Sebutharga Individu (PII):** Dokumen sebutharga rasmi membawa nama prospek tertentu, umur penama, nombor sebutharga, dan caruman khusus (contoh: *Mohd Fauzi, Umur 55, RM5,540/tahun*). Jika diekstrak tanpa tapisan, data ini mencemari Knowledge Library dan menyebabkan AI tersilap anggap caruman individu tersebut adalah harga tetap produk bagi semua pelanggan.
+4. **Jadual Kewangan Berselerak:** Ekstraksi teks aliran mentah menukarkan matriks jadual kewangan (caj wakalah, tabarru', nilai tunai mengikut tahun) menjadi jujukan nombor tanpa hubungan lajur-baris.
+
+### Keputusan
+
+1. **Tier 1.5: OpenAI Vision OCR Fallback Pintar (Supersedes ADR-022 #2):**
+   - **Mekanisme Hibrid:** Parser PHP tempatan (`smalot/pdfparser`) kekal berjalan dahulu pada kos sifar. Sekiranya parser mengesan teks kosong (`$text === null` kerana PDF berasaskan imej/imbasan), sistem tidak terus gagal, sebaliknya mengaktifkan *fallback* OCR automatik.
+   - **Enjin OCR:** Menggunakan OpenAI Vision (`gpt-4o-mini`) bersama modul `imagick` PHP untuk menukar muka surat PDF menjadi teks berstruktur penuh.
+   - **Had Siling Keselamatan (Guardrail):** Maksimum **30 muka surat terawal** bagi setiap fail PDF bergambar bagi mengelakkan lonjakan kos luar jangka jika pengguna memuat naik dokumen bersaiz buku (Q7).
+
+2. **AI Multi-Topic Splitting (Memperluaskan ADR-022 #3):**
+   - AI di Next.js (`suggestAndEnrichDraft`) menilai struktur dokumen. Sekiranya dokumen mengandungi beberapa topik yang jelas berasingan (contoh: PDS Manfaat Utama vs Syarat Polisi & Pengecualian vs Pilihan Dana Pelaburan), AI mencadangkan **2 hingga 4 draf Knowledge Items berfokus** yang kesemuanya dipautkan di bawah `product_id` yang sama (Q2, Q6).
+   - **Integriti & Keselamatan Fallback:** Draf #1 memperkayakan (*enrich*) rekod draf asal yang dicipta oleh Tier 1. Draf tambahan (#2 hingga #N) dicipta sebagai rekod baharu dengan `source_document_id` yang sama. Sekiranya AI tergendala, Draf #1 teks mentah tetap terpelihara tanpa sebarang keciciran data (Q8).
+   - **Aliran Semakan Leader (UX Flow):** Pada jadual Dokumen (`/leader/documents`), butang tindakan memaparkan **`Review N drafts ➔`** yang membawa Leader terus ke paparan senarai Knowledge Library yang ditapis mengikut dokumen tersebut (`/leader/knowledge-library?source_document_id=X`) untuk disemak dan diterbitkan satu demi satu (Q5).
+
+3. **Penapisan Semantik Data Sebutharga Individu & PII (Quotation Sanitizer):**
+   - Prompt AI enrichment diwajibkan menapis dan membuang sebarang nama individu pelanggan, nombor kad pengenalan, dan nombor sebutharga (*Zero-PII*).
+   - Angka caruman khusus individu ditukarkan kepada format: *"Contoh sebutharga ilustrasi"* berserta pencarian caruman minimum am pelan (cth: RM1,200/tahun atau RM100/bulan) bagi mengelakkan salah faham ejen (Q3).
+
+4. **Penstrukturan Semula Jadual Kewangan ke Markdown Table:**
+   - AI diwajibkan menukarkan semua jadual matriks kewangan (jadual caruman, peratusan caj wakalah, unjuran nilai tunai) ke dalam format **Markdown Table** (`| Tahun | Umur | Caruman | Caj |`) agar hubungan lajur dan baris kekal utuh untuk pemahaman semantik dan carian `pgvector` (Q4).
+
+5. **Ketahanan Token & Had Output:**
+   - Parameter `maxOutputTokens: 16000` ditetapkan secara eksplisit pada panggilan model `generateObject` di Next.js bagi menampung output JSON berbilang draf tanpa risiko terpotong (*truncation failure*).
+
+### Rationale
+
+- **Pendekatan hibrid OCR** memastikan 90% fail berteks biasa kekal percuma dan pantas, manakala 10% fail imbasan diproses dengan lancar oleh OpenAI Vision tanpa memerlukan perisian OCR luaran yang berat (Tesseract dsb).
+- **Multi-topic splitting** memastikan perpustakaan agensi kekal modular mengikut saiz chunk RAG yang ideal (<2,000 aksara per item), menghapuskan kekeliruan antara manfaat asas dan dana pelaburan.
+- **Sanitasi PII** mematuhi undang-undang privasi PDPA dan menghapuskan risiko halusinasi harga caruman.
+- **Pautan terus ke Knowledge Library yang ditapis** mengitar semula komponen senarai sedia ada tanpa perlu membina antaramuka modal semakan yang rumit dan berat.
+
+### Consequence
+
+- **Backend (Laravel)**:
+  - Servis baharu `OpenAiVisionOcrService` (menggunakan `imagick` dan OpenAI Chat Completions Vision API).
+  - Kemas kini `ExtractSourceDocumentText` untuk memanggil OCR fallback apabila ekstraksi teks tempatan menghasilkan rentetan kosong.
+  - Relasi `SourceDocument::knowledgeItems()` diubah kepada `hasMany(KnowledgeItem::class)`.
+  - Pengekalan `SourceDocument::knowledgeItem()` (tunggal/pertama) untuk keserasian ke belakang (*backward compatibility*).
+  - `KnowledgeItemController::index()` menyokong penapis `source_document_id`.
+- **Frontend (Next.js)**:
+  - Kemas kini `frontend/src/lib/ai/ingestionSuggestion.ts`: Skema Zod diperluaskan kepada `items: z.array(itemSchema)`, arahan penyingkiran PII sebutharga, penstrukturan jadual markdown, dan penetapan `maxOutputTokens: 16000`.
+  - Kemas kini `frontend/src/components/leader/source-documents/SourceDocumentsManager.tsx`: Butang tindakan memaparkan `Review draft` (jika 1 item) atau `Review N drafts ➔` (jika > 1 item) dengan pautan terus ke Knowledge Library yang ditapis.
+- **Pangkalan Data**:
+  - Tiada perubahan skema / migration diperlukan kerana jadual `knowledge_items` sudah pun mempunyai kolum `source_document_id` (nullable foreign key tanpa sekatan unik).
+
+### Build Order
+
+1. **Slice 1 (AI Ingestion Schema & Multi-Item Generation):** Kemas kini `ingestionSuggestion.ts` dengan skema berbilang item, arahan sanitasi sebutharga, markdown table, dan `maxOutputTokens: 16000`.
+2. **Slice 2 (Backend Multi-Item Handling & Filter):** Tambah relasi `hasMany` pada `SourceDocument.php`, sokongan penapis `source_document_id` pada `KnowledgeItemController::index()`, dan endpoint penciptaan item tambahan.
+3. **Slice 3 (Laravel OpenAI Vision OCR Fallback Service):** Cipta `OpenAiVisionOcrService` menggunakan `imagick` + OpenAI Vision, dan sambungkan sebagai fallback dalam `ExtractSourceDocumentText.php`.
+4. **Slice 4 (Frontend UI Review Links):** Kemas kini `SourceDocumentsManager.tsx` untuk memaparkan pautan `Review N drafts ➔` ke `/leader/knowledge-library?source_document_id=X`.
+5. **Slice 5 (Verification & QA):** Ujian unit backend, ujian integrasi, semakan `tsc --noEmit`, dan ujian sebenar ke atas fail PDF 24 muka surat dan PDF imej 3 muka surat.
+
+
 
 
 

@@ -463,6 +463,7 @@ export type KnowledgeItemFilters = {
   product_id?: number;
   language?: string;
   source_type?: string;
+  source_document_id?: number;
 };
 
 export async function listKnowledgeItems(filters: KnowledgeItemFilters = {}): Promise<Paginated<KnowledgeItem>> {
@@ -473,6 +474,7 @@ export async function listKnowledgeItems(filters: KnowledgeItemFilters = {}): Pr
   if (filters.product_id) query.set("product_id", String(filters.product_id));
   if (filters.language) query.set("language", filters.language);
   if (filters.source_type) query.set("source_type", filters.source_type);
+  if (filters.source_document_id) query.set("source_document_id", String(filters.source_document_id));
   const qs = query.toString();
   const data = await leaderFetch<{ knowledge_items: Paginated<KnowledgeItem> }>(
     `/api/leader/knowledge-items${qs ? `?${qs}` : ""}`
@@ -555,7 +557,7 @@ export async function mergeKnowledgeItemInto(id: number, targetId: number): Prom
   return data.knowledge_item;
 }
 
-// DOC-1..DOC-3, DOC-8 (docs/prd.md §8.8, docs/adr.md ADR-022).
+// DOC-1..DOC-3, DOC-8 (docs/prd.md §8.8, docs/adr.md ADR-022, ADR-090).
 export type SourceDocumentStatus = "pending" | "processing" | "extracted" | "completed" | "failed";
 
 export type SourceDocument = {
@@ -570,6 +572,8 @@ export type SourceDocument = {
   created_at: string;
   updated_at: string;
   knowledge_item?: KnowledgeItem | null;
+  knowledge_items_count?: number;
+  knowledge_items?: Array<{ id: number; title: string; status: string }>;
 };
 
 export async function listSourceDocuments(): Promise<Paginated<SourceDocument>> {

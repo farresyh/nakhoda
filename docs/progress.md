@@ -2,7 +2,33 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
-## Status: **2026-09-04, follow-up #67: Humanized Sales Role-play Ecosystem (ADR-089). On `feat/adr-089-humanized-roleplay-ecosystem`.**
+## Status: **2026-09-11, follow-up #68: Smart Document Ingestion Pipeline — OpenAI Vision OCR Fallback, AI Multi-Topic Splitting, Quotation PII Sanitization, & Financial Table Structuring (ADR-090). On `feat/adr-090-smart-document-ingestion`.**
+
+Menaik taraf saluran Document Ingestion (ADR-022) kepada saluran pintar yang menyokong pemprosesan automatik PDF imbasan/imej melalui OpenAI Vision OCR fallback, pemecahan AI Multi-Topic (1 dokumen menghasilkan 2 hingga 4 draf Knowledge Items terfokus di bawah produk yang sama), sanitasi Zero-PII sebutharga ilustrasi, penstrukturan jadual matriks kewangan ke Markdown Table, dan pautan semakan terurus `Review N drafts ➔` di portal Leader.
+
+**Dibina:**
+- **Backend OCR Fallback Service (Slice 3, ADR-090 #1)**:
+  - `backend/app/Services/OpenAiVisionOcrService.php`: Servis OCR menggunakan modul PHP `imagick` (mengekstrak dan merender halaman PDF ke format PNG berkualiti tinggi, dihadkan kepada 30 muka surat terawal) bersama OpenAI Chat Completions Vision API (`gpt-4o-mini`).
+  - `backend/app/Jobs/ExtractSourceDocumentText.php`: Mengintegrasikan `OpenAiVisionOcrService` sebagai fallback automatik apabila ekstraksi teks PDF tempatan (`smalot/pdfparser`) memulangkan rentetan kosong (`$text === null`).
+  - `backend/tests/Feature/OpenAiVisionOcrServiceTest.php`: Ujian unit dan integrasi untuk servis OCR.
+- **Backend Multi-Item Handling & Filter (Slice 2, ADR-090 #2)**:
+  - `backend/app/Models/SourceDocument.php`: Relasi `knowledgeItems(): HasMany` (serta mengekalkan `knowledgeItem(): HasOne` untuk *backward compatibility*).
+  - `backend/app/Http/Controllers/SourceDocumentController.php`: Menambah `withCount('knowledgeItems')` pada `index()` dan `loadCount('knowledgeItems')` pada `show()`.
+  - `backend/app/Http/Controllers/KnowledgeItemController.php`: Menambah sokongan penapis `source_document_id` pada `index()` dan validasi/simpan `source_document_id` pada `store()`.
+  - `backend/tests/Feature/SourceDocumentIngestionTest.php`: Ujian integrasi mengesahkan pembilangan item berkaitan dokumen, penapisan perpustakaan mengikut `source_document_id`, dan isolasi tenant (`organization_id`).
+- **Frontend AI Multi-Topic Splitting & Prompt Tuning (Slice 1, ADR-090 #1–#5)**:
+  - `frontend/src/lib/ai/ingestionSuggestion.ts`: Skema Zod diperluaskan kepada `multiItemSuggestionSchema` (`items: z.array(...).min(1).max(4)`), konfigurasi eksplisit `maxOutputTokens: 16000`, prompt diperkaya dengan arahan pemecahan topik bebas (PDS vs Polisi vs Pilihan Dana), sanitasi Zero-PII (membuang nama pelanggan, nombor IC, nombor sebutharga dan caruman khusus ditukar format ilustrasi), serta pengubahan jadual kewangan kepada Markdown Table (`| Tahun | Umur | Caruman | Caj |`).
+  - Menyimpan draf #1 dengan mengemas kini draf sedia ada (`PUT /api/leader/knowledge-items/{id}`), dan mencipta draf #2..#N melalui `POST /api/leader/knowledge-items` dengan `creation_method = 'document_upload'` dan `source_document_id`.
+- **Frontend UI Review Flow & Filter (Slice 4, ADR-090 #2)**:
+  - `frontend/src/lib/api/rest.ts`: Menambah `source_document_id?: number` dalam `KnowledgeItemFilters`, serta `knowledge_items_count?: number` dalam jenis `SourceDocument`.
+  - `frontend/src/components/leader/source-documents/SourceDocumentsManager.tsx`: Butang semakan bertukar dinamik — memaparkan `Review {N} drafts ➔` ke `/leader/knowledge-items?source_document_id={doc.id}` jika `knowledge_items_count > 1`, atau `Review draft` jika 1 item. Helper text dikemas kini memaklumkan sokongan imej/imbasan PDF.
+  - `frontend/src/components/leader/knowledge-items/KnowledgeItemsListManager.tsx`: Membaca parameter carian `source_document_id`, menghantar penapis ke API, memaparkan banner penapis aktif dengan butang "Clear filter", dan mesej baris kosong yang disesuaikan.
+  - `frontend/src/app/(admin)/(others-pages)/leader/knowledge-items/page.tsx`: Dibalut dengan `<Suspense fallback={null}>` untuk pematuhan penuh `useSearchParams()` dalam Next.js App Router.
+- **Verified**:
+  - Backend: `990/990` tests passing (100% green, termasuk `SourceDocumentIngestionTest` 10/10 dan `OpenAiVisionOcrServiceTest` 2/2).
+  - Frontend: `tsc -p frontend/tsconfig.json --noEmit` clean (0 errors), `npm run lint` clean (0 errors), `npm run build` Next.js production build 60/60 routes generated clean.
+
+## Status (previous): **2026-09-04, follow-up #67: Humanized Sales Role-play Ecosystem (ADR-089). PR #71 MERGED (`14b1947`), deployed.**
 
 Menaik taraf ekosistem Sales Role-play untuk menyelesaikan masalah AI pelanggan berlagak "broken record", membumikan perwatakan pelanggan dengan sosioekonomi tempatan (khususnya guru sekolah/penjawat awam di Malaysia), menyediakan ciri satu-klik AI Scenario Enhancement, serta mengkalibrasi laporan bimbingan pasca-sesi berasaskan dialog sebenar.
 

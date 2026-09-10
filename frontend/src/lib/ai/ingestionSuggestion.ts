@@ -6,18 +6,18 @@ import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 
 /**
- * Tier 2 of document ingestion (docs/adr.md ADR-022 #1/#5) — the only place
- * in Phase 3 that calls an LLM. Takes text Laravel has ALREADY extracted
- * (Tier 1, zero-token, docs/adr.md ADR-022 #1), never the original file, and
- * enriches the raw-text draft Laravel already created via the existing
- * PUT /leader/knowledge-items/{id} endpoint (ADR-021) — it never creates a
- * new knowledge item itself (ADR-022 #3: one document = one draft).
+ * Tier 2 of document ingestion (docs/adr.md ADR-022 #1/#5 & ADR-090).
+ * Takes text Laravel has ALREADY extracted (Tier 1, zero-token or OCR fallback)
+ * and enriches the draft. Supports multi-topic splitting (1 to 4 items),
+ * quotation PII sanitization, and markdown financial table formatting.
  */
-const suggestionSchema = z.object({
-  title: z.string().describe("A short, specific title for this knowledge item."),
+const knowledgeDraftItemSchema = z.object({
+  title: z.string().describe("A short, specific title for this knowledge topic/item."),
   content: z
     .string()
-    .describe("The cleaned-up, well-organized version of the source text — this becomes the knowledge item's body."),
+    .describe(
+      "The cleaned-up, well-organized markdown content for this topic. Convert all calculation schedules, wakalah charges, tabarru rates, and cash value matrices into clean Markdown tables."
+    ),
   category_name: z
     .string()
     .nullable()
@@ -37,6 +37,16 @@ const suggestionSchema = z.object({
     .string()
     .nullable()
     .describe("An example of how an agent could phrase this to a customer, in their own words."),
+});
+
+const multiItemSuggestionSchema = z.object({
+  items: z
+    .array(knowledgeDraftItemSchema)
+    .min(1)
+    .max(4)
+    .describe(
+      "1 to 4 distinct knowledge items. If the document covers multiple distinct topics (e.g. Core Benefits, Policy Exclusions & Terms, Investment Fund Fact Sheets), split them into 2 to 4 focused items. If the document is short and focused on a single topic, return 1 item."
+    ),
 });
 
 type NamedOption = { id: number; name: string; organization_id: number };
@@ -83,50 +93,74 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
   const me: { user?: { organization_id: number } } = meRes.ok ? await meRes.json() : {};
   const ownOrganizationId = me.user?.organization_id ?? null;
 
-  // docs/adr.md ADR-030 — /api/leader/knowledge-categories and .../products
-  // return this org's own rows PLUS active ones shared in from sibling orgs
-  // in the same knowledge_sharing_group (for leaders to browse/reference on
-  // existing items). A newly created knowledge item's category_id/product_id
-  // must still belong to this leader's own org (KnowledgeItemController's
-  // store()/update() validate strictly own-org, matching #5's "read-only for
-  // non-owning org" governance) — a sibling org's category name can
-  // otherwise collide and get resolved to an id that then 422s. Only offer
-  // DeepSeek this org's own options to suggest from.
+  // docs/adr.md ADR-030 — only offer this org's own options to suggest from.
   const categories = allCategories.filter((c) => c.organization_id === ownOrganizationId);
   const products = allProducts.filter((p) => p.organization_id === ownOrganizationId);
 
   const credentials = await getLlmCredentials(request);
   const { object: suggestion } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
-    schema: suggestionSchema,
+    schema: multiItemSuggestionSchema,
+    maxOutputTokens: 16000,
     prompt: [
-      "You are helping a leader turn an uploaded document into a knowledge base entry for their team of sales/service agents.",
-      "Read the extracted document text below and suggest structured fields for it.",
+      "You are helping an agency leader turn an uploaded document into structured, high-quality knowledge base entries for sales and service agents.",
+      "Rules you must strictly follow:",
+      "1. MULTI-TOPIC SPLITTING (ADR-090): If the document covers multiple distinct topics (e.g. Core Benefits vs Terms/Exclusions vs Investment Funds), split them into 2 to 4 focused knowledge items. If the document is short or covers a single topic, return 1 item.",
+      "2. QUOTATION & PII SANITIZATION (Zero-PII): Strictly detect and remove any individual prospect names (e.g. 'Mohd Fauzi'), IC numbers, quotation numbers, or person-specific dates. Do NOT treat an individual's quoted contribution (e.g. RM 5,540/year) as the fixed plan premium; convert it to an illustrative example note ('Contoh sebutharga ilustrasi: RM 5,540/tahun...') and extract the general minimum contribution rules instead.",
+      "3. FINANCIAL TABLES: Convert all calculation schedules, wakalah charges, tabarru rates, fund allocation percentages, and cash value matrices into clean, well-formatted Markdown tables (| Year | Age | Contribution |).",
+      "4. CATEGORY & PRODUCT: Only pick from the provided lists if one truly fits, otherwise return null.",
       `Existing categories in this organization: ${categories.map((c) => c.name).join(", ") || "(none yet)"}.`,
       `Existing products in this organization: ${products.map((p) => p.name).join(", ") || "(none yet)"}.`,
-      "Only pick a category_name/product_name from those exact lists if one truly fits — otherwise return null, don't invent a new one.",
-      "---",
+      "--- Extracted Document Text ---",
       sourceDocument.extracted_text,
     ].join("\n"),
   });
 
+  const items = suggestion.items ?? [];
+  const firstItem = items[0];
+  if (!firstItem) {
+    throw new IngestionSuggestionError("No knowledge items were generated.", 502);
+  }
+
+  // Item #0 enriches the initial draft created by Tier 1
   const enrichRes = await backendFetch(request, `/api/leader/knowledge-items/${knowledgeItemId}`, {
     method: "PUT",
     body: JSON.stringify({
-      title: suggestion.title,
-      category_id: resolveByName(suggestion.category_name, categories),
-      product_id: resolveByName(suggestion.product_name, products),
-      approved_content: suggestion.content,
-      language: suggestion.language,
-      is_official_fact: suggestion.is_official_fact,
-      tags: suggestion.tags,
-      question_variations: suggestion.question_variations,
-      customer_response_example: suggestion.customer_response_example,
+      title: firstItem.title,
+      category_id: resolveByName(firstItem.category_name, categories),
+      product_id: resolveByName(firstItem.product_name, products),
+      approved_content: firstItem.content,
+      language: firstItem.language,
+      is_official_fact: firstItem.is_official_fact,
+      tags: firstItem.tags,
+      question_variations: firstItem.question_variations,
+      customer_response_example: firstItem.customer_response_example,
     }),
   });
 
   if (!enrichRes.ok) {
     throw new IngestionSuggestionError("The AI suggestion was generated but could not be saved.", enrichRes.status);
+  }
+
+  // Items #1..#N (if any) are created as additional sibling drafts sharing source_document_id
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i];
+    await backendFetch(request, "/api/leader/knowledge-items", {
+      method: "POST",
+      body: JSON.stringify({
+        title: item.title,
+        category_id: resolveByName(item.category_name, categories),
+        product_id: resolveByName(item.product_name, products),
+        approved_content: item.content,
+        language: item.language,
+        is_official_fact: item.is_official_fact,
+        tags: item.tags,
+        question_variations: item.question_variations,
+        customer_response_example: item.customer_response_example,
+        creation_method: "document_upload",
+        source_document_id: sourceDocumentId,
+      }),
+    });
   }
 
   return enrichRes.json();

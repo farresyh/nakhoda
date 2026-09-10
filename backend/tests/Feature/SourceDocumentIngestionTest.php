@@ -96,6 +96,7 @@ class SourceDocumentIngestionTest extends TestCase
         (new ExtractSourceDocumentText($document))->handle(
             app(DocumentTextExtractor::class),
             app(SourceDocumentDraftService::class),
+            app(\App\Services\OpenAiVisionOcrService::class),
         );
 
         $document->refresh();
@@ -137,12 +138,58 @@ class SourceDocumentIngestionTest extends TestCase
         (new ExtractSourceDocumentText($document))->handle(
             app(DocumentTextExtractor::class),
             app(SourceDocumentDraftService::class),
+            app(\App\Services\OpenAiVisionOcrService::class),
         );
 
         $document->refresh();
         $this->assertSame('failed', $document->status);
         $this->assertNotNull($document->error_message);
         $this->assertDatabaseMissing('knowledge_items', ['source_document_id' => $document->id]);
+    }
+
+    public function test_extraction_job_uses_ocr_fallback_when_pdf_text_extractor_returns_null(): void
+    {
+        Storage::fake('local');
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+
+        $path = Storage::disk('local')->putFileAs(
+            'source-documents/'.$organization->id,
+            UploadedFile::fake()->create('scanned.pdf', 50, 'application/pdf'),
+            'scanned.pdf'
+        );
+
+        $document = SourceDocument::create([
+            'organization_id' => $organization->id,
+            'uploaded_by' => $leader->id,
+            'source_type' => 'upload',
+            'original_filename' => 'scanned.pdf',
+            'file_path' => $path,
+            'mime_type' => 'application/pdf',
+            'size' => 50,
+            'status' => 'pending',
+        ]);
+
+        $mockExtractor = \Mockery::mock(\App\Services\DocumentTextExtractor::class);
+        $mockExtractor->shouldReceive('extract')->once()->andReturnNull();
+
+        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr->shouldReceive('extractText')->once()->andReturn("--- Page 1 ---\nScanned OCR text extracted via vision.");
+
+        (new ExtractSourceDocumentText($document))->handle(
+            $mockExtractor,
+            app(SourceDocumentDraftService::class),
+            $mockOcr,
+        );
+
+        $document->refresh();
+        $this->assertSame('extracted', $document->status);
+        $this->assertStringContainsString('Scanned OCR text', $document->extracted_text);
+        $this->assertDatabaseHas('knowledge_items', [
+            'source_document_id' => $document->id,
+            'title' => 'scanned.pdf',
+            'status' => 'draft',
+        ]);
     }
 
     public function test_retry_resets_a_failed_document_and_redispatches_the_job(): void
@@ -178,5 +225,82 @@ class SourceDocumentIngestionTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(1, $response->json('source_documents.data'));
+    }
+
+    public function test_source_document_has_many_knowledge_items_and_counts_them(): void
+    {
+        $org = Organization::factory()->create();
+        $leader = $this->leader($org);
+        $document = SourceDocument::factory()->create([
+            'organization_id' => $org->id,
+            'uploaded_by' => $leader->id,
+            'status' => 'completed',
+        ]);
+
+        \App\Models\KnowledgeItem::factory()->create([
+            'organization_id' => $org->id,
+            'source_document_id' => $document->id,
+            'title' => 'Topic 1 - Benefits',
+        ]);
+        \App\Models\KnowledgeItem::factory()->create([
+            'organization_id' => $org->id,
+            'source_document_id' => $document->id,
+            'title' => 'Topic 2 - Exclusions',
+        ]);
+
+        $this->assertCount(2, $document->fresh()->knowledgeItems);
+
+        $response = $this->actingAs($leader)->getJson('/api/leader/source-documents');
+        $response->assertOk();
+        $response->assertJsonPath('source_documents.data.0.knowledge_items_count', 2);
+
+        $showRes = $this->actingAs($leader)->getJson("/api/leader/source-documents/{$document->id}");
+        $showRes->assertOk();
+        $showRes->assertJsonPath('source_document.knowledge_items_count', 2);
+    }
+
+    public function test_knowledge_items_can_be_filtered_by_source_document_id(): void
+    {
+        $org = Organization::factory()->create();
+        $leader = $this->leader($org);
+        $docA = SourceDocument::factory()->create(['organization_id' => $org->id, 'uploaded_by' => $leader->id]);
+        $docB = SourceDocument::factory()->create(['organization_id' => $org->id, 'uploaded_by' => $leader->id]);
+
+        $itemA = \App\Models\KnowledgeItem::factory()->create([
+            'organization_id' => $org->id,
+            'source_document_id' => $docA->id,
+            'title' => 'From Doc A',
+        ]);
+        \App\Models\KnowledgeItem::factory()->create([
+            'organization_id' => $org->id,
+            'source_document_id' => $docB->id,
+            'title' => 'From Doc B',
+        ]);
+
+        $response = $this->actingAs($leader)->getJson("/api/leader/knowledge-items?source_document_id={$docA->id}");
+        $response->assertOk();
+        $response->assertJsonCount(1, 'knowledge_items.data');
+        $response->assertJsonPath('knowledge_items.data.0.id', $itemA->id);
+    }
+
+    public function test_leader_can_store_knowledge_item_with_source_document_id(): void
+    {
+        $org = Organization::factory()->create();
+        $leader = $this->leader($org);
+        $document = SourceDocument::factory()->create(['organization_id' => $org->id, 'uploaded_by' => $leader->id]);
+
+        $response = $this->actingAs($leader)->postJson('/api/leader/knowledge-items', [
+            'title' => 'Topic 2 of Document',
+            'approved_content' => 'Content of topic 2.',
+            'creation_method' => 'document_upload',
+            'source_document_id' => $document->id,
+        ]);
+
+        $response->assertCreated();
+        $this->assertSame($document->id, $response->json('knowledge_item.source_document_id'));
+        $this->assertDatabaseHas('knowledge_items', [
+            'id' => $response->json('knowledge_item.id'),
+            'source_document_id' => $document->id,
+        ]);
     }
 }

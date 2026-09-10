@@ -3,7 +3,7 @@ import KnowledgeItemsListManager from "@/components/leader/knowledge-items/Knowl
 import GroupPillNav from "@/layout/GroupPillNav";
 import { navItems } from "@/layout/navItems";
 import { Metadata } from "next";
-import React from "react";
+import React, { Suspense } from "react";
 
 export const metadata: Metadata = {
   title: "Knowledge Library | Nakhoda",
@@ -20,7 +20,10 @@ export default function KnowledgeItemsPage() {
         description="Draft, published, and archived knowledge. Only items that were never published can be deleted — anything that went live is archived instead, to keep its history intact."
       />
       <GroupPillNav items={knowledgeManagementItems} />
-      <KnowledgeItemsListManager />
+      {/* useSearchParams (reading ?source_document_id=) needs a Suspense boundary. */}
+      <Suspense fallback={null}>
+        <KnowledgeItemsListManager />
+      </Suspense>
     </div>
   );
 }

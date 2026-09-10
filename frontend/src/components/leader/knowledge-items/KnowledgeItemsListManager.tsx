@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import IconActionButton from "@/components/common/IconActionButton";
@@ -55,6 +56,12 @@ const STATUS_BADGE: Record<KnowledgeItemStatus, "light" | "success" | "warning">
 
 export default function KnowledgeItemsListManager() {
   const { user } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const sourceDocumentIdParam = searchParams.get("source_document_id");
+  const sourceDocumentId = sourceDocumentIdParam ? parseInt(sourceDocumentIdParam, 10) : undefined;
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("");
   const [language, setLanguage] = useState<string>("");
@@ -76,10 +83,11 @@ export default function KnowledgeItemsListManager() {
         status: (status as KnowledgeItemStatus) || undefined,
         language: language || undefined,
         source_type: sourceType || undefined,
+        source_document_id: sourceDocumentId,
       });
       return result.data;
     },
-    [search, status, language, sourceType],
+    [search, status, language, sourceType, sourceDocumentId],
     [],
     (err) => errorMessage(err, "Unable to load knowledge items.")
   );
@@ -102,6 +110,27 @@ export default function KnowledgeItemsListManager() {
 
   return (
     <div className="space-y-4">
+      {sourceDocumentId && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-brand-500/20 bg-brand-50/60 px-4 py-2.5 text-theme-sm text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">Filtered by Source Document #{sourceDocumentId}</span>
+            <span className="text-theme-xs opacity-80">(Drafts generated from this document)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete("source_document_id");
+              const qs = params.toString();
+              router.push(`${pathname}${qs ? `?${qs}` : ""}`);
+            }}
+            className="text-theme-xs font-semibold text-brand-700 underline hover:text-brand-900 dark:text-brand-400 dark:hover:text-brand-200"
+          >
+            Clear filter
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="w-full max-w-xs">
@@ -175,7 +204,7 @@ export default function KnowledgeItemsListManager() {
               rowsPerPageOptions={[10, 25, 50]}
               emptyMessage={
                 <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                  No knowledge items yet — add the first one.
+                  {sourceDocumentId ? "No knowledge items found for this source document." : "No knowledge items yet — add the first one."}
                 </div>
               }
             >
@@ -287,7 +316,7 @@ export default function KnowledgeItemsListManager() {
           ))}
         {!isLoading && items.length === 0 && (
           <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
-            No knowledge items yet — add the first one.
+            {sourceDocumentId ? "No knowledge items found for this source document." : "No knowledge items yet — add the first one."}
           </p>
         )}
         {items.map((item) => {
