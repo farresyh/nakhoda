@@ -57,6 +57,9 @@ class KnowledgeItemController extends Controller
         if ($productId = $request->query('product_id')) {
             $query->where('product_id', $productId);
         }
+        if ($sourceDocumentId = $request->query('source_document_id')) {
+            $query->where('knowledge_items.source_document_id', $sourceDocumentId);
+        }
         // language/source_type (KNOW-2) live on knowledge_versions, not
         // knowledge_items, and a never-published draft has no
         // current_version_id yet (ADR-021 #1 — only set on publish()), so a
@@ -187,6 +190,11 @@ class KnowledgeItemController extends Controller
                     ->where('agent_id', $request->user()->id)
                     ->where('mode', 'knowledge_builder'),
             ],
+            'source_document_id' => [
+                'nullable',
+                Rule::exists('source_documents', 'id')
+                    ->where('organization_id', $request->user()->organization_id),
+            ],
         ]);
 
         $item = DB::transaction(function () use ($data, $request) {
@@ -194,6 +202,7 @@ class KnowledgeItemController extends Controller
                 'title' => $data['title'],
                 'category_id' => $data['category_id'] ?? null,
                 'product_id' => $data['product_id'] ?? null,
+                'source_document_id' => $data['source_document_id'] ?? null,
                 'status' => 'draft',
                 'created_by' => $request->user()->id,
             ]);

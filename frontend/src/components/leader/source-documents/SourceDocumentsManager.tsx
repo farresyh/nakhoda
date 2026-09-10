@@ -167,8 +167,7 @@ export default function SourceDocumentsManager() {
             }}
           />
           <p className="mt-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
-            PDF, DOCX, or TXT — text-based only (max 20 MB). Scanned/image-only PDFs can&apos;t be read; paste the
-            text instead.
+            PDF, DOCX, or TXT (max 20 MB). Text-based and scanned/image PDFs are automatically processed.
           </p>
         </div>
 
@@ -274,14 +273,21 @@ export default function SourceDocumentsManager() {
                 bodyClassName={STICKY_LAST_COL_CLASS}
                 body={(doc: SourceDocument) => (
                   <div className="flex items-center gap-3">
-                    {doc.knowledge_item && (
+                    {doc.knowledge_items_count && doc.knowledge_items_count > 1 ? (
+                      <Link
+                        href={`/leader/knowledge-items?source_document_id=${doc.id}`}
+                        className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                      >
+                        Review {doc.knowledge_items_count} drafts ➔
+                      </Link>
+                    ) : doc.knowledge_item ? (
                       <Link
                         href={`/leader/knowledge-items/${doc.knowledge_item.id}/edit`}
                         className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
                       >
                         Review draft
                       </Link>
-                    )}
+                    ) : null}
                     {doc.status === "failed" && doc.source_type === "upload" && (
                       <button
                         onClick={() => handleRetry(doc.id)}
@@ -331,16 +337,23 @@ export default function SourceDocumentsManager() {
                 <span className="text-theme-xs text-error-500">{doc.error_message}</span>
               )}
             </div>
-            {(doc.knowledge_item || (doc.status === "failed" && doc.source_type === "upload")) && (
+            {((doc.knowledge_items_count && doc.knowledge_items_count > 1) || doc.knowledge_item || (doc.status === "failed" && doc.source_type === "upload")) && (
               <div className="mt-3 flex items-center gap-3">
-                {doc.knowledge_item && (
+                {doc.knowledge_items_count && doc.knowledge_items_count > 1 ? (
+                  <Link
+                    href={`/leader/knowledge-items?source_document_id=${doc.id}`}
+                    className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
+                  >
+                    Review {doc.knowledge_items_count} drafts ➔
+                  </Link>
+                ) : doc.knowledge_item ? (
                   <Link
                     href={`/leader/knowledge-items/${doc.knowledge_item.id}/edit`}
                     className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
                   >
                     Review draft
                   </Link>
-                )}
+                ) : null}
                 {doc.status === "failed" && doc.source_type === "upload" && (
                   <button
                     onClick={() => handleRetry(doc.id)}

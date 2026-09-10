@@ -24,7 +24,8 @@ class SourceDocumentController extends Controller
     public function index(Request $request)
     {
         $documents = SourceDocument::query()
-            ->with('knowledgeItem')
+            ->with(['knowledgeItem', 'knowledgeItems'])
+            ->withCount('knowledgeItems')
             ->orderByDesc('created_at')
             ->paginate(20);
 
@@ -34,7 +35,7 @@ class SourceDocumentController extends Controller
     public function show(SourceDocument $sourceDocument)
     {
         return response()->json([
-            'source_document' => $sourceDocument->load('knowledgeItem'),
+            'source_document' => $sourceDocument->load(['knowledgeItem', 'knowledgeItems'])->loadCount('knowledgeItems'),
         ]);
     }
 

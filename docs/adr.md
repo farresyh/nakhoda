@@ -2771,7 +2771,7 @@ Ujian sebenar terhadap ciri Sales Role-play (Full Scenario) mendedahkan beberapa
 
 ## ADR-090: Smart Document Ingestion Pipeline — OpenAI Vision OCR Fallback, AI Multi-Topic Splitting, Quotation PII Sanitization, & Financial Table Structuring (supersedes ADR-022 #2 and expands ADR-022 #3)
 
-**Status:** Accepted — dikunci melalui sesi grilling 2026-09-10 (rekod keputusan penuh di bawah).
+**Status:** Accepted — dibina + verified (2026-09-11, 5/5 slices, lihat `docs/progress.md`). Dikunci melalui sesi grilling 2026-09-10 (rekod keputusan penuh di bawah).
 
 ### Konteks
 

@@ -33,7 +33,7 @@ class ExtractSourceDocumentText implements ShouldQueue
 
     public function __construct(private readonly SourceDocument $sourceDocument) {}
 
-    public function handle(DocumentTextExtractor $extractor, SourceDocumentDraftService $draftService): void
+    public function handle(DocumentTextExtractor $extractor, SourceDocumentDraftService $draftService, \App\Services\OpenAiVisionOcrService $ocrService): void
     {
         $document = $this->sourceDocument;
         $document->update(['status' => 'processing']);
@@ -41,10 +41,14 @@ class ExtractSourceDocumentText implements ShouldQueue
         $absolutePath = Storage::disk('local')->path($document->file_path);
         $text = $extractor->extract($absolutePath, $document->mime_type);
 
+        if ($text === null && $document->mime_type === 'application/pdf') {
+            $text = $ocrService->extractText($absolutePath, $document->organization);
+        }
+
         if ($text === null) {
             $document->update([
                 'status' => 'failed',
-                'error_message' => "Couldn't find any extractable text in this file — if it's a scanned/image PDF, try pasting the content as text instead.",
+                'error_message' => "Couldn't find any extractable text in this file — if it's an unsupported format, try pasting the content as text instead.",
             ]);
 
             return;
