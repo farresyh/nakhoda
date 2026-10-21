@@ -6,6 +6,8 @@ You are working in the Nakhoda repo. **Before exploring the codebase, read these
 2. `docs/prd.md` — full functional spec: scope, functional requirements by area, RAG/retrieval design, role-play design, the 9-phase implementation plan. Read the sections relevant to the task, not necessarily the whole document.
 3. `docs/adr.md` — architecture decision records: the *why* behind stack choices, schema fields added beyond the original PRD, and things discovered during build (e.g. ADR-020's auth cookie bug). If a task touches auth, retrieval, cost control, or schema, check whether an ADR already covers it before re-deciding it.
 
+Follow [docs/development-workflow.md](docs/development-workflow.md) for decision-lock, documentation ownership, verification stages and release gates. When resuming a session, also read `docs/SESSION-HANDOFF.md` after the current progress entry; it records deliberate uncommitted work and the next authorized scope, not a second architecture/status source.
+
 Only fall back to exploring source files once you know *which* files are relevant to the task — these docs tell you where to look, so you don't need to grep the whole tree to orient yourself.
 
 ## Repo map
@@ -30,3 +32,5 @@ Read the relevant app's `AGENTS.md` before working inside that folder — it has
 ## Keeping docs current
 
 When you finish a meaningful chunk of work, update `docs/progress.md` (what's now built/verified, what's next) — that's what the next session reads instead of running `git log`/re-deriving state. When a new architectural decision gets made or an old one changes, add an entry to `docs/adr.md` rather than leaving it implicit in a commit message.
+
+Every meaningful feature/fix/maintenance change needs traceable progress and verification; routine implementation under an accepted decision does not automatically need another ADR. Keep code and affected docs in the same reviewed change where practical, distinguish local/CI/merge/deployed/production-verified stages, and update the handoff when pausing. See [the development workflow](docs/development-workflow.md) for document ownership and release approval requirements.
