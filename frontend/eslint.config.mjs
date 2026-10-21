@@ -5,6 +5,19 @@ import { defineConfig, globalIgnores } from "eslint/config";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // ADR-020: auth transitions require a full request to avoid stale Router Cache.
+    // Keep the rule enabled elsewhere; only these login/logout components opt out.
+    files: [
+      "src/components/auth/SignInForm.tsx",
+      "src/components/auth/PlatformLoginForm.tsx",
+      "src/components/header/UserDropdown.tsx",
+      "src/components/platform/PlatformHeader.tsx",
+    ],
+    rules: {
+      "@next/next/no-location-assign-relative-destination": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
