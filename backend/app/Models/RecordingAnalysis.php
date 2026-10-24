@@ -17,16 +17,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'organization_id', 'agent_id', 'label', 'object_key', 'duration_seconds',
-    'status', 'transcript', 'analysis_summary', 'analysis_moments', 'error_message',
+    'status', 'transcript', 'analysis_summary', 'analysis_moments', 'error_message', 'upload_key_hash',
+    'processing_token', 'processing_expires_at', 'audio_cleanup_after', 'analysis_version',
 ])]
 class RecordingAnalysis extends Model
 {
     use BelongsToOrganization, HasFactory;
 
+    protected $hidden = ['upload_key_hash', 'processing_token', 'processing_expires_at', 'audio_cleanup_after'];
+
     protected function casts(): array
     {
         return [
             'analysis_moments' => 'array',
+            'analysis_version' => 'integer',
+            'processing_expires_at' => 'immutable_datetime',
+            'audio_cleanup_after' => 'immutable_datetime',
         ];
     }
 

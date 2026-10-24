@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\TranscribeRecordingAnalysis;
 use App\Models\RecordingAnalysis;
 use App\Models\User;
+use App\Services\RecordingAnalysisLifecycle;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -77,7 +77,7 @@ class RecordingAnalysisController extends Controller
      * download step is where a missing/failed upload surfaces (as a failed
      * job), not here.
      */
-    public function store(Request $request, UsageService $usage)
+    public function store(Request $request, UsageService $usage, RecordingAnalysisLifecycle $lifecycle)
     {
         $data = $request->validate([
             'object_key' => ['required', 'string', 'starts_with:recording-analyses/'],
@@ -91,26 +91,19 @@ class RecordingAnalysisController extends Controller
         $expectedPrefix = sprintf('recording-analyses/%d/%d/', $request->user()->organization_id, $request->user()->id);
         abort_unless(str_starts_with($data['object_key'], $expectedPrefix), 403, 'Invalid upload reference.');
 
-        $this->enforceRoleplayQuota($request->user(), $usage);
+        [$recording, $created] = $lifecycle->confirmUpload(
+            $request->user(), $data,
+            fn () => $this->enforceRoleplayQuota($request->user(), $usage),
+        );
 
-        $recording = RecordingAnalysis::create([
-            'agent_id' => $request->user()->id,
-            'label' => $data['label'] ?? null,
-            'object_key' => $data['object_key'],
-            'duration_seconds' => $data['duration_seconds'] ?? null,
-            'status' => 'uploaded',
-        ]);
-
-        TranscribeRecordingAnalysis::dispatch($recording);
-
-        return response()->json(['recording_analysis' => $recording], 201);
+        return response()->json(['recording_analysis' => $recording], $created ? 201 : 200);
     }
 
     /**
      * docs/adr.md ADR-040 #7 — agent reviews/corrects the transcript before
      * analysis runs; only meaningful while ready_for_review.
      */
-    public function update(Request $request, RecordingAnalysis $recordingAnalysis)
+    public function update(Request $request, RecordingAnalysis $recordingAnalysis, RecordingAnalysisLifecycle $lifecycle)
     {
         abort_if($recordingAnalysis->agent_id !== $request->user()->id, 403, 'Not your recording.');
         abort_if($recordingAnalysis->status !== 'ready_for_review', 422, 'This transcript is not open for editing right now.');
@@ -120,9 +113,7 @@ class RecordingAnalysisController extends Controller
             'label' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
-        $recordingAnalysis->update($data);
-
-        return response()->json(['recording_analysis' => $recordingAnalysis->fresh()]);
+        return response()->json(['recording_analysis' => $lifecycle->editTranscript($recordingAnalysis, $data)]);
     }
 
     /**
@@ -132,14 +123,19 @@ class RecordingAnalysisController extends Controller
      * "Analyzing…" immediately and so a second click can't fire a duplicate
      * call while the first is still in flight.
      */
-    public function startAnalysis(Request $request, RecordingAnalysis $recordingAnalysis)
+    public function startAnalysis(Request $request, RecordingAnalysis $recordingAnalysis, RecordingAnalysisLifecycle $lifecycle)
     {
         abort_if($recordingAnalysis->agent_id !== $request->user()->id, 403, 'Not your recording.');
-        abort_if($recordingAnalysis->status !== 'ready_for_review', 422, 'This recording is not ready for analysis.');
+        $data = $request->validate([
+            'attempt_token' => ['required', 'uuid'],
+            'expected_version' => ['required', 'integer', 'min:0', 'max:2147483646'],
+        ]);
+        $recording = $lifecycle->startAnalysis($recordingAnalysis, $data['attempt_token'], (int) $data['expected_version']);
 
-        $recordingAnalysis->update(['status' => 'analyzing']);
-
-        return response()->json(['recording_analysis' => $recordingAnalysis->fresh()]);
+        return response()->json([
+            'recording_analysis' => $recording, 'attempt_token' => $data['attempt_token'],
+            'analysis_version' => $recording->analysis_version,
+        ]);
     }
 
     /**
@@ -149,12 +145,13 @@ class RecordingAnalysisController extends Controller
      * rather than getting stuck at a terminal 'failed' state over what's
      * often a transient LLM-call error, not a broken recording.
      */
-    public function storeAnalysis(Request $request, RecordingAnalysis $recordingAnalysis)
+    public function storeAnalysis(Request $request, RecordingAnalysis $recordingAnalysis, RecordingAnalysisLifecycle $lifecycle)
     {
         abort_if($recordingAnalysis->agent_id !== $request->user()->id, 403, 'Not your recording.');
-        abort_if($recordingAnalysis->status !== 'analyzing', 422, 'This recording is not currently being analyzed.');
 
         $data = $request->validate([
+            'attempt_token' => ['required', 'uuid'],
+            'analysis_version' => ['required', 'integer', 'min:1', 'max:2147483647'],
             'analysis_summary' => ['required_without:analysis_error', 'nullable', 'string'],
             'analysis_moments' => ['required_without:analysis_error', 'nullable', 'array'],
             'analysis_moments.*.quote' => ['required_with:analysis_moments', 'string'],
@@ -166,35 +163,21 @@ class RecordingAnalysisController extends Controller
             'analysis_moments.*.pillar' => ['sometimes', 'nullable', 'string'],
             'analysis_moments.*.client_context' => ['sometimes', 'nullable', 'string'],
             'transcript' => ['sometimes', 'nullable', 'string'],
-            'analysis_error' => ['required_without:analysis_summary', 'nullable', 'string'],
+            'analysis_error' => ['required_without:analysis_summary', 'nullable', 'string', 'max:1000'],
         ]);
 
-        if (! empty($data['analysis_error'])) {
-            $recordingAnalysis->update(['status' => 'ready_for_review', 'error_message' => $data['analysis_error']]);
-        } else {
-            $updateData = [
-                'status' => 'completed',
-                'analysis_summary' => $data['analysis_summary'],
-                'analysis_moments' => $data['analysis_moments'],
-                'error_message' => null,
-            ];
-            if (isset($data['transcript']) && ! empty($data['transcript'])) {
-                $updateData['transcript'] = $data['transcript'];
-            }
-            $recordingAnalysis->update($updateData);
-        }
+        $recording = $lifecycle->finishAnalysis(
+            $recordingAnalysis, $data['attempt_token'], (int) $data['analysis_version'], $data,
+        );
 
-        return response()->json(['recording_analysis' => $recordingAnalysis->fresh()]);
+        return response()->json(['recording_analysis' => $recording]);
     }
 
-    public function destroy(Request $request, RecordingAnalysis $recordingAnalysis)
+    public function destroy(Request $request, RecordingAnalysis $recordingAnalysis, RecordingAnalysisLifecycle $lifecycle)
     {
         abort_if($recordingAnalysis->agent_id !== $request->user()->id, 403, 'Not your recording.');
 
-        if ($recordingAnalysis->object_key) {
-            Storage::disk('r2')->delete($recordingAnalysis->object_key);
-        }
-        $recordingAnalysis->delete();
+        $lifecycle->deleteRecording($recordingAnalysis);
 
         return response()->json(status: 204);
     }

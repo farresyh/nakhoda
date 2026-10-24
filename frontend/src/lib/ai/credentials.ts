@@ -27,7 +27,7 @@ const PLATFORM_CREDENTIALS: LlmCredentials = {
   deepinfra_api_key: null,
 };
 
-export async function getLlmCredentials(request: NextRequest): Promise<LlmCredentials> {
+export async function getLlmCredentials(request: NextRequest, signal?: AbortSignal): Promise<LlmCredentials> {
   // Fails open to platform credentials on any network/backend error — same
   // philosophy as checkChatQuota() (docs/adr.md ADR-032 #1) and the
   // gatekeeper (ADR-023 #10): a transient failure to fetch BYOK keys must
@@ -42,11 +42,19 @@ export async function getLlmCredentials(request: NextRequest): Promise<LlmCreden
     // the proof; INTERNAL_API_SECRET is never sent to the browser.
     const res = await backendFetch(request, "/api/llm-credentials", {
       method: "GET",
+      signal,
       headers: { "X-Internal-Api-Secret": process.env.INTERNAL_API_SECRET ?? "" },
     });
-    if (!res.ok) return PLATFORM_CREDENTIALS;
+    if (!res.ok) {
+      if (signal) throw new Error("Unable to prepare recording credentials.");
+      return PLATFORM_CREDENTIALS;
+    }
     return await res.json();
   } catch (error) {
+    // Bounded recording callers fail closed; never silently change who pays
+    // after a preparation failure, or log the backend/provider response.
+    // Other callers retain their established fail-open policy.
+    if (signal) throw error;
     console.error("[ai/credentials] failed to fetch BYOK credentials, failing open to platform", error);
     return PLATFORM_CREDENTIALS;
   }

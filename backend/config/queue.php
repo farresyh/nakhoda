@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\RecordingProcessingPolicy;
+
 return [
 
     /*
@@ -14,6 +16,10 @@ return [
     */
 
     'default' => env('QUEUE_CONNECTION', 'database'),
+
+    // ADR-091: production uses the isolated long-job connection below. Tests
+    // can explicitly select sync; never inherit the shared queue's 90s lease.
+    'recording_connection' => env('RECORDING_QUEUE_CONNECTION', 'recordings'),
 
     /*
     |--------------------------------------------------------------------------
@@ -71,6 +77,15 @@ return [
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
             'after_commit' => false,
+        ],
+
+        'recordings' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'recordings',
+            'retry_after' => RecordingProcessingPolicy::RESERVATION_SECONDS,
+            'block_for' => 5,
+            'after_commit' => true,
         ],
 
         'deferred' => [

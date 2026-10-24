@@ -5,6 +5,7 @@ import Link from "next/link";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import TextArea from "@/components/form/input/TextArea";
+import { runReviewedAnalysis, RecordingAnalysisError } from "@/lib/roleplay/recordingAnalysisAttempt";
 import {
   ApiError,
   ParsedAnalysisSummary,
@@ -69,6 +70,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcriptDraft, setTranscriptDraft] = useState("");
   const draftInitialized = useRef(false);
+  const actionInFlight = useRef(false);
   const [isSavingTranscript, setIsSavingTranscript] = useState(false);
   const [isRunningAnalysis, setIsRunningAnalysis] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
     try {
       const data = await getRecordingAnalysis(recordingId);
       setRecording(data);
+      setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "Unable to load this recording.");
     } finally {
@@ -104,7 +107,8 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
   }, [recording, refresh]);
 
   async function handleSaveTranscript() {
-    if (!recording) return;
+    if (!recording || actionInFlight.current) return;
+    actionInFlight.current = true;
     setIsSavingTranscript(true);
     setActionError(null);
     try {
@@ -112,24 +116,29 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
       setRecording(updated);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Unable to save changes.");
+      await refresh();
     } finally {
+      actionInFlight.current = false;
       setIsSavingTranscript(false);
     }
   }
 
   async function handleRunAnalysis() {
-    if (!recording) return;
+    if (!recording || actionInFlight.current) return;
+    actionInFlight.current = true;
     setIsRunningAnalysis(true);
     setActionError(null);
     try {
-      if (transcriptDraft !== recording.transcript) {
-        await updateRecordingTranscript(recording.id, transcriptDraft);
-      }
-      await runRecordingAnalysis(recording.id);
-      await refresh();
+      await runReviewedAnalysis(recording, transcriptDraft, {
+        uuid: () => crypto.randomUUID(),
+        save: updateRecordingTranscript,
+        run: runRecordingAnalysis,
+      });
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Unable to run analysis right now.");
+      setActionError(err instanceof ApiError || err instanceof RecordingAnalysisError ? err.message : "Unable to run analysis right now. Its outcome may be unknown; check the refreshed status before trying again.");
     } finally {
+      await refresh();
+      actionInFlight.current = false;
       setIsRunningAnalysis(false);
     }
   }
@@ -158,6 +167,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
   const pillarScores = parsedSummary?.pillar_scores;
   const overallScore = parsedSummary?.overall_score;
   const executiveSummary = parsedSummary?.executive_summary ?? recording.analysis_summary;
+  const warning = actionError ?? (recording.status === "ready_for_review" ? recording.error_message : null);
 
   return (
     <div className="space-y-6">
@@ -195,9 +205,9 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
         </Link>
       </div>
 
-      {actionError && (
+      {warning && (
         <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-          {actionError}
+          {warning}
         </div>
       )}
 
@@ -245,7 +255,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
             rows={14}
             value={transcriptDraft}
             onChange={setTranscriptDraft}
-            disabled={recording.status === "analyzing"}
+            disabled={isSavingTranscript || isRunningAnalysis || recording.status === "analyzing"}
             placeholder="Transkrip perbualan..."
           />
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -253,14 +263,14 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
               variant="outline"
               size="sm"
               onClick={handleSaveTranscript}
-              disabled={isSavingTranscript || recording.status === "analyzing" || transcriptDraft === recording.transcript}
+              disabled={isSavingTranscript || isRunningAnalysis || recording.status === "analyzing" || transcriptDraft === recording.transcript}
             >
               {isSavingTranscript ? "Menyimpan…" : "Simpan Perubahan"}
             </Button>
             <Button
               size="sm"
               onClick={handleRunAnalysis}
-              disabled={isRunningAnalysis || recording.status === "analyzing" || !transcriptDraft.trim()}
+              disabled={isSavingTranscript || isRunningAnalysis || recording.status === "analyzing" || !transcriptDraft.trim()}
             >
               {isRunningAnalysis || recording.status === "analyzing" ? (
                 <span className="flex items-center gap-2">

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\LlmUsageLog;
 use App\Models\Organization;
+use App\Support\RecordingProcessingPolicy;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
@@ -23,15 +24,20 @@ class ElevenLabsTranscriptionService
 
     private const SEGMENT_SECONDS = 600;
 
-    public function transcribeLongRecording(string $absolutePath, ?Organization $organization = null): string
+    /**
+     * $deadline is an absolute microtime(true) deadline shared with caller I/O.
+     */
+    public function transcribeLongRecording(string $absolutePath, ?Organization $organization = null, ?float $deadline = null): string
     {
+        $deadline ??= microtime(true) + RecordingProcessingPolicy::WORK_SECONDS;
+        $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
         $key = $this->resolveKey($organization);
-        $chunkPaths = $this->splitIntoChunks($absolutePath);
+        $chunkPaths = $this->splitIntoChunks($absolutePath, $deadline);
 
         try {
             $transcripts = [];
             foreach ($chunkPaths as $chunkPath) {
-                $transcripts[] = $this->transcribeChunk($chunkPath, $key, $organization);
+                $transcripts[] = $this->transcribeChunk($chunkPath, $key, $organization, $deadline);
             }
 
             return trim(implode("\n\n", array_filter($transcripts)));
@@ -40,6 +46,18 @@ class ElevenLabsTranscriptionService
                 @unlink($chunkPath);
             }
         }
+    }
+
+    private function remainingTimeout(float $deadline, int $maximum): int
+    {
+        $remaining = $deadline - microtime(true);
+
+        // Laravel's process timeout takes whole seconds; zero means unlimited.
+        if (! is_finite($remaining) || $remaining < 1) {
+            throw new RuntimeException('Recording processing budget exhausted.');
+        }
+
+        return (int) floor(min($maximum, $remaining));
     }
 
     private function resolveKey(?Organization $organization): string
@@ -56,66 +74,93 @@ class ElevenLabsTranscriptionService
     /**
      * @return array<int, string>
      */
-    private function splitIntoChunks(string $absolutePath): array
+    private function splitIntoChunks(string $absolutePath, float $deadline): array
     {
-        $durationSeconds = $this->probeDuration($absolutePath);
+        $durationSeconds = $this->probeDuration($absolutePath, $deadline);
+
+        if ($durationSeconds > RecordingProcessingPolicy::MAX_DURATION_SECONDS) {
+            throw new RuntimeException('Recording exceeds the maximum duration of 90 minutes.');
+        }
 
         if ($durationSeconds <= self::SEGMENT_SECONDS) {
-            return [$this->transcodeMonoMp3($absolutePath)];
+            return [$this->transcodeMonoMp3($absolutePath, $deadline)];
         }
 
         $pattern = sys_get_temp_dir().'/'.Str::uuid().'_chunk_%03d.mp3';
 
-        $result = Process::timeout(1200)->run([
-            'ffmpeg',
-            '-y',
-            '-i', $absolutePath,
-            '-f', 'segment',
-            '-segment_time', (string) self::SEGMENT_SECONDS,
-            '-reset_timestamps', '1',
-            '-ac', '1',
-            '-b:a', '96k',
-            $pattern,
-        ]);
+        $globPattern = str_replace('%03d', '*', $pattern);
 
-        if (! $result->successful()) {
-            throw new RuntimeException("ffmpeg split failed: {$result->errorOutput()}");
+        try {
+            $result = Process::timeout($this->remainingTimeout($deadline, 1200))->run([
+                'ffmpeg',
+                '-y',
+                '-i', $absolutePath,
+                '-f', 'segment',
+                '-segment_time', (string) self::SEGMENT_SECONDS,
+                '-reset_timestamps', '1',
+                '-ac', '1',
+                '-b:a', '96k',
+                $pattern,
+            ]);
+
+            $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
+
+            if (! $result->successful()) {
+                throw new RuntimeException('ffmpeg split failed.');
+            }
+
+            $chunks = glob($globPattern) ?: [];
+            sort($chunks);
+
+            if (empty($chunks)) {
+                throw new RuntimeException('ffmpeg produced no audio chunks.');
+            }
+
+            if (count($chunks) > RecordingProcessingPolicy::MAX_CHUNKS) {
+                throw new RuntimeException('Recording exceeds the maximum of 9 audio chunks.');
+            }
+
+            return $chunks;
+        } catch (Throwable $exception) {
+            foreach (glob($globPattern) ?: [] as $chunkPath) {
+                @unlink($chunkPath);
+            }
+
+            throw $exception;
         }
-
-        $globPattern = preg_replace('/%03d/', '*', $pattern);
-        $chunks = glob($globPattern) ?: [];
-        sort($chunks);
-
-        if (empty($chunks)) {
-            throw new RuntimeException('ffmpeg produced no audio chunks.');
-        }
-
-        return $chunks;
     }
 
-    private function transcodeMonoMp3(string $sourcePath): string
+    private function transcodeMonoMp3(string $sourcePath, float $deadline): string
     {
         $outputPath = sys_get_temp_dir().'/'.Str::uuid().'_mono.mp3';
 
-        $result = Process::timeout(300)->run([
-            'ffmpeg',
-            '-y',
-            '-i', $sourcePath,
-            '-ac', '1',
-            '-b:a', '96k',
-            $outputPath,
-        ]);
+        try {
+            $result = Process::timeout($this->remainingTimeout($deadline, 300))->run([
+                'ffmpeg',
+                '-y',
+                '-i', $sourcePath,
+                '-ac', '1',
+                '-b:a', '96k',
+                $outputPath,
+            ]);
 
-        if (! $result->successful() || ! file_exists($outputPath)) {
-            return $sourcePath;
+            $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
+
+            if (! $result->successful() || ! file_exists($outputPath)) {
+                throw new RuntimeException('ffmpeg conversion failed.');
+            }
+
+            return $outputPath;
+        } catch (Throwable $exception) {
+            @unlink($outputPath);
+
+            throw $exception;
         }
-
-        return $outputPath;
     }
 
-    private function probeDuration(string $absolutePath): float
+    private function probeDuration(string $absolutePath, float $deadline): float
     {
-        $result = Process::timeout(30)->run([
+        $result = Process::timeout($this->remainingTimeout($deadline, 30))->run([
             'ffprobe',
             '-v', 'error',
             '-show_entries', 'format=duration',
@@ -123,20 +168,23 @@ class ElevenLabsTranscriptionService
             $absolutePath,
         ]);
 
-        if (! $result->successful()) {
-            return (float) (self::SEGMENT_SECONDS + 1);
-        }
-
+        $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
         $trimmed = trim($result->output());
 
-        return is_numeric($trimmed) ? (float) $trimmed : (float) (self::SEGMENT_SECONDS + 1);
+        if (! $result->successful() || ! is_numeric($trimmed) || ! is_finite((float) $trimmed) || (float) $trimmed <= 0) {
+            throw new RuntimeException('Unable to establish recording duration.');
+        }
+
+        return (float) $trimmed;
     }
 
-    private function transcribeChunk(string $chunkPath, string $key, ?Organization $organization): string
+    private function transcribeChunk(string $chunkPath, string $key, ?Organization $organization, ?float $deadline = null): string
     {
+        $deadline ??= microtime(true) + RecordingProcessingPolicy::WORK_SECONDS;
         $fileResource = fopen($chunkPath, 'r');
         try {
-            $request = Http::timeout(600)
+            $request = Http::timeout($this->remainingTimeout($deadline, 600))
+                ->connectTimeout($this->remainingTimeout($deadline, 30))
                 ->withHeaders([
                     'xi-api-key' => $key,
                 ])
@@ -155,6 +203,7 @@ class ElevenLabsTranscriptionService
 
         $data = $response->json();
         $this->logUsage($organization, $data['audio_duration_secs'] ?? null);
+        $this->remainingTimeout($deadline, 600);
 
         $words = $data['words'] ?? [];
         $rawText = (string) ($data['text'] ?? '');

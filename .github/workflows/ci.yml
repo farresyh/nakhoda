@@ -54,6 +54,91 @@ jobs:
           R2_ENDPOINT: https://ci-dummy.r2.cloudflarestorage.com
         run: composer test
 
+  recording-integration:
+    name: Recording concurrency (PostgreSQL + Redis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: nakhoda_recording_test
+          POSTGRES_USER: recording_test
+          POSTGRES_PASSWORD: recording-test-only
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U recording_test -d nakhoda_recording_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: [6379:6379]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, redis, pcntl, mbstring, intl, dom, xml, xmlwriter
+          coverage: none
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress
+      - name: Run isolated recording multiprocess tests
+        timeout-minutes: 3
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          APP_DEBUG: "false"
+          DB_CONNECTION: pgsql
+          DB_DATABASE: nakhoda_recording_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_USERNAME: recording_test
+          DB_PASSWORD: recording-test-only
+          DB_URL: ""
+          DATABASE_URL: ""
+          REDIS_CLIENT: phpredis
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: "6379"
+          REDIS_URL: ""
+          REDIS_PASSWORD: ""
+          REDIS_PREFIX: "nakhoda-recording-audit:"
+          QUEUE_CONNECTION: recordings
+          RECORDING_QUEUE_CONNECTION: recordings
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          MAIL_MAILER: array
+          LOG_CHANNEL: "null"
+          BCRYPT_ROUNDS: "4"
+          NIGHTWATCH_ENABLED: "false"
+          PULSE_ENABLED: "false"
+          TELESCOPE_ENABLED: "false"
+          ELEVENLABS_API_KEY: ""
+          OPENAI_API_KEY: ""
+          DEEPSEEK_API_KEY: ""
+          R2_ACCESS_KEY_ID: ""
+          R2_SECRET_ACCESS_KEY: ""
+          AWS_ACCESS_KEY_ID: ""
+          AWS_SECRET_ACCESS_KEY: ""
+          AWS_EC2_METADATA_DISABLED: "true"
+          NAKHODA_RECORDING_INTEGRATION: "1"
+          NAKHODA_RECORDING_TEST_ROOT: /tmp/nakhoda-recording-audit-ci
+        run: |
+          clean="$RUNNER_TEMP/nakhoda-recording-audit-backend"
+          mkdir -p "$clean"
+          tar --exclude='.env*' --exclude='bootstrap/cache/*' -cf - \
+            app bootstrap config database routes vendor tests artisan composer.json composer.lock phpunit.recordings.xml \
+            | tar -xf - -C "$clean"
+          mkdir -p "$clean/storage/framework/cache" "$clean/storage/framework/sessions" \
+            "$clean/storage/framework/views" "$clean/storage/logs" "$clean/bootstrap/cache"
+          touch "$clean/.env"
+          cd "$clean"
+          php vendor/phpunit/phpunit/phpunit -c phpunit.recordings.xml --do-not-cache-result --fail-on-risky
+
   frontend:
     name: Frontend (Next.js)
     runs-on: ubuntu-latest
@@ -82,6 +167,9 @@ jobs:
 
       - name: Type check
         run: npx tsc --noEmit
+
+      - name: Recording orchestration regression tests
+        run: npm run test:recordings
 
       - name: Lint
         run: npm run lint
