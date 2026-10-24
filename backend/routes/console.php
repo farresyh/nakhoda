@@ -2,6 +2,7 @@
 
 use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
+use App\Console\Commands\ReconcileRecordingProcessing;
 use App\Console\Commands\SweepStuckMessages;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -15,6 +16,9 @@ Artisan::command('inspire', function () {
 // message doesn't sit unflagged for long, cheap enough (a single indexed
 // UPDATE, usually touching zero rows) not to matter running that often.
 Schedule::command(SweepStuckMessages::class)->everyFiveMinutes();
+
+// ADR-091: bounded expiry and cleanup, never automatic paid regeneration.
+Schedule::command(ReconcileRecordingProcessing::class)->everyMinute()->withoutOverlapping(2);
 
 // docs/adr.md ADR-044 #9 — daily is enough; a trial doesn't need
 // hour-granularity enforcement, and this keeps it out of the same

@@ -1,0 +1,32 @@
+# ADR-091: isolated recording concurrency integration
+
+Opt-in suite, deliberately excluded from `phpunit.xml` / the default SQLite suite:
+
+```sh
+php vendor/phpunit/phpunit/phpunit -c phpunit.recordings.xml --do-not-cache-result --fail-on-risky
+```
+
+**Destructive to the dedicated test database.** Each concurrency test verifies `current_database()` equals `nakhoda_recording_test` before `migrate:fresh`; no transaction wraps the test because child processes must see real commits. Do not run against a normal developer database.
+
+## Reproduce
+
+The `recording-integration` job in `.github/workflows/ci.yml` contains the complete PHP extensions, PostgreSQL/pgvector and Redis services, explicit dummy/blank environment, and sanitized-copy command. Run its test step on Linux with PHP 8.4+, PDO PostgreSQL, Redis and PCNTL. The job is capped at ten minutes; the test step at three minutes. GitHub execution is a separate verification gate, not implied by a local pass.
+
+Use only disposable local PostgreSQL and Redis, the dedicated database name, and `REDIS_PREFIX=nakhoda-recording-audit:`. Set `NAKHODA_RECORDING_INTEGRATION=1`, `APP_ENV=testing`, `DB_CONNECTION=pgsql`, and a fresh `NAKHODA_RECORDING_TEST_ROOT` beginning `/tmp/nakhoda-recording-audit-`. Hosts must be loopback or the explicit `nakhoda-recording-audit-postgres` / `nakhoda-recording-audit-redis` container names. Provider/storage keys and URL connection overrides must be blank. Run from the sanitized disposable backend copy: allowlist app/bootstrap/config/database/routes/vendor/tests/artisan/composer files/phpunit.recordings.xml, exclude **all `.env*` files and bootstrap cache**, copy no storage content, then create fresh storage/cache directories and an empty `.env`. The helper refuses a nonempty `.env` or cached Laravel config before bootstrapping.
+
+## Evidence covered
+
+- Four independent processes confirm one identical upload at quota: one recording ID, one creation, one real Redis delivery; duplicate confirmations bypass an exhausted quota.
+- Two distinct uploads compete under an organization quota of one: one creation, one existing 422 quota response, one Redis delivery.
+- Four preloaded processes compete for a transcription claim: one winner.
+- Two preloaded processes compete for an analysis claim: one winner/version increment; the losing token cannot complete it.
+- Two actual Laravel Redis daemon workers consume duplicate serialized application jobs. Their execution intervals must overlap. The shared test-only database provider counter must be exactly one, with the synthetic transcript persisted before local audio deletion.
+- Actual Linux PCNTL timeout kills a real daemon worker via SIGKILL. Its diagnostic failure callback does not settle/delete the active recording. The **test-only serialized job timeout is one second** and the **fake provider compresses the persisted lease to two seconds**. The reconciler then settles failure/cleanup, and another real delivery cannot reenter the provider. This proves the mechanism, not a wall-clock 1800/1860/1920-second production soak.
+- Mixed cleanup saturation: 100 overdue retry references and five unattempted NULL deadlines, with real 1–5-second synthetic deletion failures. Unattempted references are reached within the unchanged twenty-second sweep; the retry group keeps oldest-deadline/ID order, failed references/backoff remain intact, and no provider/queue work is created.
+- Fail-closed environment rejection, including an unsafe Redis prefix.
+
+## Safety and limits
+
+`recording-bootstrap.php` replaces the transcription service with a synthetic-only subclass before any worker executes, blocks stray Laravel HTTP requests, and binds `r2` to the shared temporary **local** disk. No real provider, ffmpeg, R2, customer audio, paid request, legacy replay, SSH or production path is exercised. `recording-process.php` accepts only fixed commands and fixture-allowlisted IDs. Separate processes use a file barrier, bounded waits, bounded Symfony Process timeouts and teardown that kills surviving children. No generic Artisan/remote-command entry point is exposed.
+
+The timeout path can leave a partial worker-local downloaded synthetic temporary file after SIGKILL; the disposable container removes it. Application exceptions/finally and cleanup behavior are separate unit/feature coverage. Tests intentionally do not assert exactly-once remote billing, actual provider/media behavior, rolling deployments, Supervisor/Vercel budgets, or production reservation timing. Never use `queue:work --once` to prove timeout behavior: Laravel's `runNextJob` does not install the daemon's PCNTL alarm; these tests use `--max-jobs=1 --stop-when-empty` instead.

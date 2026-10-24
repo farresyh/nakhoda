@@ -8,6 +8,7 @@ use App\Models\RecordingAnalysis;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -50,6 +51,16 @@ class RecordingAnalysisTest extends TestCase
             'role' => 'leader',
             'status' => 'active',
         ]);
+    }
+
+    private function analysisAttempt(RecordingAnalysis $recording): array
+    {
+        $token = (string) Str::uuid();
+        $recording->update([
+            'processing_token' => $token, 'processing_expires_at' => now()->addMinutes(6), 'analysis_version' => 1,
+        ]);
+
+        return ['attempt_token' => $token, 'analysis_version' => 1];
     }
 
     public function test_presign_upload_returns_a_url_and_an_object_key_scoped_to_the_requesting_agent(): void
@@ -199,12 +210,16 @@ class RecordingAnalysisTest extends TestCase
         ]);
 
         $this->actingAs($agent)
-            ->postJson("/api/recording-analyses/{$recording->id}/start-analysis")
-            ->assertStatus(422);
+            ->postJson("/api/recording-analyses/{$recording->id}/start-analysis", [
+                'attempt_token' => (string) Str::uuid(), 'expected_version' => 0,
+            ])
+            ->assertStatus(409);
 
         $recording->update(['status' => 'ready_for_review', 'transcript' => 'Some transcript']);
         $this->actingAs($agent)
-            ->postJson("/api/recording-analyses/{$recording->id}/start-analysis")
+            ->postJson("/api/recording-analyses/{$recording->id}/start-analysis", [
+                'attempt_token' => (string) Str::uuid(), 'expected_version' => 0,
+            ])
             ->assertOk()
             ->assertJson(['recording_analysis' => ['status' => 'analyzing']]);
     }
@@ -221,6 +236,7 @@ class RecordingAnalysisTest extends TestCase
 
         $response = $this->actingAs($agent)
             ->putJson("/api/recording-analyses/{$recording->id}/analysis", [
+                ...$this->analysisAttempt($recording),
                 'analysis_summary' => 'Overall solid, missed one objection.',
                 'analysis_moments' => [
                     [
@@ -256,6 +272,7 @@ class RecordingAnalysisTest extends TestCase
 
         $this->actingAs($agent)
             ->putJson("/api/recording-analyses/{$recording->id}/analysis", [
+                ...$this->analysisAttempt($recording),
                 'analysis_summary' => 'Summary',
                 'analysis_moments' => [
                     ['quote' => 'Harga ni mahal.', 'issue' => 'No empathy', 'suggestion' => 'Acknowledge', 'why' => 'Better'],
@@ -277,6 +294,7 @@ class RecordingAnalysisTest extends TestCase
 
         $response = $this->actingAs($agent)
             ->putJson("/api/recording-analyses/{$recording->id}/analysis", [
+                ...$this->analysisAttempt($recording),
                 'analysis_error' => 'The model call timed out.',
             ])
             ->assertOk();

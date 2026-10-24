@@ -6,16 +6,18 @@ import { getLlmCredentials } from "@/lib/ai/credentials";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
 import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
+import { type AnalysisAttempt, runAnalysisAttempt } from "@/lib/roleplay/recordingAnalysisAttempt";
+export { RecordingAnalysisError } from "@/lib/roleplay/recordingAnalysisAttempt";
 
-async function getOrgLanguage(request: NextRequest): Promise<string> {
+async function getOrgLanguage(request: NextRequest, signal: AbortSignal): Promise<string> {
   try {
-    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    const res = await backendFetch(request, "/api/system-settings", { method: "GET", signal });
     if (res.ok) {
       const data = await res.json();
       const enabled = data?.enabled_languages ?? null;
       return enabled?.[0] ?? "ms";
     }
-  } catch {}
+  } catch { signal.throwIfAborted(); }
   return "ms";
 }
 
@@ -108,130 +110,81 @@ const stage2CoachingSchema = z.object({
     .describe("3 to 6 key moment findings across the whole conversation, ordered from most important to least."),
 });
 
-export class RecordingAnalysisError extends Error {
-  constructor(
-    message: string,
-    public status: number
-  ) {
-    super(message);
-  }
-}
+export async function generateRecordingAnalysis(request: NextRequest, recordingAnalysisId: number, attempt: AnalysisAttempt) {
+  return runAnalysisAttempt(recordingAnalysisId, attempt, {
+    backend: (path, options) => backendFetch(request, path, options),
+    generate: async (recording, signal) => {
+      const credentials = await getLlmCredentials(request, signal);
+      signal.throwIfAborted();
+      if (!credentials || !["platform", "byok"].includes(credentials.llm_mode)
+        || (credentials.llm_mode === "byok" && !credentials.openai_api_key?.trim())) {
+        throw new Error("Recording credentials are unavailable for the selected billing mode.");
+      }
+      const orgLanguage = await getOrgLanguage(request, signal);
+      signal.throwIfAborted();
+      const model = roleplayCompletionModel(credentials.openai_api_key ?? undefined);
 
-async function beginAnalysis(request: NextRequest, recordingAnalysisId: number) {
-  const res = await backendFetch(request, `/api/recording-analyses/${recordingAnalysisId}/start-analysis`, {
-    method: "POST",
+      const stage1Prompt = [
+        "You are analyzing a raw transcript from a real face-to-face or phone sales meeting in Malaysia between an insurance/takaful agent and a prospect/client.",
+        "The meeting may contain casual banter, small talk, background stories, or rambling from the client alongside product discussions.",
+        "",
+        "TASK 1: Structure the transcript into clean, readable dialogue turns with clear speaker tags: `[Ejen]` and `[Klien]`.",
+        "TASK 2: Extract the prospect's background, needs, budget context, and session outcome into the client_profile object.",
+        "If any profile field was not mentioned in the perbualan, explicitly state 'Tidak dinyatakan dalam rakaman' or 'Anggaran: ...'.",
+        "",
+        "Raw transcript:",
+        recording.transcript,
+      ].join("\n");
+
+      signal.throwIfAborted();
+      const result1 = await generateObject({
+        maxRetries: 0,
+        abortSignal: signal,
+        model,
+        schema: stage1StructuringSchema,
+        system: stage1LanguageInstruction(orgLanguage),
+        prompt: stage1Prompt,
+      });
+      const stage1Result = result1.object;
+
+      const stage2Prompt = [
+        "You are a sales coach reviewing an agent's performance in a real client conversation.",
+        "The agent is trained on this consultative selling methodology:",
+        DEFAULT_SALES_METHODOLOGY,
+        "",
+        "Client Profile extracted from conversation:",
+        JSON.stringify(stage1Result.client_profile, null, 2),
+        "",
+        "Structured Transcript of the meeting:",
+        stage1Result.structured_transcript,
+        "",
+        "Review the agent's specific spoken turns [Ejen] against the sales methodology.",
+        "Evaluate the 4 sales pillars (Discovery, Presentation, Objection Handling, Closing).",
+        "Identify 3 to 6 notable moments where the agent followed it well or deviated.",
+        "For each moment, quote the agent's words, note the client trigger, score the turn (0-100), explain the issue, and provide a word-for-word Malaysian spoken script example in better_response_example.",
+      ].join("\n");
+
+      signal.throwIfAborted();
+      const result2 = await generateObject({
+        maxRetries: 0,
+        abortSignal: signal,
+        model,
+        schema: stage2CoachingSchema,
+        system: stage2LanguageInstruction(orgLanguage),
+        prompt: stage2Prompt,
+      });
+      signal.throwIfAborted();
+      const stage2Result = result2.object;
+      return {
+        analysis_summary: JSON.stringify({
+          overall_score: stage2Result.overall_score,
+          pillar_scores: stage2Result.pillar_scores,
+          client_profile: stage1Result.client_profile,
+          executive_summary: stage2Result.executive_summary,
+        }),
+        analysis_moments: stage2Result.analysis_moments,
+        transcript: stage1Result.structured_transcript,
+      };
+    },
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new RecordingAnalysisError(body?.message ?? "This recording is not ready to be analyzed right now.", res.status);
-  }
-  const { recording_analysis: recordingAnalysis } = await res.json();
-  return recordingAnalysis;
-}
-
-async function reportFailure(request: NextRequest, recordingAnalysisId: number, message: string) {
-  await backendFetch(request, `/api/recording-analyses/${recordingAnalysisId}/analysis`, {
-    method: "PUT",
-    body: JSON.stringify({ analysis_error: message }),
-  }).catch(() => {});
-}
-
-export async function generateRecordingAnalysis(request: NextRequest, recordingAnalysisId: number) {
-  const recording = await beginAnalysis(request, recordingAnalysisId);
-
-  const credentials = await getLlmCredentials(request);
-  const orgLanguage = await getOrgLanguage(request);
-  const model = roleplayCompletionModel(credentials.openai_api_key ?? undefined);
-
-  // ---------------------------------------------------------------------------
-  // Stage 1: Dialogue Structuring & Prospect Profile Extraction (Pre-Pass)
-  // ---------------------------------------------------------------------------
-  let stage1Result: z.infer<typeof stage1StructuringSchema>;
-  try {
-    const stage1Prompt = [
-      "You are analyzing a raw transcript from a real face-to-face or phone sales meeting in Malaysia between an insurance/takaful agent and a prospect/client.",
-      "The meeting may contain casual banter, small talk, background stories, or rambling from the client alongside product discussions.",
-      "",
-      "TASK 1: Structure the transcript into clean, readable dialogue turns with clear speaker tags: `[Ejen]` and `[Klien]`.",
-      "TASK 2: Extract the prospect's background, needs, budget context, and session outcome into the client_profile object.",
-      "If any profile field was not mentioned in the perbualan, explicitly state 'Tidak dinyatakan dalam rakaman' or 'Anggaran: ...'.",
-      "",
-      "Raw transcript:",
-      recording.transcript,
-    ].join("\n");
-
-    const result1 = await generateObject({
-      model,
-      schema: stage1StructuringSchema,
-      system: stage1LanguageInstruction(orgLanguage),
-      prompt: stage1Prompt,
-    });
-    stage1Result = result1.object;
-  } catch (error) {
-    console.error("[llm/recording-analysis] Stage 1 structuring failed", error);
-    await reportFailure(request, recordingAnalysisId, "The dialogue structuring step couldn't be completed. Please try again.");
-    throw new RecordingAnalysisError("The analysis couldn't be generated. Please try again.", 502);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Stage 2: Consultative Sales Methodology Deep Evaluation (Coaching-Pass)
-  // ---------------------------------------------------------------------------
-  let stage2Result: z.infer<typeof stage2CoachingSchema>;
-  try {
-    const stage2Prompt = [
-      "You are a sales coach reviewing an agent's performance in a real client conversation.",
-      "The agent is trained on this consultative selling methodology:",
-      DEFAULT_SALES_METHODOLOGY,
-      "",
-      "Client Profile extracted from conversation:",
-      JSON.stringify(stage1Result.client_profile, null, 2),
-      "",
-      "Structured Transcript of the meeting:",
-      stage1Result.structured_transcript,
-      "",
-      "Review the agent's specific spoken turns [Ejen] against the sales methodology.",
-      "Evaluate the 4 sales pillars (Discovery, Presentation, Objection Handling, Closing).",
-      "Identify 3 to 6 notable moments where the agent followed it well or deviated.",
-      "For each moment, quote the agent's words, note the client trigger, score the turn (0-100), explain the issue, and provide a word-for-word Malaysian spoken script example in better_response_example.",
-    ].join("\n");
-
-    const result2 = await generateObject({
-      model,
-      schema: stage2CoachingSchema,
-      system: stage2LanguageInstruction(orgLanguage),
-      prompt: stage2Prompt,
-    });
-    stage2Result = result2.object;
-  } catch (error) {
-    console.error("[llm/recording-analysis] Stage 2 coaching evaluation failed", error);
-    await reportFailure(request, recordingAnalysisId, "The coaching evaluation step couldn't be completed. Please try again.");
-    throw new RecordingAnalysisError("The analysis couldn't be generated. Please try again.", 502);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Stage 3: Packaging & Storage
-  // ---------------------------------------------------------------------------
-  const structuredSummary = JSON.stringify({
-    overall_score: stage2Result.overall_score,
-    pillar_scores: stage2Result.pillar_scores,
-    client_profile: stage1Result.client_profile,
-    executive_summary: stage2Result.executive_summary,
-  });
-
-  const putPayload = {
-    analysis_summary: structuredSummary,
-    analysis_moments: stage2Result.analysis_moments,
-    transcript: stage1Result.structured_transcript,
-  };
-
-  const putRes = await backendFetch(request, `/api/recording-analyses/${recordingAnalysisId}/analysis`, {
-    method: "PUT",
-    body: JSON.stringify(putPayload),
-  });
-
-  if (!putRes.ok) {
-    throw new RecordingAnalysisError("The analysis was generated but could not be saved.", putRes.status);
-  }
-
-  return putRes.json();
 }

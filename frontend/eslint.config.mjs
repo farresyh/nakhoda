@@ -18,6 +18,11 @@ const eslintConfig = defineConfig([
       "@next/next/no-location-assign-relative-destination": "off",
     },
   },
+  {
+    // Node's dependency-free recording tests use a CommonJS TS fixture loader.
+    files: ["tests/recording-*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

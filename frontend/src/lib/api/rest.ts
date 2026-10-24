@@ -8,6 +8,7 @@
  */
 
 import { apiFetch, ApiError, parseErrorResponse } from "./client";
+import type { AnalysisAttempt } from "@/lib/roleplay/recordingAnalysisAttempt";
 
 async function leaderFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await apiFetch(path, options);
@@ -1361,6 +1362,8 @@ export type RecordingAnalysis = {
   label: string | null;
   duration_seconds: number | null;
   status: RecordingAnalysisStatus;
+  // Missing on an old backend: callers must fail safe, never assume version 0.
+  analysis_version?: number;
   transcript: string | null;
   analysis_summary: string | null;
   analysis_moments: RecordingAnalysisMoment[] | null;
@@ -1420,10 +1423,10 @@ export async function deleteRecordingAnalysis(id: number): Promise<void> {
 // Calls /llm/recording-analysis (Next.js) — runs the actual GPT-4o call
 // (ADR-040 #8), unlike every other recording-analysis function here which
 // talks straight to Laravel.
-export async function runRecordingAnalysis(id: number): Promise<{ recording_analysis: RecordingAnalysis }> {
+export async function runRecordingAnalysis(id: number, attempt: AnalysisAttempt): Promise<{ recording_analysis: RecordingAnalysis }> {
   return leaderFetch("/llm/recording-analysis", {
     method: "POST",
-    body: JSON.stringify({ recordingAnalysisId: id }),
+    body: JSON.stringify({ recordingAnalysisId: id, ...attempt }),
   });
 }
 
