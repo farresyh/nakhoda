@@ -4,7 +4,7 @@ Decision source: [ADR-091](adr.md#adr-091-recording-lifecycle-ownership-idempote
 
 ## Scope and safety
 
-These are release prerequisites/procedures, NOT evidence they have been performed and NOT authorization to run production commands. The current change is local only. No paid transcription/generation, old-job retry, legacy-record reset, restore, infrastructure change or production restart is implicitly approved.
+These are release prerequisites/procedures, NOT evidence they have been performed and NOT authorization to run production commands. Read current progress for the actual release stage; ADR-091 activation was verified on October 25, 2026, while billed/authenticated recording smoke remains separate. No paid transcription/generation, old-job retry, legacy-record reset, restore, infrastructure change or production restart is implicitly approved.
 
 Keep ElevenLabs/GPT models, agent-only privacy, organization isolation, transcript review, roleplay quota and immediate audio cleanup behavior. Never dump transcript, source audio, .env, provider response body or raw failed-job payload to inspect an incident.
 
@@ -17,7 +17,14 @@ Keep ElevenLabs/GPT models, agent-only privacy, organization isolation, transcri
 5. Verify Vercel supports the route's 300-second function duration and both generation stages fit the 240-second operation budget. A local build does not prove the live function limit.
 6. Arrange a bounded recording-analysis compatibility/maintenance window. `main` normally auto-deploys both apps independently: a merge alone does not enforce deployment order. Backend/migration/worker readiness must be reconciled with frontend activation; do not improvise a production promotion/pause from this runbook without approval.
 
-## Dedicated worker configuration (proposed activation)
+### Maintenance and deployment-control lessons
+
+- Before downtime, establish the exact recovery commands, deployment-control behavior and worker configuration interface. File-driver Laravel maintenance must resolve to shared storage across zero-downtime releases. Confirm the deploy script does not run `artisan up`; the public `/up` health route may legitimately remain 200 while protected business routes return 503, so it is not a maintenance-state probe by itself.
+- Vercel project pause blocks production traffic **and can block a new automatic deployment before it builds**. Unpause does not necessarily restart that blocked deployment. An approved plan using project pause must account for a same-SHA Production redeploy after backend/worker readiness, and verify the resulting deployment and both aliases before reopening backend access. Do not mark BLOCKED as an application build failure, assume unpause promoted new code, or substitute an unverified preview environment.
+- Forge's custom background-process form exposes Supervisor graceful shutdown. Configure the exact recordings worker command, non-root user, current backend working directory, one process and grace >=1860; read back the generated Supervisor file and actual process afterward. A prepared form or a generic Running badge is not activation proof.
+- If using a one-off pre-migration backup, preserve prior objects and verify exact-key positive size plus checksum metadata and a readable archive TOC before migration. This does not replace an isolated restore test, and it does not silently fix the existing scheduled backup command's upload-result handling.
+
+## Dedicated worker configuration
 
 Production connection: `recordings` (Redis); queue: `recordings`. Leave `RECORDING_QUEUE_CONNECTION` unset or explicitly `recordings`. A shared connection with a reservation below policy is rejected before dispatch.
 
