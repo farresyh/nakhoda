@@ -98,6 +98,7 @@ class MessageWriterCompatibilityTest extends TestCase
         $replayKeys = array_keys($second->json('message'));
 
         $this->assertSame($firstKeys, $replayKeys, 'a replay must not add response fields');
+        $this->assertSame($first->json('message'), $second->json('message'), 'a replay must return the identical message payload');
         $this->assertNotContains('conversation', $replayKeys, 'the acknowledgement must not expose the loaded relation');
     }
 
@@ -132,11 +133,16 @@ class MessageWriterCompatibilityTest extends TestCase
         ];
 
         $this->putJson("/api/messages/{$message->id}", $payload)->assertOk();
+        $stored = Message::query()->findOrFail($message->id);
         $second = $this->putJson("/api/messages/{$message->id}", $payload);
 
         $second->assertOk();
         $this->assertSame('insufficient', $second->json('message.response_status'));
-        $this->assertSame(1, Message::query()->whereKey($message->id)->count());
+        $this->assertSame('Synthetic insufficient reply.', $second->json('message.content'));
+        // A repeat acknowledges the stored reply instead of rewriting it, so
+        // the audit timestamp must not move either.
+        $this->assertSame($stored->content, Message::query()->findOrFail($message->id)->content);
+        $this->assertSame($stored->updated_at?->toIso8601String(), Message::query()->findOrFail($message->id)->updated_at?->toIso8601String());
     }
 
     public function test_legacy_instant_write_still_cannot_become_answered(): void

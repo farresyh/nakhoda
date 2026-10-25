@@ -91,9 +91,11 @@ final class MessageTransitions
 
     /**
      * Legacy (unversioned PUT) edges. Instant statuses are reachable from
-     * in_progress only; every write onto a row that already has a status is
-     * denied, which is what removes the answered→sync_failed downgrade and the
-     * answered-rewrite hole this ADR was filed for.
+     * in_progress only. A repeat of the same instant status is an
+     * acknowledgement handled by the writer (identical payload returns the row
+     * untouched, anything else conflicts); every other write onto a row that
+     * already has a status is denied, which removes the answered→sync_failed
+     * downgrade and the answered-rewrite hole this ADR was filed for.
      *
      * @var array<string, array<string, string>>
      */

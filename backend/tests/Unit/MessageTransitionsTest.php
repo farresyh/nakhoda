@@ -47,7 +47,7 @@ class MessageTransitionsTest extends TestCase
         }
     }
 
-    public function test_legacy_table_denies_every_write_onto_a_terminal_row(): void
+    public function test_legacy_table_only_allows_an_identical_instant_retry_onto_a_finished_row(): void
     {
         // Decision 6 approved change #1.
         $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge('answered', 'sync_failed'));

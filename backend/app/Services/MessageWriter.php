@@ -216,11 +216,16 @@ class MessageWriter
                 abort(409, 'This message has already reached a final state.');
             }
 
-            // Idempotent retry only: the payload must be the one already
-            // stored. Some instant statuses (web_search_answered) feed
-            // conversation memory, so a "retry" may never rewrite the reply.
-            if ($locked->response_status === $status && ! $this->sameInstantPayload($locked, $data)) {
-                abort(409, 'This message has already reached a final state.');
+            // A repeat onto a finished instant reply is an acknowledgement,
+            // never a write: some instant statuses (web_search_answered) feed
+            // conversation memory, so a retry may neither rewrite the text nor
+            // bump updated_at. A differing payload is a conflict.
+            if ($locked->response_status === $status) {
+                if (! $this->sameInstantPayload($locked, $data)) {
+                    abort(409, 'This message has already reached a final state.');
+                }
+
+                return $locked;
             }
 
             $this->assertContentRules($status, $data['content'] ?? null);
