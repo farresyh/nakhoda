@@ -22,6 +22,13 @@ namespace App\Services;
  */
 final class MessageTransitions
 {
+    /**
+     * ADR-023 #7 — a write-ahead assistant row older than this with no terminal
+     * status is stuck. One owner: the sweep marks it, the metrics report counts
+     * it as a leftover, so the two can never disagree about "past the window".
+     */
+    public const STUCK_AFTER_MINUTES = 5;
+
     public const IN_PROGRESS = 'in_progress';
 
     public const ANSWERED = 'answered';

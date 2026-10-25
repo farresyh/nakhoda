@@ -1,10 +1,20 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 evening (UTC+08)** — PR #79 is released: `main` = `c03d014`, backend Forge release `81139807` (rollback `81135495`), Vercel production `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW`. `main` is branch-protected and all four CI jobs are required. Next is chat outcome metrics/SLO.
+Updated: **2026-10-25 night (UTC+08)** — PR #79 is released (`main` = `c03d014`, Forge release `81139807`). ADR-095 is accepted and its S0 slice (message-derived chat outcome report) is built, reviewed and green locally on `feat/chat-outcome-metrics`, not yet published. Next: S1 vocabulary artifact, then S2 timing refactor, S3 metrics table + endpoint, S4 retention.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — serving invariant shipped; observability is next
+## Current handoff — ADR-095 S0 built locally; publish it, then S1
+
+- **State:** `main` = `c03d014013f786089a650ccca33dea606dff7e2e`, backend Forge release **81139807** (rollback **81135495**), Vercel production `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW`. Working branch `feat/chat-outcome-metrics`, based on the `docs/pr79-released` checkpoint, **nothing pushed**.
+- **What S0 is:** `chat:report-turns` prints chat outcome counts from `messages` alone — `created`, `terminal`, `leftover`, the retrieval-cohort `answered_rate`, `dur_sample`/`median_ms`/`max_ms`/`slow_share`, per-status counts and `unknown_statuses`. Service `ChatTurnMetricsReport` behind the `ChatTurnSummarizer` contract; the command is a thin adapter and maps a drifted status to a non-zero exit.
+- **Why it is the first slice:** outcome counts come from rows the write-ahead lifecycle cannot lose, so the denominator cannot shrink exactly when chat is failing. S3's client-emitted sample only adds what `messages` cannot hold (stage, failure code, phase timings) and is measured against this as coverage.
+- **Gates:** focused 13 tests / 33 assertions, Pint clean on eight files, three mutation proofs recorded, command exercised against the local PostgreSQL 16 instance (exit 0; that dev DB has 0 messages, so no real numbers yet). Full-suite receipt: `…\audits\2026-10-25-adr095-s0\full-backend.txt`.
+- **Review already applied:** an independent Software Architect read-only review found five blocking issues (org-scope bypass, missing `web_search_answered` cohort, instant replies in the latency sample, fictional chunked-read bound, duplicated five-minute stuck window); all are fixed in this slice with a mutation proof for the scope one.
+- **Next work order:** (1) publish S0 as a small PR and let CI prove it; (2) S1 — one checked-in vocabulary artifact asserted by a PHPUnit and a Vitest, before any emit exists so the drift is not frozen; (3) S2 — timing-boundary refactor in `completion.ts`/`streaming.ts` (also fix the stale `reliability.ts` comment claiming the stuck-message sweep is "not built yet"); (4) S3 — `chat_turn_metrics` table + `internal`-guarded endpoint + three emit funnels; (5) S4 — config-driven chunked prune + report integrity check.
+- **Boundaries:** merge/release, migrations, paid provider calls and infrastructure changes each need explicit scope. `re_ranker_logs` retention is a separate decision and is not discharged by ADR-095.
+
+## Previous handoff — serving invariant shipped; observability is next
 
 - **State:** `main` = `c03d014013f786089a650ccca33dea606dff7e2e` (squash of PR #79, exact-head guard on `7512f3b`). Backend Forge release **81139807** finished 10:28:28Z at that commit; rollback target **81135495** (`b118f64`), retention 4. Vercel production `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW` (frontend source unchanged — a rebuild of identical code).
 - **Gates:** all four required checks green on the merge SHA, enforced by branch protection rather than by memory. Post-deploy at 10:32Z: `/up` 200, both signin/login pages 200, `POST /llm/chat` 409 with only the indicator cookie and no protocol header, anonymous GET 307. Pre-merge probes at 10:27Z gave the same pair.

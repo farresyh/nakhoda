@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Contracts\ChatTurnSummarizer;
+use App\Services\ChatTurnMetricsReport;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 use Pgvector\Laravel\Schema as PgvectorSchema;
@@ -13,7 +15,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // ADR-095 — the artisan report and any future platform report endpoint
+        // depend on the summariser contract, not on the concrete query
+        // implementation.
+        $this->app->bind(ChatTurnSummarizer::class, ChatTurnMetricsReport::class);
     }
 
     /**
