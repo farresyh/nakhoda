@@ -1,8 +1,17 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 (UTC+08)** — owner approved bounded local chat correction; ADR-092 recorded and RED/GREEN implementation is in progress. No publication/release/paid permission; production observations below remain historical.
+Updated: **2026-10-25 (UTC+08)** — both chat releases are live: ADR-092 (PR #75) at `439ffb5` and ADR-093 (PR #76) at `2e4b52a`. Nothing is in flight; the next work is the two hygiene pillars.
 
-## Current handoff — implement ADR-092, integrate and verify before closing
+## Current handoff — chat stack released; pick up the hygiene pillars
+
+- **State:** `main` = `2e4b52a`, backend release `81133507` (rollback target `81132863`), Vercel production `dpl_2V5XySSCB5XS8xGX5LqfCR5EVFLK`. Both releases are verified as deployed, healthy, gated and schema-identical; neither was verified by an authenticated conversational turn (no paid provider call was made).
+- **Identity discipline that worked:** prove a deploy by content hash, not by release id or commit label — every touched file's deployed sha256 was compared with the git blob at the merge SHA (see progress for the exact hashes).
+- **Ordering discipline that worked:** no Vercel pause and no maintenance for either release. Forge becomes current in seconds; Vercel takes minutes. A pause would only add a site-wide 503. Use it only when a migration or an incompatible write contract actually needs traffic stopped.
+- **Probe detail worth keeping:** the `/llm/chat` protocol gate cannot be observed anonymously — `frontend/src/proxy.ts` redirects any non-public path without the `nakhoda_authed` indicator cookie. Send only that cookie and no `X-Chat-Protocol` header to see the real 409 without touching auth or providers.
+- **Next order:** (1) PostgreSQL-backed completion/replay integration job for chat, reusing the `recording-integration` pattern (real PostgreSQL + Redis + competing processes, fail-closed test-database guards); (2) allowlisted chat outcome metrics/SLO (stage-level codes, no customer text); (3) the ADR-093 follow-ups, starting with the sharing-group source-visibility edge because it is a privacy edge; (4) ADR-093 phase 2 (reject legacy non-versioned `answered`) once frontend adoption is confirmed; (5) only then backup/restore and OCR.
+- **Boundaries:** merge/release, paid AI calls, legacy job replay, restores and infrastructure changes each still need explicit scope. The docs checkpoint for these releases is local on `docs/adr093-release` (the #75-only checkpoint on `docs/pr75-chat-release` is superseded by it) — not pushed.
+
+## Previous handoff — implement ADR-092, integrate and verify before closing
 
 - Owner's `setuju` approves the preceding local correction plan, not push/PR/merge/deploy or paid smoke. Branch `fix/chat-reliability` started at `005760f`; the finished implementation is a local-only checkpoint commit with a clean tree. ADR-092 was appended before product code. Preserve all older branches/checkpoints and ignored env files.
 - Builder batch `deleg_6993f554` completed and parent inspected the integrated code/evidence. Independent review `deleg_1573431c` returned **failed**: request cancellation/deadline starts too late to stop preparation re-ranking; versioned answer whitespace is trimmed before its exact acknowledgement; PDO float round-trip breaks identical source-score replay. Backend failure receipts and vendor middleware/binding source were read back. No security findings were reported, but all three correctness findings block closure.

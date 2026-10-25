@@ -2,6 +2,30 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-25 — both chat releases are live: ADR-092 at `439ffb5` and ADR-093 at `2e4b52a`. Chat is fully on the new streaming contract and the single authoritative writer; phase 2 stays deferred.**
+
+### ADR-093 release (PR #76, this checkpoint)
+
+- **Merge:** PR #76 marked ready and squash-merged at 07:17:2xZ with an exact-head guard on `edd7d02`; main `2e4b52a2d3eb45f7c3e3ae4b4b1133c5119473f7`. CI on that head was green (Backend, Frontend, Recording concurrency) and so was the post-merge main run ([40172211645](https://github.com/farresyh/nakhoda/actions/runs/40172211645)).
+- **Backend activation:** Forge release **81133507** at 07:17:32Z, rollback target the previous release `81132863`. Identity proved by content: all five deployed files' sha256 equal the git blobs at `2e4b52a` — `MessageWriter.php` `ac9c8d33…`, `MessageTransitions.php` `8a4e651d…`, `MessageController.php` `07edbc1f…`, `SweepStuckMessages.php` `7abd85d9…`, `ChatMessageCompletion.php` `c028c52c…`. Four workers (3 default + 1 recordings) on the new release, `retry_after` 90 unchanged, no maintenance used.
+- **State parity:** migrations applied **95** (nothing pending — ADR-093 adds no migration), `failed_jobs` **44**, messages **1,124**, `message_sources` **302**, recordings **46** with 1 legacy tokenless `analyzing`.
+- **Frontend:** Vercel production `dpl_2V5XySSCB5XS8xGX5LqfCR5EVFLK` READY at `2e4b52a`, all five aliases, served HTML carries that deployment id. Frontend source was untouched, so this was a rebuild of identical code.
+- **Post-checks:** `/up` 200; `account…/signin` 200; `console…/platform/login` 200; `/llm/chat` 307 anonymously and **409** with only the `nakhoda_authed` indicator cookie and no `X-Chat-Protocol` header.
+- **Not proved:** no authenticated message write or chat turn through the new writer in production, no live PostgreSQL competing-process run against the deployed schema, no browser UI pass. This release proves deployment identity, health, gating and schema parity — not end-to-end conversational behaviour.
+
+### ADR-092 release (PR #75, recorded here because that docs checkpoint stayed local)
+
+- Preconditions audited read-only, sha256-verified pre-merge checkpoint `backups/nakhoda-20261025-065435.dump` (4,180,952 B, sha256 `d904dfda…`, HEAD verified, archive TOC readable, nothing pruned, no restore), then PR #75 squash-merged 06:54:46Z → main `439ffb5`.
+- Backend Forge release `81132863` at 06:54:58Z with `chat_completion_version` present and legacy update/store retained; Vercel production `dpl_A3eMLP1tuVxB41nUCBMw6rjTAzs7` READY at `439ffb5`; the backend became current before the frontend was ready, so the required order held with no Vercel pause and no maintenance.
+- Corrected in `chat-release-plan.md`: the 409 protocol-gate probe needs the `nakhoda_authed` indicator cookie, because `frontend/src/proxy.ts` redirects anonymous requests to `/signin` before the handler runs. Not performed: authenticated chat turn, restore drill.
+
+### Shared limits and next work
+
+- Neither release was verified by an authenticated conversational test; no paid provider call, no legacy job replay, no restore drill.
+- ADR-093 phase 2 (rejecting a legacy non-versioned `answered`) stays behind frontend adoption. The five recorded follow-ups are unchanged, with the sharing-group source visibility edge the highest-value fix because it is a privacy edge; legacy `answered` with zero sources still reaches memory until phase 2.
+- Next: the two hygiene pillars (PostgreSQL-backed completion/replay integration job; allowlisted chat outcome metrics/SLO), then backup/restore and OCR.
+- **Local state:** main fast-forwarded to `2e4b52a`; this checkpoint is on `docs/adr093-release`, local only — no push, no redeploy. Receipts: `…\audits\2026-10-25-adr093-release\` and `…\audits\2026-10-25-chat-release\`.
+
 ## Status: **2026-10-25 — PR #76 (ADR-093) rebased onto the released main `439ffb5`; gates re-run locally, CI pending on the new head.**
 
 - Rebase: `git rebase --onto origin/main 8dfe3a5 fix/message-writer` replayed the ten ADR-093 commits; the branch no longer carries the pre-squash #75 commits, so its diff against main is again only ADR-093 (13 files, +1,767/−111).
