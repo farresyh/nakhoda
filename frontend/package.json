@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:recordings": "node --test tests/recording-analysis.test.cjs tests/recording-review.test.cjs"
+    "test:recordings": "node --test tests/recording-analysis.test.cjs tests/recording-review.test.cjs",
+    "test:chat": "node --test tests/chat-*.test.cjs"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.22",

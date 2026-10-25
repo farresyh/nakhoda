@@ -114,7 +114,7 @@ export async function generateRecordingAnalysis(request: NextRequest, recordingA
   return runAnalysisAttempt(recordingAnalysisId, attempt, {
     backend: (path, options) => backendFetch(request, path, options),
     generate: async (recording, signal) => {
-      const credentials = await getLlmCredentials(request, signal);
+      const credentials = await getLlmCredentials(request, signal, { failurePolicy: "fail-closed" });
       signal.throwIfAborted();
       if (!credentials || !["platform", "byok"].includes(credentials.llm_mode)
         || (credentials.llm_mode === "byok" && !credentials.openai_api_key?.trim())) {

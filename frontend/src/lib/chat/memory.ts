@@ -2,6 +2,8 @@ import { generateText } from "ai";
 import { NextRequest } from "next/server";
 import { completionModel } from "@/lib/ai/provider";
 import { backendFetch } from "@/lib/server/backendFetch";
+import { logChatError } from "@/lib/chat/diagnostics";
+import { withChatSignal } from "@/lib/chat/requestBudget";
 
 /**
  * docs/adr.md ADR-082 — Knowledge Assistant conversation memory. Two
@@ -19,14 +21,14 @@ const DEFAULT_TURN_WINDOW = 3;
 // "null = platform default" pattern as unanswered_similarity_threshold.
 // Fails open to the default on any network error — this setting is an
 // enhancement knob, never worth breaking a chat turn over.
-async function resolveChatMemoryTurnWindow(request: NextRequest): Promise<number> {
+async function resolveChatMemoryTurnWindow(request: NextRequest, signal?: AbortSignal): Promise<number> {
   try {
-    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    const res = await withChatSignal(signal, () => backendFetch(request, "/api/system-settings", { method: "GET", signal }));
     if (res.ok) {
-      const data = await res.json();
+      const data = await withChatSignal(signal, () => res.json());
       return data?.chat_memory_turn_window ?? DEFAULT_TURN_WINDOW;
     }
-  } catch {}
+  } catch { signal?.throwIfAborted(); }
   return DEFAULT_TURN_WINDOW;
 }
 
@@ -36,18 +38,21 @@ async function resolveChatMemoryTurnWindow(request: NextRequest): Promise<number
 // an empty history on any network error: this degrades a turn back to
 // turn-1 (no-memory) behaviour rather than breaking it — the same
 // enhancement-not-scaffolding reasoning as the condensation call below.
-export async function fetchChatHistory(request: NextRequest, conversationId: number): Promise<HistoryPair[]> {
+export async function fetchChatHistory(request: NextRequest, conversationId: number, signal?: AbortSignal): Promise<HistoryPair[]> {
   try {
-    const window = await resolveChatMemoryTurnWindow(request);
-    const res = await backendFetch(request, `/api/conversations/${conversationId}/messages/history?limit=${window}`, {
+    const window = await resolveChatMemoryTurnWindow(request, signal);
+    const res = await withChatSignal(signal, () => backendFetch(request, `/api/conversations/${conversationId}/messages/history?limit=${window}`, {
       method: "GET",
-    });
+      signal,
+    }));
     if (!res.ok) return [];
-    const data: { pairs: HistoryPair[] } = await res.json();
+    const data: { pairs: HistoryPair[] } = await withChatSignal(signal, () => res.json());
     return data.pairs;
   } catch (error) {
-    console.error("[llm/chat] failed to fetch conversation history, proceeding with no memory", error);
+    signal?.throwIfAborted();
+    logChatError("memory", error);
     return [];
+
   }
 }
 
@@ -73,20 +78,23 @@ function formatHistoryForPrompt(history: HistoryPair[]): string {
  * fallback): retrieval is mandatory scaffolding, condensation is only an
  * accuracy enhancement on top of it.
  */
-export async function condenseRetrievalQuery(history: HistoryPair[], currentMessage: string, apiKey?: string): Promise<string> {
+export async function condenseRetrievalQuery(history: HistoryPair[], currentMessage: string, apiKey?: string, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   if (history.length === 0) return currentMessage;
 
   try {
-    const { text } = await generateText({
+    const { text } = await withChatSignal(signal, () => generateText({
       model: completionModel(apiKey),
+      abortSignal: signal,
       system: condensationSystemPrompt,
       prompt: `Conversation history:\n${formatHistoryForPrompt(history)}\n\nCurrent message: ${currentMessage}`,
       temperature: 0,
-    });
+    }));
     const condensed = text.trim();
     return condensed.length > 0 ? condensed : currentMessage;
   } catch (error) {
-    console.error("[llm/chat] query condensation failed, falling back to the raw message", error);
+    signal?.throwIfAborted();
+    logChatError("memory", error);
     return currentMessage;
   }
 }

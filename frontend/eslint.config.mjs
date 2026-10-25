@@ -19,8 +19,8 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Node's dependency-free recording tests use a CommonJS TS fixture loader.
-    files: ["tests/recording-*.cjs"],
+    // Node regression tests use the dependency-free CommonJS TS fixture loader.
+    files: ["tests/recording-*.cjs", "tests/chat-*.cjs"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   // Override default ignores of eslint-config-next.

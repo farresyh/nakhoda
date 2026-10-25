@@ -1,3 +1,6 @@
+import { createChatStreamResponse } from "@/lib/chat/streaming";
+import { ChatRequestBudget, withChatSignal } from "@/lib/chat/requestBudget";
+import { logChatError } from "@/lib/chat/diagnostics";
 import { streamText } from "ai";
 import { NextRequest } from "next/server";
 import { after } from "next/server";
@@ -16,15 +19,15 @@ import { sanitizeSearchQuery, performOpenAiWebSearch, WebSearchCitation } from "
 
 // docs/adr.md ADR-081 — exported for src/lib/chat/followUps.ts's route, which
 // needs the same org-language lookup and shouldn't re-derive it.
-export async function getOrgLanguage(request: NextRequest): Promise<string> {
+export async function getOrgLanguage(request: NextRequest, signal?: AbortSignal): Promise<string> {
   try {
-    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    const res = await withChatSignal(signal, () => backendFetch(request, "/api/system-settings", { method: "GET", signal }));
     if (res.ok) {
-      const data = await res.json();
+      const data = await withChatSignal(signal, () => res.json());
       const enabled = data?.enabled_languages ?? null;
       return enabled?.[0] ?? "ms";
     }
-  } catch {}
+  } catch { signal?.throwIfAborted(); }
   return "ms";
 }
 
@@ -56,13 +59,13 @@ export async function getOrgLanguage(request: NextRequest): Promise<string> {
  *    unanswered_questions record with missing_context.
  * 6. re-ranker sufficient=true (or outcome 0.5's disambiguation pick) — the
  *    only outcomes that call the full LLM for answer generation, streamed
- *    to the agent immediately; persistence happens in the background via
- *    `after()` (ADR-023 #7), never blocking what the agent sees.
+ *    to the agent provisionally; ADR-092 emits terminal success only after
+ *    normal provider completion and acknowledged atomic source/answer save.
  *
  * Every outcome writes a message row up front (write-ahead,
  * response_status='in_progress') before doing anything else — every
- * instant outcome (0 through 5) fills it in synchronously; only outcome 6
- * defers the fill-in to the background. Every outcome also carries the
+ * instant outcome (0 through 5) fills it in synchronously; outcome 6
+ * finalizes within the streaming boundary. Every outcome also carries the
  * chat pool's `usageStatus` ('ok'/'warning'/'blocked') so the UI can show a
  * non-numeric usage banner regardless of which outcome fired (ADR-032 #3).
  */
@@ -117,17 +120,18 @@ export type UsageStatus = "ok" | "warning" | "blocked";
 
 // Exported for src/lib/ai/knowledgeBuilder.ts (docs/adr.md ADR-035 #5) — the
 // builder's completion calls draw from the same chat pool, no third pool.
-export async function checkChatQuota(request: NextRequest): Promise<UsageStatus> {
+export async function checkChatQuota(request: NextRequest, signal?: AbortSignal): Promise<UsageStatus> {
   // docs/adr.md ADR-032 #1 — Laravel computes the status once; this just
   // reads it. Fails open (treated as "ok") on a network/backend error —
   // usage-metering must never be the reason a real chat turn breaks.
   try {
-    const res = await backendFetch(request, "/api/usage/check?pool=chat", { method: "GET" });
+    const res = await withChatSignal(signal, () => backendFetch(request, "/api/usage/check?pool=chat", { method: "GET", signal }));
     if (!res.ok) return "ok";
-    const data: { status: UsageStatus; bypassed: boolean } = await res.json();
+    const data: { status: UsageStatus; bypassed: boolean } = await withChatSignal(signal, () => res.json());
     return data.bypassed ? "ok" : data.status;
   } catch (error) {
-    console.error("[llm/chat] usage check failed, failing open", error);
+    signal?.throwIfAborted();
+    logChatError("quota", error);
     return "ok";
   }
 }
@@ -141,34 +145,41 @@ export class ChatError extends Error {
   }
 }
 
-async function ensureConversation(request: NextRequest, conversationId: number | null): Promise<number> {
+async function ensureConversation(request: NextRequest, conversationId: number | null, signal?: AbortSignal): Promise<number> {
+  signal?.throwIfAborted();
   if (conversationId) return conversationId;
 
-  const res = await backendFetch(request, "/api/conversations", { method: "POST" });
+  const res = await withChatSignal(signal, () => backendFetch(request, "/api/conversations", { method: "POST", signal }));
   if (!res.ok) throw new ChatError("Could not start a new conversation.", res.status);
-  const { conversation } = await res.json();
+  const { conversation } = await withChatSignal(signal, () => res.json());
   return conversation.id;
 }
 
-async function setConversationTitle(request: NextRequest, conversationId: number, title: string) {
-  const res = await backendFetch(request, `/api/conversations/${conversationId}`, {
+async function setConversationTitle(request: NextRequest, conversationId: number, title: string, signal?: AbortSignal) {
+  const res = await withChatSignal(signal, () => backendFetch(request, `/api/conversations/${conversationId}`, {
     method: "PUT",
+    signal,
     body: JSON.stringify({ title }),
-  });
+  }));
   if (!res.ok) throw new ChatError("Could not set the conversation title.", res.status);
 }
 
 async function createMessage(
   request: NextRequest,
   conversationId: number,
-  data: { role: "agent" | "assistant"; content: string | null; response_status?: string | null }
+  data: { role: "agent" | "assistant"; content: string | null; response_status?: string | null },
+  signal?: AbortSignal,
 ) {
-  const res = await backendFetch(request, `/api/conversations/${conversationId}/messages`, {
+  const res = await withChatSignal(signal, () => backendFetch(request, `/api/conversations/${conversationId}/messages`, {
     method: "POST",
+    signal,
     body: JSON.stringify(data),
-  });
+  }));
   if (!res.ok) throw new ChatError("Could not save the message.", res.status);
-  const { message } = await res.json();
+  const { message, chat_completion_version: version } = await withChatSignal(signal, () => res.json());
+  if (data.role === "assistant" && version !== 1) {
+    throw new ChatError("Chat is being updated. Please try again after the update.", 503);
+  }
   return message;
 }
 
@@ -180,22 +191,26 @@ async function fillInMessage(
     response_status: string;
     disambiguation_options?: DisambiguationOption[];
     web_search_sources?: WebSearchCitation[];
-  }
+  },
+  signal?: AbortSignal,
 ) {
-  const res = await backendFetch(request, `/api/messages/${messageId}`, {
+  const res = await withChatSignal(signal, () => backendFetch(request, `/api/messages/${messageId}`, {
     method: "PUT",
+    signal,
     body: JSON.stringify(data),
-  });
+  }));
   if (!res.ok) throw new ChatError("Could not update the message.", res.status);
-  return res.json();
+  return withChatSignal(signal, () => res.json());
 }
 
-async function attachSources(request: NextRequest, messageId: number, sources: Array<Record<string, unknown>>) {
+async function attachSources(request: NextRequest, messageId: number, sources: Array<Record<string, unknown>>, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   if (sources.length === 0) return;
-  const res = await backendFetch(request, `/api/messages/${messageId}/sources`, {
+  const res = await withChatSignal(signal, () => backendFetch(request, `/api/messages/${messageId}/sources`, {
     method: "POST",
+    signal,
     body: JSON.stringify({ sources }),
-  });
+  }));
   if (!res.ok) throw new ChatError("Could not save the message sources.", res.status);
 }
 
@@ -218,36 +233,36 @@ function buildSystemPrompt(chunks: RetrievedChunk[], orgLanguage: string): strin
   ].join("\n");
 }
 
-export async function handleChatMessage(request: NextRequest, body: ChatRequestBody): Promise<Response> {
+export async function handleChatMessage(request: NextRequest, body: ChatRequestBody, budget: ChatRequestBudget): Promise<Response> {
+  const { signal } = budget;
+  signal.throwIfAborted();
   if (!body.message || !body.message.trim()) {
     throw new ChatError("message is required.", 422);
   }
 
   const isNewConversation = !body.conversationId;
-  const conversationId = await ensureConversation(request, body.conversationId);
+  const conversationId = await ensureConversation(request, body.conversationId, signal);
 
-  if (isNewConversation) {
-    // CONV-3 — fired in the background, never blocks the turn itself. Best
-    // effort: if title generation or the follow-up PUT fails, the
-    // conversation is simply left untitled, same as if this had never run.
-    after(async () => {
-      try {
-        const titleCredentials = await getLlmCredentials(request);
-        const title = await generateConversationTitle(body.message, titleCredentials.deepseek_api_key ?? undefined);
-        await setConversationTitle(request, conversationId, title);
-      } catch (error) {
-        console.error("[llm/chat] conversation title generation failed", error);
-      }
-    });
-  }
-
-  await createMessage(request, conversationId, { role: "agent", content: body.message });
+  await createMessage(request, conversationId, { role: "agent", content: body.message }, signal);
   const assistantMessage = await createMessage(request, conversationId, {
     role: "assistant",
     content: null,
     response_status: "in_progress",
-  });
+  }, signal);
 
+  // Verify backend completion capability before scheduling even title work.
+  if (isNewConversation) {
+    after(async () => {
+      try {
+        const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
+        const title = await generateConversationTitle(body.message, credentials.deepseek_api_key ?? undefined, signal);
+        await setConversationTitle(request, conversationId, title, signal);
+      } catch (error) { logChatError("title", error); }
+    });
+  }
+
+  let stage: "request" | "retrieval" | "reranker" = "request";
+  try {
   const respondInstantly = async (
     content: string,
     responseStatus: string,
@@ -263,8 +278,8 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       response_status: responseStatus,
       disambiguation_options: disambiguationOptions,
       web_search_sources: webSearchSources,
-    });
-    await attachSources(request, assistantMessage.id, sources);
+    }, signal);
+    await attachSources(request, assistantMessage.id, sources, signal);
 
     return Response.json(
       {
@@ -295,8 +310,8 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
 
   // docs/adr.md ADR-080 — streams the final answer for exactly one chunk
   // array, shared by the normal sufficient path and the "agent picked a
-  // disambiguation option" path below (ADR-080 #3) so the persistence/
-  // usage-log after() blocks aren't duplicated between them.
+  // disambiguation option" path below (ADR-080 #3). ADR-092 owns answer
+  // persistence inside this boundary; only auxiliary usage stays deferred.
   const streamAnswer = async (
     chunksToUse: RetrievedChunk[],
     credentials: LlmCredentials,
@@ -307,67 +322,70 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // (ADR-080 #3), same as chunksToUse already is.
     history: HistoryPair[]
   ) => {
+    const { abort, signal } = budget;
+    signal.throwIfAborted();
     const result = streamText({
       model: completionModel(credentials.deepseek_api_key ?? undefined),
       system: buildSystemPrompt(chunksToUse, orgLanguage),
       messages: [...historyToModelMessages(history), { role: "user", content: body.message }],
+      abortSignal: signal,
+      onError: ({ error }) => logChatError("generation", error),
     });
-
-    after(async () => {
-      try {
-        const text = await result.text;
-        await retryWithJitter(() => fillInMessage(request, assistantMessage.id, { content: text, response_status: "answered" }));
-        await retryWithJitter(() =>
-          attachSources(
-            request,
-            assistantMessage.id,
-            chunksToUse.map((chunk) => ({
-              knowledge_version_id: chunk.knowledge_version_id,
-              chunk_source_field: chunk.chunk_source_field,
-              chunk_index: chunk.chunk_index,
-              similarity_score: chunk.similarity_score,
-            }))
-          )
-        );
-      } catch (error) {
-        console.error("[llm/chat] failed to persist the streamed answer after all retries", error);
+    const save = async (content: string | null, responseStatus: "answered" | "sync_failed") => {
+      const res = await backendFetch(request, `/api/messages/${assistantMessage.id}`, {
+        method: "PUT",
+        signal: responseStatus === "answered" ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+        body: JSON.stringify({
+          completion_version: 1,
+          content,
+          response_status: responseStatus,
+          sources: responseStatus === "answered" ? chunksToUse.map(chunk => ({
+            knowledge_version_id: chunk.knowledge_version_id,
+            chunk_source_field: chunk.chunk_source_field,
+            chunk_index: chunk.chunk_index,
+            similarity_score: chunk.similarity_score,
+          })) : [],
+        }),
+      });
+      if (!res.ok) throw new ChatError("Could not confirm the saved reply.", res.status);
+      const ack = await res.json();
+      if (ack.chat_completion_version !== 1 || ack.message?.id !== assistantMessage.id || (responseStatus === "answered" && (ack.message?.response_status !== "answered" || ack.message?.content !== content))) {
+        throw new ChatError("Could not confirm the saved reply.", 502);
       }
-    });
-
-    // docs/adr.md ADR-069 #4 — its own isolated try/catch, independent of
-    // the message-persistence after() above: a usage-log failure must never
-    // be conflated with (or block) persisting the actual answer.
+    };
+    // Usage failure never changes answer persistence, and never logs raw errors.
     after(async () => {
       try {
         const usage = await result.usage;
-        await retryWithJitter(() =>
-          recordLlmUsage(request, {
-            provider: "deepseek",
-            model: "deepseek-chat",
-            purpose: "chat",
-            prompt_tokens: usage.inputTokens,
-            cached_tokens: usage.inputTokenDetails.cacheReadTokens,
-            completion_tokens: usage.outputTokens,
-          })
-        );
-      } catch (error) {
-        console.error("[llm/chat] failed to record llm usage", error);
-      }
+        await retryWithJitter(() => recordLlmUsage(request, {
+          provider: "deepseek", model: "deepseek-chat", purpose: "chat",
+          prompt_tokens: usage.inputTokens, cached_tokens: usage.inputTokenDetails.cacheReadTokens,
+          completion_tokens: usage.outputTokens,
+        }));
+      } catch (error) { logChatError("usage", error); }
     });
-
-    const streamResponse = result.toTextStreamResponse();
-    streamResponse.headers.set("X-Conversation-Id", String(conversationId));
-    streamResponse.headers.set("X-Chat-Response-Type", "stream");
-    streamResponse.headers.set("X-Assistant-Message-Id", String(assistantMessage.id));
-    streamResponse.headers.set("X-Usage-Status", chatUsageStatus);
-
-    return streamResponse;
+    return createChatStreamResponse({
+      parts: result.fullStream,
+      abort, signal,
+      persist: text => retryWithJitter(() => save(text, "answered"), {
+        // A 4xx acknowledgement is a contract conflict, not a transient outage:
+        // retrying it delays the terminal event without any chance of success.
+        shouldRetry: error => !(error instanceof ChatError && error.status >= 400 && error.status < 500),
+      }),
+      fail: () => save(null, "sync_failed"),
+      log: logChatError,
+      headers: {
+        "X-Conversation-Id": String(conversationId),
+        "X-Assistant-Message-Id": String(assistantMessage.id),
+        "X-Usage-Status": chatUsageStatus,
+      },
+    });
   };
 
   // docs/adr.md ADR-029 (Consequence)/ADR-032 #8 — runs before the
   // gatekeeper, ahead of any LLM/embedding cost. quota_exceeded joins the
   // zero-cost blocked/canned/gatekeeper_match class of outcomes.
-  const chatUsageStatus = await checkChatQuota(request);
+  const chatUsageStatus = await checkChatQuota(request, signal);
   if (chatUsageStatus === "blocked") {
     return respondInstantly(QUOTA_EXCEEDED_REPLY, "quota_exceeded", [], "blocked");
   }
@@ -377,21 +395,23 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // total with the initial turn), sanitizes query to strip PII, calls OpenAI
   // Responses API with web_search_preview, and records draft to unanswered_questions.
   if (body.webSearch) {
-    const orgLanguage = await getOrgLanguage(request);
-    const credentials = await getLlmCredentials(request);
-    const history = await fetchChatHistory(request, conversationId);
+    const orgLanguage = await getOrgLanguage(request, signal);
+    const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
+    const history = await fetchChatHistory(request, conversationId, signal);
 
     const sanitizedQuery = await sanitizeSearchQuery(
       body.message,
       history,
-      credentials.deepseek_api_key ?? undefined
+      credentials.deepseek_api_key ?? undefined,
+      signal
     );
 
     try {
       const searchResult = await performOpenAiWebSearch(
         sanitizedQuery,
         orgLanguage,
-        credentials.openai_api_key ?? undefined
+        credentials.openai_api_key ?? undefined,
+        signal
       );
 
       if (body.webSearch.originalMessageId) {
@@ -411,7 +431,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
             );
             if (!res.ok) throw new Error(`web-draft patch failed: ${res.status}`);
           } catch (error) {
-            console.error("[llm/chat] failed to record web search draft", error);
+            logChatError("web_search", error);
           }
         });
       }
@@ -429,7 +449,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
             })
           );
         } catch (error) {
-          console.error("[llm/chat] failed to record web search usage", error);
+          logChatError("usage", error);
         }
       });
 
@@ -442,7 +462,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         searchResult.citations
       );
     } catch (err) {
-      console.error("[llm/chat] web search failed, degrading to standard fallback", err);
+      // ADR-092: cancellation/deadline is not "insufficient knowledge".
+      // Genuine ADR-087 provider failures keep their established fallback.
+      signal.throwIfAborted();
+      logChatError("web_search", err);
       return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
     }
   }
@@ -458,15 +481,16 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // docs/adr.md ADR-080 follow-up — fetched once here, this IS a real-cost
     // turn regardless (unlike the zero-cost paths below), so there's no
     // "don't fetch on a free path" concern for this branch.
-    const orgLanguage = await getOrgLanguage(request);
-    const chunkRes = await backendFetch(request, `/api/knowledge-chunks/${body.selectedChunk.id}`, { method: "GET" });
+    const selectedChunkId = body.selectedChunk.id;
+    const orgLanguage = await getOrgLanguage(request, signal);
+    const chunkRes = await withChatSignal(signal, () => backendFetch(request, `/api/knowledge-chunks/${selectedChunkId}`, { method: "GET", signal }));
     if (!chunkRes.ok) {
       // Rare edge case (chunk unpublished/deleted between the disambiguation
       // response and the agent's click) — degrade to the same fallback text
       // a normal insufficient turn gets, rather than a hard error.
       return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
     }
-    const { chunk } = await chunkRes.json();
+    const { chunk } = await withChatSignal(signal, () => chunkRes.json());
     const selectedChunk: RetrievedChunk = {
       id: chunk.id,
       knowledge_version_id: chunk.knowledge_version_id,
@@ -488,17 +512,17 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
           });
           if (!res.ok) throw new Error(`agent-selected-chunk failed: ${res.status}`);
         } catch (error) {
-          console.error("[llm/chat] failed to record the agent's disambiguation pick", error);
+          logChatError("selection", error);
         }
       });
     }
 
-    const credentials = await getLlmCredentials(request);
+    const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
     // docs/adr.md ADR-082 #1 — this is still a real generation call within
     // Knowledge Assistant chat, so it gets memory too; no condensation here
     // (there's no /api/retrieve call on this branch to condense a query for).
-    const history = await fetchChatHistory(request, conversationId);
-    return streamAnswer([selectedChunk], credentials, orgLanguage, history);
+    const history = await fetchChatHistory(request, conversationId, signal);
+    return await streamAnswer([selectedChunk], credentials, orgLanguage, history);
   }
 
   const gatekeeperResult = runGatekeeper(body.message);
@@ -513,23 +537,25 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // zero-cost gatekeeper exits) so the SAME credentials + history fetch
   // serve both the condensation call below and, further down, chunk_labels/
   // the disambiguation/insufficient replies/the final streamed answer.
-  const credentials = await getLlmCredentials(request);
-  const history = await fetchChatHistory(request, conversationId);
-  const retrievalQuery = await condenseRetrievalQuery(history, body.message, credentials.deepseek_api_key ?? undefined);
+  const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
+  const history = await fetchChatHistory(request, conversationId, signal);
+  const retrievalQuery = await condenseRetrievalQuery(history, body.message, credentials.deepseek_api_key ?? undefined, signal);
 
-  const retrieveRes = await backendFetch(request, "/api/retrieve", {
+  stage = "retrieval";
+  const retrieveRes = await withChatSignal(signal, () => backendFetch(request, "/api/retrieve", {
     method: "POST",
+    signal,
     body: JSON.stringify({
       query: retrievalQuery,
     }),
-  });
+  }));
   if (!retrieveRes.ok) throw new ChatError("Retrieval failed.", retrieveRes.status);
   const retrieval: {
     gatekeeper_match: boolean;
     knowledge_version_id?: number;
     customer_response_example?: string;
     chunks: RetrievedChunk[];
-  } = await retrieveRes.json();
+  } = await withChatSignal(signal, () => retrieveRes.json());
 
   if (retrieval.gatekeeper_match) {
     return respondInstantly(
@@ -557,7 +583,9 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // and the final streamed answer, so it's only ever fetched once per turn.
   // credentials/history were already fetched above for the condensation
   // step (docs/adr.md ADR-082 #4/#10) — not re-fetched here.
-  const orgLanguage = await getOrgLanguage(request);
+  const orgLanguage = await getOrgLanguage(request, signal);
+  stage = "reranker";
+  budget.signal.throwIfAborted();
   const reRankResult = await reRankChunks(
     // docs/adr.md ADR-082 follow-up — the condensed, standalone query
     // (identical to raw body.message on turn 1 / any standalone question),
@@ -572,6 +600,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     })),
     credentials.deepseek_api_key ?? undefined,
     orgLanguage,
+    budget.signal,
   );
 
   // docs/adr.md ADR-038 follow-up #52 — log every re-ranker verdict
@@ -594,7 +623,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       });
       if (!res.ok) throw new Error(`re-ranker-log create failed: ${res.status}`);
     } catch (error) {
-      console.error("[llm/chat] failed to record the re-ranker log", error);
+      logChatError("reranker_log", error);
     }
   });
 
@@ -623,7 +652,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         });
         if (!res.ok) throw new Error(`unanswered-questions create failed: ${res.status}`);
       } catch (error) {
-        console.error("[llm/chat] failed to record the unanswered question", error);
+        logChatError("unanswered", error);
       }
     });
 
@@ -656,5 +685,16 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // are used for answer generation and recorded as message_sources.
   const relevantChunks = reRankResult.relevant_chunk_indices.map((i) => retrieval.chunks[i]);
 
-  return streamAnswer(relevantChunks, credentials, orgLanguage, history);
+  return await streamAnswer(relevantChunks, credentials, orgLanguage, history);
+  } catch (error) {
+    logChatError(stage, error);
+    try {
+      const res = await backendFetch(request, `/api/messages/${assistantMessage.id}`, {
+        method: "PUT", signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ completion_version: 1, content: null, response_status: "sync_failed", sources: [] }),
+      });
+      if (!res.ok) throw new ChatError("Could not record the failed turn.", res.status);
+    } catch (failure) { logChatError("failure_save", failure); }
+    throw error;
+  }
 }

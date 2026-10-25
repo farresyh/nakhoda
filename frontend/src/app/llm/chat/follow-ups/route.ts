@@ -3,6 +3,7 @@ import { getLlmCredentials } from "@/lib/ai/credentials";
 import { generateFollowUps } from "@/lib/chat/followUps";
 import { getOrgLanguage } from "@/lib/chat/completion";
 import { recordLlmUsage } from "@/lib/llmUsage";
+import { logChatError } from "@/lib/chat/diagnostics";
 
 /**
  * docs/adr.md ADR-081 — client-initiated, fired after the main answer
@@ -42,12 +43,12 @@ export async function POST(request: NextRequest) {
         completion_tokens: usage.outputTokens,
       });
     } catch (error) {
-      console.error("[llm/chat/follow-ups] failed to record llm usage", error);
+      logChatError("followup_usage", error);
     }
 
     return NextResponse.json({ suggestions });
   } catch (error) {
-    console.error("[llm/chat/follow-ups] failed to generate follow-up suggestions", error);
+    logChatError("followups", error);
     return NextResponse.json({ message: "Could not generate follow-up suggestions." }, { status: 502 });
   }
 }

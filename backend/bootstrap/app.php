@@ -23,6 +23,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // carrying the Sanctum cookie are treated as stateful, not bearer-token.
         $middleware->statefulApi();
 
+        // ADR-092: the completion acknowledgement must retain the exact streamed
+        // answer. Keep normal trimming for legacy updates and every other route.
+        $middleware->trimStrings(except: [
+            fn (Request $request) => \App\Support\ChatCompletionRequest::isVersionedCompletion($request),
+        ]);
+
         // ADR-001: API-only app, no web `login` route exists. Without this,
         // an unauthenticated request that doesn't send `Accept:
         // application/json` (a plain browser navigation or curl, not this

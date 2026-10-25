@@ -299,6 +299,7 @@ export default function KnowledgeAssistantChat() {
                         token-by-token and needs to render incomplete markdown
                         without flicker mid-stream. */}
                     <Streamdown mode={message.status === "streaming" ? "streaming" : "static"}>{message.content}</Streamdown>
+                    {message.warning && <p role="alert" className="mt-2 text-xs text-error-500 dark:text-error-400">{message.warning}</p>}
                     {/* docs/adr.md ADR-087 #1 — Citations / web search sources */}
                     {message.status === "done" && message.webSearchSources && message.webSearchSources.length > 0 && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-gray-200/60 pt-2 text-xs text-gray-500 dark:border-obsidian-outline-variant/60">
@@ -331,7 +332,7 @@ export default function KnowledgeAssistantChat() {
                       <CopyIcon className="h-3.5 w-3.5" />
                       {copiedId === message.id ? "Copied" : "Copy"}
                     </button>
-                    {message.dbId && (
+                    {message.dbId && !message.warning && (
                       <MessageFeedbackControls message={message} onFeedback={(type, reason) => giveFeedback(message.id, type, reason)} />
                     )}
                   </div>

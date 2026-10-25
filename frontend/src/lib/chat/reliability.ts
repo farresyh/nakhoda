@@ -15,7 +15,12 @@
  */
 export async function retryWithJitter<T>(
   fn: () => Promise<T>,
-  { attempts = 6, baseDelayMs = 1000 }: { attempts?: number; baseDelayMs?: number } = {}
+  { attempts = 6, baseDelayMs = 1000, shouldRetry = () => true }: {
+    attempts?: number;
+    baseDelayMs?: number;
+    /** A permanent rejection (e.g. 409 conflict) must not pay the full backoff. */
+    shouldRetry?: (error: unknown) => boolean;
+  } = {}
 ): Promise<T> {
   let lastError: unknown;
 
@@ -24,7 +29,7 @@ export async function retryWithJitter<T>(
       return await fn();
     } catch (error) {
       lastError = error;
-      if (attempt === attempts - 1) break;
+      if (attempt === attempts - 1 || !shouldRetry(error)) break;
       const jitter = 0.85 + Math.random() * 0.3;
       const delayMs = baseDelayMs * 2 ** attempt * jitter;
       await new Promise((resolve) => setTimeout(resolve, delayMs));

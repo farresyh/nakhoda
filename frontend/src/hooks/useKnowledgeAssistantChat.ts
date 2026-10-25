@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { DisambiguationOption, sendChatMessage, UsageStatus } from "@/lib/chat/client";
+import { ChatStreamError, DisambiguationOption, sendChatMessage, UsageStatus } from "@/lib/chat/client";
 import { insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
 import { getConversation, submitMessageFeedback } from "@/lib/api";
 
@@ -14,6 +14,7 @@ export type ChatMessage = {
   feedback: "helpful" | "not_helpful" | "incorrect" | null;
   // docs/adr.md ADR-080 #2 — only meaningful for role='assistant'.
   responseStatus: string | null;
+  warning?: string;
   disambiguationOptions: DisambiguationOption[] | null;
   // docs/adr.md ADR-087 #1 — citations for web search response.
   webSearchSources: { title: string; url: string }[] | null;
@@ -57,6 +58,8 @@ export function useKnowledgeAssistantChat() {
           status: "done" as const,
           feedback: m.feedback?.feedback_type ?? null,
           responseStatus: m.response_status,
+          warning: m.response_status === "sync_failed" || m.response_status === "in_progress"
+            ? "Reply completion was not confirmed. Review before trying again." : undefined,
           disambiguationOptions: m.disambiguation_options,
           webSearchSources: m.web_search_sources ?? null,
         }))
@@ -109,7 +112,12 @@ export function useKnowledgeAssistantChat() {
                   ...m,
                   status: "done",
                   dbId: result.assistantMessageId,
-                  responseStatus: result.type === "instant" ? result.responseStatus : "answered",
+                  responseStatus: result.responseStatus,
+                  warning: result.type === "stream" && result.responseStatus === "sync_failed"
+                    ? result.failureCode === "persistence_failed"
+                      ? "The reply could not be confirmed as saved. Review before trying again."
+                      : "This reply is incomplete. Do not rely on it as a completed answer."
+                    : undefined,
                   disambiguationOptions: result.type === "instant" ? result.disambiguationOptions : null,
                   webSearchSources: result.type === "instant" ? result.webSearchSources ?? null : null,
                 }
@@ -119,8 +127,15 @@ export function useKnowledgeAssistantChat() {
       } catch (err) {
         const message = err instanceof Error ? err.message : "Something went wrong.";
         setError(message);
+        if (err instanceof ChatStreamError && err.context) {
+          setConversationId(err.context.conversationId);
+          setUsageStatus(err.context.usageStatus);
+        }
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMessageId ? { ...m, content: "Sorry, something went wrong. Please try again.", status: "done" } : m))
+          prev.map((m) => (m.id === assistantMessageId ? {
+            ...m, content: m.content || "The reply could not be completed.", status: "done", responseStatus: "sync_failed",
+            warning: "This reply is incomplete. Review before trying again.",
+          } : m))
         );
       } finally {
         setIsSending(false);

@@ -171,6 +171,9 @@ jobs:
       - name: Recording orchestration regression tests
         run: npm run test:recordings
 
+      - name: Chat reliability regression tests
+        run: npm run test:chat
+
       - name: Lint
         run: npm run lint
 

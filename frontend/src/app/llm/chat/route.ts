@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logChatError } from "@/lib/chat/diagnostics";
 import { ChatError, handleChatMessage } from "@/lib/chat/completion";
+import { createChatRequestBudget, withChatSignal } from "@/lib/chat/requestBudget";
+
+export const maxDuration = 300;
 
 /**
  * Phase 4 Knowledge Assistant chat turn (docs/prd.md §8.3). Same /llm/*
@@ -11,13 +15,17 @@ import { ChatError, handleChatMessage } from "@/lib/chat/completion";
  * see src/lib/chat/completion.ts for the full branching logic.
  */
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => null);
-
-  if (typeof body?.message !== "string") {
-    return NextResponse.json({ message: "message is required." }, { status: 422 });
+  if (request.headers.get("X-Chat-Protocol") !== "1") {
+    return NextResponse.json({ message: "Chat was updated. Refresh this page before trying again." }, { status: 409 });
   }
-
+  const budget = createChatRequestBudget(request.signal);
   try {
+    const body = await withChatSignal(budget.signal, () => request.json().catch(() => null));
+
+    if (typeof body?.message !== "string") {
+      return NextResponse.json({ message: "message is required." }, { status: 422 });
+    }
+
     return await handleChatMessage(request, {
       conversationId: typeof body.conversationId === "number" ? body.conversationId : null,
       message: body.message,
@@ -27,12 +35,12 @@ export async function POST(request: NextRequest) {
       disambiguationMessageId: typeof body.disambiguationMessageId === "number" ? body.disambiguationMessageId : undefined,
       // docs/adr.md ADR-087 #1 — present when the agent opted into web search.
       webSearch: body.webSearch && typeof body.webSearch === "object" ? body.webSearch : undefined,
-    });
+    }, budget);
   } catch (error) {
     if (error instanceof ChatError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }
-    console.error("[llm/chat] unexpected error", error);
+    logChatError("request", error);
     return NextResponse.json({ message: "The Knowledge Assistant hit an unexpected error. Please try again." }, { status: 502 });
   }
 }
