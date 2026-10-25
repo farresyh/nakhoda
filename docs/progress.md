@@ -2,6 +2,16 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-25 — chat is live at `03e3775`; the PostgreSQL completion/replay suite is merged and now runs on every PR. Next work is the ADR-093 source-visibility edge.**
+
+- **PR #77 merged** (squash, exact-head guard on `b3c4598`) → main `03e3775f13ead5c0517b0aea24a60c89b93baf20`. It adds `backend/tests/Integration/Chat/`, `tests/Support/chat-guard.php`, `phpunit.chat.xml`, an `exclude` in `phpunit.recordings.xml`, the CI job `chat-integration`, and the docs checkpoint that had been sitting locally on the previous branch.
+- **New coverage:** exact answer bytes through the trimming middleware and a PostgreSQL `text` column; the PDO-bound `similarity_score` on `float8`; a replay proven to perform **no UPDATE** via the row's `xmin`; a changed payload rejected with 409; a Unicode-blank answer rejected without persisting content or sources. Guard: dedicated `nakhoda_chat_test` database, blank provider overrides, empty `.env`, no cached config, runtime `current_database()` check.
+- **RED/GREEN proof:** two mutation probes — making the REPLAY edge re-apply the payload (xmin changed: 2242→2243, 2247→2248) and removing the scoped `trimStrings` skip (exact-bytes assertion failed) — both reverted, suite green again at 7 tests / 43 assertions.
+- **CI:** the `chat-integration` job passed on the PR (39 s) and again on the main push ([run 40174253655](https://github.com/farresyh/nakhoda/actions/runs/40174253655)). Branch protection does not yet *require* it — that is an owner setting.
+- **Deployment of `03e3775`:** Forge release `81134307` (previous `81133507` remains the rollback target), 4 workers on the current release, migrations 95 and `failed_jobs` 44 unchanged; `MessageWriter.php` hash unchanged (`ac9c8d33…`) because only tests, CI and docs changed. Vercel production `dpl_E7zmEsP5XBAKSuMZprgofxrt2UNm` READY at the same SHA.
+- **Next: ADR-093 follow-up (b), the source-visibility edge.** `MessageWriter::assertVisibleSources` accepts any `knowledge_versions` row owned by the org or by a sharing-group sibling, while retrieval only exposes a sibling's content when the item is `published`. That lets an agent cite a sibling's draft and makes the check a within-group existence oracle. The decision to lock: source visibility mirrors retrieval visibility. No code started.
+- **Local state:** main fast-forwarded to `03e3775`; this checkpoint is on `docs/chat-integration-merged`, local only — no push, no redeploy.
+
 ## Status: **2026-10-25 — both chat releases are live: ADR-092 at `439ffb5` and ADR-093 at `2e4b52a`. Chat is fully on the new streaming contract and the single authoritative writer; phase 2 stays deferred.**
 
 ### ADR-093 release (PR #76, this checkpoint)

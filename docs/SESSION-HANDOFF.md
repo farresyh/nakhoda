@@ -1,8 +1,15 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 (UTC+08)** — both chat releases are live: ADR-092 (PR #75) at `439ffb5` and ADR-093 (PR #76) at `2e4b52a`. Nothing is in flight; the next work is the two hygiene pillars.
+Updated: **2026-10-25 (UTC+08)** — chat is live at `03e3775` and the PostgreSQL completion/replay suite is merged. Nothing in flight; the next decision is the ADR-093 source-visibility edge.
 
-## Current handoff — chat stack released; pick up the hygiene pillars
+## Current handoff — lock the source-visibility decision, then implement it
+
+- **State:** `main` = `03e3775`, backend release `81134307` (rollback `81133507`), Vercel production `dpl_E7zmEsP5XBAKSuMZprgofxrt2UNm`. The new `chat-integration` CI job runs on every PR and push, but branch protection does not yet require it.
+- **Next decision (not yet locked):** `MessageWriter::assertVisibleSources` accepts any version owned by the org or by a sharing-group sibling, while retrieval exposes a sibling's content only when the knowledge item is `published`. Proposed rule: source visibility mirrors retrieval visibility — own org any version (an archived-in-flight version must still be citable), sibling org only when the item is published. Error message stays the single indistinguishable one, so the check cannot become an existence oracle.
+- **After that:** chat outcome metrics/SLO (stage-level allowlisted codes, no customer text), then ADR-093 phase 2 (reject legacy non-versioned `answered`), then backup/restore and OCR.
+- **Boundaries:** merge/release, paid provider calls, legacy replay, restore and infrastructure changes each need explicit scope. Docs checkpoints stay local (`docs/chat-integration-merged`) until a PR carries them.
+
+## Previous handoff — chat stack released; pick up the hygiene pillars
 
 - **State:** `main` = `2e4b52a`, backend release `81133507` (rollback target `81132863`), Vercel production `dpl_2V5XySSCB5XS8xGX5LqfCR5EVFLK`. Both releases are verified as deployed, healthy, gated and schema-identical; neither was verified by an authenticated conversational turn (no paid provider call was made).
 - **Identity discipline that worked:** prove a deploy by content hash, not by release id or commit label — every touched file's deployed sha256 was compared with the git blob at the merge SHA (see progress for the exact hashes).
