@@ -230,6 +230,9 @@ final class ChatTurnMetricsReport implements ChatTurnSummarizer
             'by_status' => $accumulator['by_status'],
             'cohort' => $accumulator['cohort'],
             'cohort_answered' => $accumulator['cohort_answered'],
+            // Printed beside slow_share, which counts a failure as slow: without
+            // it 0.17 reads as "turns are slow" when it was entirely failures.
+            'failed_turns' => $accumulator['failed'],
             'answered_rate' => $accumulator['cohort'] === 0
                 ? null
                 : $accumulator['cohort_answered'] / $accumulator['cohort'],

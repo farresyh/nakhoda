@@ -50,8 +50,8 @@ class KnowledgeChunkingServiceTest extends TestCase
 
     public function test_long_approved_content_is_split_with_overlap(): void
     {
-        // 5,000 chars, well past the 2,000-char target — expect multiple
-        // chunks, each overlapping the previous by ~200 chars.
+        // 5,000 chars, well past the ADR-096 600-char target — expect multiple
+        // chunks, each overlapping the previous by the configured overlap.
         $content = str_repeat('word ', 1000); // 5,000 chars
         $version = KnowledgeVersion::factory()->create([
             'organization_id' => Organization::factory()->create()->id,
@@ -68,7 +68,7 @@ class KnowledgeChunkingServiceTest extends TestCase
         $this->assertSame(range(0, $chunks->count() - 1), $chunks->pluck('chunk_index')->toArray());
 
         // The tail of chunk 0 should reappear at the head of chunk 1 — the overlap.
-        $overlapFromChunkZero = mb_substr($chunks[0]->content, -100);
+        $overlapFromChunkZero = mb_substr($chunks[0]->content, -KnowledgeChunkingService::CHUNK_OVERLAP_CHARS);
         $this->assertStringContainsString($overlapFromChunkZero, $chunks[1]->content);
     }
 
@@ -77,7 +77,7 @@ class KnowledgeChunkingServiceTest extends TestCase
         $version = KnowledgeVersion::factory()->create([
             'organization_id' => Organization::factory()->create()->id,
             'approved_content' => 'Short.',
-            'question_variations' => str_repeat('How much is the premium? ', 200), // way over 2,000 chars
+            'question_variations' => str_repeat('How much is the premium? ', 200), // way over the target
             'customer_response_example' => str_repeat('The premium is calculated based on... ', 200),
         ]);
 

@@ -208,7 +208,7 @@ class ChatTurnMetricsReportTest extends TestCase
             'buckets' => [],
             'totals' => [
                 'created' => 1, 'terminal' => 1, 'leftover' => 0, 'by_status' => ['mystery' => 1],
-                'cohort' => 0, 'cohort_answered' => 0, 'answered_rate' => null,
+                'cohort' => 0, 'cohort_answered' => 0, 'failed_turns' => 1, 'answered_rate' => null,
                 'duration' => ['sample' => 0, 'median_ms' => null, 'max_ms' => null, 'slow_share' => null],
             ],
             'unknown_statuses' => ['mystery'],
@@ -301,5 +301,22 @@ class ChatTurnMetricsReportTest extends TestCase
         $this->assertSame(1, $exit);
         $this->assertStringContainsString('--to must be a date', $output);
         $this->assertStringNotContainsString('InvalidFormatException', $output);
+    }
+
+    /**
+     * ADR-095 decision 3 — `slow_share` combines "slow" with "failed", so the
+     * failure count has to be printed beside it. Without it a reader sees 0.17
+     * and concludes turns are slow, when in production that number was entirely
+     * failures and no answered turn had exceeded the threshold at all.
+     */
+    public function test_the_line_reports_the_failure_count_that_slow_share_includes(): void
+    {
+        $this->turnWith(5, 'answered');
+        $this->turnWith(5, 'sync_failed');
+
+        $output = $this->report(['--days' => 7]);
+
+        $this->assertStringContainsString('failed_turns=1', $output);
+        $this->assertStringContainsString('slow_share=0.50', $output);
     }
 }

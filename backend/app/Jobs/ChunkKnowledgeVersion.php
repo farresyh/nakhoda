@@ -31,6 +31,16 @@ class ChunkKnowledgeVersion implements ShouldQueue
 
     public array $backoff = [10, 30, 60];
 
+    /**
+     * ADR-096 — a publish now produces ~3x the chunks it used to (600-char
+     * target instead of 2,000), so the job makes three times the provider calls.
+     * Without an explicit timeout it can be released by retry_after and run
+     * twice concurrently; the unique (version, field, index) index would then
+     * reject the second insert rather than duplicate rows, but the wasted work
+     * is avoidable.
+     */
+    public int $timeout = 120;
+
     public function __construct(private readonly KnowledgeVersion $knowledgeVersion) {}
 
     public function handle(KnowledgeChunkingService $chunkingService): void
@@ -46,6 +56,8 @@ class ChunkKnowledgeVersion implements ShouldQueue
             return;
         }
 
-        $chunkingService->chunkAndEmbed($version);
+        // ADR-096 decision 3 — the same atomic, servability-gated write path the
+        // operator rebuild uses, so publish and rebuild cannot disagree.
+        $chunkingService->rebuildIfServing($version);
     }
 }
