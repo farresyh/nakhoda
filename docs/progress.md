@@ -2,6 +2,17 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Baseline captured — ADR-095 S0 first production read (2026-10-25, owner-run)
+
+- **Command:** `php artisan chat:report-turns --days=30 --bucket=week` on the server. Read-only; nothing written. Raw output and the arithmetic re-check: `C:\Users\User\.config\nakhoda\audits\2026-10-25-adr095-s0\production-baseline.md`.
+- **Volume:** 131 assistant turns in 30 days = **4.4 turns/day** platform-wide.
+- **Outcome mix (retrieval cohort 129):** answered **60 (46%)**, disambiguation **45 (34% of all turns)**, sync_failed **22 (17%)**, web_search_answered 2; pre-retrieval gatekeeper_match 2. `leftover=0` in every bucket, so no write-ahead row survived the sweep.
+- **The report earned its keep immediately:** failures are not uniform — **0** in the first three weeks, then **9/14 (64%)** in the week of 2026-10-12 and **13/49 (27%)** in the week of 2026-10-19. Median answered turn 8 s, max 16 s, stable.
+- **`slow_share` is failure-driven, not lateness:** no answered turn exceeded 20 s, so the 0.17 total (0.64 in the worst week) is entirely `sync_failed`. Reading it as response latency would be wrong — the next slice should print `failed=` explicitly on the line to stop that misreading.
+- **Caveat that governs comparison:** the whole window predates the ADR-092 release (2026-10-25 06:54Z), when error/partial streams could still persist as `answered`; the pre-fix failure rate is therefore a floor and some of the 60 `answered` may be silent failures. A like-for-like baseline needs a re-run after roughly a week on the new code.
+- **Not attributable yet:** `sync_failed` does not distinguish generation from persistence, and the read-only triage of 2026-10-25 found 16 Laravel HTTP-429 blocks in `OpenAiEmbeddingService`/`RetrievalController` dated 19-20 October — consistent with the later spike, but log retention does not reach the 2026-10-12 week and no turn-level attribution exists. `disambiguation` at 34% is a re-ranker sufficiency signal the report cannot explain on its own.
+- **Effect on the plan:** per-turn storage volume is trivially small (~130 rows/month), so S3 is affordable, but its justification is stage attribution for failures, not scale. Recommended order: a bounded read-only investigation of the 22 failures and 45 disambiguations (existing `re_ranker_logs` + `messages`), then S1, then S2/S3.
+
 ## Status: **2026-10-25 (night) — PR #80 is live at `e4c4682` (Forge release `81143953`): chat outcome counts are now readable from `messages`, no new writes.**
 
 - **Merge:** PR #80, exact-head guard on `5537725`, squash-merged 12:03:0xZ -> main `e4c46820201a3b53dadccd24484841b3ffdd9609`. All four required checks were green on that head (branch protection enforces them).
