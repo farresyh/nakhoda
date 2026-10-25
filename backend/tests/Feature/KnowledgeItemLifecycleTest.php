@@ -53,6 +53,30 @@ class KnowledgeItemLifecycleTest extends TestCase
         return $item->refresh();
     }
 
+    public function test_first_publication_is_stamped_once_and_survives_unpublish(): void
+    {
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->assertNull($item->published_at, 'a draft item has never been shared');
+
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+        $firstPublishedAt = $item->fresh()->published_at;
+        $this->assertNotNull($firstPublishedAt, 'publishing must stamp the first publication');
+
+        // ADR-094 — unpublish returns status to draft but must not erase the fact
+        // that this item has been public; source visibility depends on it.
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/unpublish")->assertOk();
+        $unpublished = $item->fresh();
+        $this->assertSame('draft', $unpublished->status);
+        $this->assertSame($firstPublishedAt->toIso8601String(), $unpublished->published_at->toIso8601String());
+
+        // A later re-publish keeps the original first-publication timestamp.
+        $this->travel(2)->hours();
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+        $this->assertSame($firstPublishedAt->toIso8601String(), $item->fresh()->published_at->toIso8601String());
+    }
+
     public function test_publishing_a_draft_item_promotes_its_one_version(): void
     {
         $organization = Organization::factory()->create();
