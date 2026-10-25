@@ -8,7 +8,6 @@ use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Models\Organization;
 use App\Models\Product;
-use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -98,7 +97,10 @@ class RetrievalTest extends TestCase
             ->postJson('/api/retrieve', ['query' => 'How does claims processing work?'])
             ->assertOk();
 
-        $response->assertJson(['gatekeeper_match' => false, 'chunks' => []]);
+        // assertJson() is subset matching — 'chunks' => [] would match any
+        // response, so emptiness needs its own count assertion.
+        $response->assertJsonPath('gatekeeper_match', false);
+        $response->assertJsonCount(0, 'chunks');
     }
 
     public function test_a_near_matching_question_variation_short_circuits_to_the_gatekeeper_response(): void
@@ -147,7 +149,7 @@ class RetrievalTest extends TestCase
             ->postJson('/api/retrieve', ['query' => 'Anything at all'])
             ->assertOk();
 
-        $response->assertJson(['chunks' => []]);
+        $response->assertJsonCount(0, 'chunks');
     }
 
     public function test_chunks_are_returned_with_expected_shape(): void
@@ -229,4 +231,96 @@ class RetrievalTest extends TestCase
         $this->assertFalse($contents->contains('Category B fact'));
     }
 
+    /**
+     * ADR-023 #5 — a chunk exists only while its version is published AND
+     * current. Retrieval used to infer that invariant from chunk presence; it
+     * has to assert it, because chunk creation is a queued job with no
+     * publish-state guard while chunk deletion is an immediate controller
+     * action, so a publish→unpublish race leaves rows behind.
+     */
+    public function test_chunks_of_an_item_that_is_no_longer_published_are_not_retrievable(): void
+    {
+        $organization = Organization::factory()->create();
+        $item = $this->publishedItemWithChunk(
+            $organization,
+            versionOverrides: ['question_variations' => null, 'customer_response_example' => null],
+            chunkOverrides: ['content' => 'Unpublished leftover fact'],
+        );
+        // The race: the status moved back, the chunk rows outlived it.
+        $item->update(['status' => 'draft']);
+
+        $response = $this->actingAs($this->agent($organization))
+            ->postJson('/api/retrieve', ['query' => 'leftover fact'])
+            ->assertOk();
+
+        $response->assertJsonCount(0, 'chunks');
+    }
+
+    public function test_chunks_of_a_superseded_version_are_not_retrievable(): void
+    {
+        $organization = Organization::factory()->create();
+        $item = $this->publishedItemWithChunk(
+            $organization,
+            versionOverrides: ['question_variations' => null, 'customer_response_example' => null],
+            chunkOverrides: ['content' => 'Superseded version fact'],
+        );
+
+        $leader = User::factory()->create(['organization_id' => $organization->id, 'role' => 'leader', 'status' => 'active']);
+        $newerVersion = KnowledgeVersion::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_item_id' => $item->id,
+            'created_by' => $leader->id,
+            'version_number' => 2,
+            'question_variations' => null,
+            'customer_response_example' => null,
+        ]);
+        // current_version_id moved on, but the old version's chunks have not
+        // been swept yet — the shape the publish path briefly has.
+        $item->update(['current_version_id' => $newerVersion->id]);
+
+        $response = $this->actingAs($this->agent($organization))
+            ->postJson('/api/retrieve', ['query' => 'superseded fact'])
+            ->assertOk();
+
+        $response->assertJsonCount(0, 'chunks');
+    }
+
+    public function test_chunks_of_a_soft_deleted_item_are_not_retrievable(): void
+    {
+        $organization = Organization::factory()->create();
+        $item = $this->publishedItemWithChunk(
+            $organization,
+            versionOverrides: ['question_variations' => null, 'customer_response_example' => null],
+            chunkOverrides: ['content' => 'Deleted item fact'],
+        );
+        $item->delete();
+
+        $response = $this->actingAs($this->agent($organization))
+            ->postJson('/api/retrieve', ['query' => 'deleted fact'])
+            ->assertOk();
+
+        $response->assertJsonCount(0, 'chunks');
+    }
+
+    /**
+     * Gatekeeper parity: it already filters status and current version, but
+     * not a soft-deleted item — which would serve a canned customer response
+     * from retired content without even an embedding call.
+     */
+    public function test_gatekeeper_does_not_match_a_query_variation_of_a_soft_deleted_item(): void
+    {
+        $organization = Organization::factory()->create();
+        $item = $this->publishedItemWithChunk($organization, versionOverrides: [
+            'question_variations' => 'How long does a claim take?',
+            'customer_response_example' => 'Claims are usually settled within 14 working days.',
+        ]);
+        $item->delete();
+
+        $response = $this->actingAs($this->agent($organization))
+            ->postJson('/api/retrieve', ['query' => 'How long does a claim take?'])
+            ->assertOk();
+
+        $response->assertJsonPath('gatekeeper_match', false);
+        $response->assertJsonCount(0, 'chunks');
+    }
 }
