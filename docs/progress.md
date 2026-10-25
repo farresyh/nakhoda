@@ -26,6 +26,17 @@ Read this first in a new session, then `prd.md` (what to build) and `adr.md` (wh
 - **Next decision (not yet taken): ADR-096 chunk granularity** — target roughly 600 characters per chunk with a small overlap instead of 2,000, re-chunking a regenerable index (~223 → ~600–700 chunks, a fraction of a cent in embeddings at 1,536 dimensions), measured before/after with `chat:report-turns`. The second lever, deliberately deferred, is the re-ranker prompt; changing both at once would make the result unattributable. Separately, the **157 open gap rows** are the owner-side content action, and because the library is shared one organisation's content serves all fifteen.
 
 
+## Status: **2026-10-25 (night) — the two-arm replay kills the chunk-size hypothesis: 600 vs 2,000 is 0.0 points**
+
+- **Design:** both arms judged by the same model in one run (deepseek-chat, temperature 0, JSON mode), 167 distinct logged questions, 334 calls, 0 errors. The 2,000 arm is the old chunk set rebuilt in memory from the same `approved_content`; it produced **223 chunk texts, exactly the 223 chunks the live index held before the rebuild**, so it is the old index rather than an approximation.
+- **Result:** `rate_2000 0.6467`, `rate_600 0.6467`, **delta 0.0 points**, 12 flips up and 12 down. The 2,000 arm reproduces 71.9% of the verdicts production recorded weeks ago, under a model that has since moved from `deepseek-chat` to `deepseek-flash`.
+- **Interpretation:** chunk granularity between 600 and 2,000 characters has no effect on whether the re-ranker calls a retrieved set sufficient. The flips are a trade, not a gain — single-passage questions gain (`contoh skrip jualan Life First`, tax-relief categories), comparison and section-spanning questions lose (`mana lebih penting dulu`, `terangkan lanjut pasal 7 Door Opener`).
+- **Two instruments now agree** that granularity is not the bottleneck: similarity moved +0.005 across an eight-times larger search space, and the verdict rate moved by zero.
+- **Keeping 600** because it is neutral on the decision that gates an answer, and it cuts the context handed to the answer model from roughly 10,000 to 3,000 characters per turn. No quality claim is made beyond that.
+- **The real defect is now clear:** the re-ranker says insufficient 35% of the time regardless of how the knowledge is cut, while 34% of turns end in disambiguation and 79% of those are re-asked within fifteen minutes.
+- **Follow-ups recorded, not done:** `question_variations` still carries one 2,697-character chunk; `frontend/src/lib/ai/provider.ts` pins the literal `deepseek-chat`, an alias upstream now serves as a different model; one duplicate chunk-text pair exists.
+- **Gates unchanged:** 1,149 tests / 4,605 assertions, four required CI checks green.
+
 ## Status: **2026-10-25 (late) — ADR-096 shipped and rebuilt in production; the similarity replay says granularity is not the bottleneck**
 
 - **Released:** PR #81 squash-merged to `main` = `015ccc7`; the additive unique-index migration ran in production as **batch 14, Ran** (which also proves no duplicate `(version, field, index)` rows existed).

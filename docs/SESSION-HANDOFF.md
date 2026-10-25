@@ -1,10 +1,19 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 late (UTC+08)** — ADR-096 is live: `main` = `015ccc7`, chunks rebuilt 223 → 510 at 600/80. The similarity replay is flat (+0.005) and comparison questions regressed; the re-ranker sufficient-rate replay is the next and decisive step. Decide the rung from that, not from cosine.
+Updated: **2026-10-25 night (UTC+08)** — ADR-096 is live (`main` = `015ccc7`, 510 chunks at 600/80). The two-arm replay is in: 600 vs 2,000 on the same model = **0.0 points**, 12 flips each way. Chunk size is closed as a lever; the disambiguation→re-ask loop is the next defect.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — 600/80 is live; the decisive measurement is the re-ranker verdict
+## Current handoff — chunk size is closed; fix the disambiguation→re-ask loop next
+
+- **State:** `main` = `015ccc7`, `015ccc7`'s rebuild stands (510 chunks / 44 versions at 600/80), migration batch 14 ran, unique chunk index in place.
+- **Settled:** two arms, one model, 167 paired questions — `rate_2000 0.6467` vs `rate_600 0.6467`, delta **0.0**, 12 up / 12 down. Similarity replay: +0.005 across an eight-times larger search space. Both instruments say granularity is not the bottleneck.
+- **Why 600 stays:** it is neutral on the sufficient verdict and cuts the answer-model context from ~10,000 to ~3,000 characters per turn. That is an efficiency claim, not a quality claim.
+- **Next defect:** the re-ranker judges insufficient 35% of the time regardless of chunking, and 34% of turns end in disambiguation with 79% re-asked within fifteen minutes. Start from the prompt's exclude-when-unsure instruction, the absence of a "the library does not cover this" path, and the disambiguation options themselves.
+- **Do not** run the 800 rung: it sits between two arms that measured identically.
+- **Small follow-ups, unscheduled:** `question_variations` carries a 2,697-character chunk; `provider.ts` pins `deepseek-chat`, which upstream now serves as `deepseek-flash`.
+
+## Previous handoff — 600/80 is live; the decisive measurement is the re-ranker verdict
 
 - **State:** `main` = `015ccc7` (PR #81), migration batch 14 ran, production index = 510 chunks / 44 versions at 600/80, rebuilt with `applied=44 skipped=0`.
 - **Measured:** paired similarity replay over 165 logged questions — `0.5407 → 0.5476`, median delta **+0.0051**, improved 93 / declined 44; top-5 collapse in 4.8% of questions.
