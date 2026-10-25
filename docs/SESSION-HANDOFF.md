@@ -1,10 +1,18 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 late (UTC+08)** — PR #80 (ADR-095 S0) is released at `e4c4682` / Forge `81143953`. ADR-096 is accepted and built locally on `feat/knowledge-rechunk-600`: chunk policy 600/80, atomic swap, unique chunk-identity index, `knowledge:rechunk` (dry-run default). Nothing rechunked in production yet.
+Updated: **2026-10-25 late (UTC+08)** — ADR-096 is live: `main` = `015ccc7`, chunks rebuilt 223 → 510 at 600/80. The similarity replay is flat (+0.005) and comparison questions regressed; the re-ranker sufficient-rate replay is the next and decisive step. Decide the rung from that, not from cosine.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — ADR-096 built locally; publish, then rebuild with approval
+## Current handoff — 600/80 is live; the decisive measurement is the re-ranker verdict
+
+- **State:** `main` = `015ccc7` (PR #81), migration batch 14 ran, production index = 510 chunks / 44 versions at 600/80, rebuilt with `applied=44 skipped=0`.
+- **Measured:** paired similarity replay over 165 logged questions — `0.5407 → 0.5476`, median delta **+0.0051**, improved 93 / declined 44; top-5 collapse in 4.8% of questions.
+- **Interpretation:** a flat cosine across an eight-times larger search space means chunk size is not the constraint. Comparison questions (`beza dua benda`, `apa beza wasiat dan hibbah`) lost 0.07–0.15 and were previously sufficient, because a comparison needs both halves in one unit.
+- **Next, decisive:** replay the same 165 questions through the real re-ranker and compare the sufficient-rate to the recorded flags. Pre-registered rule: ≥15 points up → keep 600; flat or down → revert to 800 and re-measure once; still flat → stop touching granularity, fix the disambiguation→re-ask loop.
+- **Do not:** tune chunk size again without that number, and do not treat cosine as the outcome metric.
+
+## Previous handoff — ADR-096 built locally; publish, then rebuild with approval
 
 - **State:** `main` = `e4c46820201a3b53dadccd24484841b3ffdd9609`, backend Forge release **81143953**, Vercel `dpl_4khxpV3HTsnNhi9ZEPoJmQMTwXZM`. Working branch `feat/knowledge-rechunk-600` (based on the `docs/pr80-released` checkpoint), not pushed.
 - **What changed:** knowledge chunk target 2,000 → **600 characters with 80 overlap**, one owner (public constants), one atomic write path used by both the publish job and the new `knowledge:rechunk` command, a unique `(version, field, index)` index, a policy-representability guard, a tail-window replacement rule, and `$timeout = 120` on the chunk job.
