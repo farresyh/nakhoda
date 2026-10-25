@@ -2987,7 +2987,7 @@ Retrieval does not work that way: `RetrievalController` only exposes a sibling's
 
 ## ADR-095: Chat turn outcome metrics — counts from the message table, durations from a bounded per-turn sample
 
-**Status:** Accepted (2026-10-25) — build in slices; nothing released yet. `docs/progress.md` owns the verification record.
+**Status:** Accepted and **released** (2026-10-25) — PR #80 merged at `e4c4682`, Forge release `81143953` (rollback `81139807`), four required checks green, no migration. The first production baseline from `chat:report-turns --days=30 --bucket=week` is recorded in `docs/progress.md`, which owns the verification record.
 
 ### Context
 
@@ -3029,7 +3029,7 @@ A first draft of this design — one client-emitted row carrying outcome, stage 
 
 ## ADR-096: Chunk granularity — 600-character units, one owner, atomic swap (supersedes ADR-023 #3/#4 numbers)
 
-**Status:** Accepted (2026-10-25) — built in slices; nothing released yet. `docs/progress.md` owns the verification record.
+**Status:** Accepted and **released** (2026-10-25) — PR #81 merged at `015ccc7`; the additive chunk-identity migration ran as batch 14; `knowledge:rechunk --apply` rebuilt 223 → 510 chunks across all 44 serving versions (verified: no `approved_content` chunk above 600 characters, no duplicate identity, unique index present). **Measured outcome:** the two-arm re-ranker replay — 167 paired questions, both arms judged by one model in one run — returned 0.6467 sufficient at 2,000 characters and 0.6467 at 600: **0.0 points**, with 12 flips each way. Decision 2's ladder therefore stops at 600. The 800 rung was **not** run, deliberately: it sits between two arms that measured identically, and the pre-registered "flat → try 800" rule assumed a weak recorded-versus-today comparison rather than two bracketing arms. This is a recorded deviation, not an oversight. Chunk size is now closed as a lever, and decision 1's 600 stands on efficiency grounds only (answer-model context ~10,000 → ~3,000 characters per turn), not on quality. ADR-023 #3/#4's numbers remain superseded by decision 8. `docs/progress.md` owns the verification record.
 
 ### Context
 

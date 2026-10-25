@@ -1,10 +1,54 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 night (UTC+08)** — ADR-096 is live (`main` = `015ccc7`, 510 chunks at 600/80). The two-arm replay is in: 600 vs 2,000 on the same model = **0.0 points**, 12 flips each way. Chunk size is closed as a lever; the disambiguation→re-ask loop is the next defect.
+Updated: **2026-10-25 night (UTC+08)** — ADR-096 is released (`main` = `015ccc7`, 510 chunks at 600/80) and its hypothesis is **closed**: 600 vs 2,000 measured **0.0 points** on the re-ranker verdict. The next session's work is the disambiguation→re-ask loop, and this file carries the evidence pack and the read-only first step.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — chunk size is closed; fix the disambiguation→re-ask loop next
+## Current handoff — chunk size is closed; next session classifies the disambiguation→re-ask loop
+
+### State
+
+- `main` = `015ccc7` (PR #81). Backend release built from it; the additive chunk-identity migration ran as **batch 14**. Production index: **510 chunks / 44 versions** at 600/80.
+- Rebuild verified after the fact: `approved_content` 423 chunks (min 204, **max 600**), over-target 0, duplicate identities 0, max 25 per version, unique index present.
+- Branch protection requires four checks: `Backend (Laravel)`, `Frontend (Next.js)`, `Recording concurrency (PostgreSQL + Redis)`, `Chat completion replay (PostgreSQL)`.
+- Tests: full backend **1,149 / 4,605**, Pint clean, all four checks green on the PR head and the merge commit.
+
+### Evidence pack (everything below is measured, not assumed)
+
+1. **Chunk size does not move the decision.** Two arms, one model, one run, 167 paired questions: `0.6467` sufficient at 2,000 characters, `0.6467` at 600 — **0.0 points**, 12 flips up and 12 down. The 2,000 arm was rebuilt in memory and produced exactly the 223 chunks the old index held.
+2. **Similarity barely moves either.** Best cosine `0.5407 → 0.5476` (+0.005 median), and that comparison is generous to the new index: it searched 510 chunks against the old side's five.
+3. **The verdict itself is the constraint.** The re-ranker calls a retrieved set *insufficient* **35%** of the time on 167 real questions, whatever the chunking.
+4. **Agents pay for it twice.** 34% of turns end in disambiguation, and **79%** of those are followed by a re-ask inside fifteen minutes. 30-day baseline: 131 turns, 60 answered, 45 disambiguation, 22 `sync_failed`.
+5. **The flips are structural, not noise.** Single-passage questions gain (`contoh skrip jualan Life First`, tax-relief categories); comparison and section-spanning questions lose (`hibah takaful dengan wasiat, mana lebih penting dulu`, `terangkan lanjut pasal 7 Door Opener` — the 600 window caught the heading, not the explanation under it).
+
+### Next session — step 1 is classification, not code
+
+Read 30–40 real disambiguation turns (question, the five chunks given, the verdict and its reasoning, the options shown, and the follow-up question). Sort each into exactly one bucket; the bucket decides the fix, and nothing is built before the sort is done:
+
+- **A. The library genuinely lacks the answer** → content work on the 157 open gap rows. Not code.
+- **B. The answer exists but the retrieved unit was incomplete** (heading without body, comparison split in two) → the boundary rules are the defect, and this is where 600 demonstrably hurt.
+- **C. The answer was retrieved and the model still said insufficient** → the prompt's *exclude when unsure* instruction or the judgement itself. The only bucket that justifies touching the re-ranker.
+- **D. Genuine ambiguity, several items plausible** → the disambiguation flow is working as designed; improve the options, not the retrieval.
+
+Only after the distribution is known: write one ADR for the single dominant bucket. Two changes at once would repeat the attribution mistake this session avoided.
+
+### Do not
+
+- Do not tune chunk size again, and do not run the 800 rung — it sits between two arms that measured identically.
+- Do not edit ADR-023's text. ADR-096 decision 8 supersedes #3/#4's numbers; that is the mechanism.
+- Do not treat cosine as the outcome metric; the verdict is the gate.
+
+### Open items, unscheduled
+
+- `question_variations` still carries one **2,697-character** chunk (fields other than `approved_content` were a stated non-goal).
+- `frontend/src/lib/ai/provider.ts` pins the literal `deepseek-chat`; upstream now serves that alias as **`deepseek-flash`**. Production works because the alias still resolves — pin an explicit model id before it stops.
+- One duplicate chunk-text pair exists (not a duplicate identity; the unique index holds).
+- 157 gap rows are an owner-side content action.
+
+### Instruments preserved
+
+The read-only replay tools that produced this evidence are in `tools/analysis/adr096/` with a README: corpus simulation, similarity replay, two-arm re-ranker replay. They read `.env` for keys, write nothing to any table, and self-test before spending a provider call — rerun them rather than rebuild them.
+
 
 - **State:** `main` = `015ccc7`, `015ccc7`'s rebuild stands (510 chunks / 44 versions at 600/80), migration batch 14 ran, unique chunk index in place.
 - **Settled:** two arms, one model, 167 paired questions — `rate_2000 0.6467` vs `rate_600 0.6467`, delta **0.0**, 12 up / 12 down. Similarity replay: +0.005 across an eight-times larger search space. Both instruments say granularity is not the bottleneck.
