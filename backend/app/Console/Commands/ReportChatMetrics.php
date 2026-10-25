@@ -88,7 +88,7 @@ class ReportChatMetrics extends Command
         }
 
         return sprintf(
-            '%s created=%d terminal=%d leftover=%d cohort=%d cohort_answered=%d answered_rate=%s dur_sample=%d median_ms=%s max_ms=%s slow_share=%s %s',
+            '%s created=%d terminal=%d leftover=%d cohort=%d cohort_answered=%d answered_rate=%s failed_turns=%d dur_sample=%d median_ms=%s max_ms=%s slow_share=%s %s',
             $key,
             $summary['created'],
             $summary['terminal'],
@@ -96,6 +96,7 @@ class ReportChatMetrics extends Command
             $summary['cohort'],
             $summary['cohort_answered'],
             $this->rate($summary['answered_rate']),
+            $summary['failed_turns'],
             $summary['duration']['sample'],
             $summary['duration']['median_ms'] ?? 'none',
             $summary['duration']['max_ms'] ?? 'none',
