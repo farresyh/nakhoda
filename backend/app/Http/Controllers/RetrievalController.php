@@ -7,6 +7,7 @@ use App\Models\KnowledgeVersion;
 use App\Models\Organization;
 use App\Models\Scopes\OrganizationScope;
 use App\Services\OpenAiEmbeddingService;
+use App\Support\RetrievableKnowledge;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -73,9 +74,13 @@ class RetrievalController extends Controller
 
         // docs/adr.md ADR-030 #7 — chat retrieval spans the whole
         // knowledge_sharing_group automatically, no scope-selector change.
-        // Chunks only ever exist for a published+current version (ADR-023
-        // #5, hard-deleted otherwise), so no extra status filter is needed
-        // here beyond widening which organization_ids are visible.
+        // The "a chunk only exists for a published+current version" invariant
+        // (ADR-023 #5) is asserted here through one shared predicate instead
+        // of being inferred from chunk-row presence: chunk deletion is an
+        // immediate controller action, chunk creation is a queued job, and a
+        // publish→unpublish race can leave rows behind. ADR-094 adds the
+        // soft-deleted item to the same predicate, so retrieval and citation
+        // visibility cannot disagree about content a sibling withdrew.
         $visibleOrganizationIds = [
             auth()->user()->organization_id,
             ...Organization::sharingGroupSiblingIds(auth()->user()->organization_id),
@@ -87,6 +92,8 @@ class RetrievalController extends Controller
             ->join('knowledge_versions', 'knowledge_versions.id', '=', 'knowledge_chunks.knowledge_version_id')
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
             ->whereIn('knowledge_chunks.organization_id', $visibleOrganizationIds);
+
+        RetrievableKnowledge::applyTo($chunksQuery);
 
         if ($scope === 'product') {
             $chunksQuery->where('knowledge_items.product_id', $data['product_id']);
@@ -169,14 +176,15 @@ class RetrievalController extends Controller
         ];
 
         if (DB::connection()->getDriverName() !== 'pgsql') {
-            return KnowledgeVersion::query()
+            $versionsQuery = KnowledgeVersion::query()
                 ->withoutGlobalScope(OrganizationScope::class)
                 ->select('knowledge_versions.*')
                 ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
                 ->whereIn('knowledge_versions.organization_id', $visibleOrganizationIds)
-                ->whereColumn('knowledge_items.current_version_id', 'knowledge_versions.id')
-                ->where('knowledge_items.status', 'published')
-                ->whereNotNull('knowledge_versions.question_variations')
+                ->whereNotNull('knowledge_versions.question_variations');
+            RetrievableKnowledge::applyTo($versionsQuery);
+
+            return $versionsQuery
                 ->get()
                 ->first(function (KnowledgeVersion $version) use ($query) {
                     foreach (preg_split('/\r?\n/', $version->question_variations) as $line) {
@@ -192,14 +200,15 @@ class RetrievalController extends Controller
 
         $perLineSimilarity = "(select max(similarity(line, ?)) from regexp_split_to_table(knowledge_versions.question_variations, E'\\n') as line)";
 
-        return KnowledgeVersion::query()
+        $versionsQuery = KnowledgeVersion::query()
             ->withoutGlobalScope(OrganizationScope::class)
             ->select('knowledge_versions.*')
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
             ->whereIn('knowledge_versions.organization_id', $visibleOrganizationIds)
-            ->whereColumn('knowledge_items.current_version_id', 'knowledge_versions.id')
-            ->where('knowledge_items.status', 'published')
-            ->whereNotNull('knowledge_versions.question_variations')
+            ->whereNotNull('knowledge_versions.question_variations');
+        RetrievableKnowledge::applyTo($versionsQuery);
+
+        return $versionsQuery
             ->whereRaw("{$perLineSimilarity} > ?", [$query, self::GATEKEEPER_MATCH_THRESHOLD])
             ->orderByRaw("{$perLineSimilarity} desc", [$query])
             ->first();

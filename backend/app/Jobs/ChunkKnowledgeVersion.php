@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\KnowledgeVersion;
 use App\Services\KnowledgeChunkingService;
+use App\Support\RetrievableKnowledge;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -34,6 +35,17 @@ class ChunkKnowledgeVersion implements ShouldQueue
 
     public function handle(KnowledgeChunkingService $chunkingService): void
     {
-        $chunkingService->chunkAndEmbed($this->knowledgeVersion);
+        // ADR-023 #5 — re-check at execution time, not dispatch time. The
+        // controller deletes a version's chunks the moment it stops being
+        // published+current, but this job may already be queued (or on one of
+        // its three retries), so writing here would recreate servable rows for
+        // content the assistant must no longer answer from.
+        $version = $this->knowledgeVersion->fresh();
+
+        if ($version === null || ! RetrievableKnowledge::servesVersion($version)) {
+            return;
+        }
+
+        $chunkingService->chunkAndEmbed($version);
     }
 }
