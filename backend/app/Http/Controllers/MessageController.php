@@ -7,6 +7,8 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\UnansweredQuestion;
 use App\Services\ChatMessageCompletion;
+use App\Services\MessageTransitions;
+use App\Services\MessageWriter;
 use App\Support\ChatCompletionRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -37,10 +39,13 @@ class MessageController extends Controller
         $data = $request->validate([
             'role' => ['required', Rule::in(['agent', 'assistant'])],
             'content' => ['nullable', 'string'],
-            'response_status' => ['nullable', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            // docs/adr.md ADR-093 decision 3 — the enum is still accepted here so
+            // the writer can reject an illegal birth with a validation response
+            // rather than silently dropping the field.
+            'response_status' => ['nullable', Rule::in(MessageTransitions::ALL_STATUSES)],
         ]);
 
-        $message = $conversation->messages()->create($data);
+        $message = app(MessageWriter::class)->create($conversation, $request->user(), $data);
 
         return response()->json([
             'message' => $message,
@@ -72,9 +77,19 @@ class MessageController extends Controller
         $answers = $conversation->messages()
             ->where('role', 'assistant')
             ->whereIn('response_status', ['answered', 'web_search_answered'])
+            // ADR-093 decision 7 — an answered row with no content is not an
+            // answer, so it must never re-enter conversation memory. The SQL
+            // predicate drops null/empty/ASCII-blank rows before the window is
+            // applied; the PHP pass below also drops invisible-only content
+            // (Str::trim understands the ADR-092 blank boundary).
+            ->whereNotNull('content')
+            ->whereRaw("TRIM(content) <> ''")
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit($limit)
-            ->get(['id', 'content']);
+            ->get(['id', 'content'])
+            ->reject(fn (Message $answer) => Str::trim((string) $answer->content) === '')
+            ->values();
 
         $pairs = $answers->reverse()->values()->map(function (Message $answer) use ($conversation) {
             $question = $conversation->messages()
@@ -98,11 +113,10 @@ class MessageController extends Controller
                 'completion_version' => ['required', 'integer:strict', Rule::in([1])],
                 'content' => ['present', 'required_if:response_status,answered', 'nullable', 'string', 'prohibited_if:response_status,sync_failed'],
                 'response_status' => ['required', Rule::in(['answered', 'sync_failed'])],
-                'sources' => ['present', 'array', Rule::when($request->input('response_status') === 'answered', ['min:1'], ['size:0'])],
-                'sources.*.knowledge_version_id' => ['required', 'integer', 'exists:knowledge_versions,id'],
-                'sources.*.chunk_source_field' => ['required', Rule::in(['approved_content', 'question_variations', 'customer_response_example'])],
-                'sources.*.chunk_index' => ['required', 'integer', 'min:0'],
-                'sources.*.similarity_score' => ['required', 'numeric', 'between:0,1'],
+                // docs/adr.md ADR-093 decision 4 — shape only. Existence and
+                // tenancy are answered inside MessageWriter::assertVisibleSources
+                // so a foreign id cannot be distinguished from a missing one.
+                'sources' => ['present', 'array', Rule::when($request->input('response_status') === 'answered', ['min:1'], ['size:0']), MessageWriter::sourceShapeRule()],
             ]);
 
             // Validate the old TrimStrings blank boundary without changing the
@@ -111,14 +125,14 @@ class MessageController extends Controller
                 throw ValidationException::withMessages(['content' => 'The content field must not be blank.']);
             }
 
-            $completed = app(ChatMessageCompletion::class)->complete($message, $data);
+            $completed = app(ChatMessageCompletion::class)->complete($message, $request->user(), $data);
 
             return response()->json(['message' => $completed, 'chat_completion_version' => 1]);
         }
 
         $data = $request->validate([
             'content' => ['nullable', 'string'],
-            'response_status' => ['required', Rule::in(['answered', 'gatekeeper_match', 'canned', 'blocked', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded', 'in_progress', 'sync_failed'])],
+            'response_status' => ['required', Rule::in(MessageTransitions::ALL_STATUSES)],
             // docs/adr.md ADR-080 #2 — only meaningful when
             // response_status='disambiguation'; array shape enforced by the
             // caller (completion.ts), not re-validated field-by-field here.
@@ -128,9 +142,9 @@ class MessageController extends Controller
             'web_search_sources' => ['nullable', 'array'],
         ]);
 
-        $message->update($data);
+        $message = app(MessageWriter::class)->update($message, $request->user(), $data);
 
-        return response()->json(['message' => $message->fresh()]);
+        return response()->json(['message' => $message]);
     }
 
     public function storeSources(Request $request, Message $message)
@@ -138,24 +152,14 @@ class MessageController extends Controller
         abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
 
         $data = $request->validate([
-            'sources' => ['required', 'array'],
-            'sources.*.knowledge_version_id' => ['required', 'integer', 'exists:knowledge_versions,id'],
-            'sources.*.chunk_source_field' => ['required', Rule::in(['approved_content', 'question_variations', 'customer_response_example'])],
-            'sources.*.chunk_index' => ['required', 'integer', 'min:0'],
-            'sources.*.similarity_score' => ['required', 'numeric', 'between:0,1'],
+            // docs/adr.md ADR-093 decisions 4/5 — shape only, then a
+            // replace-set write for non-terminal rows inside the writer.
+            'sources' => ['required', 'array', MessageWriter::sourceShapeRule()],
         ]);
 
-        $rows = collect($data['sources'])->map(fn (array $source) => [
-            ...$source,
-            'organization_id' => $request->user()->organization_id,
-            'message_id' => $message->id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $sources = app(MessageWriter::class)->replaceSources($message, $request->user(), $data['sources']);
 
-        $message->sources()->insert($rows->all());
-
-        return response()->json(['sources' => $message->sources()->get()], 201);
+        return response()->json(['sources' => $sources], 201);
     }
 
     /**

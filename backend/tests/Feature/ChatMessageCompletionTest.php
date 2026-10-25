@@ -135,7 +135,10 @@ class ChatMessageCompletionTest extends TestCase
         ])->assertCreated()->assertJsonPath('message.content', 'Synthetic question.');
 
         $source = [...$this->source(), 'chunk_source_field' => '  approved_content  '];
-        $this->postJson("/api/messages/{$message->id}/sources", [
+        // ADR-093 decision 6 rejects source writes on terminal rows, so the
+        // trimming assertion runs on a still-open row instead of the answered
+        // one above (the trimming behaviour itself is unchanged).
+        $this->postJson("/api/messages/{$this->pending()->id}/sources", [
             'completion_version' => 1, 'sources' => [$source],
         ])->assertCreated()->assertJsonPath('sources.0.chunk_source_field', 'approved_content');
     }
@@ -378,8 +381,14 @@ class ChatMessageCompletionTest extends TestCase
         $message = $this->pending();
         $this->putJson("/api/messages/{$message->id}", ['response_status' => 'answered', 'content' => 'Legacy synthetic answer'])
             ->assertOk()->assertJsonMissingPath('chat_completion_version');
+        // ADR-093 decision 6 — the answered→sync_failed downgrade is now
+        // rejected by the writer's transition table. The legacy answered write
+        // itself is still accepted; only its 409 completion_version_required
+        // rejection is deferred to phase 2.
         $this->putJson("/api/messages/{$message->id}", ['response_status' => 'sync_failed', 'content' => 'Legacy synthetic partial'])
-            ->assertOk()->assertJsonPath('message.content', 'Legacy synthetic partial');
+            ->assertConflict();
+        $this->assertSame('answered', $message->fresh()->response_status);
+        $this->assertSame('Legacy synthetic answer', $message->fresh()->content);
         $this->assertSame(0, $message->sources()->count());
     }
 
