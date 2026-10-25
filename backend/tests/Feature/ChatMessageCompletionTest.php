@@ -8,6 +8,7 @@ use App\Models\KnowledgeVersion;
 use App\Models\Message;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\MessageWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -313,12 +314,60 @@ class ChatMessageCompletionTest extends TestCase
         $this->agent->organization->update(['knowledge_sharing_group_id' => $group->id]);
         $sibling = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
         $source = $this->source($sibling);
-        KnowledgeVersion::withoutGlobalScopes()->findOrFail($source['knowledge_version_id'])->knowledgeItem()->withoutGlobalScopes()->firstOrFail()->update(['status' => 'archived', 'current_version_id' => null]);
+        // ADR-094: archived is only acceptable because the item was published at
+        // some point — that is what makes it retrievable content, not a draft the
+        // sibling never shared.
+        KnowledgeVersion::withoutGlobalScopes()->findOrFail($source['knowledge_version_id'])->knowledgeItem()->withoutGlobalScopes()->firstOrFail()->update(['status' => 'archived', 'current_version_id' => null, 'published_at' => now()->subDay()]);
         $message = $this->pending();
 
         $this->putJson("/api/messages/{$message->id}", $this->answer([$source]))->assertOk()
             ->assertJsonPath('message.response_status', 'answered');
         $this->assertDatabaseHas('message_sources', [...$source, 'message_id' => $message->id, 'organization_id' => $this->agent->organization_id]);
+    }
+
+    public function test_sharing_group_sibling_never_published_draft_source_is_rejected(): void
+    {
+        $group = KnowledgeSharingGroup::factory()->create();
+        $this->agent->organization->update(['knowledge_sharing_group_id' => $group->id]);
+        $sibling = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
+        // The factory item is a draft that was never published: retrieval could
+        // never have returned this version, so it must not be citable (ADR-094).
+        $source = $this->source($sibling);
+        $message = $this->pending();
+
+        $this->putJson("/api/messages/{$message->id}", $this->answer([$source]))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.sources.0', MessageWriter::SOURCES_VALIDATION_MESSAGE);
+
+        $this->assertSame('in_progress', $message->fresh()->response_status);
+        $this->assertSame(0, $message->sources()->count());
+    }
+
+    public function test_sharing_group_sibling_soft_deleted_item_source_is_rejected(): void
+    {
+        $group = KnowledgeSharingGroup::factory()->create();
+        $this->agent->organization->update(['knowledge_sharing_group_id' => $group->id]);
+        $sibling = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
+        $source = $this->source($sibling);
+        $item = KnowledgeVersion::withoutGlobalScopes()->findOrFail($source['knowledge_version_id'])->knowledgeItem()->withoutGlobalScopes()->firstOrFail();
+        $item->update(['status' => 'published', 'published_at' => now()->subDay()]);
+        $item->delete();
+        $message = $this->pending();
+
+        $this->putJson("/api/messages/{$message->id}", $this->answer([$source]))->assertStatus(422);
+
+        $this->assertSame(0, $message->sources()->count());
+    }
+
+    public function test_own_organization_never_published_draft_source_is_still_accepted(): void
+    {
+        $source = $this->source();
+        $message = $this->pending();
+
+        $this->putJson("/api/messages/{$message->id}", $this->answer([$source]))->assertOk()
+            ->assertJsonPath('message.response_status', 'answered');
+
+        $this->assertDatabaseHas('message_sources', [...$source, 'message_id' => $message->id]);
     }
 
     public function test_same_organization_different_owner_cannot_finalize_or_fail_a_message(): void
@@ -414,7 +463,11 @@ class ChatMessageCompletionTest extends TestCase
         $this->agent->organization->update(['knowledge_sharing_group_id' => $group->id]);
         $sibling = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
         $message = $this->pending();
-        $payload = $this->answer([$this->source($sibling)]);
+        $source = $this->source($sibling);
+        // ADR-094: a sibling's version is citable only when the item has been
+        // published at least once — a never-published draft is not retrievable.
+        KnowledgeVersion::withoutGlobalScopes()->findOrFail($source['knowledge_version_id'])->knowledgeItem()->withoutGlobalScopes()->firstOrFail()->update(['status' => 'published', 'published_at' => now()->subDay()]);
+        $payload = $this->answer([$source]);
         $this->putJson("/api/messages/{$message->id}", $payload)->assertOk();
         $before = $message->fresh()->getAttributes();
         $sibling->update(['knowledge_sharing_group_id' => null]);

@@ -2951,3 +2951,36 @@ ADR-092 made the versioned completion write truthful, but three adjacent legacy 
 - The versioned acknowledgement must not change shape between the first write, an exact replay and a late failure-preserve response. Ownership checks therefore read the conversation owner through a query instead of loading the relation onto the returned model.
 - Only `answered` requires non-blank content. This clarification **supersedes the "non-blank content" phrase in decision 2 for instant statuses**: the live gateway writes `gatekeeper_match` with an empty string (`completion.ts`), so enforcing that phrase would break a real path. The code follows the live contract; the normative bullet stays as recorded because ADRs are append-only.
 - Known limitation accepted: `history()` filters null and ASCII-blank content in SQL before the window, so only *invisible-only* content (e.g. zero-width or non-breaking spaces that `TRIM` does not remove) can consume a window slot and reduce recall. Such rows still cannot enter memory. Restoring recall is a separate read-side change.
+
+## ADR-094: Source visibility mirrors retrieval visibility (first-publication mark)
+
+**Status:** Accepted for local implementation (2026-10-25; owner approved option A — additive column plus backfill). Publication and release need their own window.
+
+### Context
+
+ADR-093 decision 4 moved source existence and tenancy into `MessageWriter::assertVisibleSources`, inside the completing transaction, with one indistinguishable validation message. That predicate widens to the organisation plus its authorized sharing-group siblings and then accepts **any** `knowledge_versions` row owned by those organisations, deliberately ignoring published/current status because a version retrieved moments earlier can be archived before the completion lands (covered by `test_sharing_group_sibling_sources_are_valid_even_after_archival`).
+
+Retrieval does not work that way: `RetrievalController` only exposes a sibling's content when the parent `knowledge_items.status` is `published` (and the gatekeeper path additionally requires `current_version_id`). The two rules therefore disagree. Two consequences follow:
+
+- an agent can cite a sibling's version whose item was never published, i.e. content it could never have retrieved;
+- because a never-published id is accepted while an unknown id is rejected, the check is a within-group existence oracle even though the message text is identical.
+
+`status` alone cannot close this. Unpublish and restore both set an item back to `draft`, so "draft now" cannot be distinguished from "draft and never actually shared". A status-only rule either keeps the hole open or rejects legitimate answers that raced an unpublish.
+
+### Decisions
+
+1. `knowledge_items.published_at` (nullable timestamp) records the **first** publication and is never cleared. `KnowledgeItemController::publish` stamps it when it is still null; no other transition touches it.
+2. The migration backfills `published_at` from observable state only: items currently `published` or `archived` get `COALESCE(updated_at, created_at)`. Items in `draft` stay null — guessing would reopen the hole.
+3. Source visibility uses one predicate with two branches:
+   - owned by the caller's organisation → any version, any item status (the in-flight case above stays legal);
+   - owned by a sharing-group sibling → `knowledge_items.published_at` is not null **and** `knowledge_items.deleted_at` is null.
+4. The failure remains a single indistinguishable validation error with the same field key for foreign, missing, never-published and soft-deleted sources.
+5. The predicate stays in `MessageWriter::assertVisibleSources`; the legacy `POST /api/messages/{id}/sources` route and the versioned completion both reach it through the writer, so there is no second implementation to drift.
+6. Retrieval itself is unchanged: no threshold, `current_version_id` or sharing-group change. The absence of a `deleted_at` filter in `RetrievalController`'s join is a separate follow-up, not part of this decision.
+
+### Acceptance and trade-offs
+
+- RED then GREEN: a sibling version whose item was never published is rejected (today: accepted with 200), leaves the message `in_progress` and writes no source rows.
+- GREEN retained: a sibling version that was published and later archived is still accepted (the fixture now states that history explicitly); an own-organisation draft or archived version is still accepted; sibling content whose item is soft-deleted is rejected.
+- Cost: one additive nullable column plus a bounded backfill on a small table. No downtime and no application-code migration step, but it is a schema change, so it belongs to a release window with a fresh pre-migration checkpoint.
+- Trade-off accepted: a sibling item published **before** this migration and set back to `draft` before it runs is indistinguishable from never-published and stays uncitable until it is published again.

@@ -19,10 +19,19 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * (docs/adr.md ADR-021 #1), so nothing else is allowed to drift out of sync
  * with it.
  */
-#[Fillable(['organization_id', 'title', 'category_id', 'product_id', 'source_document_id', 'status', 'current_version_id', 'created_by'])]
+#[Fillable(['organization_id', 'title', 'category_id', 'product_id', 'source_document_id', 'status', 'published_at', 'current_version_id', 'created_by'])]
 class KnowledgeItem extends Model
 {
     use BelongsToOrganization, HasFactory, SoftDeletes, VisibleAcrossSharingGroup;
+
+    /**
+     * ADR-094 — published_at is a durable timestamp, not a plain string: source
+     * visibility and the lifecycle tests compare it as a date value.
+     */
+    protected function casts(): array
+    {
+        return ['published_at' => 'datetime'];
+    }
 
     public function category(): BelongsTo
     {

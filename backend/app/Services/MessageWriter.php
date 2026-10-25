@@ -344,17 +344,32 @@ class MessageWriter
             return;
         }
 
-        // Same explicit sharing-group widening as RetrievalController. A
-        // legitimately retrieved version may have been archived in flight, so
-        // the check is visibility, not published/current status.
-        $visibleOrganizations = [$organizationId, ...Organization::sharingGroupSiblingIds($organizationId)];
-        $visibleCount = KnowledgeVersion::query()
+        // ADR-094 — the predicate now mirrors retrieval instead of accepting any
+        // sibling version:
+        //  - own organisation: any version, any status. A retrieved version can be
+        //    archived or unpublished between retrieval and completion, and failing
+        //    that completion would lose a legitimate answer.
+        //  - sharing-group sibling: only content that has been public at least once
+        //    (`published_at`), and only while the item is not soft-deleted. A draft
+        //    the sibling never published was never retrievable, so citing it is a
+        //    visibility breach rather than an in-flight race.
+        $ownCount = KnowledgeVersion::query()
             ->withoutGlobalScope(OrganizationScope::class)
-            ->whereIn('organization_id', $visibleOrganizations)
-            ->whereKey($versionIds)
+            ->where('organization_id', $organizationId)
+            ->whereIn('id', $versionIds)
             ->count();
 
-        if ($visibleCount !== count($versionIds)) {
+        $siblingIds = Organization::sharingGroupSiblingIds($organizationId);
+        $sharedCount = $siblingIds === [] ? 0 : KnowledgeVersion::query()
+            ->withoutGlobalScope(OrganizationScope::class)
+            ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
+            ->whereIn('knowledge_versions.organization_id', $siblingIds)
+            ->whereIn('knowledge_versions.id', $versionIds)
+            ->whereNotNull('knowledge_items.published_at')
+            ->whereNull('knowledge_items.deleted_at')
+            ->count();
+
+        if ($ownCount + $sharedCount !== count($versionIds)) {
             throw ValidationException::withMessages(['sources' => self::SOURCES_VALIDATION_MESSAGE]);
         }
     }

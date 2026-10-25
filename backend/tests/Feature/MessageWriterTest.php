@@ -521,6 +521,8 @@ class MessageWriterTest extends TestCase
         $this->organization->update(['knowledge_sharing_group_id' => $group->id]);
         $sibling = Organization::factory()->create(['knowledge_sharing_group_id' => $group->id]);
         $source = $this->source($sibling);
+        // ADR-094: sibling visibility requires the item to have been published.
+        KnowledgeVersion::withoutGlobalScopes()->findOrFail($source['knowledge_version_id'])->knowledgeItem()->withoutGlobalScopes()->firstOrFail()->update(['status' => 'published', 'published_at' => now()->subDay()]);
         $message = $this->pending(['content' => 'Instant synthetic reply.', 'response_status' => 'gatekeeper_match']);
 
         $this->storeSources($message->id, [$source])->assertCreated()

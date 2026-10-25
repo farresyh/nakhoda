@@ -296,7 +296,13 @@ class KnowledgeItemController extends Controller
 
         DB::transaction(function () use ($knowledgeItem, $versionToPublish) {
             $versionToPublish->update(['approved_by' => auth()->id(), 'approved_at' => now()]);
-            $knowledgeItem->update(['status' => 'published', 'current_version_id' => $versionToPublish->id]);
+            $knowledgeItem->update([
+                'status' => 'published',
+                'current_version_id' => $versionToPublish->id,
+                // ADR-094 — stamped once and never cleared: unpublish/restore move
+                // status back to draft, but "was ever shared" must survive.
+                'published_at' => $knowledgeItem->published_at ?? now(),
+            ]);
         });
 
         // docs/adr.md ADR-023 #5 — a chunk only exists while its version is
