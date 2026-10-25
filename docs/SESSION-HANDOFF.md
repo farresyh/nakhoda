@@ -1,18 +1,17 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 night (UTC+08)** — PR #79 is released (`main` = `c03d014`, Forge release `81139807`). ADR-095 is accepted and its S0 slice (message-derived chat outcome report) is built, reviewed and green locally on `feat/chat-outcome-metrics`, not yet published. Next: S1 vocabulary artifact, then S2 timing refactor, S3 metrics table + endpoint, S4 retention.
+Updated: **2026-10-25 night (UTC+08)** — PR #80 (ADR-095 S0) is released: `main` = `e4c4682`, backend Forge release `81143953` (rollback `81139807`). The operator can now run `chat:report-turns`. No production baseline has been captured yet — that is the next action, then S1.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — ADR-095 S0 built locally; publish it, then S1
+## Current handoff — S0 released; capture the baseline, then S1
 
-- **State:** `main` = `c03d014013f786089a650ccca33dea606dff7e2e`, backend Forge release **81139807** (rollback **81135495**), Vercel production `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW`. Working branch `feat/chat-outcome-metrics`, based on the `docs/pr79-released` checkpoint, **nothing pushed**.
-- **What S0 is:** `chat:report-turns` prints chat outcome counts from `messages` alone — `created`, `terminal`, `leftover`, the retrieval-cohort `answered_rate`, `dur_sample`/`median_ms`/`max_ms`/`slow_share`, per-status counts and `unknown_statuses`. Service `ChatTurnMetricsReport` behind the `ChatTurnSummarizer` contract; the command is a thin adapter and maps a drifted status to a non-zero exit.
-- **Why it is the first slice:** outcome counts come from rows the write-ahead lifecycle cannot lose, so the denominator cannot shrink exactly when chat is failing. S3's client-emitted sample only adds what `messages` cannot hold (stage, failure code, phase timings) and is measured against this as coverage.
-- **Gates:** focused 13 tests / 33 assertions, Pint clean on eight files, three mutation proofs recorded, command exercised against the local PostgreSQL 16 instance (exit 0; that dev DB has 0 messages, so no real numbers yet). Full-suite receipt: `…\audits\2026-10-25-adr095-s0\full-backend.txt`.
-- **Review already applied:** an independent Software Architect read-only review found five blocking issues (org-scope bypass, missing `web_search_answered` cohort, instant replies in the latency sample, fictional chunked-read bound, duplicated five-minute stuck window); all are fixed in this slice with a mutation proof for the scope one.
-- **Next work order:** (1) merge [PR #80](https://github.com/farresyh/nakhoda/pull/80) in an approved window (backend-only, no migration, no Vercel pause); (2) S1 — one checked-in vocabulary artifact asserted by a PHPUnit and a Vitest, before any emit exists so the drift is not frozen; (3) S2 — timing-boundary refactor in `completion.ts`/`streaming.ts` (also fix the stale `reliability.ts` comment claiming the stuck-message sweep is "not built yet"); (4) S3 — `chat_turn_metrics` table + `internal`-guarded endpoint + three emit funnels; (5) S4 — config-driven chunked prune + report integrity check.
-- **Boundaries:** merge/release, migrations, paid provider calls and infrastructure changes each need explicit scope. `re_ranker_logs` retention is a separate decision and is not discharged by ADR-095.
+- **State:** `main` = `e4c46820201a3b53dadccd24484841b3ffdd9609` (squash of PR #80, exact-head guard on `5537725`). Backend Forge release **81143953** finished 12:03:39Z at that commit; rollback target **81139807** (`c03d014`). Vercel production `dpl_4khxpV3HTsnNhi9ZEPoJmQMTwXZM` (frontend source unchanged).
+- **Gates:** four required checks green on the merge SHA, enforced by branch protection. Post-deploy: `/up` 200, both auth pages 200, `POST /llm/chat` 409 with only the indicator cookie, anonymous GET 307.
+- **Next action (needs the owner or an SSH path):** run `php artisan chat:report-turns --days=30 --bucket=week` on the server (`~/nakhoda-yukay4tv.on-forge.com/current/backend`) and paste the output. It is a read-only SELECT; it writes nothing. That output is the first baseline and the coverage denominator S3 will be measured against.
+- **Then:** S1 — one checked-in vocabulary artifact asserted by a PHPUnit and a Vitest, landed before any emit exists so today's drift is not frozen into the contract. Then S2 (timing-boundary refactor in `completion.ts`/`streaming.ts`, plus the stale `reliability.ts` comment claiming the stuck sweep is "not built yet"), then S3 (`chat_turn_metrics` + `internal`-guarded endpoint + three emit funnels) only if the baseline justifies a per-turn table, then S4 (config-driven chunked prune + report integrity check).
+- **Not proved:** no production run of the report yet, no content-hash readback of deployed files (no SSH), no dashboard/alerting by design.
+- **Boundaries:** merge/release, migrations, paid provider calls and infrastructure changes each need explicit scope. `re_ranker_logs` retention remains a separate decision.
 
 ## Previous handoff — serving invariant shipped; observability is next
 

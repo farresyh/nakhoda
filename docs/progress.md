@@ -2,6 +2,16 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-25 (night) — PR #80 is live at `e4c4682` (Forge release `81143953`): chat outcome counts are now readable from `messages`, no new writes.**
+
+- **Merge:** PR #80, exact-head guard on `5537725`, squash-merged 12:03:0xZ -> main `e4c46820201a3b53dadccd24484841b3ffdd9609`. All four required checks were green on that head (branch protection enforces them).
+- **Backend activation:** Forge release **81143953**, commit `e4c46820201a`, status **finished**, 12:03:11Z -> 12:03:39Z (28 s). Rollback target **81139807** (`c03d014`). Identity is proved by Forge's own deployment record, **not** by content hash — SSH is still unavailable from this session.
+- **Frontend:** Vercel production rebuilt at the merge SHA, now `dpl_4khxpV3HTsnNhi9ZEPoJmQMTwXZM`. Frontend source was untouched by this release.
+- **Post-deploy checks:** `/up` 200; `account…/signin` 200; `console…/platform/login` 200; `POST /llm/chat` **409** with only the `nakhoda_authed` indicator cookie and no `X-Chat-Protocol`; anonymous GET still **307**.
+- **What changed for users:** nothing — no agent-visible behaviour, no schema, no new write path. What changed for the operator: `php artisan chat:report-turns --days=7 --bucket=day` (or `--bucket=week`, or an explicit `--to=YYYY-MM-DD`) now prints turn counts, the retrieval-cohort answered rate, a duration summary and a drift warning from the message table alone.
+- **Not proved:** the command has **never been run against production data** (production holds 1,124 messages; no SSH from this session), so no baseline number exists yet and the S3 decision still waits on it. No content-hash readback of the deployed files.
+- **Receipts:** `C:\Users\User\.config\nakhoda\audits\2026-10-25-pr80-release\` (`pr-pre.json`, `ci-pre.json`, `merge-request.json`, `merge-response.json`, `ci-merge.json`, `deployments-newest.json`).
+
 ## Status: **2026-10-25 (night) — ADR-095 accepted; S0 (message-derived chat outcome report) built and reviewed locally, not published.**
 
 - **ADR-095** is appended (95th): outcome counts come from `messages`, one SLO-bearing rate over the retrieval cohort, counts-first reporting, durations measured where they happen, no text ever, `internal` trust boundary + uniform `204`, vocabulary ownership, config-driven retention, advisory-only status. Its Context records the four-review stress test that killed the first draft (client-emitted denominator, duplicated outcome, wrong timing boundary, 5-value stage enum, daily p95 at ~7 turns/day).
