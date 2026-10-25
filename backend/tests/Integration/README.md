@@ -30,3 +30,17 @@ Use only disposable local PostgreSQL and Redis, the dedicated database name, and
 `recording-bootstrap.php` replaces the transcription service with a synthetic-only subclass before any worker executes, blocks stray Laravel HTTP requests, and binds `r2` to the shared temporary **local** disk. No real provider, ffmpeg, R2, customer audio, paid request, legacy replay, SSH or production path is exercised. `recording-process.php` accepts only fixed commands and fixture-allowlisted IDs. Separate processes use a file barrier, bounded waits, bounded Symfony Process timeouts and teardown that kills surviving children. No generic Artisan/remote-command entry point is exposed.
 
 The timeout path can leave a partial worker-local downloaded synthetic temporary file after SIGKILL; the disposable container removes it. Application exceptions/finally and cleanup behavior are separate unit/feature coverage. Tests intentionally do not assert exactly-once remote billing, actual provider/media behavior, rolling deployments, Supervisor/Vercel budgets, or production reservation timing. Never use `queue:work --once` to prove timeout behavior: Laravel's `runNextJob` does not install the daemon's PCNTL alarm; these tests use `--max-jobs=1 --stop-when-empty` instead.
+
+## ADR-092/093: chat completion replay suite (PostgreSQL)
+
+A second opt-in suite lives in `tests/Integration/Chat`:
+
+```sh
+php vendor/phpunit/phpunit/phpunit -c phpunit.chat.xml --do-not-cache-result --fail-on-risky
+```
+
+**Destructive to its own database only.** The guard (`tests/Support/chat-guard.php`) requires `NAKHODA_CHAT_INTEGRATION=1`, `APP_ENV=testing`, `DB_CONNECTION=pgsql`, `DB_DATABASE=nakhoda_chat_test`, a loopback/expected host, blank provider and `*_URL` overrides, an empty `.env` and no cached config — then re-checks `current_database()` at runtime. `phpunit.recordings.xml` excludes this directory so the two suites never share a target.
+
+Covered on real PostgreSQL (SQLite cannot see any of it): exact answer bytes through Laravel's trimming middleware and a `text` column; the PDO-bound `similarity_score` representation on `float8`; a replay that provably performs no UPDATE (asserted with the row's `xmin` version, because second-precision timestamps can hide a rewriting UPDATE); a changed payload returning 409; a Unicode-blank answer rejected without writing content or sources.
+
+Local run: disposable PostgreSQL 16 with pgvector, the `nakhoda_chat_test` database created alongside (never the developer database), then `phpunit.chat.xml` from a sanitized copy — see the script recorded in the audit evidence. CI: the `chat-integration` job.
