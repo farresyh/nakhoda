@@ -2947,7 +2947,7 @@ ADR-092 made the versioned completion write truthful, but three adjacent legacy 
 
 ### Implementation clarifications (2026-10-25; after independent review)
 
-- A repeated legacy write of the *same instant* status is idempotent and returns the normal success response: a transport retry must not surface a spurious 409. `answered`/`sync_failed` remain terminal for status writes, and an instant row still cannot escalate to `answered`.
+- A repeated legacy write of the *same instant* status with an identical payload is idempotent and returns the normal success response: a transport retry must not surface a spurious 409, and it must not be able to rewrite the stored reply, options or citations (some instant statuses feed conversation memory). A differing payload stays a 409 conflict. `answered`/`sync_failed` remain terminal, and an instant row cannot escalate to `answered`.
 - The versioned acknowledgement must not change shape between the first write, an exact replay and a late failure-preserve response. Ownership checks therefore read the conversation owner through a query instead of loading the relation onto the returned model.
 - Only `answered` requires non-blank content. The live gateway writes `gatekeeper_match` with an empty string, so the acceptance criterion that mentions non-blank content for every instant status is a documentation overstatement, not a required behaviour. This clarification corrects the wording; the code keeps the live contract.
 - Known limitation accepted: `history()` filters blank/invisible-only answered rows after the window is applied, so corrupt rows can consume window slots and reduce recall. They still cannot enter memory. Restoring recall is a separate read-side change, not part of this correction.
