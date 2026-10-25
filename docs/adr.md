@@ -3026,3 +3026,51 @@ A first draft of this design — one client-emitted row carrying outcome, stage 
 - **S0 acceptance:** the report prints per-bucket counts, the retrieval-cohort rate and a duration summary from `messages` for a chosen window, with no schema change and no new writes; unknown statuses surface; the same command stays bounded at ten times the rows by reading in chunks rather than loading the table.
 - **Honest limits, to be repeated in the runbook:** it measures turns whose browser completed an emit; provider-side causes stay unattributable; a dead function appears only as a coverage gap; the tail is a lower bound; and a metric row is never evidence that the answer was good.
 - **Cost at S3:** one additional authenticated write per assistant turn (about a third more writes over the existing three), bounded to one row per message by the unique index.
+
+## ADR-096: Chunk granularity — 600-character units, one owner, atomic swap (supersedes ADR-023 #3/#4 numbers)
+
+**Status:** Accepted (2026-10-25) — built in slices; nothing released yet. `docs/progress.md` owns the verification record.
+
+### Context
+
+The servable corpus is **223 chunks / 44 versions** shared by fifteen organisations in one sharing group (measured 2026-10-25). **74% of `approved_content` chunks are 1,500–2,000 characters** (100 of 136, average 1,971) against `CHUNK_TARGET_CHARS = 2000`, and splitting only happens above that cap, so in practice **one knowledge item is one chunk** carrying roughly four facts. **39 of 44 versions exceed the cap and the largest is 11,521 characters.**
+
+Retrieval similarity caps at ~0.54 for both outcomes, and the disambiguation (59 turns) and answered (61 turns) cohorts are statistically indistinguishable (max 0.5428 vs 0.5494; spread 0.06 both) — ranking order does not separate them. **34% of turns end in disambiguation and 79% of those are followed by the agent re-asking within fifteen minutes.** The re-ranker is asked whether a whole multi-fact blob answers the question, under a deliberately conservative prompt.
+
+Two independent reviews of the first draft changed the design rather than confirming it. They established that (a) a rebuild flag per run would create a second owner of the rule and a silently mixed index, (b) a fourteen-day before/after at 4.4 turns/day cannot resolve an effect smaller than ~25 percentage points, so the ladder would be a coin flip, (c) the operator-only design left a concurrent-publish hole that would recreate chunks for a version that is no longer current, and (d) the published documentation (ADR-023 #3/#4, the service docblock) states a 2,000-character policy whose UI soft-cap was never implemented.
+
+### Decisions
+
+1. **One owner of the rule.** `KnowledgeChunkingService` holds the policy as **public constants**: `CHUNK_TARGET_CHARS = 600`, `CHUNK_OVERLAP_CHARS = 80`. There is no config knob, no environment value, no per-organisation override and no per-run flag; a rebuild always uses the code's policy, so the index and the code cannot disagree.
+2. **The ladder is executed as constant changes**, one PR per rung (600 → 800 → 2,000), each followed by a rebuild. Rollback is a revert plus a rebuild — a deploy, not a flag. The command therefore takes no `--target` or `--overlap`.
+3. **One write path.** `chunkAndEmbed()` computes every chunk and every embedding **before** touching the database, then replaces the version's rows inside a single transaction that (a) locks the parent `knowledge_items` row, (b) re-checks `RetrievableKnowledge::servesVersion()`, and (c) deletes and re-inserts. Readers see all-old or all-new, never a half-built version, and a publish that wins the lock first cannot have its chunks resurrected afterwards. The queued job inherits this for free.
+4. **An additive unique index on `(knowledge_version_id, chunk_source_field, chunk_index)`.** Two writers can now touch the same version (publish job, operator rebuild); the index is the only structural guarantee against duplicate rows, which retrieval would otherwise treat as two equally scoring sources.
+5. **A stated guard against an unrepresentable chunk plan.** `splitIntoChunks()` rejects `overlap >= target` and a non-positive step, so a bad constant edit fails loudly instead of looping until memory is exhausted. A final chunk shorter than the overlap is merged into its predecessor, so an eleven-thousand-character document cannot end in an eighty-character fragment that ranks on its own.
+6. **`knowledge:rechunk` is a selector and reporter, not a second chunker.** It selects serving versions, calls `chunkAndEmbed()`, and prints expected/actual/delta per version. It constructs no rows and splits no text. It defaults to **dry-run** and requires `--apply` to write; `--version` exists for spot checks and is documented as non-evidential; `--organization` is refused because retrieval spans the sharing group, so a per-organisation rebuild would mix policies inside one top-5.
+7. **Measurement is pre-registered and paired, not a calendar comparison.** Primary metric: `answered / (answered + disambiguation)` — `sync_failed` is reported as a separate health line, because it ranged from 0% to 64% by week and would otherwise read as a chunking regression. Evidence is a **replay**: the ~120 real questions already stored in `re_ranker_logs.question_text` are embedded once and scored against both index states, paired per question, so each question is its own control. The fourteen-day live window is reported as a secondary, explicitly underpowered. No rung is accepted on less than a 20-point primary movement backed by at least two secondaries moving the same way.
+8. **What this supersedes.** ADR-023 #3's "~1,200–2,000 character / ~200 overlap" band and #4's "~2,000-character soft-cap keeps single-chunk the norm" are superseded for the knowledge chunker. The second clause was never true in production (39/44 over the cap) and its UI hint was never implemented; the service docblock is corrected in the same change. ADR-023 #5's lifecycle invariant and ADR-094's `published_at` semantics are untouched.
+9. **Deliberate non-goals.** The re-ranker prompt, top-N, the embedding model, sentence-boundary splitting and any provenance column on chunks stay unchanged, so a movement in the primary metric is attributable to granularity alone. `message_sources.chunk_index` keeps its historical meaning — *index at the time of citation* — and is not remapped, because remapping would need exactly the provenance column this decision refuses.
+10. **Content is not an algorithm problem.** One version of 11,521 characters becomes 23 chunks at 600. That document should be several knowledge items; the splitting algorithm is not a substitute for that leader-side work, which belongs to the open gap queue.
+
+### Alternatives rejected
+
+- **`--target`/`--overlap` on the rebuild** (the first draft): makes disagreement expressible, leaves a mixed index undetectable, and reverts silently on the next publish.
+- **A `ChunkingPolicy` object or a config value:** earns its keep only if a runtime override exists, which decision 1 refuses; two ints in a wrapper with one reader is ceremony.
+- **400/60:** 719 chunks and up to 34 per version; fragments answers that need surrounding context for a marginal recall gain. **800/80** stays the fallback rung, not the primary.
+- **Keep 2,000 and change only the re-ranker prompt:** leaves the ranking dilution in place and bundles two unattributable changes.
+- **A background job fan-out for the rebuild:** 44 versions and ~505 embeddings run in minutes in one process; fan-out adds partial-state questions with no throughput need. Revisit above ~10,000 chunks.
+
+### Risks and trade-offs
+
+- Rebuilding while live is safe for readers (atomic swap), and a version rebuilt after it stopped being current is skipped by the in-transaction check. Run it outside peak traffic anyway.
+- Chunk ids change on a swap, so a disambiguation option clicked during the window re-fetches by an id that may no longer exist; the frontend already degrades that to "insufficient knowledge" rather than crashing.
+- An answer may cite several chunks of the same item, and adjacent windows share 80 characters, so a top-5 can collapse into one item. That collapse is **measured** (distinct versions in the top-5) and pre-committed: if it collapses, the experiment is confounded and the next lever is retrieval-side diversity, not another chunk size.
+- The demo corpus is 21 items of 76–258 characters, so it produces identical chunk counts at either policy: it cannot validate this change and must not be used as a gate.
+- Cost is a few tens of thousands of embedding tokens per rebuild — well under one cent — because the corpus is small; that is a property of today's data, not of the policy.
+
+### Acceptance
+
+- `count(knowledge_chunks)` after the rebuild lands within ±5% of the simulation (≈480–530 at 600/80), and no `approved_content` chunk exceeds the target.
+- No duplicate `(version, field, index)` rows exist; the unique index is present.
+- The replay shows the primary metric moving ≥20 points with two secondaries agreeing, or the rung is rejected and 800 is tried.
+- Focused tests assert chunk length bounds derived from the constants (not literals), the tail-merge behaviour, the in-transaction servability skip, and the command's dry-run/apply split.
