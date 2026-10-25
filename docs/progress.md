@@ -2,6 +2,17 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-25 (evening) — PR #79 is live at `c03d014` (Forge release `81139807`): retrieval now asserts the serving invariant instead of inferring it.**
+
+- **Merge:** PR #79 with an exact-head guard on `7512f3b`, squash-merged at 10:27:56Z → main `c03d014013f786089a650ccca33dea606dff7e2e`. Branch protection now requires the four CI jobs, so the merge could not skip them; all four were green on the merge SHA: `Backend (Laravel)`, `Frontend (Next.js)`, `Recording concurrency (PostgreSQL + Redis)`, `Chat completion replay (PostgreSQL)`.
+- **Backend activation:** Forge release **81139807**, commit `c03d014013f7…`, status **finished**, 10:27:59Z → 10:28:28Z (29 s). Rollback target **81135495** (`b118f64`); deployment retention is 4. Identity is proved by Forge's own deployment record (site deployments, `sort=-created_at`), **not** by content hash — SSH was unavailable this session.
+- **Frontend:** Vercel production now serves `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW` (served HTML `data-dpl-id`, previously `dpl_GxFH9…`). Frontend source was unchanged by this release, so it is a rebuild of identical code; its deployment SHA was not verified through the Vercel API.
+- **Post-deploy checks (10:32Z):** `/up` 200; `account…/signin` 200; `console…/platform/login` 200; `POST /llm/chat` **409** with only the `nakhoda_authed` indicator cookie and no `X-Chat-Protocol`; anonymous GET still **307** to `/signin`. The same probes passed at 10:27Z pre-merge, so this is a before/after pair rather than one reading.
+- **What changed for users:** an answer can no longer cite content a leader withdrew and then fail to save; retrieval stops serving chunks of an archived/unpublished/soft-deleted item, including the gatekeeper's canned reply; the chunking job refuses to recreate servable rows for content that stopped being published/current before it ran.
+- **Not proved:** no authenticated chat turn in production; **no content-hash readback of the deployed files** (no SSH path this session — Tailscale not running, no key or `known_hosts` entry for the server), so activation identity rests on the Forge deployment record; no restore drill; the retrieval endpoint was never exercised against real PostgreSQL.
+- **Local state:** local `main` fast-forwarded to `c03d014`; this release record is on `docs/pr79-released`, local only — no PR yet.
+- **Receipts:** `C:\Users\User\.config\nakhoda\audits\2026-10-25-pr79-release\` (`merge-request.json`, `merge-response.json`, `ci-merge-sha.json`, `deployments-newest.json`, `events2.json`, `sites.json` with the deploy token redacted).
+
 ## Session summary — 2026-10-25 (evening): retrieval asserts the serving invariant; `main` is branch-protected
 
 - **Branch `fix/retrieval-visibility-invariant`** (cut from the released `b118f64`; the local `docs/adr094-released` checkpoint rides along). Published as [PR #79](https://github.com/farresyh/nakhoda/pull/79), non-draft, base `main`, no auto-merge. Classification: implementation under ADR-023 #5 / ADR-030 #7 / ADR-094 — **no new ADR**.

@@ -1,10 +1,20 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 evening (UTC+08)** — `main` is still `b118f64` (ADR-094 live, backend release `81135495`); no release was performed this session. PR #79 (serving-invariant fix) is published and waiting on CI plus an owner-approved merge window. `main` is now branch-protected for the first time.
+Updated: **2026-10-25 evening (UTC+08)** — PR #79 is released: `main` = `c03d014`, backend Forge release `81139807` (rollback `81135495`), Vercel production `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW`. `main` is branch-protected and all four CI jobs are required. Next is chat outcome metrics/SLO.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — PR #79 published; merge next, then observability
+## Current handoff — serving invariant shipped; observability is next
+
+- **State:** `main` = `c03d014013f786089a650ccca33dea606dff7e2e` (squash of PR #79, exact-head guard on `7512f3b`). Backend Forge release **81139807** finished 10:28:28Z at that commit; rollback target **81135495** (`b118f64`), retention 4. Vercel production `dpl_FpELUV9P4AEuv4UcszPYdtsjFkNW` (frontend source unchanged — a rebuild of identical code).
+- **Gates:** all four required checks green on the merge SHA, enforced by branch protection rather than by memory. Post-deploy at 10:32Z: `/up` 200, both signin/login pages 200, `POST /llm/chat` 409 with only the indicator cookie and no protocol header, anonymous GET 307. Pre-merge probes at 10:27Z gave the same pair.
+- **Users:** an answer can no longer cite content a leader withdrew and then fail to save; retrieval stops serving archived/unpublished/soft-deleted content (gatekeeper included); the chunking job refuses to recreate servable rows after the item stopped being published/current.
+- **Not proved:** no authenticated chat turn in production, no **content-hash** readback of deployed files (no SSH this session: Tailscale not running, no key or `known_hosts` entry), no restore drill, retrieval never exercised on real PostgreSQL. If content-hash proof matters for a later release, re-establish the SSH path first; the Forge deployment record only proves the commit, not the files.
+- **Next work order:** (1) chat outcome metrics/SLO — `frontend/src/lib/chat/diagnostics.ts` already holds the allowlisted stage vocabulary, only counts/aggregation are missing; (2) ADR-093 phase 2 (reject legacy non-versioned `answered`) once a frontend build that writes only protocol 1 is live; (3) backup/restore drill and OCR.
+- **Docs state:** this release record sits on local branch `docs/pr79-released` (based on `c03d014`), unpublished — carry it into the next task's PR rather than pushing a docs-only PR.
+- **Boundaries:** merge/release, migrations, paid provider calls, legacy replay, restore and infrastructure changes each need explicit scope.
+
+## Previous handoff — PR #79 published; merge next, then observability
 
 - **State:** `main` = `b118f64` (backend release `81135495`, Vercel production `dpl_GxFH9tnvrpShBFdAwkTqTmNZ3wX3`) — unchanged, nothing deployed or migrated this session. Branch `fix/retrieval-visibility-invariant` head `7f6efed…`, published as [PR #79](https://github.com/farresyh/nakhoda/pull/79), non-draft, base `main`, auto-merge off; it carries the local `docs/adr094-released` checkpoint plus this session's progress/handoff.
 - **What it changes for users:** the assistant can no longer answer from content a leader withdrew and then fail to save that answer. Before, archived/unpublished leftovers from a publish→unpublish race were still served, the citation was then rejected at completion, and the turn surfaced as "Could not confirm the saved reply." with nothing persisted; the gatekeeper could also return a canned customer response from a soft-deleted item without any embedding call. After this change retrieval and citation visibility agree, and the chunk job refuses to recreate servable rows.
