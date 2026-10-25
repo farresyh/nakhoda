@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Message;
+use App\Services\MessageTransitions;
 use App\Services\MessageWriter;
 use Illuminate\Console\Command;
 
@@ -28,7 +29,9 @@ class SweepStuckMessages extends Command
     // 5 minutes — generously past retryWithJitter's own ~63s worst case
     // (6 attempts, doubling from 1s), so this only ever catches genuine
     // failures, never a retry that's still legitimately in flight.
-    private const STUCK_AFTER_MINUTES = 5;
+    // ADR-095 — one owner for the window (MessageTransitions::STUCK_AFTER_MINUTES):
+    // the report counts a leftover past the same threshold this sweep uses.
+    private const STUCK_AFTER_MINUTES = MessageTransitions::STUCK_AFTER_MINUTES;
 
     public function handle(MessageWriter $writer): int
     {

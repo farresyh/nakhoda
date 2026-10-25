@@ -2984,3 +2984,45 @@ Retrieval does not work that way: `RetrievalController` only exposes a sibling's
 - GREEN retained: a sibling version that was published and later archived is still accepted (the fixture now states that history explicitly); an own-organisation draft or archived version is still accepted; sibling content whose item is soft-deleted is rejected.
 - Cost: one additive nullable column plus a bounded backfill on a small table. No downtime and no application-code migration step, but it is a schema change, so it belongs to a release window with a fresh pre-migration checkpoint.
 - Trade-off accepted: a sibling item published **before** this migration and set back to `draft` before it runs is indistinguishable from never-published and stays uncitable until it is published again.
+
+## ADR-095: Chat turn outcome metrics — counts from the message table, durations from a bounded per-turn sample
+
+**Status:** Accepted (2026-10-25) — build in slices; nothing released yet. `docs/progress.md` owns the verification record.
+
+### Context
+
+The chat write path is now consistent (ADR-092 truthful streaming, ADR-093 one authoritative writer, ADR-094 visibility mirroring). Observability did not follow. Today the only chat telemetry is `frontend/src/lib/chat/diagnostics.ts`, which writes `console.error("[chat:error]", {stage, error_class, upstream_status, upstream_code})` to Vercel runtime logs — on failure only. Those logs are ephemeral and unaggregated, so a degradation is only discoverable by reading them by hand, and successes are invisible entirely: no turn count, no latency, no phase attribution.
+
+Three existing sources look like substitutes and are not. `messages.response_status` is the authoritative outcome per assistant turn but carries no stage and no timings, and `updated_at - created_at` has only second granularity. `re_ranker_logs` carries `message_id` and a per-turn stage marker but also stores `question_text`. `llm_usage_logs` has no `message_id`, so it cannot be joined to a turn, and instant replies produce no row at all. Sentry captures exceptions, not business outcomes.
+
+A first draft of this design — one client-emitted row carrying outcome, stage and timings, with a daily p50/p95 report and a 90-day prune — was stress-tested by four independent read-only reviews (SRE, privacy, application security, architecture) and rejected. The convergent defects were structural, not cosmetic: the denominator was emitted by the component that fails, so an answered-rate would rise during an incident; `outcome` duplicated a vocabulary that already has one writer; the timings were measured outside the stream generator and would have reported either setup latency or the completion PUT as "generation"; a five-value stage enum could not represent eleven real failure branches; and a daily p95 over roughly seven turns a day platform-wide is noise presented as a trend. This ADR records the corrected design and, deliberately, what it refuses to measure.
+
+### Decisions
+
+1. **Outcome counts come from `messages`, never from the metrics table.** Denominator = assistant rows created in the window; numerator = rows whose `response_status` is a terminal status from `MessageTransitions::ALL_STATUSES`. Rows still `in_progress` beyond the sweep window are reported as a separate leftover count, never silently excluded.
+2. **One SLO-bearing rate, retrieval cohort only:** `answered / (answered + insufficient + disambiguation + sync_failed)`. Pre-retrieval statuses (`canned`, `blocked`, `gatekeeper_match`, `quota_exceeded`) are reported as their own lines and never enter a denominator, so a traffic-mix change cannot move the rate.
+3. **The report is counts first.** Per bucket: n, per-status counts, median, max, `count(over_threshold)` and "share of terminal turns under X seconds" with failures counted as misses. Percentiles are printed only when n >= 30. Day buckets are available; the week bucket is the comparison unit at current volume.
+4. **Durations are measured where they happen, not claimed by the caller.** A timing bag is passed into `createChatStreamResponse` and stamped inside `events()`: first token at the first text delta, finish at the provider `finish` part, persisted after `persist()` resolves. `generation_ms` ends at `finish` — it must not absorb the completion PUT, or a database slowdown would be attributed to the provider.
+5. **The per-turn sample carries only what `messages` structurally cannot:** `stage`, `failure_code`, `upstream_status`, `upstream_code`, the phase timings, a status snapshot and a nullable `message_id`. No question or answer text, no hash of content, no JSON metadata column, no exception message or stack, no source titles or ids, no agent attribution.
+6. **Trust boundary:** the write route requires the existing `internal` middleware (`X-Internal-Api-Secret`) in addition to the session, and every value is produced in the Next route handler from its own turn state — never read from a browser body. All non-creating outcomes (foreign `message_id`, unknown id, duplicate emit) return one uniform `204` with no body, so sequential ids cannot become an existence or volume oracle.
+7. **Idempotency:** partial unique index on `message_id` (NULL allowed for pre-message failures, which occur before any `messages` row exists); first write wins, documented; the emit path never retries. A dropped sample is acceptable and is measured as coverage rather than assumed away.
+8. **Vocabulary ownership:** `messages.response_status` stays owned by `MessageTransitions`; stage/failure/upstream codes stay owned by the frontend diagnostics vocabulary; one checked-in artifact is asserted by a test in each app. Columns are `varchar`, not database enums — `response_status` has already needed four widening migrations. Unknown values are stored raw and the report fails loudly instead of dropping the row.
+9. **Retention is a config value**, applied by a chunked prune command scheduled with `withoutOverlapping`, and verified by the report: it prints the oldest row's age and exits non-zero when the table is stale. A prune that silently stops must be detectable without reading logs.
+10. **This table is advisory telemetry:** never billing, never an SLA input, never an audit record, never exported, and never joined to content in an export. It is pseudonymous personal data (message to conversation to agent) even without text.
+11. **The "no text" claim is table-scoped.** `re_ranker_logs.question_text`/`reasoning`, `unanswered_questions` and `messages` continue to hold customer text without expiry; that retention gap is its own decision and is not discharged here.
+12. **Build order is part of the decision:** (S0) message-derived report, (S1) vocabulary artifact + divergence tests, (S2) timing-boundary refactor in `completion.ts`/`streaming.ts`, (S3) table + endpoint + exactly three emit funnels through one module, (S4) retention + integrity check. Each slice is independently verifiable; none lands as a patch over the previous one.
+
+### Rejected alternatives
+
+- **Derive everything from `messages` alone.** Cannot attribute a stage or measure generation, which is the purpose. Retained as the denominator and the outcome source.
+- **Extend `llm_usage_logs`.** Its grain is a call, not a turn: instant turns produce no row, and it has no `message_id` to join.
+- **Write the metrics row inside `MessageWriter`.** Retrieval, re-ranker and generation are frontend-side facts, and the persistence outcome is unknown at the instant of the write it would describe.
+- **Vercel logs or Sentry as the report source.** Retention, sampling, no aggregation; both remain forensic channels, not an SLI.
+- **Client-asserted outcome/stage with a mismatch flag.** A client that lies consistently satisfies the flag; outcome already has exactly one writer.
+- **Daily p50/p95.** At roughly seven assistant turns a day platform-wide, a daily percentile is the second-worst of seven samples.
+
+### Acceptance and trade-offs
+
+- **S0 acceptance:** the report prints per-bucket counts, the retrieval-cohort rate and a duration summary from `messages` for a chosen window, with no schema change and no new writes; unknown statuses surface; the same command stays bounded at ten times the rows by reading in chunks rather than loading the table.
+- **Honest limits, to be repeated in the runbook:** it measures turns whose browser completed an emit; provider-side causes stay unattributable; a dead function appears only as a coverage gap; the tail is a lower bound; and a metric row is never evidence that the answer was good.
+- **Cost at S3:** one additional authenticated write per assistant turn (about a third more writes over the existing three), bounded to one row per message by the unique index.
