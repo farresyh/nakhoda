@@ -2,6 +2,13 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-25 — PR #76 (ADR-093) rebased onto the released main `439ffb5`; gates re-run locally, CI pending on the new head.**
+
+- Rebase: `git rebase --onto origin/main 8dfe3a5 fix/message-writer` replayed the ten ADR-093 commits; the branch no longer carries the pre-squash #75 commits, so its diff against main is again only ADR-093 (13 files, +1,767/−111).
+- Fresh gates on the rebased tree (Node 24.14.1, PHP 8.4, SQLite in memory, blank provider keys): backend Unit,Feature **1,112 tests / 4,492 assertions**, exit 0; frontend `next typegen`, `tsc --noEmit`, zero-warning `eslint .`, chat **74** tests, recordings **28** tests, sanitized `next build` — all exit 0; `pint --test` clean on all nine touched backend files. Receipts: `C:\Users\User\.config\nakhoda\audits\2026-10-25-adr093-rebase\` (`backend/rebased-full-unit-feature.*`, `frontend/01-typegen`…`06-build`).
+- Docs corrected on this branch: `chat-release-plan.md` now records the executed #75 window (and the two corrections — no Vercel pause was needed, and the 409 probe needs the `nakhoda_authed` indicator cookie because `frontend/src/proxy.ts` redirects anonymous requests first); the stale "round-2 verdict in flight" line in the handoff is replaced with the recorded verdict and the rebase state.
+- Not proved: no live PostgreSQL competing-process run, no browser/provider proof, no managed-physical-device testing for the new head yet. PR #76 stays a draft; merging requires its own approved window.
+
 ## Status: **2026-10-25 — ADR-092 chat correction approved; local RED/GREEN implementation in progress, not published or released.**
 
 - Owner agreed the bounded correction plan. ADR-092 records versioned truthful streaming, fail-closed grounding and atomic/idempotent message/source persistence before implementation. Branch `fix/chat-reliability` preserves `005760f` and earlier release/diagnosis checkpoints. No provider/model/privacy change, paid call or production operation.

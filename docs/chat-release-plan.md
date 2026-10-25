@@ -1,6 +1,15 @@
-# Chat reliability release plan (ADR-092) — prepared, not executed
+# Chat reliability release plan (ADR-092) — EXECUTED 2026-10-25
 
-Status: **prepared for a separate release window. Nothing here has been executed.** Merge is not approved yet. This document is the checklist for the next session; it is not evidence that any step happened.
+Status: **executed.** PR #75 squash-merged 06:54:46Z with an exact-head guard; main `439ffb5ca9d49ea3e6a437a7ce525bde6c69b3a8`; backend Forge release `81132863`; Vercel production `dpl_A3eMLP1tuVxB41nUCBMw6rjTAzs7`; main CI [run 40170806854](https://github.com/farresyh/nakhoda/actions/runs/40170806854) green. Receipts: `C:\Users\User\.config\nakhoda\audits\2026-10-25-chat-release\`. Kept as the executed record, with the two corrections found while running it.
+
+## What actually happened, and two corrections
+
+- **Vercel was not paused and maintenance was not used.** The backend release became current at `06:54:58Z`, twelve seconds after the merge and before the frontend deployment reached READY at `06:55:37Z`, so the required backend-first order held on its own. With no schema change a project pause would only have added a site-wide 503.
+- **Step 3's probe needs one cookie, not zero.** `frontend/src/proxy.ts` (Next 16's renamed middleware) redirects every non-public path that lacks the `nakhoda_authed` indicator cookie, so an anonymous POST returns 307 to `/signin` and never reaches the gate. Sending only that indicator cookie — not a session, no credentials; Laravel still enforces real auth — and no `X-Chat-Protocol` header returns the real **409** `Chat was updated. Refresh this page before trying again.` Still no provider spend, still no authentication.
+- **Backend identity was proved by content:** the deployed `MessageController.php` sha256 `9012e926…` equals the git blob at `439ffb5`.
+- **Not performed:** the authenticated synthetic turn in step 4, and any restore drill. The pre-merge checkpoint `backups/nakhoda-20261025-065435.dump` (4,180,952 B, sha256 `d904dfda…`) was verified by HEAD metadata and `pg_restore --list`, not by a restore.
+
+## Original checklist (retained for the next window, e.g. PR #76)
 
 ## Scope
 
