@@ -2,6 +2,18 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-25 — ADR-094 is live: `b118f64`, backend release `81135495`, migration 96 applied and backfilled. Chat now cites only content the agent could actually retrieve.**
+
+- **Release:** PR #78 marked ready and squash-merged with an exact-head guard on `345f0e4` → main `b118f6452c48080b6db22c3962d7ac5c465bf4c1`. Forge release **81135495** (rollback target `81134307`), four workers on the current release, no maintenance used. Identity proved by content: `MessageWriter.php` `733a7e6e…`, `KnowledgeItemController.php` `e9cfd21d…`, `KnowledgeItem.php` `23a0815d…` and the migration file `73e8766d…` all equal their git blobs at the merge SHA.
+- **Pre-migration checkpoint:** `backups/nakhoda-20261025-083032.dump`, 4,180,952 bytes, sha256 `5113271b…`, HEAD verification matched, archive TOC readable (477 lines). Nothing pruned, no restore.
+- **Migration verified on PostgreSQL 18:** applied as migration **96** (batch 13); `knowledge_items.published_at` exists as `timestamp without time zone`, nullable. Backfill matched the pre-release inventory exactly — 44/44 published stamped, 2/2 archived stamped, 0/7 drafts stamped (5 of those drafts are soft-deleted). Pre-release counts were 53 items: 44 published, 2 archived, 7 draft.
+- **Frontend:** Vercel production `dpl_GxFH9tnvrpShBFdAwkTqTmNZ3wX3` READY at `b118f64`, all five aliases; frontend source unchanged by this release.
+- **Post-release checks:** `/up` 200, `account…/signin` 200, `console…/platform/login` 200, `/llm/chat` 409 with the indicator cookie and no protocol header. Main CI ([run 40176921182](https://github.com/farresyh/nakhoda/actions/runs/40176921182)) passed, including `chat-integration`, which re-runs the PG suite with the new migration on a fresh database.
+- **What changed for users:** an agent can no longer attach a citation to a sharing-group sibling's never-published draft or to a soft-deleted item; own-organisation drafts and versions archived/unpublished after retrieval stay citable. The rejection stays one indistinguishable validation message.
+- **Not proved:** no authenticated end-to-end chat turn was run, so the acceptance path was not exercised with a real session; no restore drill; the backfill trade-off stands (an item published before this migration and already back in draft is treated as never published until republished).
+- **Follow-ups unchanged:** `RetrievalController`'s join still lacks a `deleted_at` filter; chat outcome metrics/SLO; ADR-093 phase 2; backup/restore and OCR.
+- **Local state:** main fast-forwarded to `b118f64`; this checkpoint is on `docs/adr094-released`, local only.
+
 ## Status: **2026-10-25 — chat is live at `03e3775`; the PostgreSQL completion/replay suite is merged and now runs on every PR. Next work is the ADR-093 source-visibility edge.**
 
 - **PR #77 merged** (squash, exact-head guard on `b3c4598`) → main `03e3775f13ead5c0517b0aea24a60c89b93baf20`. It adds `backend/tests/Integration/Chat/`, `tests/Support/chat-guard.php`, `phpunit.chat.xml`, an `exclude` in `phpunit.recordings.xml`, the CI job `chat-integration`, and the docs checkpoint that had been sitting locally on the previous branch.

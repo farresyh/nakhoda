@@ -1,8 +1,16 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 (UTC+08)** — chat is live at `03e3775` and the PostgreSQL completion/replay suite is merged. Nothing in flight; the next decision is the ADR-093 source-visibility edge.
+Updated: **2026-10-25 (UTC+08)** — ADR-094 is live at `b118f64` (backend release `81135495`, migration 96). Nothing in flight; next is chat metrics/SLO, then the remaining follow-ups.
 
-## Current handoff — lock the source-visibility decision, then implement it
+## Current handoff — chat stack complete; next is observability, not another fix
+
+- **State:** `main` = `b118f64`, backend release `81135495` (rollback `81134307`), Vercel production `dpl_GxFH9tnvrpShBFdAwkTqTmNZ3wX3`. Pre-migration checkpoint `backups/nakhoda-20261025-083032.dump` (sha256 `5113271b…`). Migration 96 applied and the `published_at` backfill matched the inventory exactly (44 published + 2 archived stamped, 0/7 drafts).
+- **Chat's write path is now consistent:** ADR-092 (truthful streaming, atomic completion) → ADR-093 (one writer, state machine) → ADR-094 (source visibility mirrors retrieval). All three are released, and the PostgreSQL replay suite guards the storage contract on every PR.
+- **Next work order:** (1) chat outcome metrics/SLO — allowlisted stage-level codes and counts, no customer text, so a future degradation is visible without reading transcripts; (2) `RetrievalController`'s join has no `deleted_at` filter, so a soft-deleted published item may still be retrievable — its own scoped decision; (3) ADR-093 phase 2 (reject legacy non-versioned `answered`) once frontend adoption is confirmed; (4) backup/restore drill and OCR.
+- **Not proved for ADR-094:** no authenticated chat turn exercised the accept path after release, and no restore drill was run. Treat the release as deployed, schema-verified and gated — not as behaviour-verified end to end.
+- **Boundaries:** merge/release, migrations, paid provider calls, legacy replay, restore and infrastructure changes each need explicit scope. Docs checkpoints stay local (`docs/adr094-released`) until a PR carries them.
+
+## Previous handoff — lock the source-visibility decision, then implement it
 
 - **State:** `main` = `03e3775`, backend release `81134307` (rollback `81133507`), Vercel production `dpl_E7zmEsP5XBAKSuMZprgofxrt2UNm`. The new `chat-integration` CI job runs on every PR and push, but branch protection does not yet require it.
 - **Next decision (not yet locked):** `MessageWriter::assertVisibleSources` accepts any version owned by the org or by a sharing-group sibling, while retrieval exposes a sibling's content only when the knowledge item is `published`. Proposed rule: source visibility mirrors retrieval visibility — own org any version (an archived-in-flight version must still be citable), sibling org only when the item is published. Error message stays the single indistinguishable one, so the check cannot become an existence oracle.
