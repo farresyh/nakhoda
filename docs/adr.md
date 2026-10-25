@@ -2913,3 +2913,41 @@ The chat triage reproduced schema-valid invalid chunk indices, sufficient verdic
 - Replay comparison canonicalizes source scores through the same PHP-precision string representation PDO uses for binding, so an identical retry stays idempotent for high-precision scores while a genuinely different score remains a conflict. No epsilon tolerance, schema change or float32 assumption.
 - Billing policy is an explicit argument, never inferred from whether a caller happens to pass a cancellation signal: chat states platform-fallback, recording states fail-closed, and every other caller keeps its established fallback. A cancellation signal alone must never change who pays.
 - The versioned completion write is identified by one shared predicate used by both the middleware trim skip and the controller branch; "the client claims version 1" still fails closed through validation, while only an exactly valid claim may skip trimming. Persisting a completed answer retries only transient failures — a 4xx acknowledgement is a contract conflict, not an outage — and a disconnect after an acknowledged complete sends no failure marker.
+
+---
+
+## ADR-093: One authoritative writer for message state
+
+**Status:** Accepted for local implementation (2026-10-25; owner approved three of four behaviour changes, deferring legacy-`answered` rejection). Publication, merge and deployment remain separate approvals; progress owns verification.
+
+### Context
+
+ADR-092 made the versioned completion write truthful, but three adjacent legacy paths still contradict the same invariants: the unversioned update has no state machine (an `answered` row can be downgraded to `sync_failed`, or stored answered with null content), `POST /api/messages/{id}/sources` and the `exists:knowledge_versions,id` rule accept a foreign-tenant version id with no visibility check (and one error key leaks id existence), and `POST /api/messages` accepts an assistant row born `answered` with zero sources, which then enters conversation memory. The current frontend still uses the legacy update for every instant terminal status (`canned`, `blocked`, `gatekeeper_match`, `insufficient`, `disambiguation`, `web_search_answered`, `quota_exceeded`), so these are live paths, not dead code.
+
+### Decisions
+
+1. `App\Services\MessageWriter` is the only writer of `messages`/`message_sources` after creation; `MessageController`, the stuck-message sweep and the ADR-092 completion service become adapters. Every mutation runs inside a transaction, re-reads the row with `lockForUpdate()` under `OrganizationScope`, asserts ownership, then asserts the transition.
+2. `App\Services\MessageTransitions` holds a pure, database-free transition table for assistant rows: `in_progress → answered` only through versioned completion with non-blank content and at least one visible source; `in_progress → sync_failed` with null content; `in_progress → <instant status>` with non-blank content; terminal rows accept no further terminal write. Pure policy plus one lock removes the interleaving where a legacy update races a versioned completion.
+3. `store()` may create an assistant row only as `in_progress` (content null, no sources) and an agent row with no status. An answered row cannot be born without sources.
+4. Source visibility is validated inside the writer, inside the transaction, against the message owner's organisation plus its authorized sharing-group siblings. The org-blind `exists:knowledge_versions,id` rule is removed from both branches; invalid shape, nonexistent id and foreign id all return the same `sources` validation key so the response is not an id-existence oracle.
+5. `POST /api/messages/{id}/sources` becomes a replace-set write for instant-status rows and is rejected on terminal rows, making a retried legacy call idempotent without duplicates.
+6. Approved behaviour changes: `answered → sync_failed` is rejected; `answered` with blank or null content is rejected; source writes are rejected on terminal rows. **Deferred (phase 2, requires frontend adoption first):** rejecting a legacy non-versioned `answered` write with 409 `completion_version_required`. Backend-first deployment means old clients still write legacy `answered` during the compatibility window, so that rejection is gated on the new frontend being live.
+7. No migration, new column, index, queue or backfill. "Was this row written by protocol 1?" needs no new field while answered rows remain the versioned outcome. Existing corrupt rows are not repaired here; `history()` additionally excludes answered rows without content so they cannot re-enter memory, and retrospective repair is a separate owner-approved audit.
+8. Existing API shapes stay unchanged for legitimate callers; the only response-visible changes are the three approved rejections and the unified source validation key.
+
+### Acceptance and trade-offs
+
+- RED/GREEN: transition table allows and denies each edge; versioned completion behaviour is unchanged through the new writer (exact replay, changed-payload conflict, blank rejection, sharing-group accept, foreign-tenant reject, late failure cannot downgrade).
+- RED/GREEN: assistant `answered` on create is rejected without a row; `in_progress` creation still acknowledges capability 1; agent rows cannot set a status.
+- RED/GREEN: legacy `in_progress → canned` still succeeds; `answered → sync_failed` and `answered` with blank content are rejected; a concurrent legacy write and versioned completion cannot both win.
+- RED/GREEN: foreign and nonexistent knowledge version ids produce one identical validation response on both the versioned and legacy source paths; sharing-group siblings remain accepted; duplicate legacy source calls leave one set; terminal rows reject source writes.
+- RED/GREEN: `history()` excludes answered rows without content; the sweep only moves non-terminal rows to `sync_failed`.
+- The added row lock on the legacy branch is the one behaviourally visible refactor: a legacy write that previously won a race may now conflict. This is intended, and the sweep remains the crash backstop.
+- Run affected and full configured backend suites plus independent review before calling it done; SQLite still does not prove PostgreSQL lock contention.
+
+### Implementation clarifications (2026-10-25; after independent review)
+
+- A repeated legacy write of the *same instant* status with an identical payload is an acknowledgement, not a write: it returns the stored row untouched (same content, options, citations and `updated_at`) so a transport retry never surfaces a spurious 409 and can never rewrite a delivered reply — some instant statuses feed conversation memory. A differing payload stays a 409 conflict. `answered`/`sync_failed` remain terminal, and an instant row cannot escalate to `answered`.
+- The versioned acknowledgement must not change shape between the first write, an exact replay and a late failure-preserve response. Ownership checks therefore read the conversation owner through a query instead of loading the relation onto the returned model.
+- Only `answered` requires non-blank content. This clarification **supersedes the "non-blank content" phrase in decision 2 for instant statuses**: the live gateway writes `gatekeeper_match` with an empty string (`completion.ts`), so enforcing that phrase would break a real path. The code follows the live contract; the normative bullet stays as recorded because ADRs are append-only.
+- Known limitation accepted: `history()` filters null and ASCII-blank content in SQL before the window, so only *invisible-only* content (e.g. zero-width or non-breaking spaces that `TRIM` does not remove) can consume a window slot and reduce recall. Such rows still cannot enter memory. Restoring recall is a separate read-side change.

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Message;
+use App\Services\MessageWriter;
 use Illuminate\Console\Command;
 
 /**
@@ -29,13 +30,24 @@ class SweepStuckMessages extends Command
     // failures, never a retry that's still legitimately in flight.
     private const STUCK_AFTER_MINUTES = 5;
 
-    public function handle(): int
+    public function handle(MessageWriter $writer): int
     {
-        $count = Message::query()
+        // ADR-093 decision 1 — the sweep is an adapter: it selects the
+        // candidates and MessageWriter re-reads each one under a row lock,
+        // re-asserts "assistant + in_progress + genuinely stale" and writes
+        // sync_failed. It can therefore never touch a terminal row.
+        $candidates = Message::query()
             ->where('role', 'assistant')
             ->where('response_status', 'in_progress')
             ->where('updated_at', '<', now()->subMinutes(self::STUCK_AFTER_MINUTES))
-            ->update(['response_status' => 'sync_failed']);
+            ->get(['id']);
+
+        $count = 0;
+        foreach ($candidates as $candidate) {
+            if ($writer->failStuck($candidate, self::STUCK_AFTER_MINUTES)) {
+                $count++;
+            }
+        }
 
         $this->info("Marked {$count} stuck message(s) as sync_failed.");
 
