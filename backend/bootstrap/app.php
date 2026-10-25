@@ -26,9 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ADR-092: the completion acknowledgement must retain the exact streamed
         // answer. Keep normal trimming for legacy updates and every other route.
         $middleware->trimStrings(except: [
-            fn (Request $request) => $request->isMethod('PUT')
-                && preg_match('#\Aapi/messages/[0-9]+\z#', $request->path()) === 1
-                && $request->input('completion_version') === 1,
+            fn (Request $request) => \App\Support\ChatCompletionRequest::isVersionedCompletion($request),
         ]);
 
         // ADR-001: API-only app, no web `login` route exists. Without this,

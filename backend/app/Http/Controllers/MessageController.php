@@ -7,6 +7,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\UnansweredQuestion;
 use App\Services\ChatMessageCompletion;
+use App\Support\ChatCompletionRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -92,7 +93,7 @@ class MessageController extends Controller
     {
         abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
 
-        if ($request->exists('completion_version')) {
+        if (ChatCompletionRequest::hasVersionedIntent($request)) {
             $data = $request->validate([
                 'completion_version' => ['required', 'integer:strict', Rule::in([1])],
                 'content' => ['present', 'required_if:response_status,answered', 'nullable', 'string', 'prohibited_if:response_status,sync_failed'],

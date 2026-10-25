@@ -286,9 +286,37 @@ test('recording credential preparation propagates signal and fails closed withou
   const { getLlmCredentials } = load('src/lib/ai/credentials.ts', {
     '@/lib/server/backendFetch': { backendFetch: async (_request, _path, options) => { forwarded = options.signal; throw new Error('PRIVATE credentials failure'); } },
   });
-  await assert.rejects(getLlmCredentials({}, signal));
+  await assert.rejects(getLlmCredentials({}, signal, { failurePolicy: 'fail-closed' }));
   assert.equal(forwarded, signal);
   assert.doesNotMatch(JSON.stringify(logs), /PRIVATE/);
+});
+
+test('the recording call site requests fail-closed credentials explicitly', async () => {
+  let seen;
+  const token = '3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f607';
+  const recordingAnalysis = load('src/lib/roleplay/recordingAnalysis.ts', {
+    '@/lib/ai/credentials': { getLlmCredentials: async (...args) => { seen = args[2]; throw new Error('synthetic stop'); } },
+    '@/lib/server/backendFetch': {
+      backendFetch: async (_request, path) => {
+        if (path === '/api/recording-analyses/1') {
+          return Response.json({ recording_analysis: { id: 1, status: 'ready_for_review', analysis_version: 1 } });
+        }
+        if (path === '/api/recording-analyses/1/start-analysis') {
+          return Response.json({
+            attempt_token: token,
+            analysis_version: 2,
+            recording_analysis: { id: 1, status: 'analyzing', analysis_version: 2, transcript: 'Synthetic transcript' },
+          });
+        }
+        throw new Error(`unexpected synthetic path: ${path}`);
+      },
+    },
+    '@/lib/llmUsage': { recordLlmUsage: async () => {} },
+  });
+  await assert.rejects(() => recordingAnalysis.generateRecordingAnalysis({}, 1, {
+    attempt_token: token, expected_version: 1,
+  }));
+  assert.deepEqual(seen, { failurePolicy: 'fail-closed' });
 });
 
 test('browser deliberate analysis uses saved transcript response/version and a fresh UUID', async () => {

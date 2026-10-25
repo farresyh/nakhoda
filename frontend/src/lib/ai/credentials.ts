@@ -33,7 +33,10 @@ export async function getLlmCredentials(
   signal?: AbortSignal,
   options?: { failurePolicy: "platform-fallback" | "fail-closed" },
 ): Promise<LlmCredentials> {
-  const failClosed = options ? options.failurePolicy === "fail-closed" : !!signal;
+  // The billing policy is an explicit decision, never inferred from whether a
+  // caller happens to pass a cancellation signal. Recording passes fail-closed;
+  // every other caller keeps the established platform fallback.
+  const failClosed = options?.failurePolicy === "fail-closed";
   // Fails open to platform credentials on any network/backend error — same
   // philosophy as checkChatQuota() (docs/adr.md ADR-032 #1) and the
   // gatekeeper (ADR-023 #10): a transient failure to fetch BYOK keys must

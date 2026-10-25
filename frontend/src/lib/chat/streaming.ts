@@ -17,6 +17,7 @@ export function createChatStreamResponse(options: Options): Response {
   const signal = options.signal ?? options.abort.signal;
   const encoder = new TextEncoder();
   let cancelled = false;
+  let completed = false;
   let failure: Promise<void> | undefined;
   const markFailure = () => failure ??= options.fail().catch(error => options.log("failure_save", error));
   const timer = setTimeout(() => options.abort.abort(new DOMException("Chat deadline", "TimeoutError")), options.deadlineMs ?? 240_000);
@@ -50,6 +51,7 @@ export function createChatStreamResponse(options: Options): Response {
       stage = "persistence";
       await Promise.race([options.persist(text), aborted]);
       if (cancelled || signal.aborted) throw new Error("Interrupted completion");
+      completed = true;
       yield { type: "complete" };
     } catch (error) {
       options.log(stage, error);
@@ -76,7 +78,9 @@ export function createChatStreamResponse(options: Options): Response {
       options.abort.abort();
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
-      await markFailure();
+      // The answer is already durably acknowledged; a late disconnect must not
+      // send a failure marker the backend would have to reject.
+      if (!completed) await markFailure();
       void source.return(undefined).catch(() => {});
     },
   });

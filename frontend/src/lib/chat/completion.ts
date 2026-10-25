@@ -1,5 +1,5 @@
 import { createChatStreamResponse } from "@/lib/chat/streaming";
-import { createChatRequestBudget, ChatRequestBudget, withChatSignal } from "@/lib/chat/requestBudget";
+import { ChatRequestBudget, withChatSignal } from "@/lib/chat/requestBudget";
 import { logChatError } from "@/lib/chat/diagnostics";
 import { streamText } from "ai";
 import { NextRequest } from "next/server";
@@ -233,7 +233,7 @@ function buildSystemPrompt(chunks: RetrievedChunk[], orgLanguage: string): strin
   ].join("\n");
 }
 
-export async function handleChatMessage(request: NextRequest, body: ChatRequestBody, budget: ChatRequestBudget = createChatRequestBudget(request.signal)): Promise<Response> {
+export async function handleChatMessage(request: NextRequest, body: ChatRequestBody, budget: ChatRequestBudget): Promise<Response> {
   const { signal } = budget;
   signal.throwIfAborted();
   if (!body.message || !body.message.trim()) {
@@ -367,7 +367,11 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     return createChatStreamResponse({
       parts: result.fullStream,
       abort, signal,
-      persist: text => retryWithJitter(() => save(text, "answered")),
+      persist: text => retryWithJitter(() => save(text, "answered"), {
+        // A 4xx acknowledgement is a contract conflict, not a transient outage:
+        // retrying it delays the terminal event without any chance of success.
+        shouldRetry: error => !(error instanceof ChatError && error.status >= 400 && error.status < 500),
+      }),
       fail: () => save(null, "sync_failed"),
       log: logChatError,
       headers: {
