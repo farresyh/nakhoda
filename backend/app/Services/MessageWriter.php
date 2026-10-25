@@ -216,6 +216,13 @@ class MessageWriter
                 abort(409, 'This message has already reached a final state.');
             }
 
+            // Idempotent retry only: the payload must be the one already
+            // stored. Some instant statuses (web_search_answered) feed
+            // conversation memory, so a "retry" may never rewrite the reply.
+            if ($locked->response_status === $status && ! $this->sameInstantPayload($locked, $data)) {
+                abort(409, 'This message has already reached a final state.');
+            }
+
             $this->assertContentRules($status, $data['content'] ?? null);
 
             $attributes = array_intersect_key($data, array_flip([
@@ -375,6 +382,20 @@ class MessageWriter
                 'similarity_score' => (float) $source['similarity_score'],
             ]);
         }
+    }
+
+    /**
+     * A repeat write onto an instant row is only a retry if nothing it could
+     * change would differ. Content is what memory reads; the two auxiliary
+     * payloads are included so a "retry" cannot swap citations or options.
+     */
+    protected function sameInstantPayload(Message $locked, array $data): bool
+    {
+        $canonical = static fn (mixed $value): string => json_encode($value ?? []) ?: '';
+
+        return $locked->content === ($data['content'] ?? null)
+            && $canonical($locked->disambiguation_options) === $canonical($data['disambiguation_options'] ?? null)
+            && $canonical($locked->web_search_sources) === $canonical($data['web_search_sources'] ?? null);
     }
 
     protected function canonicalSources(array $sources): array

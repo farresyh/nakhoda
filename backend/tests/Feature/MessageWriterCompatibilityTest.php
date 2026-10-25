@@ -152,4 +152,20 @@ class MessageWriterCompatibilityTest extends TestCase
             'response_status' => 'answered',
         ])->assertStatus(409);
     }
+
+    public function test_legacy_instant_retry_cannot_rewrite_a_finished_reply(): void
+    {
+        $message = $this->pending();
+        $this->putJson("/api/messages/{$message->id}", [
+            'content' => 'Synthetic web answer.',
+            'response_status' => 'web_search_answered',
+        ])->assertOk();
+
+        $this->putJson("/api/messages/{$message->id}", [
+            'content' => 'Rewritten answer.',
+            'response_status' => 'web_search_answered',
+        ])->assertStatus(409);
+
+        $this->assertSame('Synthetic web answer.', Message::query()->findOrFail($message->id)->content);
+    }
 }
