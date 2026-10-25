@@ -1,10 +1,19 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 night (UTC+08)** — PR #80 (ADR-095 S0) is released: `main` = `e4c4682`, backend Forge release `81143953` (rollback `81139807`). The operator can now run `chat:report-turns`. No production baseline has been captured yet — that is the next action, then S1.
+Updated: **2026-10-25 late (UTC+08)** — PR #80 (ADR-095 S0) is released at `e4c4682` / Forge `81143953`. ADR-096 is accepted and built locally on `feat/knowledge-rechunk-600`: chunk policy 600/80, atomic swap, unique chunk-identity index, `knowledge:rechunk` (dry-run default). Nothing rechunked in production yet.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — S0 released; capture the baseline, then S1
+## Current handoff — ADR-096 built locally; publish, then rebuild with approval
+
+- **State:** `main` = `e4c46820201a3b53dadccd24484841b3ffdd9609`, backend Forge release **81143953**, Vercel `dpl_4khxpV3HTsnNhi9ZEPoJmQMTwXZM`. Working branch `feat/knowledge-rechunk-600` (based on the `docs/pr80-released` checkpoint), not pushed.
+- **What changed:** knowledge chunk target 2,000 → **600 characters with 80 overlap**, one owner (public constants), one atomic write path used by both the publish job and the new `knowledge:rechunk` command, a unique `(version, field, index)` index, a policy-representability guard, a tail-window replacement rule, and `$timeout = 120` on the chunk job.
+- **Why:** production evidence — 74% of `approved_content` chunks were 1,500–2,000-char blobs (39/44 versions over the cap), retrieval similarity capped at ~0.54 for both answered and disambiguation turns, 34% of turns ended in disambiguation and 79% of those were followed by a re-ask within 15 minutes.
+- **Gates:** 21 focused tests / 63 assertions, full backend **1,149 / 4,605**, Pint clean. Simulation: 221 chunks at 2,000 (matches the 223 live) versus **505 at 600**, ~74k embedding tokens.
+- **Next:** publish the branch as a PR; then, with explicit spend approval, run `php artisan knowledge:rechunk` (dry-run first) in a low-traffic window, confirm `chunks_after` ≈ 480–530, and run the paired replay to decide the rung.
+- **Boundaries:** the rebuild is a paid provider operation and a data change; merging needs its own window, and the migration is additive but still runs on deploy.
+
+## Previous handoff — S0 released; capture the baseline, then S1
 
 - **State:** `main` = `e4c46820201a3b53dadccd24484841b3ffdd9609` (squash of PR #80, exact-head guard on `5537725`). Backend Forge release **81143953** finished 12:03:39Z at that commit; rollback target **81139807** (`c03d014`). Vercel production `dpl_4khxpV3HTsnNhi9ZEPoJmQMTwXZM` (frontend source unchanged).
 - **Gates:** four required checks green on the merge SHA, enforced by branch protection. Post-deploy: `/up` 200, both auth pages 200, `POST /llm/chat` 409 with only the indicator cookie, anonymous GET 307.
