@@ -1,10 +1,19 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 (UTC+08)** — ADR-094 is live at `b118f64` (backend release `81135495`, migration 96). Nothing in flight; next is chat metrics/SLO, then the remaining follow-ups.
+Updated: **2026-10-25 evening (UTC+08)** — `main` is still `b118f64` (ADR-094 live, backend release `81135495`); no release was performed this session. PR #79 (serving-invariant fix) is published and waiting on CI plus an owner-approved merge window. `main` is now branch-protected for the first time.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — chat stack complete; next is observability, not another fix
+## Current handoff — PR #79 published; merge next, then observability
+
+- **State:** `main` = `b118f64` (backend release `81135495`, Vercel production `dpl_GxFH9tnvrpShBFdAwkTqTmNZ3wX3`) — unchanged, nothing deployed or migrated this session. Branch `fix/retrieval-visibility-invariant` head `7f6efed…`, published as [PR #79](https://github.com/farresyh/nakhoda/pull/79), non-draft, base `main`, auto-merge off; it carries the local `docs/adr094-released` checkpoint plus this session's progress/handoff.
+- **What it changes for users:** the assistant can no longer answer from content a leader withdrew and then fail to save that answer. Before, archived/unpublished leftovers from a publish→unpublish race were still served, the citation was then rejected at completion, and the turn surfaced as "Could not confirm the saved reply." with nothing persisted; the gatekeeper could also return a canned customer response from a soft-deleted item without any embedding call. After this change retrieval and citation visibility agree, and the chunk job refuses to recreate servable rows.
+- **Gates on this tree:** RED first (4 retrieval + 3 job-skip tests), then `RetrievalTest` 15/15 (42 assertions), `ChunkKnowledgeVersionJobTest` 5/5 (6 assertions), full backend Unit,Feature **1,125 / 4,525**, Pint clean. No migration, no schema change, frontend untouched. **PR CI on the exact head is the outstanding gate — read it, do not assume it.**
+- **Branch protection is live** (applied and read back this session): four required checks including `chat-integration`, force-push/deletion off, `enforce_admins` false so the owner keeps a deliberate admin bypass, no required reviews. Merging PR #79 therefore requires green checks on its final head.
+- **Next work order:** (1) CI on the final PR head, then an explicitly approved merge window — backend-only, Forge becomes current in seconds, no Vercel pause, no maintenance, no migration; (2) chat outcome metrics/SLO — `frontend/src/lib/chat/diagnostics.ts` already holds the allowlisted stage vocabulary, only counts/aggregation are missing; (3) ADR-093 phase 2 (reject legacy non-versioned `answered`) once a frontend build that writes only protocol 1 is live; (4) backup/restore drill and OCR.
+- **Boundaries:** merge/release, migrations, paid provider calls, legacy replay, restore and infrastructure changes each need explicit scope. This session touched no production data, provider, deployment or migration.
+
+## Previous handoff — chat stack complete; next is observability, not another fix
 
 - **State:** `main` = `b118f64`, backend release `81135495` (rollback `81134307`), Vercel production `dpl_GxFH9tnvrpShBFdAwkTqTmNZ3wX3`. Pre-migration checkpoint `backups/nakhoda-20261025-083032.dump` (sha256 `5113271b…`). Migration 96 applied and the `published_at` backfill matched the inventory exactly (44 published + 2 archived stamped, 0/7 drafts).
 - **Chat's write path is now consistent:** ADR-092 (truthful streaming, atomic completion) → ADR-093 (one writer, state machine) → ADR-094 (source visibility mirrors retrieval). All three are released, and the PostgreSQL replay suite guards the storage contract on every PR.

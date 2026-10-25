@@ -2,6 +2,24 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Session summary — 2026-10-25 (evening): retrieval asserts the serving invariant; `main` is branch-protected
+
+- **Branch `fix/retrieval-visibility-invariant`** (cut from the released `b118f64`; the local `docs/adr094-released` checkpoint rides along). Published as [PR #79](https://github.com/farresyh/nakhoda/pull/79), non-draft, base `main`, no auto-merge. Classification: implementation under ADR-023 #5 / ADR-030 #7 / ADR-094 — **no new ADR**.
+- **The defect:** retrieval inferred "a chunk exists only for a published+current version" from chunk-row presence. `ChunkKnowledgeVersion` had no publish-state guard (3 tries, backoff to ~100 s) while the controller deletes chunks synchronously, and `destroy()` soft-deletes an item without touching chunks or caring about the read path. ADR-094 made that user-visible: the writer rejects a soft-deleted or never-published sibling source and a 4xx acknowledgement is not retried, so a leaked chunk became a lost answer (`Could not confirm the saved reply.`) rather than a wrong citation. The gatekeeper could also serve a canned customer response from a soft-deleted item with no embedding call.
+- **The fix:** `App\Support\RetrievableKnowledge` holds one predicate (`knowledge_items.deleted_at is null`, `status = 'published'`, `current_version_id = knowledge_versions.id`), applied by the main chunk search and both gatekeeper branches, and re-checked by `ChunkKnowledgeVersion::handle()` against a freshly loaded row. Deliberately not shared with `MessageWriter::assertVisibleSources`, whose own-org branch accepts any version (ADR-094 decision 1) so an in-flight unpublish cannot lose a legitimate answer.
+- **RED → GREEN:** 4 new retrieval tests and 3 new job-skip tests failed before the change; after it `RetrievalTest` **15/15 (42 assertions)**, `ChunkKnowledgeVersionJobTest` **5/5 (6 assertions)**, full backend Unit,Feature **1,125 tests / 4,525 assertions** exit 0 (PHP 8.4.25, SQLite in memory, blank provider keys), Pint clean on all five touched files. Frontend untouched.
+- **Test-quality correction on the way:** `assertJson(['chunks' => []])` is subset matching and matches any response, so the two pre-existing emptiness assertions in `RetrievalTest` could never fail; they now use `assertJsonCount(0, 'chunks')`.
+- **PostgreSQL:** the predicate SQL executed read-only on the local PG 16/pgvector instance — SQL validity only, since that dev database has 0 chunk rows.
+- **Not proved:** no authenticated or production chat turn; the endpoint was not exercised against real PostgreSQL; PR CI on the exact head is the outstanding external gate.
+- **Harness note:** one full-suite run failed `MessageWriterTest::test_every_legacy_mutation_re_reads_the_row_inside_a_transaction` with a fake-storage `FilesystemIterator ... storage/framework/testing/disks/local/source-documents` error while a second phpunit process shared that root; the test passes in isolation and the clean re-run is green.
+- **Receipts:** `C:\Users\User\.config\nakhoda\audits\2026-10-25-retrieval-visibility\` (`full-backend-phpunit.txt`, `full-backend-2.txt`, `pr-create.json`).
+
+## Owner setting applied — `main` is now branch-protected
+
+- `GET /repos/farresyh/nakhoda/branches/main/protection` returned **404 "Branch not protected"** before this session and 200 afterwards. Required checks use the four CI job names exactly as GitHub reports them: `Backend (Laravel)`, `Frontend (Next.js)`, `Recording concurrency (PostgreSQL + Redis)`, `Chat completion replay (PostgreSQL)`. Force pushes and deletions are off. No required reviews (the owner cannot approve their own PR). `enforce_admins` stays false so the owner keeps a deliberate admin bypass for an emergency.
+- **Effect:** a PR cannot merge until all four jobs are green, which closes the open action that `chat-integration` "runs but does not block"; a non-admin direct push to `main` is refused. The owner's own admin path is unchanged by design.
+- **Receipts:** `C:\Users\User\.config\nakhoda\audits\2026-10-25-branch-protection\` (`00-pre-protection.json`, `01-put-response.json`, `02-post-protection.json`).
+
 ## Session summary — 2026-10-25 (four PRs merged; `main` = `b118f64`)
 
 | PR | What | Merge SHA | Forge release |
