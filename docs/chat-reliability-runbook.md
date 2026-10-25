@@ -8,7 +8,7 @@ This is a procedure, not authorization or proof of execution. Implementation/bui
 - New chat browsers send `X-Chat-Protocol: 1`. New Next.js routes reject old/absent versions before writes or paid work; cached old pages need refresh. New clients reject legacy plain-text streamed answers. Instant JSON outcomes remain JSON.
 - The streamed body is NDJSON: provisional text frames, followed by exactly one terminal complete/error. EOF, partial text or HTTP 200 alone does not prove success.
 - Final answer success requires explicit normal model stop, nonblank content and acknowledged atomic message/source save. Generation and persistence failures have distinct terminal codes; existing `sync_failed` is only the durable non-answer/recovery marker. On reload it cannot identify the provider failure subtype.
-- No schema migration, new queue, dependency/provider/model change or legacy backfill is part of this correction.
+- No schema migration, new queue, dependency/provider/model change or legacy backfill is part of this correction. A later, separate change (ADR-094, `b118f64`) did add one additive `knowledge_items.published_at` migration for source visibility — see `docs/adr.md` ADR-094 and `docs/progress.md`; it is not part of ADR-092.
 
 ## Before any approved merge/release
 

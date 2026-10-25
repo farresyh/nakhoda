@@ -2,6 +2,20 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Session summary — 2026-10-25 (four PRs merged; `main` = `b118f64`)
+
+| PR | What | Merge SHA | Forge release |
+| --- | --- | --- | --- |
+| [#75](https://github.com/farresyh/nakhoda/pull/75) | ADR-092 truthful streaming, fail-closed grounding, atomic completion | `439ffb5` | `81132863` |
+| [#76](https://github.com/farresyh/nakhoda/pull/76) | ADR-093 one authoritative message writer | `2e4b52a` | `81133507` |
+| [#77](https://github.com/farresyh/nakhoda/pull/77) | PostgreSQL chat completion/replay suite + `chat-integration` CI job | `03e3775` | `81134307` |
+| [#78](https://github.com/farresyh/nakhoda/pull/78) | ADR-094 source visibility mirrors retrieval (migration 96) | `b118f64` | `81135495` |
+
+- **Open action for the owner:** add the `chat-integration` job to branch-protection required checks — until then it runs but does not block a merge.
+- **Open follow-ups:** `RetrievalController`'s join lacks a `deleted_at` filter; chat outcome metrics/SLO; ADR-093 phase 2 (reject legacy non-versioned `answered`); the five ADR-093 review follow-ups (sweep edge duplication, null-status assistant rows, `history()` limit-before-filter, legacy `answered` with zero sources reaching memory); backup/restore drill; OCR.
+- **Never proved this session:** an authenticated chat turn in production, a restore drill, or production-duration stream behaviour. Every release is verified as deployed, healthy, gated and schema-identical — not as behaviour-verified end to end.
+- **Local docs checkpoints** (not pushed): `docs/adr094-released` carries the records above; earlier local-only checkpoints are superseded.
+
 ## Status: **2026-10-25 — ADR-094 is live: `b118f64`, backend release `81135495`, migration 96 applied and backfilled. Chat now cites only content the agent could actually retrieve.**
 
 - **Release:** PR #78 marked ready and squash-merged with an exact-head guard on `345f0e4` → main `b118f6452c48080b6db22c3962d7ac5c465bf4c1`. Forge release **81135495** (rollback target `81134307`), four workers on the current release, no maintenance used. Identity proved by content: `MessageWriter.php` `733a7e6e…`, `KnowledgeItemController.php` `e9cfd21d…`, `KnowledgeItem.php` `23a0815d…` and the migration file `73e8766d…` all equal their git blobs at the merge SHA.

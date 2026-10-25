@@ -2,6 +2,8 @@
 
 Updated: **2026-10-25 (UTC+08)** — ADR-094 is live at `b118f64` (backend release `81135495`, migration 96). Nothing in flight; next is chat metrics/SLO, then the remaining follow-ups.
 
+> Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
+
 ## Current handoff — chat stack complete; next is observability, not another fix
 
 - **State:** `main` = `b118f64`, backend release `81135495` (rollback `81134307`), Vercel production `dpl_GxFH9tnvrpShBFdAwkTqTmNZ3wX3`. Pre-migration checkpoint `backups/nakhoda-20261025-083032.dump` (sha256 `5113271b…`). Migration 96 applied and the `published_at` backfill matched the inventory exactly (44 published + 2 archived stamped, 0/7 drafts).

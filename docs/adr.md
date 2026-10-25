@@ -2881,7 +2881,7 @@ The October 23 focused audit reproduced overlapping transcription, duplicate con
 
 ## ADR-092: Grounded chat verdicts and truthful streaming completion
 
-**Status:** Accepted for local implementation (2026-10-25, owner agreed the bounded correction plan). Publication, merge/deployment and paid smoke remain separate approvals; progress owns actual verification.
+**Status:** Accepted and **released** (2026-10-25) — PR #75 merged at `439ffb5`, Forge release `81132863`, Vercel `dpl_A3eMLP1tuVxB41nUCBMw6rjTAzs7`. `docs/progress.md` owns the verification record. Still unproven: authenticated smoke, restore drill and production-duration stream behaviour.
 
 ### Context
 
@@ -2918,7 +2918,7 @@ The chat triage reproduced schema-valid invalid chunk indices, sufficient verdic
 
 ## ADR-093: One authoritative writer for message state
 
-**Status:** Accepted for local implementation (2026-10-25; owner approved three of four behaviour changes, deferring legacy-`answered` rejection). Publication, merge and deployment remain separate approvals; progress owns verification.
+**Status:** Accepted and **released** (2026-10-25) — PR #76 merged at `2e4b52a`, Forge release `81133507`. Phase 2 (rejecting a legacy non-versioned `answered`) remains deferred until frontend adoption is confirmed, and the five recorded follow-ups stay open.
 
 ### Context
 
@@ -2954,7 +2954,7 @@ ADR-092 made the versioned completion write truthful, but three adjacent legacy 
 
 ## ADR-094: Source visibility mirrors retrieval visibility (first-publication mark)
 
-**Status:** Accepted for local implementation (2026-10-25; owner approved option A — additive column plus backfill). Publication and release need their own window.
+**Status:** Accepted and **released** (2026-10-25) — PR #78 merged at `b118f64`, Forge release `81135495`, migration 96 applied and the backfill verified (44 published + 2 archived stamped, 0/7 drafts). `docs/progress.md` owns the verification record and the accepted backfill trade-off.
 
 ### Context
 
