@@ -1,4 +1,5 @@
 import { generateObject } from "ai";
+import { withChatSignal } from "@/lib/chat/requestBudget";
 import { z } from "zod";
 import { completionModel } from "@/lib/ai/provider";
 import { resolveLanguageName } from "@/lib/roleplay/language";
@@ -33,6 +34,13 @@ const reRankerSchema = z.object({
   // flat string array is trivial for compatibility-mode output to match.
   chunk_labels: z.array(z.string()),
 });
+
+export class InvalidReRankerResultError extends Error {
+  constructor() {
+    super("Invalid re-ranker result.");
+    this.name = "InvalidReRankerResultError";
+  }
+}
 
 export type ReRankerResult = {
   sufficient: boolean;
@@ -73,7 +81,9 @@ export async function reRankChunks(
   // model naturally produces — it's leader/internal-review-facing, not
   // constrained here, keeping this one instruction narrowly scoped.
   orgLanguage?: string,
+  signal?: AbortSignal,
 ): Promise<ReRankerResult> {
+  signal?.throwIfAborted();
   if (chunks.length === 0) {
     return {
       sufficient: false,
@@ -91,7 +101,7 @@ export async function reRankChunks(
     ? `${reRankerSystemPrompt}\n\nWrite every chunk_label in ${resolveLanguageName(orgLanguage)}, regardless of what language the chunks or question are written in. Leave "reasoning" as-is, no language constraint on that field.`
     : reRankerSystemPrompt;
 
-  const { object } = await generateObject({
+  const { object } = await withChatSignal(signal, () => generateObject({
     model: completionModel(apiKey),
     schema: reRankerSchema,
     system,
@@ -101,7 +111,21 @@ export async function reRankChunks(
     // verdicts on byte-identical input. temperature: 0 makes the judgment
     // deterministic for the same question + chunks.
     temperature: 0,
-  });
+    abortSignal: signal,
+  }));
+
+  // ADR-092: SDK schema validation checks shape, not grounding consistency.
+  // Reject the whole verdict; never repair it into an insufficient result.
+  if (
+    object.relevant_chunk_indices.some(
+      (index) => !Number.isInteger(index) || index < 0 || index >= chunks.length,
+    ) ||
+    new Set(object.relevant_chunk_indices).size !== object.relevant_chunk_indices.length ||
+    object.sufficient !== (object.relevant_chunk_indices.length > 0) ||
+    object.chunk_labels.length !== chunks.length
+  ) {
+    throw new InvalidReRankerResultError();
+  }
 
   return object;
 }

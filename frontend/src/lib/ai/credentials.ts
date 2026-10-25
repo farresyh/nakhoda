@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { backendFetch } from "@/lib/server/backendFetch";
+import { withChatSignal } from "@/lib/chat/requestBudget";
 
 /**
  * docs/adr.md ADR-035 #1/#2 — real per-request BYOK key routing. Every
@@ -27,7 +28,12 @@ const PLATFORM_CREDENTIALS: LlmCredentials = {
   deepinfra_api_key: null,
 };
 
-export async function getLlmCredentials(request: NextRequest, signal?: AbortSignal): Promise<LlmCredentials> {
+export async function getLlmCredentials(
+  request: NextRequest,
+  signal?: AbortSignal,
+  options?: { failurePolicy: "platform-fallback" | "fail-closed" },
+): Promise<LlmCredentials> {
+  const failClosed = options ? options.failurePolicy === "fail-closed" : !!signal;
   // Fails open to platform credentials on any network/backend error — same
   // philosophy as checkChatQuota() (docs/adr.md ADR-032 #1) and the
   // gatekeeper (ADR-023 #10): a transient failure to fetch BYOK keys must
@@ -40,22 +46,23 @@ export async function getLlmCredentials(request: NextRequest, signal?: AbortSign
     // Sanctum session alone doesn't prove the request came from this server
     // rather than the same authenticated user's own browser. This header is
     // the proof; INTERNAL_API_SECRET is never sent to the browser.
-    const res = await backendFetch(request, "/api/llm-credentials", {
+    const res = await withChatSignal(signal, () => backendFetch(request, "/api/llm-credentials", {
       method: "GET",
       signal,
       headers: { "X-Internal-Api-Secret": process.env.INTERNAL_API_SECRET ?? "" },
-    });
+    }));
     if (!res.ok) {
-      if (signal) throw new Error("Unable to prepare recording credentials.");
+      if (failClosed) throw new Error("Unable to prepare recording credentials.");
       return PLATFORM_CREDENTIALS;
     }
-    return await res.json();
+    return await withChatSignal(signal, () => res.json());
   } catch (error) {
     // Bounded recording callers fail closed; never silently change who pays
     // after a preparation failure, or log the backend/provider response.
     // Other callers retain their established fail-open policy.
-    if (signal) throw error;
-    console.error("[ai/credentials] failed to fetch BYOK credentials, failing open to platform", error);
+    signal?.throwIfAborted();
+    if (failClosed) throw error;
+    console.error("[ai/credentials] credential lookup failed; using established platform fallback");
     return PLATFORM_CREDENTIALS;
   }
 }

@@ -54,7 +54,16 @@ export type StreamChatResult = {
   conversationId: number;
   assistantMessageId: number;
   usageStatus: UsageStatus;
+  responseStatus: "answered" | "sync_failed";
+  failureCode?: "generation_failed" | "persistence_failed";
 };
+
+export class ChatStreamError extends Error {
+  constructor(message: string, public readonly context?: { conversationId: number; assistantMessageId: number; usageStatus: UsageStatus }) {
+    super(message);
+    this.name = "ChatStreamError";
+  }
+}
 
 export async function sendChatMessage(
   input: SendChatMessageInput,
@@ -62,7 +71,7 @@ export async function sendChatMessage(
 ): Promise<InstantChatResult | StreamChatResult> {
   const res = await fetch("/llm/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Chat-Protocol": "1" },
     credentials: "include",
     body: JSON.stringify({
       conversationId: input.conversationId,
@@ -83,18 +92,59 @@ export async function sendChatMessage(
   }
 
   if (res.headers.get("X-Chat-Response-Type") === "stream") {
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let full = "";
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      full += decoder.decode(value, { stream: true });
-      onChunk(full);
+    const context = { conversationId, assistantMessageId, usageStatus };
+    const fail = (message: string): never => { throw new ChatStreamError(message, context); };
+    if (res.headers.get("X-Chat-Protocol") !== "1" || !res.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+      await res.body?.cancel();
+      fail("Chat was updated. Refresh this page before trying again.");
     }
-
-    return { type: "stream", conversationId, assistantMessageId, usageStatus };
+    if (!Number.isSafeInteger(conversationId) || conversationId < 1 || !Number.isSafeInteger(assistantMessageId) || assistantMessageId < 1 || !res.body) {
+      await res.body?.cancel();
+      fail("Invalid chat response. Please refresh this page.");
+    }
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let full = "", buffer = "";
+    const terminal: { value: "complete" | "generation_failed" | "persistence_failed" | null } = { value: null };
+    const parseLine = (line: string) => {
+      if (!line.trim()) return;
+      if (terminal.value) fail("Invalid chat completion sequence.");
+      let event: { type?: unknown; text?: unknown; code?: unknown };
+      try { event = JSON.parse(line); } catch { fail("Invalid chat response."); }
+      if (!event! || typeof event !== "object") fail("Invalid chat response.");
+      if (event!.type === "text" && typeof event!.text === "string") {
+        full += event!.text;
+        onChunk(full);
+      } else if (event!.type === "complete" && full.trim()) {
+        terminal.value = "complete";
+      } else if (event!.type === "error" && (event!.code === "generation_failed" || event!.code === "persistence_failed")) {
+        terminal.value = event!.code;
+      } else fail("Invalid chat response.");
+    };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        let newline: number;
+        while ((newline = buffer.indexOf("\n")) !== -1) {
+          if (newline > 1_048_576) fail("Invalid chat frame size.");
+          parseLine(buffer.slice(0, newline));
+          buffer = buffer.slice(newline + 1);
+        }
+        if (buffer.length > 1_048_576) fail("Invalid chat frame size.");
+        if (done) break;
+      }
+      if (buffer.trim()) return fail("The reply is incomplete. Please review before trying again.");
+      if (terminal.value === "complete") return { type: "stream", ...context, responseStatus: "answered" };
+      if (terminal.value === "generation_failed" || terminal.value === "persistence_failed") {
+        return { type: "stream", ...context, responseStatus: "sync_failed", failureCode: terminal.value };
+      }
+      return fail("The reply is incomplete. Please review before trying again.");
+    } catch (error) {
+      await reader.cancel().catch(() => {});
+      if (error instanceof ChatStreamError) throw error;
+      fail("The reply is incomplete. Please review before trying again.");
+    } finally { reader.releaseLock(); }
   }
 
   const data = await res.json();

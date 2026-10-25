@@ -2877,7 +2877,37 @@ The October 23 focused audit reproduced overlapping transcription, duplicate con
 - Verification harnesses clear actual credential names/suffixes only. Semantic variables such as `DB_FOREIGN_KEYS` and `AUTH_PASSWORD_RESET_TOKEN_TABLE` must not be blanked merely because their names contain KEY/TOKEN. An initial full-suite harness error was corrected rather than modifying unrelated application behavior.
 - PostgreSQL follow-up verification exposed NULL-last ordering under mixed overdue/unattempted cleanup saturation. Use constant portable CASE NULL-first priority before the existing oldest-retry deadline/ID order; the actual mixed-deadline slow-failure PostgreSQL regression proves progress within the unchanged sweep. This corrects the accepted cleanup-progress implementation, not the retry/billing/retention policy or operational budgets.
 
+---
 
+## ADR-092: Grounded chat verdicts and truthful streaming completion
 
+**Status:** Accepted for local implementation (2026-10-25, owner agreed the bounded correction plan). Publication, merge/deployment and paid smoke remain separate approvals; progress owns actual verification.
 
+### Context
 
+The chat triage reproduced schema-valid invalid chunk indices, sufficient verdicts with no approved sources, and provider-error/incomplete streams saved as answered. This supersedes only ADR-004/023's plain-text EOF/background-success assumptions for Knowledge Assistant grounded streaming, not provider/model/quota/privacy choices. ADR-038 validation is a restoration of its grounding intent. Historical HTTP429 subtype/provider incident attribution remains unproved.
+
+### Decisions
+
+1. Reject the entire invalid re-ranker verdict before answer generation: unique integer indices within the supplied chunks, nonempty selection iff sufficient, one label per chunk. Invalid structured output is a processing failure, not insufficient knowledge and not permission for a paid retry. Genuine insufficient/disambiguation behavior remains.
+2. A versioned newline-delimited JSON stream carries text deltas and exactly one terminal complete/error outcome. EOF alone is never success. Browser requests protocol 1; the route refuses unsupported/absent versions before writes/provider work, and the browser rejects legacy plain-text streams. Text remains real-time; no full-answer buffering or new dependency. Old open pages fail safely and need refresh, rather than receiving event bytes as answer text.
+3. A single server boundary consumes the SDK full stream, requires an explicit normal stop and nonblank text, then completes durable persistence. Provider errors, partial EOF, token-length/content-filter termination, cancellation and failed persistence never become a successful browser answer. Partial text may remain in live UI with an explicit warning, but is not stored as a valid answer, placed in conversation memory, given feedback controls or used for follow-ups. No automatic regeneration.
+4. Reuse the existing write-ahead message, owner/org isolation, source table and `sync_failed` recovery marker; no schema migration or new queue. Distinguish generation_failed versus persistence_failed in live terminal codes and allowlisted logs; the durable marker means non-answer/unsynchronized, not a retained provider diagnosis. On reload show a generic non-answer warning. A version-1 update atomically inserts validated source links and marks answered under a short row lock, permits an exact same-payload replay without duplication, rejects conflicts, and never lets a failure callback overwrite an already-answered row. Failure stores no partial provider text. Sources must belong to the caller's org or its authorized sharing-group siblings.
+5. Backend assistant creation acknowledges completion capability 1; new frontend verifies it before any answer-generation call. New frontend never silently falls back to the old non-atomic save. Backend-first activation is required; an old backend fails before provider work. Terminal success is emitted only after acknowledged durable answer/source completion, not merely after model stop. Ambiguous persistence is retried only as the same save, never generation.
+6. Existing auxiliary title/usage/re-ranker logs remain isolated from answer success. Add only allowlisted stage/error-class/upstream status/code metadata; never serialize unknown exception objects, prompts, generated text, raw bodies or keys. Preserve the existing provider retry policy; add no new paid retry loop. Keep finite backend save requests and a bounded stream deadline below the route ceiling, propagate cancellation, and preserve the sweep as crash recovery. A disconnected browser is not proof the provider was not billed.
+
+### Acceptance and trade-offs
+
+- RED/GREEN real schema/provider fakes: invalid/empty/duplicate indices cannot start generation, valid sufficient and genuine insufficient still work.
+- Real installed-SDK synthetic streams: normal completion saves sources+answer and emits complete; error before/after text, partial EOF, blank, non-stop finish, reader cancellation and persistence failure emit no success and cannot enter memory/follow-ups.
+- Atomic completion tests cover exact retry, changed-payload conflict, late failure, owner/tenant/sharing-group checks and source rollback. No database lock spans provider I/O. Existing unrelated message APIs remain compatible.
+- Protocol/client parsing covers split UTF-8/frames, malformed events, missing/duplicate terminal and old-version rejection; UI preserves partial warning and clears success-only actions. No automatic retry button invokes paid work.
+- Backend first, then frontend; rollback frontend still requires the protocol-compatible client/server pair. This is a deliberate bounded compatibility change, not a zero-downtime mixed-client claim. No live rollout is performed by accepting this ADR.
+- Run focused/full affected gates, independent review and update progress/handoff before calling the local work complete. No dependencies, provider changes, legacy replay or unrelated backup/OCR work.
+
+### Implementation clarifications (2026-10-25; within the accepted scope)
+
+- One cancellation/deadline budget is created at route entry and covers body parsing, write-ahead, credentials, history, condensation, web-search sanitization/OpenAI call, retrieval, re-ranking, generation and deferred title. Every prepaid/prepaid-adjacent stage receives it and re-checks it before starting; no stage creates a longer replacement. The failure-marker request keeps its own independent bounded timeout so cancellation can still record a non-answer.
+- Cancellation and deadline are processing failures, not "insufficient knowledge": the ADR-087 web-search fallback still applies to genuine provider errors, but an aborted budget propagates instead of being relabeled as a library-insufficient answer.
+- Version-1 completion preserves answer bytes exactly, including leading/trailing whitespace, in storage, acknowledgement and replay. Trimming is skipped only for `PUT api/messages/{numeric-id}` carrying integer `completion_version: 1`; legacy updates and every other route keep normal trimming. Blank-equivalent content (ASCII or Unicode/invisible-only) is still rejected before mutation.
+- Replay comparison canonicalizes source scores through the same PHP-precision string representation PDO uses for binding, so an identical retry stays idempotent for high-precision scores while a genuinely different score remains a conflict. No epsilon tolerance, schema change or float32 assumption.

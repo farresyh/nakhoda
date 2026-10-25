@@ -6,8 +6,11 @@ use App\Models\AnswerFeedback;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\UnansweredQuestion;
+use App\Services\ChatMessageCompletion;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Backs /llm/chat (Next.js) — every message and its sources are persisted
@@ -38,7 +41,10 @@ class MessageController extends Controller
 
         $message = $conversation->messages()->create($data);
 
-        return response()->json(['message' => $message], 201);
+        return response()->json([
+            'message' => $message,
+            ...($message->role === 'assistant' ? ['chat_completion_version' => 1] : []),
+        ], 201);
     }
 
     /**
@@ -85,6 +91,29 @@ class MessageController extends Controller
     public function update(Request $request, Message $message)
     {
         abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
+
+        if ($request->exists('completion_version')) {
+            $data = $request->validate([
+                'completion_version' => ['required', 'integer:strict', Rule::in([1])],
+                'content' => ['present', 'required_if:response_status,answered', 'nullable', 'string', 'prohibited_if:response_status,sync_failed'],
+                'response_status' => ['required', Rule::in(['answered', 'sync_failed'])],
+                'sources' => ['present', 'array', Rule::when($request->input('response_status') === 'answered', ['min:1'], ['size:0'])],
+                'sources.*.knowledge_version_id' => ['required', 'integer', 'exists:knowledge_versions,id'],
+                'sources.*.chunk_source_field' => ['required', Rule::in(['approved_content', 'question_variations', 'customer_response_example'])],
+                'sources.*.chunk_index' => ['required', 'integer', 'min:0'],
+                'sources.*.similarity_score' => ['required', 'numeric', 'between:0,1'],
+            ]);
+
+            // Validate the old TrimStrings blank boundary without changing the
+            // exact answer bytes acknowledged by protocol 1.
+            if ($data['response_status'] === 'answered' && Str::trim($data['content']) === '') {
+                throw ValidationException::withMessages(['content' => 'The content field must not be blank.']);
+            }
+
+            $completed = app(ChatMessageCompletion::class)->complete($message, $data);
+
+            return response()->json(['message' => $completed, 'chat_completion_version' => 1]);
+        }
 
         $data = $request->validate([
             'content' => ['nullable', 'string'],

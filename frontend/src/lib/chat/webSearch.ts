@@ -1,6 +1,8 @@
 import { generateText } from "ai";
 import { completionModel } from "@/lib/ai/provider";
 import { HistoryPair } from "@/lib/chat/memory";
+import { logChatError } from "@/lib/chat/diagnostics";
+import { withChatSignal } from "@/lib/chat/requestBudget";
 
 export type WebSearchCitation = {
   title: string;
@@ -27,8 +29,10 @@ export type WebSearchResult = {
 export async function sanitizeSearchQuery(
   rawQuery: string,
   history: HistoryPair[],
-  apiKey?: string
+  apiKey?: string,
+  signal?: AbortSignal
 ): Promise<string> {
+  signal?.throwIfAborted();
   const trimmed = rawQuery.trim();
   if (!trimmed) return "";
 
@@ -51,16 +55,18 @@ export async function sanitizeSearchQuery(
     : `Current Question: ${trimmed}\n\nSanitized Search Query:`;
 
   try {
-    const res = await generateText({
+    const res = await withChatSignal(signal, () => generateText({
       model: completionModel(apiKey),
+      abortSignal: signal,
       system: systemPrompt,
       prompt: userPrompt,
       temperature: 0,
-    });
+    }));
     const sanitized = res.text.trim().replace(/^["']|["']$/g, "");
     return sanitized || trimmed;
   } catch (error) {
-    console.error("[webSearch] sanitizeSearchQuery failed, failing open to raw query", error);
+    signal?.throwIfAborted();
+    logChatError("web_search", error);
     return trimmed;
   }
 }
@@ -73,8 +79,10 @@ export async function sanitizeSearchQuery(
 export async function performOpenAiWebSearch(
   sanitizedQuery: string,
   orgLanguage: string = "ms",
-  openaiApiKey?: string
+  openaiApiKey?: string,
+  signal?: AbortSignal
 ): Promise<WebSearchResult> {
+  signal?.throwIfAborted();
   const apiKey = openaiApiKey || process.env.OPENAI_ROLEPLAY_API_KEY || process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("OpenAI API key is not configured for Web Search.");
@@ -90,8 +98,9 @@ export async function performOpenAiWebSearch(
     `- Never guarantee any legal or financial claim outcome.`,
   ].join("\n");
 
-  const res = await fetch("https://api.openai.com/v1/responses", {
+  const res = await withChatSignal(signal, () => fetch("https://api.openai.com/v1/responses", {
     method: "POST",
+    signal,
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
@@ -110,14 +119,14 @@ export async function performOpenAiWebSearch(
       ],
       tools: [{ type: "web_search_preview" }],
     }),
-  });
+  }));
 
   if (!res.ok) {
-    const errorBody = await res.text();
+    const errorBody = await withChatSignal(signal, () => res.text());
     throw new Error(`OpenAI Responses API error (${res.status}): ${errorBody}`);
   }
 
-  const data = await res.json();
+  const data = await withChatSignal(signal, () => res.json());
 
   const messageOutput = data.output?.find((o: { type: string }) => o.type === "message");
   const contentObj = messageOutput?.content?.[0];
