@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Opt-in only: default SQLite Unit/Feature suites remain unchanged. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php" colors="false" failOnWarning="true">
+    <testsuites>
+        <testsuite name="Chat PostgreSQL completion replay">
+            <directory>tests/Integration/Chat</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

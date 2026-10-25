@@ -6,6 +6,9 @@
     <testsuites>
         <testsuite name="Recording PostgreSQL Redis concurrency">
             <directory>tests/Integration</directory>
+            <!-- ADR-092/093 chat completion replay lives in its own opt-in suite
+                 (phpunit.chat.xml) against a different dedicated database. -->
+            <exclude>tests/Integration/Chat</exclude>
         </testsuite>
     </testsuites>
 </phpunit>
