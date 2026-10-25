@@ -298,7 +298,6 @@ class MessageWriter
     protected function lock(Message $message, ?User $actor): Message
     {
         $locked = Message::query()
-            ->with('conversation')
             ->lockForUpdate()
             ->findOrFail($message->id);
 
@@ -313,7 +312,11 @@ class MessageWriter
         // Defence in depth: OrganizationScope already filtered the re-read,
         // this makes the tenant boundary explicit where the write happens.
         abort_unless((int) $message->organization_id === (int) $actor->organization_id, 404);
-        abort_if($message->conversation->agent_id !== $actor->id, 403, 'Not your conversation.');
+        // Query the relation instead of lazy/eager loading it: the locked model
+        // is returned to the client, and a loaded relation would change the
+        // acknowledgement shape only on replay/preserve paths.
+        $ownerId = $message->conversation()->value('agent_id');
+        abort_if((int) $ownerId !== (int) $actor->id, 403, 'Not your conversation.');
     }
 
     /**

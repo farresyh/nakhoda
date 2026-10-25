@@ -126,6 +126,13 @@ final class MessageTransitions
             return self::DENY;
         }
 
+        // A transport retry of the same instant reply is not a new transition.
+        // Keeping it idempotent preserves the pre-ADR-093 behaviour without
+        // reopening the answered/downgrade holes (those stay denied below).
+        if ($from === $to && self::isInstant($from)) {
+            return self::APPLY;
+        }
+
         return self::LEGACY[$from][$to] ?? self::DENY;
     }
 

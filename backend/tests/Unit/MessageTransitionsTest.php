@@ -61,7 +61,9 @@ class MessageTransitionsTest extends TestCase
         foreach (MessageTransitions::INSTANT_STATUSES as $instant) {
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge($instant, 'answered'), $instant);
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge($instant, 'sync_failed'), $instant);
-            $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge($instant, $instant), $instant);
+            // A transport retry of the same instant reply stays idempotent, so
+            // a lost response never surfaces as a spurious 409 to the agent.
+            $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge($instant, $instant), $instant);
         }
     }
 

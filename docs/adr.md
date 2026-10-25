@@ -2944,3 +2944,10 @@ ADR-092 made the versioned completion write truthful, but three adjacent legacy 
 - RED/GREEN: `history()` excludes answered rows without content; the sweep only moves non-terminal rows to `sync_failed`.
 - The added row lock on the legacy branch is the one behaviourally visible refactor: a legacy write that previously won a race may now conflict. This is intended, and the sweep remains the crash backstop.
 - Run affected and full configured backend suites plus independent review before calling it done; SQLite still does not prove PostgreSQL lock contention.
+
+### Implementation clarifications (2026-10-25; after independent review)
+
+- A repeated legacy write of the *same instant* status is idempotent and returns the normal success response: a transport retry must not surface a spurious 409. `answered`/`sync_failed` remain terminal for status writes, and an instant row still cannot escalate to `answered`.
+- The versioned acknowledgement must not change shape between the first write, an exact replay and a late failure-preserve response. Ownership checks therefore read the conversation owner through a query instead of loading the relation onto the returned model.
+- Only `answered` requires non-blank content. The live gateway writes `gatekeeper_match` with an empty string, so the acceptance criterion that mentions non-blank content for every instant status is a documentation overstatement, not a required behaviour. This clarification corrects the wording; the code keeps the live contract.
+- Known limitation accepted: `history()` filters blank/invisible-only answered rows after the window is applied, so corrupt rows can consume window slots and reduce recall. They still cannot enter memory. Restoring recall is a separate read-side change, not part of this correction.
