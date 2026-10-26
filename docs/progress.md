@@ -2,6 +2,32 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-26 (eleventh) — session close: six releases, each proved, and what is deliberately left**
+
+- **What shipped today (one release at a time, every backend one proved by content hash):**
+
+  | PR | merge SHA | deployment | what changed for a user |
+  | --- | --- | --- | --- |
+  | #90 | `10d47ca` | Forge `81210197` | the last backup objects moved by a command; nothing user-visible |
+  | #91 | `d5844bd` | Forge `81213383` | an old client can no longer save an answer without its source (409 `completion_version_required`) |
+  | #92 | `df6cd38` | Vercel `dpl_G4rsjmifRZvQXUJ61JF1Jqjwr9Cc` | the chat model is pinned to a concrete id instead of a retired alias |
+  | #93 | `43fcbd3` | Forge `81234054` **failed** | (code activated by #94's deploy) a failed job is now visible daily |
+  | #94 | `7f0f03c` | Forge `81235094` | usage cost stops reading 0.0 for every new chat turn |
+  | #95 | `8333dc6` | Forge `81236857` | log tables now age out at 180 days |
+  | #96 | `d35c8ad` | Forge `81238198` | (contract + tests only) the status vocabulary can no longer drift silently |
+
+- **Verified live, not only in tests:** `backup:relocate-legacy --apply` → `relocated=10 already=0 failed=0 bytes=38955836`, readback `legacy_bare=0`; `queue:assert-clean` → "no failed jobs in the last 24h"; `logs:prune` → 0 rows older than 180 days; `backup:assert-fresh` → 0 days old. Frontend serving `dpl_G4rsjmifRZvQXUJ61JF1Jqjwr9Cc`, both auth pages 200.
+- **The one regression of the session, and how it was caught:** the model pin (#92) changed the label written on every usage row without adding its rate, and `LlmCostEstimator` returns **0.0** for an unkeyed label — new turns would have costed nothing on the dashboard. #94 fixed it within the hour with a guard on each side of the seam. The lesson recorded: grep the *consumer* of a label before renaming it, not just its producers.
+- **Deliberately not done, each with the measurement or reason that decided it:**
+  - **Chunking `question_variations` / `customer_response_example`** (14 and 17 rows above 600 characters): ADR-096's paired replay measured **0.0 points** between 600 and 2,000 characters, so unit size is not the constraint. Reopening this requires the same instrument on the same questions, not a hunch.
+  - **A pre-retrieval gate for non-knowledge turns** (7 of 40 classified turns still paid for retrieval and re-ranking): a new model call in front of every turn is a spend and latency decision, and it needs a measured share of non-question traffic first.
+  - **`chat_turn_metrics` (ADR-095 S3):** the report already answers what the table was for at 1-4 turns/day; the trigger for reopening it is a need for per-turn attribution that outlives log retention.
+  - **Retrying the 44 historical `failed_jobs`:** a tokenless or finished row either no-ops or bills a paid re-run, and the recordings are not stuck.
+  - **Repairing item 42's duplicated variation line:** content, and it belongs to the publishing flow rather than a migration.
+- **What is left is the owner's content, and it is now a specific list** (from the open gap queue, newest first): how a hibah is valued (4 phrasings), faraid shares per state/heir, eligibility for a client with no assets, the post-presentation closing script, and Life First surrender values for RM300/RM350 over 20 years — that last one needs a policy illustration, and inventing a number is the one failure mode worse than an unanswered question.
+- **Not proved:** no authenticated chat turn was run against the post-#91/#94 code (the answer path is versioned-client + one-token provider probes, not a real turn); the frontend release's identity is the served `data-dpl-id`, not a hash; and the Vite-font deploy failure mode is understood but not prevented — a build still needs network access to a font CDN.
+- **Docs state:** `SESSION-HANDOFF.md` current section replaced (whose next-session list repeated itself twice and whose `main` line had gone stale, both fixed, and the closed backup item marked done rather than left reading as pending), and the `**Status:**` lines of ADR-093, ADR-095 and ADR-099 back-filled with today's releases — ADRs remained append-only otherwise.
+
 ## Status: **2026-10-26 (tenth) — the chat status vocabulary is a contract both apps assert; S3 is declined**
 
 - **S1, built:** `contracts/chat-status-vocabulary.json` declares every response status and its cohort. Ownership did not move — `MessageTransitions::ALL_STATUSES` still owns the complete set and `ChatTurnMetricsReport` owns the split — but the *record* of both is now machine-readable, so drift is visible without reading PHP.
