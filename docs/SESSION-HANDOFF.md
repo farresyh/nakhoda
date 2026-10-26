@@ -8,7 +8,7 @@ Updated: **2026-10-26 (UTC+08)** — the disambiguation loop is classified (29/4
 
 ### State
 
-- `main` = `3e2c7d2` (PR #82, docs only). This session's work is branch `fix/builder-answer-persistence`, published as **PR #83**, **not merged, nothing deployed**.
+- `main` = `49248e6` (squash of PR #83, ADR-097). Backend Forge release **81183252** finished 04:45:44Z at that commit; the deployed files were proved by content hash over SSH (three files byte-identical to the `49248e6` blobs), and `BUILDER_MODES` exists in the deployed `MessageTransitions.php`.
 - Backend release still built from `015ccc7`; production index is now **576 servable chunks / 54 versions**, up from 510 because the owner published 10 objection/retention items (ids 57–66, 54 chunks).
 
 ### What this session established
@@ -21,7 +21,7 @@ Updated: **2026-10-26 (UTC+08)** — the disambiguation loop is classified (29/4
 
 ### Next session
 
-- Merge/release PR #83 when approved — backend-only, no migration, no frontend change. After deploy, verify the builder by one real paste in the UI and confirm an assistant row exists; then `php artisan chat:report-turns --days=1` should **not** count that builder turn.
+- **Verify the released fix with one real action:** paste once in Knowledge Builder (console → Knowledge Management → AI Knowledge Builder). Success looks like an assistant reply appearing in the transcript and persisting after refresh; the row should be `role=assistant`, `response_status=answered`, content non-null, in a `knowledge_builder` conversation. Then `chat:report-turns --days=1` must not count that row.
 - Then the four content topics that still fail, which need the owner's own material and cannot be drafted: faraid shares per heir and state, the method for valuing hibah, Life First surrender/cash value for RM300 and RM350 over 20 years (needs a policy illustration), and the official FWD cancellation procedure. Also unsupplied: eligibility rules for a client with no assets.
 - Two unit-shape findings for whoever takes retrieval next: `terangkan saya maksud harta pusaka` still fails although an item titled "Penerangan harta pusaka" is in the top-5, and 4 of the 18 new-item retrievals were judged insufficient — the verdict is about the retrieved unit, not the item.
 - The gatekeeper class (7 of 40: off-topic, meta instructions, fragments under three words) is still an open decision of its own; it costs a retrieval + re-ranker call today.
