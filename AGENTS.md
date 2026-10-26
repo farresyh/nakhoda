@@ -19,6 +19,10 @@ Multi-app repo, not a tooled monorepo (ADR-010) — two independent sibling apps
 | `backend/` | Laravel, API-only, no product UI | `backend/AGENTS.md` |
 | `frontend/` | Next.js, single app for both Agent Portal + Leader/Admin Portal | `frontend/AGENTS.md` |
 
+Cross-app contracts live in `contracts/` (JSON, asserted by a test in each app) — the
+chat response-status vocabulary is there. A contract file is a record of an owner, not a
+second owner: the set itself still lives in the app that writes it.
+
 Read the relevant app's `AGENTS.md` before working inside that folder — it has stack-specific commands and conventions this file doesn't repeat.
 
 ## Non-negotiable rules

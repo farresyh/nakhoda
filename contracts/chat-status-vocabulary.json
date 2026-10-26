@@ -1,0 +1,16 @@
+{
+  "$comment": "ADR-095 S1 — the chat response-status vocabulary as a contract both applications assert. The complete set is owned by backend App\\Services\\MessageTransitions::ALL_STATUSES; each status's cohort is owned by App\\Services\\ChatTurnMetricsReport. Asserted by backend tests/Unit/ChatStatusVocabularyContractTest.php (exact match) and frontend tests/chat-status-vocabulary.test.cjs (the client may only write statuses declared here).",
+  "version": 1,
+  "statuses": {
+    "in_progress": "non_terminal",
+    "answered": "retrieval",
+    "insufficient": "retrieval",
+    "disambiguation": "retrieval",
+    "web_search_answered": "retrieval",
+    "sync_failed": "retrieval",
+    "canned": "pre_retrieval",
+    "blocked": "pre_retrieval",
+    "gatekeeper_match": "pre_retrieval",
+    "quota_exceeded": "pre_retrieval"
+  }
+}
