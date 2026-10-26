@@ -6,12 +6,13 @@
  * docs/prd.md §10's "streams first, persists after" reliability note), so
  * there is nothing left to block — only the persistence itself is retried.
  *
- * 6 attempts, doubling from 1s (1s/2s/4s/8s/16s/32s ≈ 63s total) with ±15%
- * jitter so many concurrent failures don't all retry in lockstep the moment
- * Laravel comes back up. If every attempt fails, the write-ahead message
- * row is simply left at response_status='in_progress' — the Phase-4-slice-7
- * sweep job (not built yet) is the intended eventual backstop, not this
- * function.
+ * 6 attempts, doubling from 1s — five sleeps (1s/2s/4s/8s/16s ≈ 31s, ~36s
+ * worst case with ±15% jitter) — so many concurrent failures don't all retry in
+ * lockstep the moment Laravel comes back up. If every attempt fails, the
+ * write-ahead message row is left at response_status='in_progress'; the
+ * `messages:sweep-stuck` command scheduled every five minutes is the durable
+ * backstop for that row (ADR-098 — the sweep is the only convergence owner,
+ * and its window must stay longer than a turn's whole writable lifetime).
  */
 export async function retryWithJitter<T>(
   fn: () => Promise<T>,

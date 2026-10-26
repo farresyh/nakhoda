@@ -3076,7 +3076,7 @@ Two independent reviews of the first draft changed the design rather than confir
 - Focused tests assert chunk length bounds derived from the constants (not literals), the tail-merge behaviour, the in-transaction servability skip, and the command's dry-run/apply split.
 ## ADR-097: Builder answers are born terminal; chat answers are not
 
-**Status:** Accepted and implemented on a task branch (2026-10-26) — full backend suite **1,159 / 4,675**, Pint clean on the touched files. Not merged, not released. Fixes a live regression introduced by ADR-093's release rather than changing the chat contract.
+**Status:** Accepted and **released** (2026-10-26) — PR #83 merged at `49248e6`, Forge release `81183252` (finished 04:45:44Z at that commit; three deployed files byte-identical to the merge-SHA blobs). Full backend suite **1,159 / 4,675**, Pint clean. Verified in production by one real Knowledge Builder turn (conversation 253: two `answered` assistant rows with content) and `chat:report-turns --days=1` counting 2 chat turns rather than 4. Fixes a live regression introduced by ADR-093's release rather than changing the chat contract.
 
 ### Context
 
@@ -3105,7 +3105,7 @@ A second, adjacent defect was found on the same read path: `ChatTurnMetricsRepor
 - Cost note: the failed turns were already charged. The fix stops paying for replies that are then discarded; it does not add a provider call.
 ## ADR-098: A turn's fate is recorded by one owner, and no request may lose or fake it
 
-**Status:** Accepted and implemented on a task branch (2026-10-26). No migration, no status value, no protocol change. Supersedes nothing; it completes ADR-092's reliability intent and constrains ADR-093's writer.
+**Status:** Accepted and **released** (2026-10-26) — PR #85 merged at `bb516a7`, Forge release `81187103` (finished 06:29:55Z at that commit; the three changed backend files byte-identical to the merge-SHA blobs, post-deploy probes unchanged). No migration, no status value, no protocol change. Supersedes nothing; it completes ADR-092's reliability intent and constrains ADR-093's writer.
 
 ### Context
 
