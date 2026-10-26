@@ -47,4 +47,33 @@ class BackupPathTest extends TestCase
             $paths->manifestKey('backups/scheduled/nakhoda-20261026-030000.dump'),
         );
     }
+
+    public function test_only_the_bare_prefix_holds_legacy_artifacts(): void
+    {
+        $paths = new BackupPath;
+
+        $this->assertTrue($paths->isLegacy('backups/nakhoda-20261025-030004.dump'));
+        $this->assertFalse($paths->isLegacy('backups/scheduled/nakhoda-20261025-030004.dump'));
+        $this->assertFalse($paths->isLegacy('backups/manual/nakhoda-20261025-030004.dump'));
+        $this->assertFalse($paths->isLegacy('backups/nakhoda-20261025-030004.dump.json'));
+        $this->assertFalse($paths->isLegacy('backups/nested/nakhoda-20261025-030004.dump'));
+    }
+
+    /**
+     * The weekly run's clock decides which namespace a legacy artifact belongs to, so the
+     * classification is a fact about the artifact, not an operator's recollection.
+     */
+    public function test_a_legacy_artifact_is_weekly_only_at_the_weekly_runs_clock(): void
+    {
+        $paths = new BackupPath;
+
+        // 2026-10-25 is a Sunday; the weekly run fires at 03:00.
+        $this->assertTrue($paths->isWeeklyArtifact('backups/nakhoda-20261025-030004.dump'));
+        // Same Sunday, hours later: an operator checkpoint.
+        $this->assertFalse($paths->isWeeklyArtifact('backups/nakhoda-20261025-065435.dump'));
+        // Saturday afternoon: the pre-migration checkpoint.
+        $this->assertFalse($paths->isWeeklyArtifact('backups/nakhoda-20261024-162204.dump'));
+        // Not one of this command's artifacts at all.
+        $this->assertFalse($paths->isWeeklyArtifact('backups/notes.txt'));
+    }
 }

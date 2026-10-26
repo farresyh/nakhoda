@@ -133,11 +133,23 @@ section below describes the current paths, verification and the one-time move.
   the newest scheduled artifact is older than 8 days, which is what catches a
   scheduler that stopped running.
 - **Legacy objects:** everything written before this change sits in the bare
-  `backups/` prefix (10 objects on 2026-10-26: 6 weekly + 4 manual snapshots),
-  where the old retention counted both kinds against the same eight slots. They
-  are reported as `backup.legacy_orphans` and are **not** deleted automatically;
-  moving them into `backups/scheduled/` (weekly) and `backups/manual/` (manual)
-  is a one-time operator step, copy-verify-then-delete.
+  `backups/` prefix (10 objects measured on 2026-10-26: **7 weekly** at the
+  weekly clock and **3 operator checkpoints**), where the old retention counted
+  both kinds against the same eight slots. They are reported as
+  `backup.legacy_orphans` and are **not** deleted automatically. Move them with
+  the checked-in command — dry-run first, then apply:
+
+  ```
+  php artisan backup:relocate-legacy           # plan only, writes nothing
+  php artisan backup:relocate-legacy --apply   # copy → verify bytes → delete source
+  ```
+
+  It classifies each object by its own timestamp against the weekly run's clock
+  (`weeklyOn(0, '3:00')`), so a weekly artifact goes to `backups/scheduled/` and
+  an operator snapshot goes to `backups/manual/`; anything that does not parse
+  is treated as a checkpoint, because the safe failure is "kept". Later weekly
+  runs will prune to the retention count as usual.
+
 
 ## Restoration time (local test, 2026-08-07)
 
