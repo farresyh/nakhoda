@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Build 2026-10-26 — dated evidence frozen, local setup untangled from session state
+
+- **What changed:** the two dated reports (`production-baseline-2026-10-21`, `chat-triage-2026-10-25`) now open with a frozen "Snapshot" header pointing at `progress.md` — and the triage header names the conclusion that was withdrawn the next day. `docs/research/` gained a README saying what those four notes derive and that they are frozen. `windows-local-setup.md` lost its session-state lines (old work branch, "session close", gate counts) and now states only the toolchain plus how to run the gates; the two dated references in it point at the frozen report and the state file.
+- **Evidence:** the toolchain claims were re-checked on this machine today (PHP 8.4.25, Composer 2.10.3, Node 24.14.1, npm 11.11.0); the removed gate totals (993/993) are superseded by the 1,205 in this log; `grep` confirms no remaining `993`, `fix/local-bootstrap-security` or `fb81c46` in that file.
+- **Map corrected:** `docs/README.md` and the workflow matrix promised a `docs/evidence/` folder that never existed. Both now state the real convention — dated reports stay in `docs/` as `<yyyy-mm-dd>-<topic>.md`, frozen, because append-only entries already cite those paths.
+- **Gates:** docs-only — relative links resolve, CRLF consistent, `git diff --check` clean. No tests run, none claimed.
+- **Not proved:** that no other procedure file still carries a stale claim; only the files named in the map were reviewed.
+
 ## Build 2026-10-26 — the deploy runbook now opens with what is true today
 
 - **What changed:** `docs/deploy-runbook.md` opens with a `Current truth (2026-10-26)` block — auto-deploy from `main`, the served domains and the cheapest probes, Forge-in-seconds versus Vercel-in-minutes, identity by content hash rather than release id, the Vite font-fetch failure mode and the token's missing deploy scope, and the config-cache tell — and the 2026-08-18 status narrative moved to an appendix at the end. Three in-file references to "section 0" now point at that appendix.
