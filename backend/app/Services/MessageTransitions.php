@@ -33,6 +33,15 @@ final class MessageTransitions
 
     public const ANSWERED = 'answered';
 
+    /**
+     * ADR-097 — the two AI builder modes are the one producer of assistant
+     * turns with no retrieval and therefore no sources at all. ADR-093's path
+     * (born in_progress, completed through the versioned contract that requires
+     * at least one visible source) cannot express their reply, so they are
+     * allowed to birth their own terminal answer — and nothing else.
+     */
+    public const BUILDER_MODES = ['knowledge_builder', 'scenario_builder'];
+
     public const SYNC_FAILED = 'sync_failed';
 
     /** Zero-cost/low-cost replies written in one legacy step (ADR-032, ADR-080, ADR-087, ADR-029). */
@@ -177,14 +186,33 @@ final class MessageTransitions
         return $to === self::SYNC_FAILED;
     }
 
+    public static function isBuilderMode(?string $mode): bool
+    {
+        return $mode !== null && in_array($mode, self::BUILDER_MODES, true);
+    }
+
+    /**
+     * Blank means no visible character at all — the same boundary ADR-092 set
+     * for an answer. Kept as a regex because this class must stay free of every
+     * framework import, including the string helpers (a test enforces that).
+     */
+    private static function isBlank(string $content): bool
+    {
+        return preg_match('/^[\s\p{Z}\x{200B}\x{FEFF}]*$/u', $content) === 1;
+    }
+
     /**
      * Decision 3 — an assistant row may only be born as the write-ahead
      * in_progress row (null content, zero sources), and an agent row may not
      * carry a lifecycle status at all.
      *
+     * ADR-097 adds exactly one exemption: in a builder conversation the
+     * assistant row may also be born `answered` with non-blank content,
+     * because that producer never has sources to complete it with.
+     *
      * Returns the offending request field, or null when the creation is legal.
      */
-    public static function creationViolation(string $role, ?string $status, ?string $content): ?string
+    public static function creationViolation(string $role, ?string $status, ?string $content, ?string $mode = null): ?string
     {
         if (! in_array($role, ['agent', 'assistant'], true)) {
             return 'role';
@@ -192,6 +220,20 @@ final class MessageTransitions
 
         if ($role === 'agent') {
             return $status === null ? null : 'response_status';
+        }
+
+        if (self::isBuilderMode($mode)) {
+            // One status wide: a built answer is terminal on birth, and no
+            // other instant status gains a creation path here.
+            if ($status === self::ANSWERED) {
+                return $content === null || self::isBlank($content) ? 'content' : null;
+            }
+
+            if ($status !== null && $status !== self::IN_PROGRESS) {
+                return 'response_status';
+            }
+
+            return $content === null ? null : 'content';
         }
 
         // Absent status normalises to in_progress instead of creating an
@@ -205,9 +247,18 @@ final class MessageTransitions
 
     /**
      * The single normalisation both store() and the writer agree on.
+     *
+     * ADR-097 — only a builder answer keeps the terminal status it was born
+     * with; every other assistant row normalises to in_progress.
      */
-    public static function normaliseCreationStatus(string $role, ?string $status): ?string
+    public static function normaliseCreationStatus(string $role, ?string $status, ?string $mode = null): ?string
     {
-        return $role === 'assistant' ? self::IN_PROGRESS : null;
+        if ($role !== 'assistant') {
+            return null;
+        }
+
+        return self::isBuilderMode($mode) && $status === self::ANSWERED
+            ? self::ANSWERED
+            : self::IN_PROGRESS;
     }
 }

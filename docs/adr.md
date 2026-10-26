@@ -3074,3 +3074,32 @@ Two independent reviews of the first draft changed the design rather than confir
 - No duplicate `(version, field, index)` rows exist; the unique index is present.
 - The replay shows the primary metric moving ≥20 points with two secondaries agreeing, or the rung is rejected and 800 is tried.
 - Focused tests assert chunk length bounds derived from the constants (not literals), the tail-merge behaviour, the in-transaction servability skip, and the command's dry-run/apply split.
+## ADR-097: Builder answers are born terminal; chat answers are not
+
+**Status:** Accepted and implemented on a task branch (2026-10-26) — full backend suite **1,159 / 4,675**, Pint clean on the touched files. Not merged, not released. Fixes a live regression introduced by ADR-093's release rather than changing the chat contract.
+
+### Context
+
+ADR-093 decision 3 made `POST /api/conversations/{id}/messages` create an assistant row only as `in_progress` with null content, and its versioned completion requires at least one visible source for `answered`. That is correct for the Knowledge Assistant, whose answers are retrieved from cited chunks.
+
+The two AI builder modes (`knowledge_builder`, `scenario_builder`) use the same endpoint and the same table, but they are a different producer: their turns never retrieve anything, so no source can ever exist for them. `frontend/src/lib/ai/knowledgeBuilder.ts:134-138` posts the assistant reply as `{role: "assistant", content: text, response_status: "answered"}`, which `MessageTransitions::creationViolation()` now rejects, so the endpoint answered 422 and the builder UI reported "Could not save the message.".
+
+Production evidence (read-only): the last builder assistant row before this session is id 610 at 2026-08-26 03:39; eight builder agent rows exist on 2026-10-26 between 03:50 and 03:56 with zero assistant rows beside them; `llm_usage_logs` purpose=`knowledge_builder` recorded 35 calls / 26,265 prompt tokens / 9,526 completion tokens in the previous seven days. Every failed turn had already been billed for generation before the save was rejected.
+
+A second, adjacent defect was found on the same read path: `ChatTurnMetricsReport` counted every `role=assistant` row with no join to `conversations` and no `mode` filter, so builder turns entered the chat SLO denominator and the "answered from knowledge" numerator.
+
+### Decisions
+
+1. The creation policy takes the conversation's mode: `MessageTransitions::creationViolation($role, $status, $content, $mode)`. In the two builder modes an assistant row may additionally be born `answered` with non-blank content. Blank, empty and invisible-only content is still rejected, on the same boundary ADR-092 set for an answer.
+2. The exemption is exactly one status wide. In a builder mode every other terminal status (`canned`, `blocked`, `gatekeeper_match`, `insufficient`, `disambiguation`, `web_search_answered`, `sync_failed`) is still refused at creation, and an agent row still cannot carry a status. `normaliseCreationStatus()` keeps `answered` only for that one shape.
+3. Chat keeps ADR-093's rule unchanged: an assistant row born `answered` with content is still rejected, and a chat answer still arrives through the versioned completion with at least one visible source. The mode is read from the conversation row, not from a client-supplied field, so a client cannot opt itself into the exemption.
+4. `chat:report-turns` counts only `conversations.mode = 'knowledge_assistant'`. Builder turns share the columns but not the contract: no retrieval, no sources, no knowledge-base answer, so they must not move the rate. This is explicitly part of the same change, because fixing (1) without it would inflate `answered_rate` with authoring chatter.
+5. Deliberately rejected — a new `builder_answered` status: it needs an enum migration on a live table, a transition-table branch, report handling and frontend changes for the same outcome. Also rejected: completing builder turns through the versioned contract with a synthetic source row, which would create a citation that never existed.
+
+### Acceptance and trade-offs
+
+- RED first, then GREEN: a builder-mode `answered` row is created and returned in both modes; blank content is rejected; the other terminal statuses stay refused; an agent row with a status stays refused; a chat conversation still refuses `answered` on create; the report ignores builder-mode rows.
+- Found while running the gates: `test_it_ignores_agent_rows_and_turns_outside_the_window` created its rows relative to `now()` but asked for a hardcoded `--to 2026-10-25`, so it went red on 2026-10-26 by construction. It now builds its out-of-window row relative to now. This was already red on `main` and is fixed here, not hidden.
+- Behavioural change for users: the Knowledge Builder chat replies again and keeps its transcript. Nothing changes for agents using the Knowledge Assistant.
+- Not proved: no production verification until a release is approved; the 195 builder assistant rows from August are untouched (written before ADR-093, outside any 30-day window). SQLite cannot prove the Postgres enum accepts the shape — but the shape (`answered` with content) already exists in production, so what the tests pin is the policy, not a new row form.
+- Cost note: the failed turns were already charged. The fix stops paying for replies that are then discarded; it does not add a provider call.

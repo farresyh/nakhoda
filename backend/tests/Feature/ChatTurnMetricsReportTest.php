@@ -107,6 +107,36 @@ class ChatTurnMetricsReportTest extends TestCase
         $this->assertStringContainsString('slow_share=0.50', $output);
     }
 
+    /**
+     * ADR-097 — a builder conversation stores its turns in the same two columns
+     * as chat, but it has no retrieval, no sources and cannot produce a
+     * knowledge-base answer, so it must not enter the chat SLO denominator or
+     * numerator. Without this filter the fixed builder write path would inflate
+     * `answered_rate` with leader-facing authoring chatter.
+     */
+    public function test_it_excludes_builder_conversations_from_the_chat_turn_cohort(): void
+    {
+        $this->assistantTurns(['answered' => 2]);
+
+        foreach (['knowledge_builder', 'scenario_builder'] as $mode) {
+            $conversation = Conversation::factory()->create(['mode' => $mode]);
+            Message::factory()->create([
+                'organization_id' => $conversation->organization_id,
+                'conversation_id' => $conversation->id,
+                'role' => 'assistant',
+                'response_status' => 'answered',
+                'created_at' => now()->subMinutes(30),
+                'updated_at' => now()->subMinutes(30)->addSeconds(5),
+            ]);
+        }
+
+        $output = $this->report(['--days' => 7]);
+
+        $this->assertStringContainsString('created=2', $output);
+        $this->assertStringContainsString('cohort=2', $output);
+        $this->assertStringContainsString('cohort_answered=2', $output);
+    }
+
     private function turnWith(int $durationSeconds, string $status): void
     {
         $createdAt = now()->subMinutes(30);
@@ -188,9 +218,12 @@ class ChatTurnMetricsReportTest extends TestCase
     {
         $this->assistantTurns(['answered' => 1]);
         Message::factory()->create(['role' => 'agent', 'response_status' => null]);
-        $this->turnAt('2026-10-01 10:00:00', 'answered');
+        // Outside the window relative to *now*: a hardcoded date here made the
+        // test pass only while the calendar had not moved past it (it went red
+        // on 2026-10-26 with an explicit `--to` of 2026-10-25).
+        $this->turnAt(now()->subDays(40)->toDateTimeString(), 'answered');
 
-        $output = $this->report(['--days' => 7, '--to' => '2026-10-25']);
+        $output = $this->report(['--days' => 7]);
 
         $this->assertStringContainsString('totals created=1', $output);
     }
