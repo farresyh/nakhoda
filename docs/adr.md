@@ -3145,7 +3145,7 @@ Two independent reviewers also established that the earlier fear ("preparation i
 
 ## ADR-099: An off-provider backup is only a backup when its artifact is verified, and the restore path is a procedure with evidence
 
-**Status:** Accepted, building (2026-10-26). No release yet. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable.
+**Status:** Accepted and **released** (2026-10-26) — PR #87 merged at `c2f83c44`; Forge release `81192131` finished 08:04:39Z at that commit and all nine changed files are byte-identical to the merge-SHA blobs. First production run: `backups/scheduled/nakhoda-20261026-080710.dump`, 6,584,546 bytes, manifest 46 tables / `vector 0.8.6` / 319 indexes, exit 0 in 4.9 s. The same run showed the legacy-orphan report never firing (the predicate tested the name, not the namespace); fixed in PR #88. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable.
 
 ### Context
 

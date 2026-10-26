@@ -227,12 +227,16 @@ class BackupDatabaseToR2 extends Command
      * Objects written before ADR-099 live in the bare `backups/` prefix, where the old
      * retention counted them against the same eight slots as scheduled runs. They are
      * reported, never deleted automatically: moving them is a documented operator step.
+     *
+     * The predicate is the namespace, not the name: a legacy object has a perfectly valid
+     * `nakhoda-Ymd-His.dump` name, which is exactly why the first version of this check
+     * (parseable timestamp or not) never fired in production.
      */
     private function reportLegacyArtifacts(BackupPath $paths, BackupStore $store): void
     {
         $legacy = array_values(array_filter(
             $store->artifacts('backups'),
-            fn (array $artifact) => $paths->storedAt($artifact['key']) === null,
+            fn (array $artifact) => ! $paths->isScheduled($artifact['key']),
         ));
 
         if ($legacy === []) {
