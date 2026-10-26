@@ -1,11 +1,13 @@
 <?php
 
+use App\Console\Commands\AssertBackupFresh;
 use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
 use App\Console\Commands\ReconcileRecordingProcessing;
 use App\Console\Commands\SweepStuckMessages;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -25,7 +27,21 @@ Schedule::command(ReconcileRecordingProcessing::class)->everyMinute()->withoutOv
 // every-five-minutes cadence as the message-sweep above.
 Schedule::command(ExpireTrials::class)->daily();
 
-// docs/backup-runbook.md "Scheduled backups" — off-provider copy of DO
-// Managed Postgres's own daily backups. Sunday 3am: low-traffic window,
-// doesn't collide with SweepStuckMessages/ExpireTrials.
-Schedule::command(BackupDatabaseToR2::class)->weeklyOn(0, '3:00');
+// docs/adr.md ADR-099 — the weekly off-provider copy. `failed_jobs` cannot record a
+// failure here (that table is queue-owned, and a scheduled command never reaches it), so
+// the failure surface is `onFailure` here plus the `backup.failed` marker the command
+// writes itself.
+Schedule::command(BackupDatabaseToR2::class)
+    ->weeklyOn(0, '3:00')
+    ->withoutOverlapping(120)
+    ->onOneServer()
+    ->onFailure(fn () => Log::error('backup.failed', ['stage' => 'scheduler']));
+
+// ADR-099 — verifying artifacts cannot prove the job is still running, and this
+// scheduler has silently stopped for weeks before. Daily, so a stopped weekly job is
+// visible within a day instead of at recovery time.
+Schedule::command(AssertBackupFresh::class)
+    ->dailyAt('07:00')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure(fn () => Log::error('backup.stale', ['stage' => 'scheduler']));

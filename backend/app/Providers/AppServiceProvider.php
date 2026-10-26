@@ -2,9 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\BackupCatalog;
 use App\Contracts\ChatTurnSummarizer;
+use App\Services\Backup\BackupPath;
+use App\Services\Backup\BackupStore;
+use App\Services\Backup\PgBackupCatalog;
 use App\Services\ChatTurnMetricsReport;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Pgvector\Laravel\Schema as PgvectorSchema;
 
@@ -19,6 +24,17 @@ class AppServiceProvider extends ServiceProvider
         // depend on the summariser contract, not on the concrete query
         // implementation.
         $this->app->bind(ChatTurnSummarizer::class, ChatTurnMetricsReport::class);
+
+        // ADR-099 — the backup path must fail loudly, so it gets its own disk instance
+        // built `throw => true` instead of the shared `r2` disk, whose `'throw' => false`
+        // is how a failed upload used to report success. Same pattern as
+        // RecordingAnalysisLifecycle::audioDisk(): one configuration changed for one
+        // consumer, every other R2 reader untouched.
+        $this->app->bind(BackupCatalog::class, PgBackupCatalog::class);
+        $this->app->bind(BackupStore::class, fn ($app) => new BackupStore(
+            Storage::build(array_replace(config('filesystems.disks.r2'), ['throw' => true])),
+            $app->make(BackupPath::class),
+        ));
     }
 
     /**
