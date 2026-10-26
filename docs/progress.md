@@ -2,6 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-26 (eighth) — the model pin's consequence: usage rows would have priced at zero**
+
+- **A regression I introduced in the pin, caught by grepping the label's consumer.** `LlmCostEstimator` resolves `config("llm-rates.token_models.{$log->model}")` and returns **0.0 when the key is missing** — so changing the recorded label from `deepseek-chat` to `deepseek-flash` would have made every new chat turn look free on the usage dashboard, silently, from the moment of release. The cost column is read by `PlatformUsageAnalyticsController`; the rate table only had the retired alias.
+- **Fix:** `config/llm-rates.php` now carries a `deepseek-flash` entry with the same published numbers as the alias (they are the same served model), and its comment records that cost is looked up by label so every label that can be written needs a rate. The `deepseek-chat` key stays for historical rows.
+- **Two guards, one per side of the seam:** the backend asserts a `deepseek-flash` usage row prices greater than zero and identically to a `deepseek-chat` row, and the frontend pin test asserts the pinned id also appears as a key in `backend/config/llm-rates.php` — so a future model change fails a test instead of zeroing the cost column.
+- **Gates:** `LlmCostEstimatorTest` 8 tests / 9 assertions; `chat-model-pin` 3/3. Mutation proof: removing the new rate entry fails the backend test and one frontend test. Full-suite and CI evidence in the PR.
+- **Not proved:** no dashboard reading of real post-release cost; the estimate is still an estimate, and the analytics window is unchanged.
+- **Release state:** local build verified; PR pending at commit time.
+
 ## Status: **2026-10-26 (seventh) — a failed job can no longer sit in `failed_jobs` unread**
 
 - **The measurement that framed it (read-only, production):** 44 rows, **all** on the `default` queue, dated 2026-08-18 → 2026-09-29 — 41 `TranscribeRecordingAnalysis` max-attempt expiries, 2 provider HTTP 401s (2026-08-18), 1 `ModelNotFoundException` for a deleted `RecordingAnalysis`. The queue name is the dating proof: transcription has run on its own `recordings` connection since ADR-091, so none of these can be current.

@@ -49,3 +49,17 @@ test('the provider pins an explicit model id, not an alias', () => {
 
   assert.match(source, /return client\(COMPLETION_MODEL_ID\);/, 'the request must use the constant');
 });
+
+test('the pinned id has a backend rate entry, because cost is looked up by the stored label', () => {
+  // LlmCostEstimator resolves config('llm-rates.token_models.<stored model>') and returns
+  // 0.0 when the key is missing — so a label change without its rate makes every new turn
+  // look free on the usage dashboard.
+  const rates = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'backend', 'config', 'llm-rates.php'),
+    'utf8',
+  );
+  const source = fs.readFileSync(path.join(SRC, OWNER), 'utf8');
+  const id = source.match(/export const COMPLETION_MODEL_ID = "([^"]+)";/)[1];
+
+  assert.match(rates, new RegExp(`'${id}'\\s*=>`), `${id} needs a token_models entry or its rows price at 0.0`);
+});

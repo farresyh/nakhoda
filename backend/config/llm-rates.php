@@ -19,13 +19,24 @@ return [
     // array{peak: float, off_peak: float} paired with 'peak_hours_utc'.
     'token_models' => [
 
-        // api-docs.deepseek.com/quick_start/pricing — the deepseek-chat
-        // alias frontend/src/lib/ai/provider.ts calls currently resolves
-        // to deepseek-v4-flash server-side (confirmed via a live API call
-        // this session, response echoed back "model":"deepseek-v4-flash").
+        // api-docs.deepseek.com/quick_start/pricing. Two keys carry the same
+        // numbers on purpose: cost is looked up by the `model` label stored in
+        // `llm_usage_logs` (ADR-069 #5), so every label that can appear needs a
+        // rate. `deepseek-chat` is the retired alias (historical rows only —
+        // it is served as `deepseek-flash`; confirmed by a live call on
+        // 2026-10-26 whose response echoed "model":"deepseek-flash"), and
+        // `deepseek-flash` is the id the app pins now. A missing key returns
+        // 0.0 silently, which is why `LlmCostEstimatorTest` asserts both.
         // Cache-hit input tokens are ~20-30x cheaper than cache-miss.
         // Peak = 01:00-04:00 and 06:00-10:00 UTC (2x off-peak rate).
         'deepseek-chat' => [
+            'peak_hours_utc' => [[1, 4], [6, 10]],
+            'input_cache_hit_per_million' => ['peak' => 0.014, 'off_peak' => 0.007],
+            'input_cache_miss_per_million' => ['peak' => 0.44, 'off_peak' => 0.22],
+            'output_per_million' => ['peak' => 1.32, 'off_peak' => 0.66],
+        ],
+
+        'deepseek-flash' => [
             'peak_hours_utc' => [[1, 4], [6, 10]],
             'input_cache_hit_per_million' => ['peak' => 0.014, 'off_peak' => 0.007],
             'input_cache_miss_per_million' => ['peak' => 0.44, 'off_peak' => 0.22],

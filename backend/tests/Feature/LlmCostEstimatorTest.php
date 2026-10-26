@@ -73,6 +73,33 @@ class LlmCostEstimatorTest extends TestCase
         $this->assertEqualsWithDelta($expected, $cost, 0.0001);
     }
 
+    public function test_every_completion_label_the_app_can_write_has_a_rate(): void
+    {
+        // Cost is looked up by the label stored on the row, and a missing key returns 0.0
+        // silently — so changing the label without adding its rate makes every new turn
+        // look free. The label moved from the retired alias to `deepseek-flash`; both must
+        // price identically, because they are the same served model.
+        $at = Carbon::create(2026, 8, 19, 12, 0, 0, 'UTC');
+        $costs = [];
+
+        foreach (['deepseek-chat', 'deepseek-flash'] as $model) {
+            $log = LlmUsageLog::factory()->create([
+                'provider' => 'deepseek',
+                'model' => $model,
+                'purpose' => 'chat',
+                'prompt_tokens' => 1_000_000,
+                'cached_tokens' => 0,
+                'completion_tokens' => 1_000_000,
+                'created_at' => $at,
+            ]);
+
+            $costs[$model] = app(LlmCostEstimator::class)->estimate($log);
+        }
+
+        $this->assertGreaterThan(0.0, $costs['deepseek-flash'], 'a missing rate prices the turn at 0.0');
+        $this->assertEqualsWithDelta($costs['deepseek-chat'], $costs['deepseek-flash'], 0.0001);
+    }
+
     public function test_transcription_cost_uses_per_minute_duration_rate(): void
     {
         $log = LlmUsageLog::factory()->create([
