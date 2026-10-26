@@ -1,6 +1,8 @@
-# Chat reliability release plan (ADR-092) — EXECUTED 2026-10-25
+# Chat reliability release plan (ADR-092) — ARCHIVED (executed 2026-10-25)
 
 Status: **executed.** PR #75 squash-merged 06:54:46Z with an exact-head guard; main `439ffb5ca9d49ea3e6a437a7ce525bde6c69b3a8`; backend Forge release `81132863`; Vercel production `dpl_A3eMLP1tuVxB41nUCBMw6rjTAzs7`; main CI [run 40170806854](https://github.com/farresyh/nakhoda/actions/runs/40170806854) green. Receipts: `C:\Users\User\.config\nakhoda\audits\2026-10-25-chat-release\`. Kept as the executed record, with the two corrections found while running it.
+
+> **Archived 2026-10-26.** This is history, not a procedure. Nothing here is a pending instruction; the procedure that still applies is [chat-reliability-runbook.md](chat-reliability-runbook.md), and [README.md](README.md) says which document owns what.
 
 Later releases in the same chat line (records in `docs/progress.md`): [#76](https://github.com/farresyh/nakhoda/pull/76) ADR-093 at `2e4b52a`, [#77](https://github.com/farresyh/nakhoda/pull/77) PostgreSQL replay suite at `03e3775`, [#78](https://github.com/farresyh/nakhoda/pull/78) ADR-094 at `b118f64`. Nothing in this document is a pending instruction any more; the checklist below is retained only as the template that was followed.
 
