@@ -37,10 +37,10 @@ class MessageTransitionsTest extends TestCase
 
     public function test_legacy_table_allows_instant_replies_from_in_progress_only(): void
     {
-        // Decision 6 — the legacy answered write is the deferred phase-2
-        // rejection, so phase 1 keeps it working (COMPAT, never a silent apply
-        // of a protocol-1 rule).
-        $this->assertSame(MessageTransitions::COMPAT, MessageTransitions::legacyEdge('in_progress', 'answered'));
+        // Decision 6 — phase 2: an unversioned answered write is rejected with a
+        // named outcome so the writer can answer with completion_version_required
+        // instead of the generic "already reached a final state" 409.
+        $this->assertSame(MessageTransitions::VERSION_REQUIRED, MessageTransitions::legacyEdge('in_progress', 'answered'));
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge('in_progress', 'sync_failed'));
         foreach (MessageTransitions::INSTANT_STATUSES as $instant) {
             $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge('in_progress', $instant), $instant);

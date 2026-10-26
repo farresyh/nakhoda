@@ -75,12 +75,16 @@ final class MessageTransitions
     public const PRESERVE = 'preserve';
 
     /**
-     * Legacy unversioned answered write. Phase 1 keeps it working: rejecting it
-     * with 409 completion_version_required is deferred to phase 2 behind new
-     * frontend adoption (ADR-093 decision 6). It is still owned by the table so
-     * the compatibility window is explicit, not an accidental fallthrough.
+     * Legacy unversioned answered write.
+     *
+     * ADR-093 decision 6 deferred this rejection to phase 2 behind new-frontend
+     * adoption. Phase 2 has landed: the deployed frontend writes every answer
+     * through the versioned contract, so the edge is now a named rejection
+     * rather than an accidental fallthrough into the instant-status path — an
+     * old client gets one stable 409 code it can recognise, and the write
+     * cannot create an answered row without sources.
      */
-    public const COMPAT = 'compat';
+    public const VERSION_REQUIRED = 'version_required';
 
     /** No such edge — the writer rejects with 409 (legacy) / 409 (versioned). */
     public const DENY = 'deny';
@@ -117,7 +121,7 @@ final class MessageTransitions
      */
     private const LEGACY = [
         self::IN_PROGRESS => [
-            self::ANSWERED => self::COMPAT,
+            self::ANSWERED => self::VERSION_REQUIRED,
             self::SYNC_FAILED => self::APPLY,
             'canned' => self::APPLY,
             'blocked' => self::APPLY,

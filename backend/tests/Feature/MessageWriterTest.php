@@ -303,20 +303,10 @@ class MessageWriterTest extends TestCase
         $this->assertSame('answered', $message->fresh()->response_status);
     }
 
-    public function test_legacy_answered_write_rejects_null_or_blank_content_without_mutating(): void
-    {
-        $message = $this->pending();
-        foreach ([null, '', '   ', "\u{00A0}"] as $content) {
-            $payload = ['response_status' => 'answered'];
-            if ($content !== null) {
-                $payload['content'] = $content;
-            }
-            $this->putJson("/api/messages/{$message->id}", $payload)
-                ->assertUnprocessable()->assertJsonValidationErrors('content');
-            $this->assertSame('in_progress', $message->fresh()->response_status);
-            $this->assertNull($message->fresh()->content);
-        }
-    }
+    // The blank/null content rule for an answered row is now only reachable through the
+    // versioned completion path (ADR-093 decision 6 phase 2 rejects the unversioned one
+    // before content is inspected), and it is covered there by
+    // ChatMessageCompletionTest::test_version_one_completion_rejects_whitespace_only_content_without_mutation.
 
     public function test_legacy_failure_never_stores_partial_text(): void
     {
@@ -355,17 +345,24 @@ class MessageWriterTest extends TestCase
         $this->assertNull($message->fresh()->content);
     }
 
-    public function test_legacy_answered_write_still_works_while_phase_two_rejection_is_deferred(): void
+    public function test_legacy_answered_write_is_rejected_with_one_stable_code(): void
     {
-        // ADR-093 decision 6 — 409 completion_version_required is phase 2 and
-        // gated on new-frontend adoption, so the old client keeps working here.
+        // ADR-093 decision 6, phase 2 — the deployed frontend writes every answer
+        // through the versioned contract, so the compatibility edge is closed. The
+        // rejection is its own code, not the generic "final state" 409, and it
+        // leaves the row exactly as it was: no content, no sources, still open.
         $message = $this->pending();
-        $this->putJson("/api/messages/{$message->id}", [
-            'content' => 'Legacy synthetic answer.', 'response_status' => 'answered',
-        ])->assertOk()->assertJsonMissingPath('chat_completion_version');
 
-        $this->assertSame('answered', $message->fresh()->response_status);
-        $this->assertSame('Legacy synthetic answer.', $message->fresh()->content);
+        $response = $this->putJson("/api/messages/{$message->id}", [
+            'content' => 'Legacy synthetic answer.', 'response_status' => 'answered',
+        ]);
+
+        $response->assertStatus(409)->assertJsonMissingPath('chat_completion_version');
+        $this->assertStringContainsString('completion_version_required', (string) $response->json('message'));
+
+        $this->assertSame('in_progress', $message->fresh()->response_status);
+        $this->assertNull($message->fresh()->content);
+        $this->assertSame(0, $message->fresh()->sources()->count());
     }
 
     public function test_legacy_write_and_versioned_completion_cannot_both_win(): void
