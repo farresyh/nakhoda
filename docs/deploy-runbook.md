@@ -21,84 +21,42 @@ ADR it references has the reasoning.
 
 ---
 
-## 0. Current status (2026-08-18, follow-up #13 — current truth, supersedes
-the narrative below it in this section)
+## Current truth (2026-10-26) — read this first, verify it before trusting it
 
-**Both apps are live in production on the real custom domains — actually
-serving from them now, not just configured.** Backend `https://api.appnakhoda.com`
-(`/up` → "Application up"). Frontend `account.appnakhoda.com` (agent/leader)
-and `console.appnakhoda.com` (platform admin) — same Next.js app, two DNS
-aliases; **root `/` on the console domain now redirects to `/platform/login`**
-(host-aware proxy change, follow-up #13; product domain root keeps routing
-to the product side). The merge of PR #11 (ADR-065 slices 0-3) triggered the
-long-deferred Vercel + Forge redeploy — `BACKEND_URL=https://api.appnakhoda.com`
-is live, custom domains are what production serves. Login confirmed working
-on the new domains — see the config-cache gotcha below, which was the only
-real blocker found live.
+- **Both apps auto-deploy from `main`.** `backend/` is released by Forge (server `1241937`,
+  site `3341878`, `nakhoda-yukay4tv.on-forge.com`); `frontend/` by Vercel (team JW Brothers,
+  project `nakhoda`). A merge *is* the release — there is no separate promote step.
+- **Served domains:** `api.appnakhoda.com` (`/up`), `account.appnakhoda.com` (agent/leader),
+  `console.appnakhoda.com` (platform admin; root redirects to `/platform/login`). Anonymous
+  `GET …/llm/chat` answers 307 and a `POST` with only the `nakhoda_authed` cookie and no
+  `X-Chat-Protocol` answers 409 — that pair is the cheapest post-deploy probe.
+- **Timing:** Forge becomes current in about 30 seconds; the Vercel build takes minutes. A
+  backend-only change with no schema change needs no maintenance mode and no Vercel pause —
+  pausing only adds a site-wide 503.
+- **Prove identity, not intent:** hash the changed deployed files against the merge-SHA blobs
+  (`git cat-file blob <sha>:<path> | sha256sum` versus `sha256sum` on the server). A Forge
+  release id or a commit label is a trigger record, not proof of the bytes. The frontend is
+  proved by the `data-dpl-id` in the served HTML.
+- **Known deploy failure mode (seen 2026-10-26):** the release runs `npm ci && npm run build`
+  inside `backend/`, and `laravel-vite-plugin` fetches a remote font during the build. A
+  network blip fails the release with `TypeError: fetch failed` / `ConnectTimeoutError` and the
+  previous release keeps serving. The Forge token in `C:\Users\User\.config\nakhoda\.env`
+  has **no deploy scope** (`POST …/deployments` → 403 "Invalid scope(s) provided"), so the
+  recovery is the next merge, which rebuilds the same tree.
+- **Config-cache gotcha:** after changing any env value run
+  `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` (the Forge Commands box
+  starts at the repo root). Tell: `Access-Control-Allow-Origin` echoing an old domain, or
+  Sentry going quiet.
+- **Where the current state lives:** [`docs/progress.md`](progress.md). This runbook is the
+  *procedure*; if a claim here disagrees with the state file, the state file wins and this file
+  needs fixing.
 
-**One real production bug found + fixed (follow-up #13)**: login 500'd with
-`{"message":"Server Error"}` after the domain switch. Root cause: **stale
-`config:cache` in production** — the cached config still held the *old*
-`FRONTEND_URL`/domain values even though Forge's `.env` was correct (the
-proven tell: `Access-Control-Allow-Origin` on every backend response echoed
-`https://nakhoda-seven.vercel.app`, which fruitcake's CORS middleware sets
-from `config('cors.allowed_origins')[0]` = the cached `FRONTEND_URL`). Sentry
-stayed silent for the same reason — the stale cache broke config reads at a
-point outside the request lifecycle. Fixed by running
-`cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` via the
-Site → Commands tab (**note the `cd` — the Commands tab starts at the repo
-root, same trap as the deploy script in follow-up #7**; the first bare
-`optimize:clear` run silently did nothing) + re-saving the env in Forge. If
-the ACAO header ever regresses to an old domain, the config cache is stale
-again.
-
-**Section 10 is now fully checked off (2026-08-19)** — see that section for
-the detail on each item, including a real gap found and fixed (the Forge
-Scheduler job had never been created, so `schedule:run` had never fired in
-production — no stuck-message sweep, no trial auto-expiry, no weekly DB
-backup — until this session added it via Forge dashboard → Scheduler).
-**Still outstanding**: the weekly off-provider backup cron
-(`docs/backup-runbook.md` section 8 — still not set up; note this is
-separate from — and now unblocked by — the in-app `backup:database`
-schedule fixed above). **Credential email — verified (follow-up #16)**: a
-disposable test org created in production received the
-`accounts@appnakhoda.com` email with the temp password (real inbox, not
-spam), and the force-change flow worked live — slice-4 of ADR-065 is closed.
-**Section 6 (server one-time setup — ffmpeg, queue worker, scheduler, SSL) is
-done, see follow-up #8/#12 in that section** (the *daemon*/queue-worker part
-was done then; the *Scheduler* job specifically was the gap closed above —
-two different Forge features, easy to conflate).
-
-<details>
-<summary>Superseded narrative (kept for the gotchas it documents, not for
-its status claims — read follow-up #13 above for current truth)</summary>
-
-**Follow-up #12's truth**: both apps were live but *configured* on the custom
-domains while still actually serving from the default domains pending the
-redeploy. The redeploy has since happened (follow-up #13, PR #11 merge) —
-don't treat this paragraph's "not yet triggered" as still true.
-
-Section 2 (git/CI) fully done — see `docs/progress.md`'s 2026-08-18 entries.
-Section 3.1/3.2 done: DO account created (payment method added), Forge
-Hobby subscribed, DO↔Forge connected via OAuth, droplet `nakhoda-prod` live
-(Singapore, 4GB/2vCPU/80GB, PHP 8.4, no local DB), Site
-`nakhoda-yukay4tv.on-forge.com` created and pointed at `farresyh/nakhoda:main`
-(root `/backend`) — repo cloned, composer + npm dependencies installed. See
-3.1/3.2 below for exact steps and four undocumented gotchas hit live (DO
-payment-method prerequisite, required VPC field, build-command validation,
-root-directory default trap).
-
-Section 3.3 (Managed Postgres) done: cluster `nakhoda-prod-db` live
-(PostgreSQL 18, Singapore, same `nakhoda-prod-vpc` as the droplet, $15.15/mo
-— matches ADR-029 exactly), Network Access restricted to the `nakhoda-prod`
-droplet only. Connection values (non-secret ones) recorded in 3.3/4.1 below.
-
-Sentry is also already done — installed and wired in both apps (backend
-`sentry/sentry-laravel`, frontend `@sentry/nextjs`).
-
-</details>
+The 2026-08-18 status narrative that used to open this runbook is now an appendix at the end:
+it documents the domain switch, the stale-config-cache bug and the scheduler gap, and its
+status claims are history.
 
 ---
+
 
 ## 1. Accounts needed before starting
 
@@ -242,7 +200,7 @@ remote, so nothing else in this runbook works without it.
   setting, that setting only controls the web server document root). Fixed
   by editing the deploy script itself (section 5) to
   `cd $FORGE_RELEASE_DIRECTORY/backend`. Second attempt fully succeeded —
-  see section 0's follow-up #7 entry for full detail. Site is live now,
+  see the appendix's follow-up #7 entry for full detail. Site is live now,
   confirmed via `/up` → "Application up".
 
 ### 3.3 DigitalOcean Managed Postgres — ✅ done (2026-08-18)
@@ -449,7 +407,7 @@ real Forge `Deploy`).
   slices 0-3) triggered Vercel's production redeploy; `BACKEND_URL`'s new
   value (api.appnakhoda.com) is now baked in and the custom domains are what
   production serves. A real bug surfaced right after the switch — stale
-  production `config:cache` broke login with a 500 — see section 0's
+  production `config:cache` broke login with a 500 — see the appendix's
   follow-up #13 entry for the full root-cause and fix (and the ACAO-header
   tell to watch for).
 
@@ -828,7 +786,7 @@ deploy done — don't just trust that every step above was followed correctly:
       (follow-up #13)** after the PR #11 redeploy — a stale production
       `config:cache` broke login with a 500 first; cleared via
       `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear`
-      (section 0's follow-up #13 has the full story).
+      (the appendix's follow-up #13 has the full story).
 - [x] Console subdomain root redirect (follow-up #13): `console.appnakhoda.com/`
       lands on `/platform/login` (host-aware proxy rule). **Confirmed live
       (follow-up #16, PR #12 merge)**.
@@ -912,3 +870,87 @@ decision tracked in `docs/progress.md` instead) and the quota-per-tier
 numbers in ADR-029 #12 (marked there as unvalidated against real pilot data
 — adjust after the first real client's usage comes in, don't treat the
 current 300/400/500 message figures as final).
+
+
+## Appendix — status as of 2026-08-18 (historical, superseded by "Current truth")
+
+Kept for the two gotchas it documents (the stale config cache and the never-created Scheduler
+job). Its status claims are history; do not read them as current.
+
+
+## 0. Current status (2026-08-18, follow-up #13 — current truth, supersedes
+the narrative below it in this section)
+
+**Both apps are live in production on the real custom domains — actually
+serving from them now, not just configured.** Backend `https://api.appnakhoda.com`
+(`/up` → "Application up"). Frontend `account.appnakhoda.com` (agent/leader)
+and `console.appnakhoda.com` (platform admin) — same Next.js app, two DNS
+aliases; **root `/` on the console domain now redirects to `/platform/login`**
+(host-aware proxy change, follow-up #13; product domain root keeps routing
+to the product side). The merge of PR #11 (ADR-065 slices 0-3) triggered the
+long-deferred Vercel + Forge redeploy — `BACKEND_URL=https://api.appnakhoda.com`
+is live, custom domains are what production serves. Login confirmed working
+on the new domains — see the config-cache gotcha below, which was the only
+real blocker found live.
+
+**One real production bug found + fixed (follow-up #13)**: login 500'd with
+`{"message":"Server Error"}` after the domain switch. Root cause: **stale
+`config:cache` in production** — the cached config still held the *old*
+`FRONTEND_URL`/domain values even though Forge's `.env` was correct (the
+proven tell: `Access-Control-Allow-Origin` on every backend response echoed
+`https://nakhoda-seven.vercel.app`, which fruitcake's CORS middleware sets
+from `config('cors.allowed_origins')[0]` = the cached `FRONTEND_URL`). Sentry
+stayed silent for the same reason — the stale cache broke config reads at a
+point outside the request lifecycle. Fixed by running
+`cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` via the
+Site → Commands tab (**note the `cd` — the Commands tab starts at the repo
+root, same trap as the deploy script in follow-up #7**; the first bare
+`optimize:clear` run silently did nothing) + re-saving the env in Forge. If
+the ACAO header ever regresses to an old domain, the config cache is stale
+again.
+
+**Section 10 is now fully checked off (2026-08-19)** — see that section for
+the detail on each item, including a real gap found and fixed (the Forge
+Scheduler job had never been created, so `schedule:run` had never fired in
+production — no stuck-message sweep, no trial auto-expiry, no weekly DB
+backup — until this session added it via Forge dashboard → Scheduler).
+**Still outstanding**: the weekly off-provider backup cron
+(`docs/backup-runbook.md` section 8 — still not set up; note this is
+separate from — and now unblocked by — the in-app `backup:database`
+schedule fixed above). **Credential email — verified (follow-up #16)**: a
+disposable test org created in production received the
+`accounts@appnakhoda.com` email with the temp password (real inbox, not
+spam), and the force-change flow worked live — slice-4 of ADR-065 is closed.
+**Section 6 (server one-time setup — ffmpeg, queue worker, scheduler, SSL) is
+done, see follow-up #8/#12 in that section** (the *daemon*/queue-worker part
+was done then; the *Scheduler* job specifically was the gap closed above —
+two different Forge features, easy to conflate).
+
+<details>
+<summary>Superseded narrative (kept for the gotchas it documents, not for
+its status claims — read follow-up #13 above for current truth)</summary>
+
+**Follow-up #12's truth**: both apps were live but *configured* on the custom
+domains while still actually serving from the default domains pending the
+redeploy. The redeploy has since happened (follow-up #13, PR #11 merge) —
+don't treat this paragraph's "not yet triggered" as still true.
+
+Section 2 (git/CI) fully done — see `docs/progress.md`'s 2026-08-18 entries.
+Section 3.1/3.2 done: DO account created (payment method added), Forge
+Hobby subscribed, DO↔Forge connected via OAuth, droplet `nakhoda-prod` live
+(Singapore, 4GB/2vCPU/80GB, PHP 8.4, no local DB), Site
+`nakhoda-yukay4tv.on-forge.com` created and pointed at `farresyh/nakhoda:main`
+(root `/backend`) — repo cloned, composer + npm dependencies installed. See
+3.1/3.2 below for exact steps and four undocumented gotchas hit live (DO
+payment-method prerequisite, required VPC field, build-command validation,
+root-directory default trap).
+
+Section 3.3 (Managed Postgres) done: cluster `nakhoda-prod-db` live
+(PostgreSQL 18, Singapore, same `nakhoda-prod-vpc` as the droplet, $15.15/mo
+— matches ADR-029 exactly), Network Access restricted to the `nakhoda-prod`
+droplet only. Connection values (non-secret ones) recorded in 3.3/4.1 below.
+
+Sentry is also already done — installed and wired in both apps (backend
+`sentry/sentry-laravel`, frontend `@sentry/nextjs`).
+
+</details>

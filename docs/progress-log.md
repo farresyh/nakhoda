@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Build 2026-10-26 — the deploy runbook now opens with what is true today
+
+- **What changed:** `docs/deploy-runbook.md` opens with a `Current truth (2026-10-26)` block — auto-deploy from `main`, the served domains and the cheapest probes, Forge-in-seconds versus Vercel-in-minutes, identity by content hash rather than release id, the Vite font-fetch failure mode and the token's missing deploy scope, and the config-cache tell — and the 2026-08-18 status narrative moved to an appendix at the end. Three in-file references to "section 0" now point at that appendix.
+- **Evidence:** the block states only what this session proved on the host (release `81239001` at `9d73f45`, the failed `81234054` and its `ConnectTimeoutError`, the 403 on `POST …/deployments`, the 307/409 probe pair). The 914-line body and its gotchas are unchanged.
+- **Gates:** docs-only — relative links resolve, CRLF consistent, `git diff --check` clean. No tests run, none claimed.
+- **Release stage:** PR, merged when CI is green.
+- **Not proved:** that the Vite font fetch is the only network dependency in the release build; the failure was observed once.
+
 ## Build 2026-10-26 — documentation map, ADR index, and an executed plan marked as such
 
 - **What changed:** `docs/README.md` is the map (read order, one line per file, where a new document goes, what a build touches); `docs/adr.md` gained a 99-row index above ADR-001 with each decision's status; `chat-release-plan.md` is marked ARCHIVED in its own header and points at the procedure that still applies; the orphaned `chat-reliability-runbook.md` is now reachable from the map.
