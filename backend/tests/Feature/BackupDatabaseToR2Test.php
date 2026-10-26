@@ -226,6 +226,39 @@ class BackupDatabaseToR2Test extends TestCase
         $this->artisan('backup:database')->assertFailed();
     }
 
+    public function test_it_reports_objects_left_in_the_old_root_prefix(): void
+    {
+        // Written before ADR-099, so the name is valid but the namespace is the old one.
+        $disk = $this->bindStore();
+        $disk->put('backups/nakhoda-20261025-083032.dump', 'old-artifact');
+        $this->fakeProcesses();
+
+        $this->artisan('backup:database')
+            ->expectsOutputToContain('1 legacy artifact(s) outside the scheduled grammar')
+            ->assertSuccessful();
+
+        // Reported, never deleted automatically.
+        $this->assertTrue($disk->exists('backups/nakhoda-20261025-083032.dump'));
+    }
+
+    public function test_it_does_not_call_a_scheduled_artifact_legacy(): void
+    {
+        $disk = $this->bindStore();
+
+        foreach (range(1, 2) as $day) {
+            $disk->put(
+                'backups/scheduled/nakhoda-202601'.str_pad((string) $day, 2, '0', STR_PAD_LEFT).'-030000.dump',
+                'old',
+            );
+        }
+
+        $this->fakeProcesses();
+
+        $this->artisan('backup:database')
+            ->doesntExpectOutputToContain('legacy artifact')
+            ->assertSuccessful();
+    }
+
     private function bindCatalog(): void
     {
         $manifest = [
