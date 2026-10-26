@@ -66,7 +66,7 @@ Earlier: three things landed: the disambiguation→re-ask loop is classified (29
 
 ### Next session — system work first, content later
 
-1. **Backup/restore drill.** Never run; objects exist with sizes but no restore has been validated. Highest risk item on the board and the only one that cannot be repaired after the fact. Needs its own approved window (a restore to a scratch database, not production).
+1. ~~**Backup/restore drill.** Never run; objects exist with sizes but no restore has been validated.~~ → **Done 2026-10-26:** the write path was fixed (ADR-099, PRs #87/#88) and a production artifact was restored and verified against its own manifest. See the current section at the top of this file.
 2. **ADR-093 phase 2** — reject the legacy non-versioned `answered` write; the frontend that writes only protocol 1 is live, so the gate condition is met. Small, testable, no migration.
 3. **Triage the 44 stale `failed_jobs`** (41 are `TranscribeRecordingAnalysis` MaxAttemptsExceeded, Aug–Sep; retry_after 1920 s > worker timeout 1800 s, so this is not a config misalignment — the jobs genuinely exceeded their attempts). Decide whether the affected recordings are stuck in their lifecycle and whether a failed-job alert belongs in the schedule.
 4. **Deferred with a written trigger (ADR-098):** a `failure_stage` column on `messages` — do it when per-turn attribution must outlive log retention (or when ADR-095 S3 lands), not before.
