@@ -17,9 +17,21 @@ import { createOpenAI } from "@ai-sdk/openai";
  */
 const deepseek = createDeepSeek({ apiKey: process.env.DEEPSEEK_API_KEY });
 
+/**
+ * The one owner of the completion model id (docs/adr.md ADR-006 portability).
+ *
+ * It is pinned to an explicit provider id rather than the `deepseek-chat` alias:
+ * the provider no longer lists that alias in `GET /models` (checked 2026-10-26 —
+ * only `deepseek-flash` and `deepseek-v4-pro` are listed), so an alias that
+ * silently re-points is a model swap nobody chose. Every usage record and the
+ * re-ranker log also carry this constant, so what telemetry says was billed and
+ * what was actually requested cannot drift apart.
+ */
+export const COMPLETION_MODEL_ID = "deepseek-flash";
+
 export function completionModel(apiKey?: string) {
   const client = apiKey ? createDeepSeek({ apiKey }) : deepseek;
-  return client("deepseek-chat");
+  return client(COMPLETION_MODEL_ID);
 }
 
 /**

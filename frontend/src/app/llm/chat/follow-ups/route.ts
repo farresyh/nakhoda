@@ -4,6 +4,7 @@ import { generateFollowUps } from "@/lib/chat/followUps";
 import { getOrgLanguage } from "@/lib/chat/completion";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { logChatError } from "@/lib/chat/diagnostics";
+import { COMPLETION_MODEL_ID } from "@/lib/ai/provider";
 
 /**
  * docs/adr.md ADR-081 — client-initiated, fired after the main answer
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
     try {
       await recordLlmUsage(request, {
         provider: "deepseek",
-        model: "deepseek-chat",
+        model: COMPLETION_MODEL_ID,
         purpose: "chat",
         prompt_tokens: usage.inputTokens,
         cached_tokens: usage.inputTokenDetails.cacheReadTokens,
