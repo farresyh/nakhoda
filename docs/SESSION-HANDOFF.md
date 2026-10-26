@@ -1,38 +1,51 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-26 (UTC+08)** — the disambiguation loop is classified (29/40 turns are missing content, not a bad verdict), the first 10 content items are live and move 17/40 refused questions, and ADR-097 fixes the Knowledge Builder chat that ADR-093 had silently broken.
+Updated: **2026-10-26 (end of session, UTC+08)** — three things landed: the disambiguation→re-ask loop is classified (29/40 turns are missing content, not a bad verdict), the first 10 knowledge items move 17/40 refused questions, and two reliability releases (ADR-097 builder-answer persistence, ADR-098 turn-terminal-state ownership) are live and proved.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — builder chat fixed; content is the lever, and four topics still need the owner's source documents
+## Current handoff — two releases live; next is the backup/restore drill, not more chat work
 
 ### State
 
-- `main` = `49248e6` (squash of PR #83, ADR-097). Backend Forge release **81183252** finished 04:45:44Z at that commit; the deployed files were proved by content hash over SSH (three files byte-identical to the `49248e6` blobs), and `BUILDER_MODES` exists in the deployed `MessageTransitions.php`.
-- Backend release still built from `015ccc7`; production index is now **576 servable chunks / 54 versions**, up from 510 because the owner published 10 objection/retention items (ids 57–66, 54 chunks).
+- `main` = `bb516a7` (squash of PR #85, ADR-098). Backend Forge release **81187103** finished `2026-10-26T06:29:55Z` at that commit; three deployed files proved by sha256 against the merge-SHA blobs. Previous release this session: **81183252** at `49248e6` (ADR-097).
+- Working tree clean on `main`. Production index: **576 servable chunks / 54 versions**. All four required checks green on every merged head; branch protection enforces them.
+- Nothing is left uncommitted, undeployed or half-verified from this session except where this file says so.
+- **SSH is available from this host again:** `tailscale ssh forge@100.127.99.98` (a `login.tailscale.com/a/…` URL needs the owner's browser approval once per session). That is how this session proved deployed files by sha256 against the merge-SHA blobs, so every "no SSH" or "Forge record only" note in the dated sections below is history, not a current limitation.
 
 ### What this session established
 
-1. **The classification is done (40 latest disambiguation turns, production, read-only).** Buckets: **A — library genuinely lacks the answer, 29 (72.5%)**; E — not a knowledge question at all, 7 (17.5%); R — content exists but was not retrieved, 2; C — verdict wrong on a set that contained the answer, 1; B — unit incomplete, 1; D — 0. Corpus proof: the exact phrases these turns needed (`nilai serahan`, `cash value`, `bahagian isteri`, `faraid isteri`, `tanya suami`, `harga saja`, `tutup insurans`, `soalan susulan`) return **zero** rows across all servable chunks. Within A, the largest theme is objection/retention scripts (10 turns).
-2. **The re-ranker is not the defect.** It was factually right in 29/40 and wrong once. The 35% insufficient rate is mostly a content rate.
-3. **The "79% re-ask within 15 minutes" figure needs re-reading.** Of 31 follow-ups in 15 minutes, **15 are the agent clicking one of the five offered options** (all 15 became `answered`), and only 16 are genuine re-asks (7 answered, 7 disambiguation again, 2 web search). The flow converts when an option matches.
-4. **A live regression was found and fixed (ADR-097).** Since ADR-093's release the two AI builder modes could not save their reply: assistant rows may only be born `in_progress` with null content, and versioned completion needs ≥1 visible source, which a builder turn can never have. Every builder turn saved the leader's message, paid for generation, then 422'd ("Could not save the message."). Evidence: last builder assistant row id 610 at 2026-08-26; 8 builder agent rows on 2026-10-26 03:50–03:56Z with 0 assistant rows; 35 `knowledge_builder` usage calls in 7 days. `chat:report-turns` also had no `mode` filter, so builder turns were entering the chat SLO — fixed in the same change.
-5. **The content measurement (the number that decides the next move).** Baseline: 0 of 40 answered. Now: 3 answered at zero cost by the gatekeeper's variation match, plus **14 of 37 `sufficient`** through retrieval + re-ranker — **17/40 (42.5%)**. A new item is in the top-5 for 18 questions and 10 of those are the sufficient ones, so the movement is attributable to the content. Instruments: `C:\Users\User\.config\nakhoda\audits\2026-10-26-builder-fix\` (`replay_step1.php`, `replay_step2.mjs`, `replay_results.json`).
+1. **The disambiguation loop is content, not verdict.** 40 latest `disambiguation` turns classified: **A (library lacks the answer) 29 (72.5%)**, E (not a knowledge question at all) 7, R (content exists, not retrieved) 2, C (verdict wrong on a set that contained the answer) 1, B (unit incomplete) 1, D 0. Corpus proof: the exact phrases needed (`nilai serahan`, `cash_value`, `bahagian isteri`, `faraid isteri`, `tanya suami`, `harga saja`, `tutup insurans`, `soalan susulan`) return **zero** rows across all servable chunks. The re-ranker was factually right in 29 of 40.
+2. **The re-ask figure needed re-reading.** Of 31 follow-ups inside 15 minutes, **15 are option picks** (all became `answered`) and 16 are genuine re-asks. The flow converts when the option set matches.
+3. **10 content items are live** (ids 57–66, 54 chunks; index 510 → 576). On the same 40 questions (baseline 0/40 answered): 3 now answered at zero cost by the gatekeeper's variation match and **14 of 37** pass the re-ranker — **17/40**. A new item is in the top-5 for 18 questions and 10 of those are the sufficient ones.
+4. **ADR-097 (PR #83) fixed a live regression**: the two AI builder modes could not persist their reply since ADR-093 (`creationViolation` allows only `in_progress` + null content; a builder turn has no sources to complete with). Every builder turn saved the leader's message, paid for generation, then 422'd. Now a mode-scoped exemption (one status wide) plus `chat:report-turns` filtered to chat conversations. Verified in production by a real paste: conversation 253 holds agent/assistant/agent/assistant with the two answers `answered` and non-empty, and the report counts 2 chat turns, not 4.
+5. **ADR-098 (PR #85) closed the ways a turn's fate could be lost or faked**, after three independent read-only reviews (SRE, architecture, security/scalability) agreed on the root cause: a terminal fact produced by a request allowed to die without recording it, with the sweep as the only durable owner. Fixed: persistence no longer shares the request budget; the stream cannot renew the deadline past sweep eligibility; a disconnect during persistence is not a failure; the failure marker is bounded, ack-verified and no longer delays the error frame; the sweep is cross-tenant explicit, batched, per-row isolated, single-clock (`created_at`) and cannot overlap; every chat error log line now carries `message_id`.
+6. **One claim in this session was wrong and is retracted in the record:** "preparation is unbounded, users hang for five minutes" — ADR-092 already shipped that bound with tests, and the 22 production `sync_failed` rows (2026-10-15/19/20) all predate it. Their 311–598 s ages are sweep lag. ADR-098's context says so explicitly.
 
-### Next session
+### Next session — system work first, content later
 
-- **Verify the released fix with one real action:** paste once in Knowledge Builder (console → Knowledge Management → AI Knowledge Builder). Success looks like an assistant reply appearing in the transcript and persisting after refresh; the row should be `role=assistant`, `response_status=answered`, content non-null, in a `knowledge_builder` conversation. Then `chat:report-turns --days=1` must not count that row.
-- Then the four content topics that still fail, which need the owner's own material and cannot be drafted: faraid shares per heir and state, the method for valuing hibah, Life First surrender/cash value for RM300 and RM350 over 20 years (needs a policy illustration), and the official FWD cancellation procedure. Also unsupplied: eligibility rules for a client with no assets.
-- Two unit-shape findings for whoever takes retrieval next: `terangkan saya maksud harta pusaka` still fails although an item titled "Penerangan harta pusaka" is in the top-5, and 4 of the 18 new-item retrievals were judged insufficient — the verdict is about the retrieved unit, not the item.
-- The gatekeeper class (7 of 40: off-topic, meta instructions, fragments under three words) is still an open decision of its own; it costs a retrieval + re-ranker call today.
+1. **Backup/restore drill.** Never run; objects exist with sizes but no restore has been validated. Highest risk item on the board and the only one that cannot be repaired after the fact. Needs its own approved window (a restore to a scratch database, not production).
+2. **ADR-093 phase 2** — reject the legacy non-versioned `answered` write; the frontend that writes only protocol 1 is live, so the gate condition is met. Small, testable, no migration.
+3. **Triage the 44 stale `failed_jobs`** (41 are `TranscribeRecordingAnalysis` MaxAttemptsExceeded, Aug–Sep; retry_after 1920 s > worker timeout 1800 s, so this is not a config misalignment — the jobs genuinely exceeded their attempts). Decide whether the affected recordings are stuck in their lifecycle and whether a failed-job alert belongs in the schedule.
+4. **Deferred with a written trigger (ADR-098):** a `failure_stage` column on `messages` — do it when per-turn attribution must outlive log retention (or when ADR-095 S3 lands), not before.
+5. **Still open, unscheduled:** ADR-095 S1 (vocabulary artifact + divergence tests), S3 (`chat_turn_metrics` — needs a fresh justification now that the report already answers most of it), S4 (retention + report integrity: `re_ranker_logs` 216 rows, `llm_usage_logs` 1,831 rows, both unpruned), the gatekeeper class (7 of 40 turns are not knowledge questions yet still cost a retrieval + re-ranker), `provider.ts` pinning `deepseek-chat`, the 2,697-character `question_variations` chunk, and the one duplicate chunk-text pair.
+6. **Content topics that still fail and need the owner's source documents:** faraid shares per heir and state, the method for valuing hibah, Life First surrender/cash value for RM300 and RM350 over 20 years (needs a policy illustration), the official FWD cancellation procedure, and eligibility rules for a client with no assets.
 
 ### Do not
 
-- Do not tune chunk size again, and do not touch the re-ranker prompt on the strength of the 35% number alone — the classification attributes it to content.
-- Do not add a `builder_answered` status or any migration; ADR-097 deliberately rejected that.
+- Do not re-litigate chunk size, or run the 800 rung.
+- Do not re-open "the sweep is missing" or "preparation is unbounded" — both are settled and tested; the sweep is the only convergence owner.
+- Do not add a lease/heartbeat table, a second sweeper, a client-side abort deadline, or a `sync_failed → answered` recovery edge (all rejected in ADR-098 with reasons).
 - Do not count builder conversations in any chat metric.
+- Do not backfill `failure_stage` onto historical rows; it is unknowable.
 
-## Previous handoff — chunk size is closed; its next step (classification) is now done
+### Instruments preserved
+
+- `C:\Users\User\.config\nakhoda\audits\2026-10-26-disambig-classify\` — classification table (40 turns), the corpus phrase probe, and the 10 knowledge drafts that were published.
+- `C:\Users\User\.config\nakhoda\audits\2026-10-26-builder-fix\` — builder bug evidence, replay_step1.php / replay_step2.mjs, `replay_results.json` (full 40-question result), mutation receipt.
+- `C:\Users\User\.config\nakhoda\audits\2026-10-26-system-backlog\` — system state probe (sweep/queue/chunk/retention), `sync_failed` diagnosis, and the ADR-098 design brief the three reviewers worked from.
+
+## Previous handoff — builder chat fixed; content measured (superseded by the section above)
 
 ### State
 
