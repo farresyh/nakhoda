@@ -1,7 +1,7 @@
 import { generateObject } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { CLIENT_IMPORT_FIELDS, ClientImportFieldKey } from "@/lib/clientImport/fields";
@@ -98,7 +98,7 @@ export async function suggestClientImportNormalizations(
     if (usage) {
       await recordLlmUsage(request, {
         provider: "deepseek",
-        model: "deepseek-chat",
+        model: COMPLETION_MODEL_ID,
         purpose: "chat", // folded into chat per ADR-088 / ADR-069
         prompt_tokens: usage.inputTokens,
         cached_tokens: usage.inputTokenDetails?.cacheReadTokens ?? undefined,

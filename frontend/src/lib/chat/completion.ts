@@ -6,7 +6,7 @@ import { logChatError } from "@/lib/chat/diagnostics";
 import { streamText } from "ai";
 import { NextRequest } from "next/server";
 import { after } from "next/server";
-import { completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials, LlmCredentials } from "@/lib/ai/credentials";
 import { runGatekeeper } from "@/lib/chat/gatekeeper";
 import { reRankChunks } from "@/lib/chat/reRanker";
@@ -377,7 +377,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       try {
         const usage = await result.usage;
         await retryWithJitter(() => recordLlmUsage(request, {
-          provider: "deepseek", model: "deepseek-chat", purpose: "chat",
+          provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "chat",
           prompt_tokens: usage.inputTokens, cached_tokens: usage.inputTokenDetails.cacheReadTokens,
           completion_tokens: usage.outputTokens,
         }));
@@ -635,7 +635,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         method: "POST",
         body: JSON.stringify({
           question_text: body.message,
-          model: "deepseek-chat",
+          model: COMPLETION_MODEL_ID,
           sufficient: reRankResult.sufficient,
           relevant_chunk_indices: reRankResult.relevant_chunk_indices,
           reasoning: reRankResult.reasoning,

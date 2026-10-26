@@ -2,6 +2,16 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-26 (sixth) — the completion model id has exactly one owner, and the retired alias is gone**
+
+- **Why this was a risk, not a tidy-up:** `frontend/src/lib/ai/provider.ts` requested `deepseek-chat`, and nine usage records plus the re-ranker log recorded it as a *label*. The provider's own `GET /models` (read 2026-10-26) lists only `deepseek-flash` and `deepseek-v4-pro` — the alias is no longer documented anywhere, so it could re-point at a different model on any upstream release while telemetry kept claiming the old name.
+- **Proved behaviour-preserving before changing anything:** two one-token completions through the live provider. Requesting `deepseek-chat` returned `model: deepseek-flash`; requesting `deepseek-flash` returned 200 with `model: deepseek-flash`. Pinning the explicit id therefore keeps today's model and stops the silent-swap risk. Cost: 38 tokens total.
+- **What changed:** `COMPLETION_MODEL_ID = "deepseek-flash"` is exported from `provider.ts` and is the only place the id appears; `completionModel()` uses it, and every usage record and the re-ranker log now carry the same constant, so what was requested and what telemetry says was billed cannot drift apart.
+- **Guard:** `frontend/tests/chat-model-pin.test.cjs` walks `src/` and fails if any file other than the owner names the retired alias, and asserts the owner pins an explicit id (not `deepseek-chat`, not a description) with the request using the constant.
+- **Gates:** `npm run test:chat` 83/83 (81 existing + 2 new), `npx tsc --noEmit` after `next typegen`, `eslint .` zero warnings, `npm run build` succeeded.
+- **Not proved:** no authenticated chat turn was run against the released code, so the pin's effect on a real turn is inferred from the probe plus the identical served model. The analytics grouping will show `deepseek-flash` for rows written after this release and `deepseek-chat` for older ones — a truthful record, not a regression.
+- **Release state:** local build verified; PR pending at commit time. Frontend-only.
+
 ## Status: **2026-10-26 (fifth) — the compatibility window for the unversioned `answered` write is closed (ADR-093 phase 2)**
 
 - **The gate condition is now a fact, not a promise:** the deployed frontend writes every answer through the versioned contract — `frontend/src/lib/chat/completion.ts` posts `completion_version: 1` for the answered outcome and for the failure marker, and the two AI builder modes create their reply through `createMessage` (`knowledgeBuilder.ts`, `scenarioBuilder.ts`), not through the legacy update. Nothing in the app writes an unversioned `answered` any more.

@@ -1,7 +1,7 @@
 import { generateObject } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
@@ -89,7 +89,7 @@ export async function suggestScenarioBrief(request: NextRequest, input: Scenario
   try {
     await recordLlmUsage(request, {
       provider: "deepseek",
-      model: "deepseek-chat",
+      model: COMPLETION_MODEL_ID,
       purpose: "knowledge_builder",
       prompt_tokens: usage.inputTokens,
       cached_tokens: usage.inputTokenDetails?.cacheReadTokens,
