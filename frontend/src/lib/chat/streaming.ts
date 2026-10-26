@@ -10,6 +10,7 @@ type Options = {
   fail: () => Promise<void>;
   log: (stage: "generation" | "persistence" | "failure_save", error: unknown) => void;
   headers: HeadersInit;
+  /** ADR-098 — the REQUEST's remaining time, never a fresh window. */
   deadlineMs?: number;
 };
 
@@ -18,9 +19,16 @@ export function createChatStreamResponse(options: Options): Response {
   const encoder = new TextEncoder();
   let cancelled = false;
   let completed = false;
+  let persisting = false;
   let failure: Promise<void> | undefined;
   const markFailure = () => failure ??= options.fail().catch(error => options.log("failure_save", error));
-  const timer = setTimeout(() => options.abort.abort(new DOMException("Chat deadline", "TimeoutError")), options.deadlineMs ?? 240_000);
+  // ADR-098 — the only deadline is the request budget's remainder. A second,
+  // fresh 240 s window here used to stretch the writable lifetime to ~480 s,
+  // past the 5-minute sweep eligibility.
+  const timer = setTimeout(
+    () => options.abort.abort(new DOMException("Chat deadline", "TimeoutError")),
+    options.deadlineMs ?? Number.POSITIVE_INFINITY,
+  );
   let rejectAbort: (error: unknown) => void = () => {};
   const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
   // A rejection is always observed, including cancellation before first pull.
@@ -49,6 +57,7 @@ export function createChatStreamResponse(options: Options): Response {
       }
       if (!finished || !text.trim() || signal.aborted) throw new Error("Incomplete generation");
       stage = "persistence";
+      persisting = true;
       await Promise.race([options.persist(text), aborted]);
       if (cancelled || signal.aborted) throw new Error("Interrupted completion");
       completed = true;
@@ -56,8 +65,18 @@ export function createChatStreamResponse(options: Options): Response {
     } catch (error) {
       options.log(stage, error);
       options.abort.abort();
-      await markFailure();
-      if (!cancelled) yield { type: "error", code: (stage === "generation" ? "generation_failed" : "persistence_failed") satisfies FailureCode };
+      // ADR-098 — a cancelled persistence write is not a failed turn: the save
+      // may still land, and the sweep closes the row if it does not. Racing a
+      // failure marker into an in-flight answer is how an answer gets lost.
+      const interruptedPersistence = stage === "persistence" && cancelled
+        && error instanceof Error && error.name === "AbortError";
+      if (!interruptedPersistence) {
+        // Start the marker, deliver the frame, then wait: the agent must not
+        // wait on bookkeeping to learn that the turn failed.
+        const marker = markFailure();
+        if (!cancelled) yield { type: "error", code: (stage === "generation" ? "generation_failed" : "persistence_failed") satisfies FailureCode };
+        await marker;
+      }
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
@@ -78,9 +97,10 @@ export function createChatStreamResponse(options: Options): Response {
       options.abort.abort();
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
-      // The answer is already durably acknowledged; a late disconnect must not
-      // send a failure marker the backend would have to reject.
-      if (!completed) await markFailure();
+      // ADR-098 — once persistence has started, the answer's fate is being
+      // written; a disconnect must not race a failure marker into that write.
+      // If the save never lands, the sweep closes the row.
+      if (!completed && !persisting) await markFailure();
       void source.return(undefined).catch(() => {});
     },
   });

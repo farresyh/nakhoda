@@ -657,6 +657,9 @@ class MessageWriterTest extends TestCase
     private function stale(Message $message): Message
     {
         $message->timestamps = false;
+        // ADR-098 — staleness is measured from created_at, so "stale" means the
+        // row was created past the window, not merely touched since.
+        $message->created_at = now()->subMinutes(10);
         $message->updated_at = now()->subMinutes(10);
         $message->save();
 

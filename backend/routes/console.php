@@ -15,7 +15,7 @@ Artisan::command('inspire', function () {
 // docs/adr.md ADR-023 #7 — every 5 minutes is frequent enough that a stuck
 // message doesn't sit unflagged for long, cheap enough (a single indexed
 // UPDATE, usually touching zero rows) not to matter running that often.
-Schedule::command(SweepStuckMessages::class)->everyFiveMinutes();
+Schedule::command(SweepStuckMessages::class)->everyFiveMinutes()->withoutOverlapping(2)->onOneServer();
 
 // ADR-091: bounded expiry and cleanup, never automatic paid regeneration.
 Schedule::command(ReconcileRecordingProcessing::class)->everyMinute()->withoutOverlapping(2);

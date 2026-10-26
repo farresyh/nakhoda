@@ -286,16 +286,26 @@ class MessageWriter
     public function failStuck(Message $message, int $stuckAfterMinutes): bool
     {
         return DB::transaction(function () use ($message, $stuckAfterMinutes) {
+            // ADR-098 — a candidate can be hard-deleted with its conversation
+            // between the sweep's SELECT and this lock; that must skip the row,
+            // not abort the whole convergence run.
             $locked = Message::query()
                 ->withoutGlobalScope(OrganizationScope::class)
                 ->lockForUpdate()
-                ->findOrFail($message->id);
+                ->find($message->id);
 
+            if ($locked === null) {
+                return false;
+            }
+
+            // ADR-098 — one clock. `created_at` is the only timestamp nothing
+            // legitimately moves, and it is the same basis the outcome report
+            // counts leftovers on, so the two can no longer disagree.
             $staleBefore = now()->subMinutes($stuckAfterMinutes);
             if ($locked->role !== 'assistant'
                 || $locked->response_status !== MessageTransitions::IN_PROGRESS
-                || $locked->updated_at === null
-                || ! $locked->updated_at->lt($staleBefore)) {
+                || $locked->created_at === null
+                || ! $locked->created_at->lt($staleBefore)) {
                 return false;
             }
 

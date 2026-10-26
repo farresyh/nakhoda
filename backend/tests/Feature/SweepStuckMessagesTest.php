@@ -6,6 +6,8 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\MessageTransitions;
+use App\Services\MessageWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -37,6 +39,9 @@ class SweepStuckMessagesTest extends TestCase
             'response_status' => 'in_progress',
         ]);
         $message->timestamps = false;
+        // ADR-098 — the window is measured from created_at (the one clock
+        // nothing legitimately moves); the fixture states that precondition.
+        $message->created_at = now()->subMinutes(10);
         $message->updated_at = now()->subMinutes(10);
         $message->save();
 
@@ -100,5 +105,64 @@ class SweepStuckMessagesTest extends TestCase
         $this->artisan('messages:sweep-stuck')->assertSuccessful();
 
         $this->assertNull($message->fresh()->response_status);
+    }
+
+    /**
+     * ADR-098 — the window is measured from `created_at`, the one clock nothing
+     * legitimately moves. The sweep and the outcome report must agree on which
+     * row is "past the window"; before this they used different columns and
+     * agreed only by accident.
+     */
+    public function test_sweeps_an_old_row_even_when_updated_at_was_touched(): void
+    {
+        $conversation = $this->conversation();
+        $message = Message::factory()->create([
+            'organization_id' => $conversation->organization_id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => null,
+            'response_status' => 'in_progress',
+        ]);
+        $message->timestamps = false;
+        $message->created_at = now()->subMinutes(10);
+        $message->updated_at = now();
+        $message->save();
+
+        $this->artisan('messages:sweep-stuck')->assertSuccessful();
+
+        $this->assertSame('sync_failed', $message->fresh()->response_status);
+    }
+
+    /**
+     * ADR-098 — one unreadable candidate must not abort the whole convergence
+     * run: messages hard-delete with their conversation, so a row can vanish
+     * between the sweep's SELECT and its lock.
+     */
+    public function test_a_candidate_deleted_before_the_lock_does_not_abort_the_run(): void
+    {
+        $conversation = $this->conversation();
+        $message = Message::factory()->create([
+            'organization_id' => $conversation->organization_id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => null,
+            'response_status' => 'in_progress',
+        ]);
+
+        $writer = app(MessageWriter::class);
+        $message->delete();
+
+        $this->assertFalse($writer->failStuck($message, 5));
+    }
+
+    /**
+     * ADR-098 — the writable lifetime of a turn is the request budget (240 s)
+     * plus the bounded failure marker (~30 s). The sweep must never become
+     * eligible inside that window, or it can flip a row that is still writing
+     * and the late answered write is then rejected as a conflict.
+     */
+    public function test_the_sweep_window_outlives_the_longest_possible_turn_write(): void
+    {
+        $this->assertGreaterThan(240 + 30, MessageTransitions::STUCK_AFTER_MINUTES * 60);
     }
 }

@@ -22,6 +22,12 @@ type ErrorMetadata = {
   error_class: typeof ERROR_CLASSES[number];
   upstream_status?: number;
   upstream_code?: typeof UPSTREAM_CODES[number];
+  /**
+   * ADR-098 — the join key between a log line and the row it belongs to.
+   * Without it no log line can be matched to a turn, which is why the last
+   * forensic round had to reconstruct 22 failures from aggregates.
+   */
+  message_id?: number;
 };
 
 function read(value: unknown, key: string): unknown {
@@ -50,13 +56,17 @@ function nativeErrorName(error: unknown): unknown {
 }
 
 /** Never pass the original exception (or its message/stack) to the logger. */
-export function logChatError(stage: ChatStage, error: unknown): void {
+export function logChatError(stage: ChatStage, error: unknown, context?: { message_id?: number }): void {
   try {
     const name = read(error, "name") ?? nativeErrorName(error);
     const metadata: ErrorMetadata = {
       stage: CHAT_STAGES.find(value => value === stage) ?? "request",
       error_class: ERROR_CLASSES.find(value => value === name) ?? "unknown",
     };
+    const messageId = context?.message_id;
+    if (typeof messageId === "number" && Number.isInteger(messageId) && messageId > 0) {
+      metadata.message_id = messageId;
+    }
     // At most three RetryError links; the outer class still identifies the failure.
     const seen = new Set<unknown>();
     for (let depth = 0; depth <= 3 && !seen.has(error); depth++) {

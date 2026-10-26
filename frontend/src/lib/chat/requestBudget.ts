@@ -2,12 +2,17 @@
 // stream start; auxiliary paid work also keeps this original deadline.
 export function createChatRequestBudget(requestSignal?: AbortSignal, deadlineMs = 240_000) {
   const abort = new AbortController();
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + deadlineMs;
   const signal = AbortSignal.any([
     abort.signal,
     AbortSignal.timeout(deadlineMs),
     ...(requestSignal ? [requestSignal] : []),
   ]);
-  return { abort, signal };
+  // ADR-098 — the one deadline, expressed as "time left" so a consumer (the
+  // stream) can bound itself without minting a second, fresh window.
+  const remainingMs = () => Math.max(0, deadlineAt - Date.now());
+  return { abort, signal, deadlineAt, remainingMs };
 }
 
 export type ChatRequestBudget = ReturnType<typeof createChatRequestBudget>;
