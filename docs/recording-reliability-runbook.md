@@ -66,6 +66,25 @@ Do not start a worker against the owner's local provider/R2 credentials. Local u
 - Legacy tokenless stuck records require a separate evidence-based recovery decision. Read only allowlisted metadata first; never blanket `queue:retry`, reset all analyzing rows, or recover by changing provider keys.
 - An aborted/expired provider request may still have incurred remote work/cost. Explain uncertainty before another deliberate user attempt. This is non-overlap and fenced persistence, not a promise of exactly-once provider billing.
 
+## Failure surface
+
+- `failed_jobs` is written by the queue worker alone, so it is the only record of a job
+  that exhausted its tries, and until 2026-10-26 nothing read it. `php artisan
+  queue:assert-clean` (scheduled daily at 07:15, window 24 h) fails and writes one
+  `queue.failed_recent` log line when a job failed inside the window, listing each queue
+  and each distinct exception head. It never logs payloads or customer content.
+- Triage it at class level first: one transcription job class failing repeatedly is a
+  provider/audio problem, several classes at once is an infrastructure problem.
+- The 44 rows present on 2026-10-26 are history, not an open incident: all of them are on
+  the `default` queue, dated 2026-08-18 → 2026-09-29, which proves they predate the
+  dedicated `recordings` connection (ADR-091). 41 are `TranscribeRecordingAnalysis`
+  max-attempt expiries, 2 are a provider HTTP 401 on 2026-08-18, 1 is a deleted
+  `RecordingAnalysis` model. The recordings themselves are not stuck — 27 completed,
+  16 `ready_for_review`, 2 failed (the two 401s), and 1 `analyzing` since 2026-09-09 whose
+  attempt token predates ownership, which reconciliation deliberately does not touch.
+- Do not blanket-retry any of them: `queue:retry` on a tokenless or already-finished row
+  either does nothing or re-runs paid transcription for no user-visible gain.
+
 ## Rollback
 
 Obtain explicit operational approval. Disable new recording submissions through the approved maintenance procedure, let new attempts settle or stop the dedicated worker with the configured grace, and verify no new-version executions remain. Retain the additive schema during application rollback; dropping ownership columns under active code/workers destroys fencing. A database rollback/down migration is for an isolated verified rollback or a separately approved recovery, never an automatic deploy-error reaction. Preserve recordings and pending cleanup references. Reconcile backend/frontend compatibility and legacy records before re-enabling submissions.

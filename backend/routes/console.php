@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\AssertBackupFresh;
+use App\Console\Commands\AssertQueueClean;
 use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
 use App\Console\Commands\ReconcileRecordingProcessing;
@@ -45,3 +46,13 @@ Schedule::command(AssertBackupFresh::class)
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure(fn () => Log::error('backup.stale', ['stage' => 'scheduler']));
+
+// A failed queue job is the one failure the application records but nobody reads:
+// `failed_jobs` is worker-owned, there is no dashboard alert, and with `--tries=1` a
+// job leaves exactly one row and no other trace. Daily and windowed, so historical
+// rows stay quiet and a new failure becomes a durable log line within a day.
+Schedule::command(AssertQueueClean::class)
+    ->dailyAt('07:15')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure(fn () => Log::error('queue.check_failed', ['stage' => 'scheduler']));
