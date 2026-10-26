@@ -2,11 +2,11 @@
 
 You are working in the Nakhoda repo. **Before exploring the codebase, read these three files in order** — they already encode the accumulated context of this project. Re-deriving that context by scanning source files wastes tokens and risks missing decisions that aren't visible in code alone (rejected alternatives, non-obvious rationale, open questions).
 
-1. `docs/progress.md` — where we are right now: what's built and verified, what's next, open/undecided items. Always read this first; it's the only file that goes stale fast.
+1. `docs/progress.md` — **current state only**, rewritten each session: what is true now, what is open, what is next, and what is not proved. Always read this first. The history behind it is `docs/progress-log.md` (append-only, one entry per build) — read it only when you need the trail behind a claim.
 2. `docs/prd.md` — full functional spec: scope, functional requirements by area, RAG/retrieval design, role-play design, the 9-phase implementation plan. Read the sections relevant to the task, not necessarily the whole document.
-3. `docs/adr.md` — architecture decision records: the *why* behind stack choices, schema fields added beyond the original PRD, and things discovered during build (e.g. ADR-020's auth cookie bug). If a task touches auth, retrieval, cost control, or schema, check whether an ADR already covers it before re-deciding it.
+3. `docs/adr.md` — architecture decision records: the *why* behind stack choices, schema fields added beyond the original PRD, and things discovered during build (e.g. ADR-020's auth cookie bug). Its index at the top lists every decision with its status; if a task touches auth, retrieval, cost control, or schema, check whether an ADR already covers it before re-deciding it.
 
-Follow [docs/development-workflow.md](docs/development-workflow.md) for decision-lock, documentation ownership, verification stages and release gates. When resuming a session, also read `docs/SESSION-HANDOFF.md` after the current progress entry; it records deliberate uncommitted work and the next authorized scope, not a second architecture/status source.
+Follow [docs/development-workflow.md](docs/development-workflow.md) for decision-lock, documentation ownership, verification stages and release gates. When resuming a session, also read `docs/SESSION-HANDOFF.md` — it is a cursor (what to do next), not a second status source. `docs/README.md` maps every document to its job and says which ones a normal build must touch.
 
 Only fall back to exploring source files once you know *which* files are relevant to the task — these docs tell you where to look, so you don't need to grep the whole tree to orient yourself.
 

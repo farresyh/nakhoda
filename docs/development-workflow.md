@@ -12,12 +12,30 @@ This document makes the existing [root agent rules](../AGENTS.md) and ADR-064 wo
 | --- | --- | --- |
 | [prd.md](prd.md) | Product scope, functional requirements and acceptance expectations: **what** the product must do. | Product requirements change. Not for routine implementation/version updates. |
 | [adr.md](adr.md) | Significant accepted choices, rationale, alternatives, trade-offs and consequences: **why/how we chose**. May include build order. | A significant new decision is agreed, or an old accepted decision must be superseded. |
-| [progress.md](progress.md) | Current implementation/verification/release status, open work and next priorities: **where we actually are**. | A meaningful slice, fix, investigation, verification or release changes the state. |
-| [SESSION-HANDOFF.md](SESSION-HANDOFF.md) | Resume cursor: branch, deliberate uncommitted work, blockers, owner instructions and next authorized action. | Pausing or handing over a session. Keep the current section short and link to detailed evidence. |
+| [progress.md](progress.md) | **Current state**, rewritten each session: what is true now, what is open and in what order, what is not proved. | Any meaningful change to the state. Rewrite the affected blocks — never append a dated section. |
+| [progress-log.md](progress-log.md) | **Build history**, append-only: one short entry per build (what changed, evidence, gates, release stage, what is not proved). | Every build, once its evidence exists. Newest first, five bullets maximum. |
+| [SESSION-HANDOFF.md](SESSION-HANDOFF.md) | Resume cursor: what to do next, deliberate uncommitted work, blockers, owner instructions. | Pausing mid-work only. Rewrite the current section and move the replaced one to `archive/`. |
 | [deploy-runbook.md](deploy-runbook.md), [backup-runbook.md](backup-runbook.md), [windows-local-setup.md](windows-local-setup.md) | Reproducible operating procedures and prerequisites. | A procedure/configuration requirement changes or a real execution reveals a correction. Distinguish a proposed procedure from a verified one. |
 | Dated audit/investigation report, e.g. [production-baseline-2026-10-21.md](production-baseline-2026-10-21.md) | Point-in-time observations, evidence, limits and investigation targets. | Add a report for a substantial inspection; do not create a new report for every small task. |
 
 Do not copy an entire ADR/audit into progress or handoff. Put a short status and link at the point of use. A skill helps an agent execute the project workflow; it is **not** a competing source of project decisions or release status.
+
+### 1.1 What a normal build must touch
+
+Documentation cost per build is fixed and small. A build that changes no decision and no
+procedure edits exactly two files:
+
+| Event | Files |
+| --- | --- |
+| Build/PR merged (routine fix or feature) | one entry in `progress-log.md`; the affected blocks of `progress.md` |
+| A decision is made, changed or superseded | `adr.md` (new ADR); its `**Status:**` line once the change is released |
+| An operating procedure changes | that one runbook |
+| A session pauses mid-work | the current section of `SESSION-HANDOFF.md` (rewrite; archive the replaced one) |
+| A dated investigation happens | a new report under `docs/evidence/` (never edited afterwards) |
+| Nothing changed | nothing |
+
+Do not restate a PR body in the log, and do not restate the log in `progress.md`: the log
+carries evidence, the state file carries what is true now, the PR carries the detail.
 
 Keep the latest progress/handoff section authoritative for current state. Older entries retain their dates/history and do not establish that a service, version or test result is still current. When documentation and observed Git/runtime evidence disagree, record the discrepancy and the dated evidence; never rewrite an accepted decision to make the inconsistency disappear.
 
@@ -74,7 +92,8 @@ Investigations may finish with findings only. Diagnosis is not permission to cho
 
 Before calling a slice complete or presenting a PR:
 
-- Update progress with the outcome, actual verification, limitations, next action and release stage.
+- Add one entry to `progress-log.md` (outcome, actual verification, release stage, what is not proved)
+  and rewrite the affected blocks of `progress.md` so the state file stays true.
 - Add a new ADR only if required; otherwise link the existing decision. Do not retroactively label an unapproved design accepted.
 - Update PRD when requirements changed; update affected runbooks when operating procedures changed. Do not touch unaffected documents just to fill a checklist.
 - Update handoff when pausing, including deliberate dirty work and what is authorized next.
