@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Build 2026-10-26 — documentation map, ADR index, and an executed plan marked as such
+
+- **What changed:** `docs/README.md` is the map (read order, one line per file, where a new document goes, what a build touches); `docs/adr.md` gained a 99-row index above ADR-001 with each decision's status; `chat-release-plan.md` is marked ARCHIVED in its own header and points at the procedure that still applies; the orphaned `chat-reliability-runbook.md` is now reachable from the map.
+- **Evidence:** index generated from the 99 headings — 91 accepted, 8 released — by reading the file, not by hand; no ADR text touched (append-only).
+- **Gates:** docs-only — every relative link resolves, CRLF consistent, `git diff --check` clean. No tests run, none claimed.
+- **Release stage:** PR, merged when CI is green.
+- **Not proved:** the map stays true only if a new document is added to it; nothing enforces that yet.
+
 ## Build 2026-10-26 — documentation restructure: state file, build log, cursor handoff
 
 - **What changed:** `docs/progress.md` is now a rewritten current-state file (6 KB) and the 41 historical entries moved verbatim to `docs/progress-log.md`; `SESSION-HANDOFF.md` keeps only the current section (its 27 superseded sections are in `docs/archive/session-handoffs-2026-10.md`); `AGENTS.md` and `development-workflow.md` now state the ownership and the per-build trigger matrix.

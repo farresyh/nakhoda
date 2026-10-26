@@ -4,6 +4,116 @@ Rekod keputusan seni bina dan rasional di sebaliknya. Ditulis sebelum baris kod 
 
 ---
 
+## Index
+
+Every decision in this file, in order, with its status. Update the affected row when you add an
+ADR or back-fill a status — the ADR text below stays append-only. Use `grep "## ADR-042"` to jump;
+headings carry punctuation, so no anchor links are generated here.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| ADR-001 | Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith | accepted |
+| ADR-002 | Next.js cover KEDUA-DUA portal, bukan Filament+Next.js split | accepted |
+| ADR-003 | Auth — Sanctum SPA cookie-based, via Next.js proxy/rewrite (bukan bearer token, bukan subdom… | accepted |
+| ADR-004 | LLM completion call asal dari Next.js; Laravel hanya sedia retrieval + embedding | accepted |
+| ADR-005 | PostgreSQL + pgvector (bukan MySQL + vector DB berasingan) | accepted |
+| ADR-006 | DeepSeek untuk completion, OpenAI `text-embedding-3-small` untuk embedding | accepted |
+| ADR-007 | Platform tanggung kos LLM by default, BYOK optional per organization | accepted |
+| ADR-008 | Generic/white-label vertical scope dari hari satu (bukan takaful-only MVP) | accepted |
+| ADR-009 | Full functional MVP dibina sequentially (Phase 1→9) sebelum sebarang outreach — bukan protot… | accepted |
+| ADR-010 | Multi-app repo (bukan monorepo tooling sebenar) | accepted |
+| ADR-011 | TailAdmin free components sebagai asas; layout Pro-tier (chat, ai-settings) dibina semula cu… | accepted |
+| ADR-012 | Gatekeeper 3 lapisan sebelum panggilan LLM/embedding (kawalan kos) | accepted |
+| ADR-013 | `content_type` field ditambah pada `knowledge_versions` | accepted |
+| ADR-014 | `resolution_answer_text` field ditambah pada `unanswered_questions` | accepted |
+| ADR-015 | `creation_method` field ditambah pada `knowledge_versions` | accepted |
+| ADR-016 | Infra Notifications minimum dibina awal (Phase 5), polish penuh kekal Phase 8 | accepted |
+| ADR-017 | Leader CRUD untuk `roleplay_scenarios` ditambah (bukan FR eksplisit dalam PRD) | accepted |
+| ADR-018 | Build order — thin vertical slice (backend + UI serentak, wire ke API sebenar dari awal), bu… | accepted |
+| ADR-019 | TailAdmin kekal satu-satunya asas UI untuk keseluruhan MVP; sebarang penggabungan template l… | accepted |
+| ADR-020 | Dedicated `nakhoda_authed` indicator cookie for proxy.ts; hard navigation (not `router.push`… | accepted |
+| ADR-021 | Knowledge item lifecycle — derived version state, delete/archive/restore semantics, Duplicat… | accepted |
+| ADR-022 | Document Ingestion — extraction/AI dua peringkat berasingan, satu document = satu draft, AI-… | accepted |
+| ADR-023 | RAG Knowledge Assistant — pgvector library, chunk lifecycle, reliability tanpa fail-closed,… | accepted |
+| ADR-024 | Unanswered Questions — titik cipta record, mekanik grouping/merge, penghantaran resolution,… | accepted |
+| ADR-025 | `lucide-react` ditambah sebagai icon library kedua (bukan penggantian); audit UX pra-Phase 6… | accepted |
+| ADR-026 | Sales Role-play — schema berasingan, state machine ringkas (tanpa "paused"), scenario owners… | accepted |
+| ADR-027 | Roleplay-turn completion — GPT-4o untuk beta testing (bukan DeepSeek), coaching report kekal… | accepted |
+| ADR-028 | Feedback & Dashboard — dashboard satu route branch-by-role, Answer Feedback review dedicated… | accepted |
+| ADR-029 | Deployment target (Vercel + DigitalOcean) dan Usage Metering/Tier Enforcement — dikunci sebe… | accepted |
+| ADR-030 | Cross-Org Knowledge Sharing Groups — content dikongsi merentasi organisasi, `OrganizationSco… | accepted |
+| ADR-031 | Production readiness audit — performance/ops posture dan security hardening sebelum 24/7 kom… | accepted |
+| ADR-032 | Usage-metering implementation specifics — pre-code grilling untuk ADR-029 #5-14 | accepted |
+| ADR-033 | Sales Role-play "Quick Drill" mode — variant pada schema sedia ada (bukan feature/table bera… | accepted |
+| ADR-034 | Leader-authored sales methodology injection (Training Type default + Scenario override) — du… | accepted |
+| ADR-035 | Phase 8 (Settings, BYOK real key-routing, AI Knowledge Builder, Audit-log viewer) — skop dik… | accepted |
+| ADR-036 | Retrieval ordering bug fix + Knowledge Library filter simplification — **dibina + verified** | accepted |
+| ADR-037 | Phase 9 (QA) — skop dikunci, ADR ringkas (senarai slice + kriteria pass/fail), plus keputusa… | accepted |
+| ADR-038 | Hybrid Retrieval — LLM semantic re-ranker menggantikan similarity-threshold numeric gate | accepted |
+| ADR-039 | Sales Role-play — "Quick Drill" diganti "On-the-Spot Coach", methodology jadi embedded defau… | accepted |
+| ADR-040 | Voice Recording & Transcription — Groq Whisper untuk universal voice-to-text + "Analyze a Re… | accepted |
+| ADR-041 | UI/UX consistency audit + responsive refactor — skop app-wide dibenarkan sebagai lanjutan AD… | accepted |
+| ADR-042 | Voice Transcription provider swap — Groq → DeepInfra (whisper-large-v3-turbo, hosted alterna… | accepted |
+| ADR-043 | Auth indicator cookie expiry mismatch — `nakhoda_authed` diselaraskan dengan session lifetim… | accepted |
+| ADR-044 | Platform Admin Panel — role `platform_admin` baharu, subscription tracking manual (trial + p… | accepted |
+| ADR-045 | Sharing Group management — pindah dari PM-manual (`tinker`) ke Platform Admin UI, satu group… | accepted |
+| ADR-046 | Org-specific custom feature module (JW Agency's calculator suite) — `enabled_modules` flag,… | accepted |
+| ADR-047 | "Obsidian Gold" dark-luxury redesign — token system lock, main app dulu, Platform Admin ikut… | accepted |
+| ADR-048 | Bottom-tab-bar mobile nav shell — gantikan hamburger drawer di bawah 640px, kedua-dua role | accepted |
+| ADR-049 | Faraid Calculator module — Release 1A dikunci (deterministic engine backend, aggregate-count… | accepted |
+| ADR-050 | Faraid Calculator Release 1B — estate workflow (asset/debt/wasiat itemized, money-conservati… | accepted |
+| ADR-051 | Faraid impediment engine — FT-021/FT-022 ditutup, sub-set kecil ADR-049 #9's "ditangguh" dib… | accepted |
+| ADR-052 | Faraid impediment — wire end-to-end (migration + API + UI), tutup gap ADR-051 punya Consequence | accepted |
+| ADR-053 | Faraid V1 diluluskan untuk kegunaan dalaman TANPA menunggu external Syariah sign-off — super… | accepted |
+| ADR-054 | Faraid V1 — audit penuh PRD §4.1 vs kod sebenar, kunci baki kerja supaya betul-betul ikut `d… | accepted |
+| ADR-055 | Son's son / son's daughter (cucu) engine support, Slice 1 — isolated patterns sahaja, gabung… | accepted |
+| ADR-056 | Family tree visual — dibina + verified (item terakhir ADR-054's 6-item audit) | accepted |
+| ADR-057 | Rule explanations ("Mengapa bahagian ini?") — rule register dibina + verified, menggantikan… | accepted |
+| ADR-058 | VERIFIED_INTERNAL — reviewer workflow, item terakhir PRD §4.1 "Case governance" V1 | accepted |
+| ADR-059 | Cucu Slice 2 — son's daughter 1/6 complement dengan anak perempuan + compound asabah (PRD §1… | accepted |
+| ADR-060 | Named-person mode — heir input per-individu dengan person-level facts (religion/lineage/aliv… | accepted |
+| ADR-061 | Release 2 — Munasakhat (chained estate) + Takharuj (post-entitlement settlement) workflow | accepted |
+| ADR-062 | Recording analysis transcription — full `whisper-large-v3` + language hint untuk long-path,… | accepted |
+| ADR-063 | Faraid engine — datuk+saudara §15.3 (fard heir lain) + §15.4 (pool berbobot saudara perempua… | accepted |
+| ADR-064 | Git workflow — GitHub remote + trunk-based branching + CI gate, dikunci sebelum deploy runbo… | accepted |
+| ADR-065 | Account credential delivery (Plunk email) + trial-vs-bayar-terus pada org creation — passwor… | accepted |
+| ADR-066 | List-manager UI standard app-wide — breakpoint iPad, stale-while-refetch, touch-target/a11y… | accepted |
+| ADR-067 | Card/table split-point dikunci `lg:1024px` (bukan `md:768px`) — implementation-detail correc… | accepted |
+| ADR-068 | Self-service forgot-password (reset-link via email) — buka semula ADR-065 #5's deferral | accepted |
+| ADR-069 | Platform Admin — "Usage Analytics" (cross-org usage reporting, date-range) dan "Balance Prov… | accepted |
+| ADR-070 | Support Ticket — agent/leader hantar isu (bug/feature request) terus kepada platform owner,… | accepted |
+| ADR-071 | Scenario Builder — extend "Teach the Assistant" (BUILD-1..9) untuk turut bina `roleplay_scen… | accepted |
+| ADR-072 | Public surface minimization — pre-auth bundle tak boleh bawa endpoint modul lain | accepted |
+| ADR-073 | Network perimeter hardening — `api.appnakhoda.com` diletak belakang Cloudflare + DigitalOcea… | accepted |
+| ADR-074 | Builder Sessions — senarai + resume untuk conversation "Teach the Assistant" yang tergantung… | accepted |
+| ADR-075 | Knowledge Builder usage logging + cost breakdown "Details" per-purpose di Usage Analytics | accepted |
+| ADR-076 | PrimeReact (free/MIT) diterima sebagai lapisan primitif UI kedua, app-wide, foundation-first… | accepted |
+| ADR-077 | Client Tracker — tracker "Client Manager" tslagroup dibina sebagai feature generic default-s… | accepted |
+| ADR-078 | ADR-073's firewall SSH-rule terlepas pandang keperluan Forge sendiri — Laravel push-to-deplo… | accepted |
+| ADR-079 | ADR-038 re-ranker non-determinism — `temperature: 0` + `re_ranker_logs` table (follow-up #52) | accepted |
+| ADR-080 | Agent-assisted disambiguation — re-ranker insufficient tawar pilihan chunk hampir sebelum es… | accepted |
+| ADR-081 | Dynamic follow-up prompts — ganti CHAT-11's static suggestion dengan soalan susulan dijana L… | accepted |
+| ADR-082 | Knowledge Assistant — conversation memory (multi-turn context) + query condensation untuk re… | accepted |
+| ADR-083 | Client Tracker CSV import — header pairing ikut nama (bukan posisi) + preview + 3 mode dupli… | accepted |
+| ADR-084 | Transcription provider swap — DeepInfra whisper → OpenAI `gpt-transcribe` (kedua-dua path),… | accepted |
+| ADR-085 | Analyze a Recording — Multi-Stage Dialogue Structuring & Consultative Coaching Pipeline (sup… | accepted |
+| ADR-086 | Integration of ElevenLabs Scribe v2 for Recording Analysis & Live Balance Provider (supersed… | accepted |
+| ADR-087 | Web Search Fallback & Self-Learning Knowledge Ingestion Pipeline via OpenAI | accepted |
+| ADR-088 | Smart AI-Assisted CSV Importer untuk Client Tracker — Normalisasi Semantik Zero-PII dan Dasa… | accepted |
+| ADR-089 | Humanized Sales Role-play Ecosystem — AI Scenario Enhancement, Pembumian Sosioekonomi Guru M… | accepted |
+| ADR-090 | Smart Document Ingestion Pipeline — OpenAI Vision OCR Fallback, AI Multi-Topic Splitting, Qu… | accepted |
+| ADR-091 | Recording lifecycle ownership, idempotent confirmation and conservative recovery | accepted |
+| ADR-092 | Grounded chat verdicts and truthful streaming completion | released |
+| ADR-093 | One authoritative writer for message state | released |
+| ADR-094 | Source visibility mirrors retrieval visibility (first-publication mark) | released |
+| ADR-095 | Chat turn outcome metrics — counts from the message table, durations from a bounded per-turn… | released |
+| ADR-096 | Chunk granularity — 600-character units, one owner, atomic swap (supersedes ADR-023 #3/#4 nu… | released |
+| ADR-097 | Builder answers are born terminal; chat answers are not | released |
+| ADR-098 | A turn's fate is recorded by one owner, and no request may lose or fake it | released |
+| ADR-099 | An off-provider backup is only a backup when its artifact is verified, and the restore path… | released |
+
+---
+
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
 **Status:** Accepted
