@@ -62,6 +62,14 @@ final class ChatTurnMetricsReport implements ChatTurnSummarizer
     public const DEFAULT_SLOW_MS = 20000;
 
     /**
+     * ADR-097 — only a chat conversation produces the turns this SLO is about.
+     * The two AI builder modes store theirs in the same columns, but they have
+     * no retrieval and no sources, so counting them would move the denominator
+     * and the answered rate with leader-facing authoring chatter.
+     */
+    public const CHAT_MODE = 'knowledge_assistant';
+
+    /**
      * @return array<string, mixed>
      */
     public function summarize(CarbonImmutable $from, CarbonImmutable $to, string $bucket = 'day', ?int $slowThresholdMs = null): array
@@ -76,10 +84,15 @@ final class ChatTurnMetricsReport implements ChatTurnSummarizer
         // service, where one always is). The trait's contract requires an
         // explicit bypass for a deliberate platform-wide read.
         Message::withoutGlobalScope(OrganizationScope::class)
-            ->select(['id', 'role', 'response_status', 'created_at', 'updated_at'])
-            ->where('role', 'assistant')
-            ->whereBetween('created_at', [$from, $to])
-            ->orderBy('id')
+            ->select([
+                'messages.id', 'messages.role', 'messages.response_status',
+                'messages.created_at', 'messages.updated_at',
+            ])
+            ->join('conversations', 'conversations.id', '=', 'messages.conversation_id')
+            ->where('conversations.mode', self::CHAT_MODE)
+            ->where('messages.role', 'assistant')
+            ->whereBetween('messages.created_at', [$from, $to])
+            ->orderBy('messages.id')
             ->chunk(1000, function ($chunk) use (&$buckets, &$unknown, $bucket): void {
                 foreach ($chunk as $row) {
                     $key = $this->bucketKey($row, $bucket);

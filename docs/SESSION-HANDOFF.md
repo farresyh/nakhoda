@@ -1,10 +1,38 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-25 night (UTC+08)** — ADR-096 is released (`main` = `015ccc7`, 510 chunks at 600/80) and its hypothesis is **closed**: 600 vs 2,000 measured **0.0 points** on the re-ranker verdict. The next session's work is the disambiguation→re-ask loop, and this file carries the evidence pack and the read-only first step.
+Updated: **2026-10-26 (UTC+08)** — the disambiguation loop is classified (29/40 turns are missing content, not a bad verdict), the first 10 content items are live and move 17/40 refused questions, and ADR-097 fixes the Knowledge Builder chat that ADR-093 had silently broken.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — chunk size is closed; next session classifies the disambiguation→re-ask loop
+## Current handoff — builder chat fixed; content is the lever, and four topics still need the owner's source documents
+
+### State
+
+- `main` = `3e2c7d2` (PR #82, docs only). This session's work is branch `fix/builder-answer-persistence`, published as **PR #83**, **not merged, nothing deployed**.
+- Backend release still built from `015ccc7`; production index is now **576 servable chunks / 54 versions**, up from 510 because the owner published 10 objection/retention items (ids 57–66, 54 chunks).
+
+### What this session established
+
+1. **The classification is done (40 latest disambiguation turns, production, read-only).** Buckets: **A — library genuinely lacks the answer, 29 (72.5%)**; E — not a knowledge question at all, 7 (17.5%); R — content exists but was not retrieved, 2; C — verdict wrong on a set that contained the answer, 1; B — unit incomplete, 1; D — 0. Corpus proof: the exact phrases these turns needed (`nilai serahan`, `cash value`, `bahagian isteri`, `faraid isteri`, `tanya suami`, `harga saja`, `tutup insurans`, `soalan susulan`) return **zero** rows across all servable chunks. Within A, the largest theme is objection/retention scripts (10 turns).
+2. **The re-ranker is not the defect.** It was factually right in 29/40 and wrong once. The 35% insufficient rate is mostly a content rate.
+3. **The "79% re-ask within 15 minutes" figure needs re-reading.** Of 31 follow-ups in 15 minutes, **15 are the agent clicking one of the five offered options** (all 15 became `answered`), and only 16 are genuine re-asks (7 answered, 7 disambiguation again, 2 web search). The flow converts when an option matches.
+4. **A live regression was found and fixed (ADR-097).** Since ADR-093's release the two AI builder modes could not save their reply: assistant rows may only be born `in_progress` with null content, and versioned completion needs ≥1 visible source, which a builder turn can never have. Every builder turn saved the leader's message, paid for generation, then 422'd ("Could not save the message."). Evidence: last builder assistant row id 610 at 2026-08-26; 8 builder agent rows on 2026-10-26 03:50–03:56Z with 0 assistant rows; 35 `knowledge_builder` usage calls in 7 days. `chat:report-turns` also had no `mode` filter, so builder turns were entering the chat SLO — fixed in the same change.
+5. **The content measurement (the number that decides the next move).** Baseline: 0 of 40 answered. Now: 3 answered at zero cost by the gatekeeper's variation match, plus **14 of 37 `sufficient`** through retrieval + re-ranker — **17/40 (42.5%)**. A new item is in the top-5 for 18 questions and 10 of those are the sufficient ones, so the movement is attributable to the content. Instruments: `C:\Users\User\.config\nakhoda\audits\2026-10-26-builder-fix\` (`replay_step1.php`, `replay_step2.mjs`, `replay_results.json`).
+
+### Next session
+
+- Merge/release PR #83 when approved — backend-only, no migration, no frontend change. After deploy, verify the builder by one real paste in the UI and confirm an assistant row exists; then `php artisan chat:report-turns --days=1` should **not** count that builder turn.
+- Then the four content topics that still fail, which need the owner's own material and cannot be drafted: faraid shares per heir and state, the method for valuing hibah, Life First surrender/cash value for RM300 and RM350 over 20 years (needs a policy illustration), and the official FWD cancellation procedure. Also unsupplied: eligibility rules for a client with no assets.
+- Two unit-shape findings for whoever takes retrieval next: `terangkan saya maksud harta pusaka` still fails although an item titled "Penerangan harta pusaka" is in the top-5, and 4 of the 18 new-item retrievals were judged insufficient — the verdict is about the retrieved unit, not the item.
+- The gatekeeper class (7 of 40: off-topic, meta instructions, fragments under three words) is still an open decision of its own; it costs a retrieval + re-ranker call today.
+
+### Do not
+
+- Do not tune chunk size again, and do not touch the re-ranker prompt on the strength of the 35% number alone — the classification attributes it to content.
+- Do not add a `builder_answered` status or any migration; ADR-097 deliberately rejected that.
+- Do not count builder conversations in any chat metric.
+
+## Previous handoff — chunk size is closed; its next step (classification) is now done
 
 ### State
 

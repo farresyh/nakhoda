@@ -114,6 +114,44 @@ class MessageTransitionsTest extends TestCase
         $this->assertNull(MessageTransitions::creationViolation('agent', null, 'A question.'));
         $this->assertSame('response_status', MessageTransitions::creationViolation('agent', 'canned', 'A question.'));
         $this->assertSame('response_status', MessageTransitions::creationViolation('agent', 'in_progress', 'A question.'));
+
+        // ADR-097 — the chat mode is the default, so a caller that does not name
+        // a mode keeps ADR-093's rule exactly.
+        $this->assertSame('response_status', MessageTransitions::creationViolation('assistant', 'answered', 'Text', 'knowledge_assistant'));
+        $this->assertSame('response_status', MessageTransitions::creationViolation('assistant', 'answered', 'Text'));
+    }
+
+    /**
+     * ADR-097 — a builder conversation has no retrieval, so its assistant turn
+     * has no sources and can never reach `answered` through versioned
+     * completion. It is born complete instead, and only in those two modes.
+     */
+    public function test_creation_policy_lets_a_builder_mode_birth_its_own_terminal_answer(): void
+    {
+        foreach (['knowledge_builder', 'scenario_builder'] as $mode) {
+            $this->assertNull(MessageTransitions::creationViolation('assistant', 'answered', 'A complete reply.', $mode));
+            $this->assertNull(MessageTransitions::creationViolation('assistant', 'in_progress', null, $mode));
+            $this->assertSame('content', MessageTransitions::creationViolation('assistant', 'answered', null, $mode));
+            $this->assertSame('content', MessageTransitions::creationViolation('assistant', 'answered', '   ', $mode));
+            $this->assertSame('content', MessageTransitions::creationViolation('assistant', 'in_progress', 'Text', $mode));
+            // The exemption is one status wide, not "any terminal status".
+            foreach (['canned', 'blocked', 'insufficient', 'disambiguation', 'sync_failed', 'web_search_answered'] as $status) {
+                $this->assertSame('response_status', MessageTransitions::creationViolation('assistant', $status, 'Text', $mode));
+            }
+            // The builder mode never relaxes the agent row rule.
+            $this->assertNull(MessageTransitions::creationViolation('agent', null, 'A question.', $mode));
+            $this->assertSame('response_status', MessageTransitions::creationViolation('agent', 'answered', 'A question.', $mode));
+        }
+    }
+
+    public function test_creation_status_normalisation_keeps_a_builder_answer_terminal(): void
+    {
+        $this->assertSame('in_progress', MessageTransitions::normaliseCreationStatus('assistant', null));
+        $this->assertSame('in_progress', MessageTransitions::normaliseCreationStatus('assistant', 'answered', 'knowledge_assistant'));
+        $this->assertSame('answered', MessageTransitions::normaliseCreationStatus('assistant', 'answered', 'knowledge_builder'));
+        $this->assertSame('answered', MessageTransitions::normaliseCreationStatus('assistant', 'answered', 'scenario_builder'));
+        $this->assertSame('in_progress', MessageTransitions::normaliseCreationStatus('assistant', null, 'knowledge_builder'));
+        $this->assertNull(MessageTransitions::normaliseCreationStatus('agent', null));
     }
 
     public function test_status_list_matches_the_persisted_enum_and_the_policy_is_database_free(): void

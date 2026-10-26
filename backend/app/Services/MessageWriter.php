@@ -111,20 +111,27 @@ class MessageWriter
         $status = $data['response_status'] ?? null;
         $content = $data['content'] ?? null;
 
-        if (($field = MessageTransitions::creationViolation($role, $status, $content)) !== null) {
+        // ADR-097 — the conversation's mode is part of the creation policy: a
+        // builder answer has no retrieval and therefore no sources, so it is
+        // born terminal instead of going through complete().
+        if (($field = MessageTransitions::creationViolation($role, $status, $content, $conversation->mode)) !== null) {
             throw ValidationException::withMessages([
                 $field => $field === 'content'
-                    ? 'An assistant message must be created without content.'
+                    ? 'An assistant message must be created without content, unless it is a builder answer with non-blank content.'
                     : 'This role cannot be created with that response status.',
             ]);
         }
 
+        $bornWithContent = $role === 'agent'
+            || ($status === MessageTransitions::ANSWERED && MessageTransitions::isBuilderMode($conversation->mode));
+
         return $conversation->messages()->create([
             'role' => $role,
-            // Sources never arrive on the creation path; the write-ahead row
-            // is born empty and is completed through complete().
-            'content' => $role === 'agent' ? $content : null,
-            'response_status' => MessageTransitions::normaliseCreationStatus($role, $status),
+            // Chat sources never arrive on the creation path: the write-ahead
+            // row is born empty and is completed through complete(). A builder
+            // answer carries its own text because it has no sources to attach.
+            'content' => $bornWithContent ? $content : null,
+            'response_status' => MessageTransitions::normaliseCreationStatus($role, $status, $conversation->mode),
         ]);
     }
 
