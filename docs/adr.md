@@ -2918,7 +2918,7 @@ The chat triage reproduced schema-valid invalid chunk indices, sufficient verdic
 
 ## ADR-093: One authoritative writer for message state
 
-**Status:** Accepted and **released** (2026-10-25) — PR #76 merged at `2e4b52a`, Forge release `81133507`. Phase 2 (rejecting a legacy non-versioned `answered`) remains deferred until frontend adoption is confirmed, and the five recorded follow-ups stay open.
+**Status:** Accepted and **released** (2026-10-25) — PR #76 merged at `2e4b52a`, Forge release `81133507`. → Phase 2 was released on 2026-10-26 in PR #91 (`d5844bd`, Forge release `81213383`): the unversioned `answered` write is rejected with 409 `completion_version_required` and leaves the row open, and both changed files were proved by sha256 against the merge-SHA blobs. Three of the five recorded follow-ups are now closed — the sweep consults the transition table through `MessageWriter::failStuck` (ADR-098), sharing-group source visibility mirrors retrieval (ADR-094), and an answered row with zero sources can no longer be created. The null-status assistant row and the `history()` window-ordering items remain open.
 
 ### Context
 
@@ -2987,7 +2987,7 @@ Retrieval does not work that way: `RetrievalController` only exposes a sibling's
 
 ## ADR-095: Chat turn outcome metrics — counts from the message table, durations from a bounded per-turn sample
 
-**Status:** Accepted and **released** (2026-10-25) — PR #80 merged at `e4c4682`, Forge release `81143953` (rollback `81139807`), four required checks green, no migration. The first production baseline from `chat:report-turns --days=30 --bucket=week` is recorded in `docs/progress.md`, which owns the verification record.
+**Status:** Accepted and **released** (2026-10-25) — PR #80 merged at `e4c4682`, Forge release `81143953` (rollback `81139807`), four required checks green, no migration. The first production baseline from `chat:report-turns --days=30 --bucket=week` is recorded in `docs/progress.md`, which owns the verification record. → 2026-10-26: **S4** (retention) released in PR #95 (`8333dc6`, Forge release `81236857`) — `config/retention.php` plus `logs:prune`, dry-run verified in production that day (0 rows older than 180 days); **S1** (one checked-in vocabulary artifact asserted by both apps) released in PR #96 as `contracts/chat-status-vocabulary.json`; **S3** (`chat_turn_metrics`) is declined in `docs/progress.md` with its trigger written down rather than built.
 
 ### Context
 
@@ -3148,7 +3148,7 @@ Two independent reviewers also established that the earlier fear ("preparation i
 **Status:** Accepted and **released** (2026-10-26) — PR #87 merged at `c2f83c44`; Forge release `81192131` finished 08:04:39Z at that commit and all nine changed files are byte-identical to the merge-SHA blobs. First production run: `backups/scheduled/nakhoda-20261026-080710.dump`, 6,584,546 bytes, manifest 46 tables / `vector 0.8.6` / 319 indexes, exit 0 in 4.9 s. The same run showed the legacy-orphan report never firing (the predicate tested the name, not the namespace); PR #88 fixed it and merged at `b1b3123d` (Forge release `81198388`). The manifest-based drill then passed on this artifact (2026-10-26): restored into a `template0` database with `--exit-on-error`, exit 0, no ignored errors, 46/46 tables with zero count mismatches, 319/319 indexes, identical constraint counts and extension versions, `vector(1536)` with 0 null or wrong-dimension embeddings, 41 sequences all ahead of their data, and the downloaded bytes matching the manifest sha256. The Acceptance bullets that say "no
 production run" and "no restore of any production artifact" describe the pre-release
 state; both were satisfied on 2026-10-26 as recorded above, while the third bullet
-(no tamper resistance) still stands. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable.
+(no tamper resistance) still stands. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable. → 2026-10-26 (later the same day): the 10 objects still sitting in the bare `backups/` prefix were moved by `backup:relocate-legacy` (PR #90, `10d47ca`, Forge release `81210197`) — 7 weekly artifacts to `backups/scheduled/`, 3 operator checkpoints to `backups/manual/`, each source deleted only after the destination's byte count matched. The readback showed `legacy_bare=0`.
 
 ### Context
 
