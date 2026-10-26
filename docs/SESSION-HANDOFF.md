@@ -1,10 +1,48 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-26 (end of session, UTC+08)** — three things landed: the disambiguation→re-ask loop is classified (29/40 turns are missing content, not a bad verdict), the first 10 knowledge items move 17/40 refused questions, and two reliability releases (ADR-097 builder-answer persistence, ADR-098 turn-terminal-state ownership) are live and proved.
+Updated: **2026-10-26 (third pass, UTC+08)** — the off-provider backup write path is fixed and published as PR #87 (ADR-099), and the first restore of a production artifact has been run and verified.
+
+Earlier: three things landed: the disambiguation→re-ask loop is classified (29/40 turns are missing content, not a bad verdict), the first 10 knowledge items move 17/40 refused questions, and two reliability releases (ADR-097 builder-answer persistence, ADR-098 turn-terminal-state ownership) are live and proved.
 
 > Only the first section below describes **current** state. Every section after it is dated history, kept for the reasoning trail; where an older section contradicts this one, this one wins.
 
-## Current handoff — two releases live; next is the backup/restore drill, not more chat work
+## Current handoff — the backup write path is fixed and published; the restore path is now proved on this cluster
+
+### State
+
+- `main` = `a24a7aa` (PR #86, docs sweep). Work branch `fix/backup-artifact-integrity` = `5a8be63`, published as [PR #87](https://github.com/farresyh/nakhoda/pull/87) (non-draft, base `main`); all five checks green on that head: `Backend (Laravel)`, `Frontend (Next.js)`, `Recording concurrency (PostgreSQL + Redis)`, `Chat completion replay (PostgreSQL)`, `Vercel Preview Comments`.
+- **Merge is not requested and not performed.** It needs its own approved window. Backend-only, no migration, no schema change, so no Vercel pause and no maintenance: Forge becomes current in seconds while Vercel's build takes minutes, and the runbook/ADR commits are docs.
+- Production is untouched by this session: no deploy, no migration, no write. The probes created two throwaway databases (`bkexp_*`, `nakhoda_drill_*`) and dropped both; verified absent afterwards, along with 0 `/tmp` leftovers.
+- Production facts unchanged: 576 servable chunks / 54 versions, `failed_jobs` 44 (oldest 2026-08-18, 0 from the backup class — a count that proves nothing, see below), R2 `backups/` 10 objects (6 weekly + 4 manual snapshots), Postgres 18.6, DB 29.6 MB.
+
+### What this session established
+
+1. **The defect was real and silent.** `backup:database` reported success from the dump step, deleted the local copy, and never looked at the artifact; retention deleted from a filename list it never verified. Deployed file sha256 = `main` blob, so this is what production runs.
+2. **`failed_jobs` is not a surface for scheduled commands** — it is queue-owned. The earlier "0 backup rows in `failed_jobs` means it never failed" is withdrawn; nothing replaced it as evidence, which is why the fix carries its own `backup.failed` marker and a daily freshness assertion.
+3. **`pg_restore --list` is not a completeness gate** — measured on a 60 % truncated archive (lists exit 0, data read exits 1).
+4. **The first restore ever run succeeded** on `backups/nakhoda-20261025-083032.dump` (sha256 `5113271b…`, matching the release record) into a `template0`-derived scratch database with `--exit-on-error`: 46/46 tables, `vector(1536)`, 0 null embeddings, sequences ahead of data, every delta explained by growth since the dump. Details and the exact numbers are in the newest `docs/progress.md` entry.
+5. **Three reviews changed the design materially** (metadata-as-identity, ETag-as-identity, `failed_jobs`-as-surface all rejected), and the ADR records why each was rejected rather than only what was chosen.
+
+### Next session
+
+1. **Merge PR #87** in an approved window, then run `php artisan backup:database` once (or wait for Sunday 03:00) and read back the new artifact: `backups/scheduled/nakhoda-<ts>.dump` plus its `.json` manifest, `Stored … (bytes, sha256)` on stdout.
+2. **Run the manifest-based drill** on that artifact using the runbook's procedure — the same script shape that worked here (`drill.sh` in the instruments directory), now comparing to the manifest instead of to live production.
+3. **Move the 10 legacy objects** into `backups/scheduled/` (weekly runs) and `backups/manual/` (the four manual snapshots), copy-verify-then-delete. The weekly run reports them as `backup.legacy_orphans` until then.
+4. **Then the previously recorded order:** ADR-093 phase 2 (reject the legacy non-versioned `answered` write), triage the 44 stale `failed_jobs` (41 `TranscribeRecordingAnalysis` MaxAttemptsExceeded, Aug–Sep), and the still-unscheduled ADR-095 S1/S3/S4 items.
+
+### Do not
+
+- Do not re-open chunk size, the sweep, or the retracted "preparation is unbounded" claim.
+- Do not use `failed_jobs` as evidence about a scheduled command.
+- Do not restore with `-C` or `--clean`, and never into production; the runbook now carries the guarded recipe.
+- Do not claim tamper resistance from this change: the R2 key that writes customer audio can still rewrite a backup.
+- Do not treat the same-cluster drill as proof that a fresh cluster can be rebuilt — roles, tablespaces and `pg_hba` are outside a `pg_dump -F c`.
+
+### Instruments preserved
+
+`C:\Users\User\.config\nakhoda\audits\2026-10-26-backup-integrity\` — `brief.md` (the stress-test input), `adr099.md` (ADR text as appended), `preconditions.php` (read-only probe with `--selftest`), `bkexp.sh` (the 60 % truncation experiment), `bkext.sh` (`template0` extension creation), `drill.sh` (the restore drill that ran), `cleanup-check.sh`.
+
+## Previous handoff — two releases live (superseded by the section above)
 
 ### State
 
