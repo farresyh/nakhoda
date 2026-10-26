@@ -10,7 +10,9 @@ Earlier: three things landed: the disambiguation→re-ask loop is classified (29
 
 ### State
 
-- `main` = `a24a7aa` (PR #86, docs sweep). Work branch `fix/backup-artifact-integrity` = `5a8be63`, published as [PR #87](https://github.com/farresyh/nakhoda/pull/87) (non-draft, base `main`); all five checks green on that head: `Backend (Laravel)`, `Frontend (Next.js)`, `Recording concurrency (PostgreSQL + Redis)`, `Chat completion replay (PostgreSQL)`, `Vercel Preview Comments`.
+- `main` = `c2f83c44` — PR #87 is **merged and live**: Forge release **81192131** finished 08:04:39Z at that commit (rollback target `81187506` at `a24a7aa`), nine changed backend files byte-identical to the merge-SHA blobs, all four required checks green on the merge SHA, and the post-deploy probes unchanged (`/up` 200, both auth pages 200, anonymous `GET …/llm/chat` 307, `POST` with the indicator cookie only 409).
+- **The new path has run in production once:** `backups/scheduled/nakhoda-20261026-080710.dump`, 6,584,546 bytes, sha256 `88127b53…`, exit 0 in 4.9 s, manifest captured in snapshot `00000012-00007590-1` (46 tables, `vector 0.8.6`, 319 indexes).
+- **[PR #88](https://github.com/farresyh/nakhoda/pull/88)** (head `5884faf`, five checks green) fixes the `backup.legacy_orphans` report, which that first run showed never firing: the predicate tested the name instead of the namespace. It is **not merged** — merge needs its own approval.
 - **Merge is not requested and not performed.** It needs its own approved window. Backend-only, no migration, no schema change, so no Vercel pause and no maintenance: Forge becomes current in seconds while Vercel's build takes minutes, and the runbook/ADR commits are docs.
 - Production is untouched by this session: no deploy, no migration, no write. The probes created two throwaway databases (`bkexp_*`, `nakhoda_drill_*`) and dropped both; verified absent afterwards, along with 0 `/tmp` leftovers.
 - Production facts unchanged: 576 servable chunks / 54 versions, `failed_jobs` 44 (oldest 2026-08-18, 0 from the backup class — a count that proves nothing, see below), R2 `backups/` 10 objects (6 weekly + 4 manual snapshots), Postgres 18.6, DB 29.6 MB.
@@ -25,8 +27,8 @@ Earlier: three things landed: the disambiguation→re-ask loop is classified (29
 
 ### Next session
 
-1. **Merge PR #87** in an approved window, then run `php artisan backup:database` once (or wait for Sunday 03:00) and read back the new artifact: `backups/scheduled/nakhoda-<ts>.dump` plus its `.json` manifest, `Stored … (bytes, sha256)` on stdout.
-2. **Run the manifest-based drill** on that artifact using the runbook's procedure — the same script shape that worked here (`drill.sh` in the instruments directory), now comparing to the manifest instead of to live production.
+1. **Merge PR #88** (two-line behavioural fix plus two tests, no schema) in its own window and confirm the next run prints the legacy-orphan warning.
+2. **Run the manifest-based drill** on `backups/scheduled/nakhoda-20261026-080710.dump` using the runbook's procedure — the same script shape that worked here (`drill.sh` in the instruments directory), now comparing the restored database to that manifest instead of to live production.
 3. **Move the 10 legacy objects** into `backups/scheduled/` (weekly runs) and `backups/manual/` (the four manual snapshots), copy-verify-then-delete. The weekly run reports them as `backup.legacy_orphans` until then.
 4. **Then the previously recorded order:** ADR-093 phase 2 (reject the legacy non-versioned `answered` write), triage the 44 stale `failed_jobs` (41 `TranscribeRecordingAnalysis` MaxAttemptsExceeded, Aug–Sep), and the still-unscheduled ADR-095 S1/S3/S4 items.
 
