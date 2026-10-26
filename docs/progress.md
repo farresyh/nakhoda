@@ -2,6 +2,16 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-26 (ninth) — the two log tables finally have an owner for their age**
+
+- **The state that motivated it (read-only, production):** `llm_usage_logs` 1,837 rows since 2026-08-19 and `re_ranker_logs` 216 rows since 2026-08-23, both growing and neither ever pruned. `re_ranker_logs.question_text` is customer text; the usage table is a per-call record of every paid request. ADR-095 S4 pre-registered the fix and nothing owned it.
+- **Built `logs:prune` + `config/retention.php`:** 180 days for each table, **dry-run by default** (`--apply` deletes), id-ordered chunks of 1,000 so a backlog cannot hold one long transaction, and a `logs.pruned` marker with per-table counts. Scheduled weekly (Sun 04:10) with `--apply`, `withoutOverlapping`, `onOneServer` and an `onFailure` marker.
+- **The cutoff has one owner:** it is read from `config/retention.php` (env-overridable), not from a command option and not compiled into the command — so the policy cannot quietly fork. Rows are deleted with the query builder, deliberately bypassing `OrganizationScope`: retention is cross-tenant by definition, and a scope-aware query would either throw with no signed-in user or silently prune one organisation.
+- **Cost of the policy, stated:** a usage-analytics request reaching further back than 180 days now returns partial data. The default report window is 30 days, so nothing normal-feeling changes; a long-range historical question would.
+- **Gates:** `PruneLogsTest` 5 tests / 22 assertions. Mutation proofs: removing the dry-run gate reddens the "deletes nothing" test, and hardcoding 180 in place of the config read reddens the policy test. Full-suite and CI evidence in the PR.
+- **Operations note from this session (2026-10-26):** Forge deployment **81234054** (`43fcbd3`, PR #93) **failed** in its asset step — `laravel-vite-plugin` tried to fetch a remote font and hit a connect timeout (`fetch failed` / `ConnectTimeoutError`), not a code fault. The Forge API token in `C:/Users/User/.config/nakhoda/.env` cannot trigger a deploy (403 "Invalid scope(s)"), so the recovery was the next merge (`7f0f03c`, deployment **81235094**, finished 14:51:54Z → 14:52:25Z), which re-ran the same build successfully and activated #93's code. A future session must know that a deploy can fail for a network reason at asset build time, and that merging the next change is a valid recovery.
+- **Release state:** local build verified; PR pending at commit time. Backend-only, no migration.
+
 ## Status: **2026-10-26 (eighth) — the model pin's consequence: usage rows would have priced at zero**
 
 - **A regression I introduced in the pin, caught by grepping the label's consumer.** `LlmCostEstimator` resolves `config("llm-rates.token_models.{$log->model}")` and returns **0.0 when the key is missing** — so changing the recorded label from `deepseek-chat` to `deepseek-flash` would have made every new chat turn look free on the usage dashboard, silently, from the moment of release. The cost column is read by `PlatformUsageAnalyticsController`; the rate table only had the retired alias.

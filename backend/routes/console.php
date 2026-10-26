@@ -56,3 +56,11 @@ Schedule::command(AssertQueueClean::class)
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure(fn () => Log::error('queue.check_failed', ['stage' => 'scheduler']));
+
+// ADR-095 S4 — retention for the two append-only log tables. Weekly is enough: the
+// cutoffs are in days, and a late prune costs nothing an earlier one would have saved.
+Schedule::command('logs:prune --apply')
+    ->weeklyOn(0, '4:10')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure(fn () => Log::error('logs.prune_failed', ['stage' => 'scheduler']));
