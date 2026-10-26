@@ -2881,7 +2881,7 @@ The October 23 focused audit reproduced overlapping transcription, duplicate con
 
 ## ADR-092: Grounded chat verdicts and truthful streaming completion
 
-**Status:** Accepted and **released** (2026-10-25) — PR #75 merged at `439ffb5`, Forge release `81132863`, Vercel `dpl_A3eMLP1tuVxB41nUCBMw6rjTAzs7`. `docs/progress.md` owns the verification record. Still unproven: authenticated smoke, restore drill and production-duration stream behaviour.
+**Status:** Accepted and **released** (2026-10-25) — PR #75 merged at `439ffb5`, Forge release `81132863`, Vercel `dpl_A3eMLP1tuVxB41nUCBMw6rjTAzs7`. `docs/progress.md` owns the verification record. Still unproven: authenticated smoke and production-duration stream behaviour. → The restore drill was proved on 2026-10-26 under ADR-099 (46/46 tables, 319/319 indexes, sequences ahead of their data; evidence in `docs/progress.md`).
 
 ### Context
 
@@ -3145,7 +3145,10 @@ Two independent reviewers also established that the earlier fear ("preparation i
 
 ## ADR-099: An off-provider backup is only a backup when its artifact is verified, and the restore path is a procedure with evidence
 
-**Status:** Accepted and **released** (2026-10-26) — PR #87 merged at `c2f83c44`; Forge release `81192131` finished 08:04:39Z at that commit and all nine changed files are byte-identical to the merge-SHA blobs. First production run: `backups/scheduled/nakhoda-20261026-080710.dump`, 6,584,546 bytes, manifest 46 tables / `vector 0.8.6` / 319 indexes, exit 0 in 4.9 s. The same run showed the legacy-orphan report never firing (the predicate tested the name, not the namespace); fixed in PR #88. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable.
+**Status:** Accepted and **released** (2026-10-26) — PR #87 merged at `c2f83c44`; Forge release `81192131` finished 08:04:39Z at that commit and all nine changed files are byte-identical to the merge-SHA blobs. First production run: `backups/scheduled/nakhoda-20261026-080710.dump`, 6,584,546 bytes, manifest 46 tables / `vector 0.8.6` / 319 indexes, exit 0 in 4.9 s. The same run showed the legacy-orphan report never firing (the predicate tested the name, not the namespace); PR #88 fixed it and merged at `b1b3123d` (Forge release `81198388`). The manifest-based drill then passed on this artifact (2026-10-26): restored into a `template0` database with `--exit-on-error`, exit 0, no ignored errors, 46/46 tables with zero count mismatches, 319/319 indexes, identical constraint counts and extension versions, `vector(1536)` with 0 null or wrong-dimension embeddings, 41 sequences all ahead of their data, and the downloaded bytes matching the manifest sha256. The Acceptance bullets that say "no
+production run" and "no restore of any production artifact" describe the pre-release
+state; both were satisfied on 2026-10-26 as recorded above, while the third bullet
+(no tamper resistance) still stands. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable.
 
 ### Context
 

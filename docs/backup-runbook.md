@@ -89,25 +89,30 @@ standalone bash-plus-crontab script — it's a proper Laravel path:
 runs `pg_dump`, uploads straight to the existing R2 disk
 (`Storage::disk('r2')`, same credentials/bucket `RecordingAnalysis` audio
 already uses, `backups/` prefix — no separate `nakhoda-backups` bucket, no
-`aws` CLI, no separate `$R2_ENDPOINT`/`$DB_HOST` env vars), and prunes down
-to the last 8 weekly dumps. Scheduled via Laravel's own scheduler
+`aws` CLI, no separate `$R2_ENDPOINT`/`$DB_HOST` env vars), and prunes only *identified scheduled* artifacts — since ADR-099 those live under
+`backups/scheduled/`, operator checkpoints under `backups/manual/`, and the weekly
+run never counts or deletes the latter — down to the last 8. Scheduled via Laravel's own scheduler
 (`weeklyOn(0, '3:00')` in `routes/console.php`) — riding the same
 `schedule:run` cron this runbook's sibling `docs/deploy-runbook.md` §6/§10
 documents (that cron itself had a real gap — never actually fired in
 production until 2026-08-19 — see that file for the full story; this
 command's *first-ever automated* run only became possible once that was
-fixed). 3 Feature tests cover success/failure/pruning
-(`Process::fake`/`Storage::fake('r2')`).
+fixed). The ADR-099 suite covers the proof path, the prune rules and the freshness assertion
+(23 focused tests). The earlier three tests used `Storage::fake('r2')`, which always
+succeeds — that is exactly why the failed-upload branch was unrepresentable and the
+defect survived review.
 
 Live-verified once via manual trigger (2026-08-18, `php artisan
 backup:database` via Forge Commands) — needed `postgresql-client` installed
 on the droplet first (Postgres itself is a separate DO Managed instance, the
 droplet had no `pg_dump` binary), confirmed landed in R2:
-`nakhoda-recordings/backups/nakhoda-20260818-123231.dump`, 177.28 KB. The
-first genuinely *automatic* (cron-fired, not manually triggered) run is
-still pending as of 2026-08-19 — next due 2026-08-23 03:00 per
-`schedule:list`; confirm a same-dated dump lands in R2 with no manual
-trigger behind it before calling this fully closed.
+`nakhoda-recordings/backups/nakhoda-20260818-123231.dump`, 177.28 KB.
+
+→ **Resolved:** automatic weekly runs have landed on schedule since then. R2 holds
+weekly artifacts dated 2026-09-13, 09-20, 09-27, 10-04, 10-11, 10-18 and 10-25, all
+stamped 03:00:0x, which is a cron-fired run rather than a manual trigger. Those
+objects predate ADR-099 and still sit in the bare `backups/` prefix; the ADR-099
+section below describes the current paths, verification and the one-time move.
 
 ## ADR-099 (2026-10-26) — what the weekly run now proves, and what it cannot
 
@@ -146,3 +151,9 @@ For a production-scale DB (~10 orgs, 200 agents, thousands of rows),
 estimate: 2-5s dump, 3-10s restore. DO Managed Postgres's point-in-time
 recovery is faster for day-of recovery; this `pg_dump` is the off-provider
 disaster-recovery copy.
+
+→ **Superseded as evidence (2026-10-26):** a real restore of a production artifact has
+now been executed and verified against the artifact's own manifest — 46/46 tables with
+zero count mismatches, 319/319 indexes, identical constraint and extension counts,
+`vector(1536)`, 41 sequences ahead of their data, restore exit 0 with no ignored
+errors. The timings above are a dev-box measurement, not the recovery record.
