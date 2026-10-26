@@ -2,6 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-26 (seventh) — a failed job can no longer sit in `failed_jobs` unread**
+
+- **The measurement that framed it (read-only, production):** 44 rows, **all** on the `default` queue, dated 2026-08-18 → 2026-09-29 — 41 `TranscribeRecordingAnalysis` max-attempt expiries, 2 provider HTTP 401s (2026-08-18), 1 `ModelNotFoundException` for a deleted `RecordingAnalysis`. The queue name is the dating proof: transcription has run on its own `recordings` connection since ADR-091, so none of these can be current.
+- **The triage conclusion, from rows rather than assumption:** the recordings are not stuck. `recording_analyses` holds 27 `completed`, 16 `ready_for_review`, 2 `failed` (exactly the two 401s) and one `analyzing` row from 2026-09-09 whose attempt token predates ownership — the legacy tokenless case the runbook says not to touch automatically. So the defect was never the recordings; it was that nothing surfaced a failure at all.
+- **Built `queue:assert-clean` (`--hours=24`, scheduled daily 07:15, `withoutOverlapping` + `onOneServer` + `onFailure` marker):** fails when a job failed inside the window and writes one `queue.failed_recent` log line with counts per queue and per distinct exception head. No payloads, no customer text. The window is the design: historical rows stay quiet, so the check cannot become background noise, and it clears itself once the queue has been clean for the window.
+- **Gates:** `AssertQueueCleanTest` 6 tests / 22 assertions. Two mutation proofs: removing the window filter turns the two window tests red, and deleting the marker call breaks the marker assertion. Full-suite and CI evidence in the PR.
+- **Deliberately not done:** no retry of the 44 historical rows (a tokenless or finished row either no-ops or bills a paid re-run), and no pruning of them — they are the evidence for this triage.
+- **Release state:** local build verified; PR pending at commit time. Backend-only, no migration.
+
 ## Status: **2026-10-26 (sixth) — the completion model id has exactly one owner, and the retired alias is gone**
 
 - **Why this was a risk, not a tidy-up:** `frontend/src/lib/ai/provider.ts` requested `deepseek-chat`, and nine usage records plus the re-ranker log recorded it as a *label*. The provider's own `GET /models` (read 2026-10-26) lists only `deepseek-flash` and `deepseek-v4-pro` — the alias is no longer documented anywhere, so it could re-point at a different model on any upstream release while telemetry kept claiming the old name.
