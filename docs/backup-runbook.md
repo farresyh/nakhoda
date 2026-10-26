@@ -16,47 +16,67 @@ PGPASSWORD="nakhoda" pg_dump \
 Custom format (`-F c`) supports parallel restore and selective table restore.
 Always include a timestamp in the filename for rotation.
 
-## Restore (pg_restore)
+## Restore (pg_restore) — ADR-099
+
+Never restore into the production database, and never use `-C` or `--clean`:
+the archive records the source database name (`defaultdb`), so `-C --clean`
+pointed at production is a DROP DATABASE, not a restore. The safe shape is a
+literal target name created from `template0`, restored into an empty database
+(which has nothing to clean), with the drop on every exit path.
 
 ```bash
-# 1. Create a fresh DB (DigitalOcean Managed Postgres) or use existing.
-#    DO Managed Postgres: create via dashboard or doctl.
-#    Local Docker: docker compose up -d (fresh container comes with the named DB).
+TARGET="nakhoda_drill_$(date +%Y%m%d%H%M%S)"
+PROD_DB="defaultdb"
+[ "$TARGET" != "$PROD_DB" ] || exit 2
+case "$TARGET" in nakhoda_drill_*) ;; *) exit 2;; esac
 
-# 2. Restore with --clean --if-exists (drops objects that already exist
-#    in the target, useful for a fresh restore into an empty DB):
-PGPASSWORD="nakhoda" pg_restore \
-  -h 127.0.0.1 -p 5433 -U nakhoda -d nakhoda \
-  --clean --if-exists --no-owner --no-privileges \
-  nakhoda-backup.dump
+# DO Managed Postgres rejects connections to template1 and requires SSL, so the
+# maintenance database must be named explicitly.
+createdb --maintenance-db="$PROD_DB" -T template0 "$TARGET"
+trap 'dropdb --maintenance-db="$PROD_DB" --if-exists "$TARGET"' EXIT INT TERM
+
+pg_restore -d "$TARGET" --no-owner --no-privileges --exit-on-error nakhoda-<ts>.dump
 ```
 
-`--no-owner` / `--no-privileges` avoids errors when the target DB has
-different role names than the source (common with DO Managed Postgres).
+`--exit-on-error` matters: without it `pg_restore` continues past per-object
+failures and reports them at the end, so a restore that dropped every index can
+still exit 0.
 
-## Integrity verification
+`--no-owner` / `--no-privileges` avoids errors when the target has different
+role names than the source (common on DO Managed Postgres), but it also means
+the restore proves nothing about whether the application's own role could use
+the result.
 
-After restore, compare row counts against the source dump's known baseline
-(the table you're checking against is the `--list` output at dump time):
+## Integrity verification — compare to the dump's manifest, not to live production
 
-```sql
-SELECT 'organizations' as tbl, count(*) from organizations
-UNION ALL SELECT 'users', count(*) from users
-UNION ALL SELECT 'knowledge_items', count(*) from knowledge_items
-UNION ALL SELECT 'knowledge_versions', count(*) from knowledge_versions
-UNION ALL SELECT 'knowledge_chunks', count(*) from knowledge_chunks
-UNION ALL SELECT 'conversations', count(*) from conversations
-UNION ALL SELECT 'messages', count(*) from messages
-UNION ALL SELECT 'roleplay_sessions', count(*) from roleplay_sessions
-UNION ALL SELECT 'roleplay_messages', count(*) from roleplay_messages
-UNION ALL SELECT 'unanswered_questions', count(*) from unanswered_questions
-UNION ALL SELECT 'notifications', count(*) from notifications
-UNION ALL SELECT 'knowledge_audit_logs', count(*) from knowledge_audit_logs
-UNION ALL SELECT 'answer_feedback', count(*) from answer_feedback
-ORDER BY 1;
-```
+Every artifact written since ADR-099 has a `<key>.json` manifest captured inside
+the dump's own snapshot. Compare the restored database to that manifest: live
+production grows continuously (`messages`, `llm_usage_logs`, `notifications`,
+`re_ranker_logs`, `knowledge_audit_logs`), so an exact comparison against the
+live source is guaranteed to fail on a correct restore and trains the operator
+to ignore the drill.
 
-Every row count must match exactly between source and restored DB.
+Checks that must pass, in this order:
+
+1. `pg_restore` exited 0 with `--exit-on-error` and printed no
+   "errors ignored on restore".
+2. Every table in `manifest.tables` has exactly that row count.
+3. `manifest.public_tables` equals the restored database's public table count.
+4. `pg_index` and `pg_constraint` (grouped by `contype`) counts, and
+   `pg_extension` versions for `vector` and `pg_trgm`, match the manifest — row
+   counts alone pass even when every index failed to restore.
+5. The vector column survived: `select count(*) from knowledge_chunks where
+   embedding is null or vector_dims(embedding) <> 1536;` returns 0.
+6. Sequences are ahead of the data: for each identity table `last_value >=
+   max(id)`. A `setval` behind the data passes every row count and then throws
+   duplicate-key on the first insert.
+
+The archive does not carry roles, tablespaces or `pg_hba`, and `CREATE EXTENSION
+vector` is not a no-op on a fresh cluster. Measured on this cluster
+(2026-10-26): `doadmin` (CREATEDB, not superuser) *can* create `vector` in a
+database built from `template0`, so a same-cluster drill does exercise the
+extension step — but a least-privilege restore role on a different cluster
+remains unproven, and that is the scenario this artifact exists for.
 
 ## Scheduled backups (built, in production)
 
@@ -88,6 +108,31 @@ first genuinely *automatic* (cron-fired, not manually triggered) run is
 still pending as of 2026-08-19 — next due 2026-08-23 03:00 per
 `schedule:list`; confirm a same-dated dump lands in R2 with no manual
 trigger behind it before calling this fully closed.
+
+## ADR-099 (2026-10-26) — what the weekly run now proves, and what it cannot
+
+- **Written paths:** `backups/scheduled/nakhoda-Ymd-His.dump` (+ `.json` manifest)
+  for the weekly run, `backups/manual/` for an operator checkpoint
+  (`php artisan backup:database --manual`, which never prunes).
+- **Proved before the local dump is deleted:** the archive's TOC parses, every
+  data block is read and decompressed (`pg_restore --data-only -f /dev/null`),
+  the TABLE DATA entry count equals the snapshot's public-table count, and the
+  stored object's byte count equals the dump's. Content equality is proved by
+  the drill, which reads every byte.
+- **Not proved:** tamper resistance. The R2 key that writes customer audio can
+  also rewrite or delete a backup; a scoped token with no delete right and
+  Object Lock are a separate decision.
+- **Failure surface:** `failed_jobs` is queue-owned and can never record this
+  command. Failures appear as one `backup.failed` log line with the stage, plus
+  the schedule's `onFailure` marker. A daily `backup:assert-fresh` fails when
+  the newest scheduled artifact is older than 8 days, which is what catches a
+  scheduler that stopped running.
+- **Legacy objects:** everything written before this change sits in the bare
+  `backups/` prefix (10 objects on 2026-10-26: 6 weekly + 4 manual snapshots),
+  where the old retention counted both kinds against the same eight slots. They
+  are reported as `backup.legacy_orphans` and are **not** deleted automatically;
+  moving them into `backups/scheduled/` (weekly) and `backups/manual/` (manual)
+  is a one-time operator step, copy-verify-then-delete.
 
 ## Restoration time (local test, 2026-08-07)
 

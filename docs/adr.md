@@ -3142,3 +3142,61 @@ Two independent reviewers also established that the earlier fear ("preparation i
 - `sync_failed → answered` recovery edge: it reopens the downgrade hole ADR-093 closed.
 - A DB enum or CHECK constraint for a stage value, and any backfill of historical rows.
 - An index for the sweep at 1,140 rows: the partial index (`updated_at`) becomes worthwhile only when an `EXPLAIN` at volume shows it; the stated premise of the earlier draft was wrong (the existing index leads with `conversation_id`).
+
+## ADR-099: An off-provider backup is only a backup when its artifact is verified, and the restore path is a procedure with evidence
+
+**Status:** Accepted, building (2026-10-26). No release yet. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable.
+
+### Context
+
+`backup:database` produces the only copy of production Postgres that does not live inside DigitalOcean. DO's own daily backups are on the same account and the same provider, so the weekly R2 object is the disaster-recovery path, and its correctness has never been asserted:
+
+1. `BackupDatabaseToR2.php:51` discards `Storage::disk('r2')->put(...)`'s return value, and the `r2` disk is configured `'throw' => false, 'report' => false` (`config/filesystems.php:78-79`), so a failed upload returns `false`, raises nothing and logs nothing.
+2. `:52` then deletes the only local copy, `:54` prints `Uploaded backups/<name> to R2.`, and `:58` returns `SUCCESS` — the scheduler and any operator read that as a completed backup.
+3. `:61-73` prunes by sorting key strings and deleting `count - 8`, over a list it never verifies and without honouring `delete()`'s result, while printing `Pruned old backup`.
+4. `routes/console.php:31` registers the schedule with no `onFailure`, no `withoutOverlapping`, no `onOneServer`.
+5. `tests/Feature/BackupDatabaseToR2Test.php` uses `Storage::fake('r2')`, which always succeeds, so the failure branch is not merely untested — it is unrepresentable through the facade.
+6. No restore of any of these objects has ever been run. `docs/backup-runbook.md`'s restoration table is a 2026-08-07 local test of a 386 KB, 3-organisation database, not this artifact or this cluster.
+
+Measured while writing this ADR (read-only probes and two throwaway scratch databases, all dropped; no production row was written):
+
+- **`pg_restore --list` is not a completeness proof.** A custom-format dump truncated to 60 % of its size still lists with exit **0**, because the header and TOC precede the data blocks; `pg_restore --data-only -f /dev/null` on the same file exits **1** (`could not read from input file: end of file`), and exits 0 on the intact control file.
+- **A scheduled command never writes `failed_jobs`.** `failed_jobs` is queue-owned (`Illuminate/Queue/Failed`), the scheduler dispatches `ScheduledTaskFailed` in-process (`ScheduleRunCommand.php:218`), and no file under `Illuminate/Console/Scheduling/` references `failed_jobs`. The earlier reading "`failed_jobs` holds 0 backup rows, so the command never failed" is therefore **no evidence at all**, and is withdrawn.
+- **Metadata readback is a label, not a body.** `Metadata` is forwardable by the S3 adapter (`AwsS3V3Adapter.php:59`), but the service stores a client-supplied string verbatim, so comparing it to itself proves the round trip of a header. ETag is the server-computed MD5 only for single-part uploads: the SDK switches to multipart above `mup_threshold` = 16 MiB (`ObjectUploader.php:15`), after which ETag is a composite `md5-of-parts-N`. Today's artifacts are 2.98–4.18 MB, so an ETag equality check would pass review now and become an operational cliff at roughly a 130 MB database.
+- **The cluster's shape constrains the drill.** `doadmin` is `CREATEDB`, not superuser; DO rejects connections to `template1`, so `createdb`/`dropdb` need `--maintenance-db` and SSL; `vector` is marked `trusted=false`, yet `doadmin` created it successfully in a database built from `template0` (measured), so a `template0`-based drill does exercise the extension step rather than inheriting it.
+- **Retention is already mixed.** `backups/` holds 10 objects: 6 weekly runs plus 4 manual pre-release/pre-migration snapshots, against `RETAIN_COUNT = 8`. The window counts both kinds, so a rollback checkpoint and a scheduled recovery copy compete for the same eight slots.
+
+### Decisions
+
+1. **The success signal comes from the artifact, not the dump step.** The upload goes through a disk instance built with `throw => true` (`Storage::build(array_replace(config('filesystems.disks.r2'), ['throw' => true]))`, the pattern already used by `RecordingAnalysisLifecycle::audioDisk`) and passes `add_content_md5 => true` so the service validates the body in transit; afterwards `size($key)` must equal `filesize($localPath)`. A mismatch or a storage exception fails the run, and the local dump is deleted **only after** that check passes.
+2. **The dump must be proven readable before it leaves the host.** Three checks, all local: the TOC parses (`--list` exit 0), every data block is read and decompressed (`pg_restore --data-only -f /dev/null` exit 0), and the TOC's `TABLE DATA` entry count equals the number of public tables counted in the dump's own snapshot. A dump that fails any of them is never uploaded and is deleted, because it is partial by definition.
+3. **This is fault detection, not tamper resistance.** Content equality is proven where the bytes are read anyway — the restore drill — and the ADR says so plainly. An actor holding the R2 key can rewrite an object and its metadata; preventing that needs a scoped token with no delete right and Object Lock, which is its own decision (recorded below), not a claim this change makes.
+4. **One owner per rule.** `BackupStore` is the only writer (upload, readback size, manifest write); `BackupRetention::plan()` is a pure function over parsed artifacts and is the only place that decides what may be deleted; `BackupPath` owns the key grammar and the namespace. The command composes these three and decides nothing itself, so "never report success without proof" and "never prune the object just written" are structural instead of checked.
+5. **Retention is a policy over identified scheduled artifacts.** A prunable key matches `backups/scheduled/nakhoda-Ymd-His.dump`, is ordered by the timestamp parsed from that grammar (not by raw string sort), must have a positive size, is never the key just written, and a `delete()` that returns false fails the run instead of printing success. Manual checkpoints move to `backups/manual/`, which the weekly run neither counts nor prunes. The 10 legacy root objects are a documented one-time operator move, not something the weekly job does unattended.
+6. **The failure surface is `->onFailure()` plus one stable log marker per stage.** `failed_jobs` is deliberately **not** part of the design: a scheduled command never reaches it. Each failure logs `backup.failed` with the stage and the artifact key, and `backup.stale` / `backup.legacy_orphans` cover the two states a run cannot otherwise express.
+7. **A backup job that stops running must be visible.** A daily `backup:assert-fresh` fails when the newest scheduled artifact is older than one interval plus slack (8 days). Verifying artifacts cannot detect a job that never runs, and this repository has a recorded case of the scheduler not firing for weeks. This is the useful half of the "verify" idea; a separate read-only integrity command is deliberately not built (see rejected).
+8. **A manifest is captured in the dump's own snapshot.** The run exports a snapshot, dumps with `--snapshot`, and records per-table counts, the public-table count, extension versions, index/constraint counts and the dump's sha256 as `<key>.json`. The drill compares the restored database to that manifest, never to live production: `messages`, `llm_usage_logs`, `notifications`, `re_ranker_logs` and `knowledge_audit_logs` grow continuously, so an exact comparison against the live source is guaranteed to fail on a correct restore and would train the operator to ignore the drill.
+9. **Local staging is private and bounded.** Dumps are staged in `storage_path('app/backups/staging')` at 0700 with `umask(077)`, the newest failing dump is kept for inspection but older ones are pruned, and a partial file from a failed or timed-out `pg_dump` is deleted rather than left behind. A retained dump is a full copy of production data, including password hashes and every conversation.
+10. **Nothing overwrites silently.** The key is minted by `BackupPath` and an existing key is refused, so a same-second manual run cannot replace an artifact that already passed verification.
+
+### Acceptance
+
+- RED first, on today's code: upload/readback size mismatch fails the run and keeps the local dump; a storage exception fails the run and does not prune; a TOC-valid but data-truncated dump is never uploaded; a `TABLE DATA` count below the public-table count is never uploaded; the prune refuses the key just written; the prune ignores non-grammar keys and manifests; a failed delete fails the run; a second run in the same second is refused; freshness older than 8 days fails `backup:assert-fresh`; a manifest is written with the dump's sha256 and the snapshot's counts.
+- Measured, not assumed: the 60 % truncation experiment, the `template0` extension creation, the `doadmin` privilege facts, and the scheduler's absence from `failed_jobs`.
+- Not proved by this ADR: no production run of the new command until a release is approved; no restore of any production artifact until the drill executes; no tamper resistance.
+
+### Deliberately rejected
+
+- **sha256 in object metadata as the identity proof.** It round-trips our own label; and it would push a provider-specific option through the abstraction for no verification value.
+- **ETag as a standing equality check.** Correct today at 4 MB, wrong at 16 MB, and silently so.
+- **A retry loop inside the command.** The schedule is weekly; a retried failure hides the class instead of reporting it.
+- **`failed_jobs` as the failure record.** Structurally impossible for a scheduled command.
+- **Raising `RETAIN_COUNT`, or keeping every artifact.** One does not fix identity, the other grows without bound.
+- **A separate `backup:verify` command.** A read-only presence check cannot distinguish restorable from corrupt, the weekly run already inspects every scheduled object, and a third consumer is how a small contract becomes a parallel storage API.
+- **`--clean --if-exists` in any restore recipe.** Restoring into an empty database has nothing to clean, and the flag is what makes a wrong `-d` look survivable while destroying it.
+- **Verifying the restore inside the weekly command.** It needs `CREATEDB`, a scratch database and its own evidence format; bundling it would make a fail-closed write-path fix unreviewable.
+
+### Residual risk recorded here, decided elsewhere
+
+- The application connects as `doadmin`: cluster admin, `CREATEDB`, owner of every object. Any SQL-level defect or migration runs with those rights, and the backup credential is the same key that writes customer audio. A scoped R2 token (no delete on `backups/scheduled/`) plus a least-privilege application role are two separate changes with their own windows; this ADR does not pretend to close them.
+- `pg_dump -F c` of one database carries no roles, tablespaces or `pg_hba`, and `pg_verifybackup` does not apply to it. A fresh-cluster recovery therefore includes a provision-and-repoint step that only a real drill on a fresh cluster can exercise.
