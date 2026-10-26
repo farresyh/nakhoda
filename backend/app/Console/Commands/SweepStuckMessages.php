@@ -3,9 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Models\Message;
+use App\Models\Scopes\OrganizationScope;
 use App\Services\MessageTransitions;
 use App\Services\MessageWriter;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 /**
  * docs/adr.md ADR-023 #7 — the reliability backstop for the write-ahead
@@ -39,18 +41,36 @@ class SweepStuckMessages extends Command
         // candidates and MessageWriter re-reads each one under a row lock,
         // re-asserts "assistant + in_progress + genuinely stale" and writes
         // sync_failed. It can therefore never touch a terminal row.
-        $candidates = Message::query()
-            ->where('role', 'assistant')
-            ->where('response_status', 'in_progress')
-            ->where('updated_at', '<', now()->subMinutes(self::STUCK_AFTER_MINUTES))
-            ->get(['id']);
-
+        //
+        // ADR-098 — three operability rules, because this is the only durable
+        // owner of convergence and it has to survive the incident that makes it
+        // matter: an explicit cross-tenant scope (ambient auth would silently
+        // narrow it to one organisation), batched reads (a mass outage must not
+        // become thousands of rows in one process), and per-row isolation (one
+        // vanished row must not end the run).
+        $staleBefore = now()->subMinutes(self::STUCK_AFTER_MINUTES);
         $count = 0;
-        foreach ($candidates as $candidate) {
-            if ($writer->failStuck($candidate, self::STUCK_AFTER_MINUTES)) {
-                $count++;
-            }
-        }
+
+        Message::query()
+            ->withoutGlobalScope(OrganizationScope::class)
+            ->where('role', 'assistant')
+            ->where('response_status', MessageTransitions::IN_PROGRESS)
+            ->where('created_at', '<', $staleBefore)
+            ->select('id')
+            ->chunkById(500, function ($candidates) use ($writer, &$count) {
+                foreach ($candidates as $candidate) {
+                    try {
+                        if ($writer->failStuck($candidate, self::STUCK_AFTER_MINUTES)) {
+                            $count++;
+                        }
+                    } catch (\Throwable $error) {
+                        Log::warning('Stuck-message sweep skipped one row', [
+                            'message_id' => $candidate->id,
+                            'error_class' => $error::class,
+                        ]);
+                    }
+                }
+            });
 
         $this->info("Marked {$count} stuck message(s) as sync_failed.");
 

@@ -3103,3 +3103,42 @@ A second, adjacent defect was found on the same read path: `ChatTurnMetricsRepor
 - Behavioural change for users: the Knowledge Builder chat replies again and keeps its transcript. Nothing changes for agents using the Knowledge Assistant.
 - Not proved: no production verification until a release is approved; the 195 builder assistant rows from August are untouched (written before ADR-093, outside any 30-day window). SQLite cannot prove the Postgres enum accepts the shape — but the shape (`answered` with content) already exists in production, so what the tests pin is the policy, not a new row form.
 - Cost note: the failed turns were already charged. The fix stops paying for replies that are then discarded; it does not add a provider call.
+## ADR-098: A turn's fate is recorded by one owner, and no request may lose or fake it
+
+**Status:** Accepted and implemented on a task branch (2026-10-26). No migration, no status value, no protocol change. Supersedes nothing; it completes ADR-092's reliability intent and constrains ADR-093's writer.
+
+### Context
+
+ADR-092 bounded the chat request with one budget (240 s) and made streaming truthful; ADR-093 made one writer authoritative. A read-only review of the released code then found four ways a turn's **recorded** fate could still be lost or faked:
+
+1. The answered save shared the request budget (`completion.ts:337` composed `AbortSignal.any([signal, AbortSignal.timeout(10_000)])`), so an answer whose text finished near the budget deadline could never be written; the sweep would then record a completed answer as failed.
+2. `streaming.ts` started a **second**, fresh 240 s timer at stream start, stretching the writable lifetime to ~480 s — past the 5-minute sweep eligibility — so the sweep could flip a row that was still writing, and the late answered write would then be rejected as a conflict (`sync_failed → answered` has no edge).
+3. `cancel()` marked a failure whenever `completed` was false, including while the answered write was in flight: a disconnect raced a failure marker into a successful answer.
+4. The failure marker was single-shot, ran **before** the error frame reached the agent, and its acknowledgement was never read (`res.ok` only), so a 200 no-op was indistinguishable from a recorded failure — and a row whose marker failed was left to the sweep.
+
+Two independent reviewers also established that the earlier fear ("preparation is unbounded, users hang for five minutes") was **wrong**: the budget and the failure marker shipped with ADR-092 and are covered by tests (`chat-preparation.test.cjs`, `chat-pipeline.test.cjs`). The 22 production `sync_failed` rows of 2026-10-15/19/20 all predate that release. The remaining defect was not the bound; it was that the *record* could be lost.
+
+### Decisions
+
+1. **The sweep remains the only durable owner of convergence.** No lease table, no heartbeat status, no second sweeper. It is made operable instead: explicit cross-tenant scope (ambient auth would silently narrow it to one organisation), batched reads (`chunkById(500)`), per-row isolation (a row deleted between SELECT and lock is skipped and logged, not fatal), `withoutOverlapping(2)->onOneServer()`, and one clock — `created_at`, the timestamp nothing legitimately moves, which is also the basis the outcome report counts `leftover` on. `MessageWriter::failStuck` uses the same clock and `find()` rather than `findOrFail`.
+2. **Persistence has its own deadline and is never bound to the request budget** (`writeBudget.ts`: one constant, one factory; both the answered save and the failure marker use it). A finished answer is writable after the budget expires; the write is still bounded (10 s).
+3. **One deadline, not two.** The stream takes the request budget's *remaining* time (`budget.remainingMs()`), so streaming can never renew the window. The invariant that makes the sweep safe is pinned: the sweep window (300 s) must exceed the budget (240 s) plus the bounded failure marker (~30 s).
+4. **A disconnect during persistence is not a failed turn.** The cancellation path writes a failure marker only when the answer's fate is not already being written; otherwise the sweep closes the row if the save never lands.
+5. **The failure marker is bounded, verified and non-blocking:** up to 3 attempts with 500 ms base delay, 4xx is never retried, the acknowledgement is read (`sync_failed` = recorded, `answered` = already saved so stop, anything else = unconfirmed), and the error frame reaches the agent before the marker is awaited. Both failure paths (preparation and stream) go through one module (`turnFailure.ts`) so they cannot drift.
+6. **Every chat error log line carries `message_id`.** The log vocabulary had no join key, which is why the last forensic round had to reconstruct failures from aggregates. This is the durable join, not a copy of the logs.
+7. **Deliberately deferred:** a `failure_stage` column on `messages`. It is instrumentation, not ownership, and the reviews showed the cheaper and more durable first step is the log join key; the column becomes worthwhile when per-turn attribution must outlive log retention (or when ADR-095 S3 lands). Trigger recorded here so it is not re-litigated from scratch.
+
+### Acceptance
+
+- RED first: seven new frontend assertions failed before the change (persistence-not-bound-to-budget, cancel-during-persistence, frame-before-marker, marker retry/preserve/4xx, log join key) and two backend ones (created_at basis, deleted candidate) failed against the old code.
+- Two pre-existing guards were shown to bite rather than assumed: removing the failure-marker write failed 13 tests; restoring it returned the suite to green.
+- Frontend: 81/81 chat tests, `tsc --noEmit` clean, eslint clean, `next build` succeeds.
+- Backend: full configured suite plus Pint on the touched files.
+- Not proved: no production verification until a release is approved; the historical 22 rows keep `null` attribution (unknowable, and ADR-093 decision 7 set the precedent against guessing).
+
+### Deliberately rejected
+
+- A second writer of terminal state (client-side abort deadline): it can convert a successful answer into a lost one, and it duplicates the server's bound.
+- `sync_failed → answered` recovery edge: it reopens the downgrade hole ADR-093 closed.
+- A DB enum or CHECK constraint for a stage value, and any backfill of historical rows.
+- An index for the sweep at 1,140 rows: the partial index (`updated_at`) becomes worthwhile only when an `EXPLAIN` at volume shows it; the stated premise of the earlier draft was wrong (the existing index leads with `conversation_id`).

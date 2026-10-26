@@ -1,5 +1,7 @@
 import { createChatStreamResponse } from "@/lib/chat/streaming";
 import { ChatRequestBudget, withChatSignal } from "@/lib/chat/requestBudget";
+import { persistenceSignal } from "@/lib/chat/writeBudget";
+import { recordTurnFailure } from "@/lib/chat/turnFailure";
 import { logChatError } from "@/lib/chat/diagnostics";
 import { streamText } from "ai";
 import { NextRequest } from "next/server";
@@ -329,12 +331,17 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       system: buildSystemPrompt(chunksToUse, orgLanguage),
       messages: [...historyToModelMessages(history), { role: "user", content: body.message }],
       abortSignal: signal,
-      onError: ({ error }) => logChatError("generation", error),
+      onError: ({ error }) => turnLog("generation", error),
     });
+    // ADR-098 — one clock for persistence, and it is not the request budget: a
+    // finished answer must survive a budget that expired during preparation.
+    const turnLog = (stage: "generation" | "persistence" | "failure_save", error: unknown) =>
+      logChatError(stage, error, { message_id: assistantMessage.id });
+
     const save = async (content: string | null, responseStatus: "answered" | "sync_failed") => {
       const res = await backendFetch(request, `/api/messages/${assistantMessage.id}`, {
         method: "PUT",
-        signal: responseStatus === "answered" ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+        signal: persistenceSignal(),
         body: JSON.stringify({
           completion_version: 1,
           content,
@@ -349,9 +356,21 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       });
       if (!res.ok) throw new ChatError("Could not confirm the saved reply.", res.status);
       const ack = await res.json();
-      if (ack.chat_completion_version !== 1 || ack.message?.id !== assistantMessage.id || (responseStatus === "answered" && (ack.message?.response_status !== "answered" || ack.message?.content !== content))) {
+      if (ack.chat_completion_version !== 1 || ack.message?.id !== assistantMessage.id) {
         throw new ChatError("Could not confirm the saved reply.", 502);
       }
+      if (responseStatus === "answered") {
+        if (ack.message?.response_status !== "answered" || ack.message?.content !== content) {
+          throw new ChatError("Could not confirm the saved reply.", 502);
+        }
+        return "recorded" as const;
+      }
+      // ADR-098 — read the failure acknowledgement instead of trusting res.ok:
+      // "answered" means the backend kept an already-saved answer (PRESERVE),
+      // which is success; anything else is a shape we cannot confirm.
+      if (ack.message?.response_status === "sync_failed") return "recorded" as const;
+      if (ack.message?.response_status === "answered") return "preserved" as const;
+      throw new ChatError("Could not confirm the failed turn.", 502);
     };
     // Usage failure never changes answer persistence, and never logs raw errors.
     after(async () => {
@@ -367,13 +386,15 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     return createChatStreamResponse({
       parts: result.fullStream,
       abort, signal,
-      persist: text => retryWithJitter(() => save(text, "answered"), {
+      deadlineMs: budget.remainingMs(),
+      persist: text => retryWithJitter(async () => { await save(text, "answered"); }, {
         // A 4xx acknowledgement is a contract conflict, not a transient outage:
         // retrying it delays the terminal event without any chance of success.
         shouldRetry: error => !(error instanceof ChatError && error.status >= 400 && error.status < 500),
       }),
-      fail: () => save(null, "sync_failed"),
-      log: logChatError,
+      // ADR-098 — bounded retry + verified ack, instead of one unverified call.
+      fail: () => recordTurnFailure(() => save(null, "sync_failed"), turnLog),
+      log: turnLog,
       headers: {
         "X-Conversation-Id": String(conversationId),
         "X-Assistant-Message-Id": String(assistantMessage.id),
@@ -687,14 +708,20 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
 
   return await streamAnswer(relevantChunks, credentials, orgLanguage, history);
   } catch (error) {
-    logChatError(stage, error);
-    try {
+    logChatError(stage, error, { message_id: assistantMessage.id });
+    // ADR-098 — the same bounded, ack-verified policy as the streaming marker,
+    // so a preparation failure and a stream failure cannot be recorded two ways.
+    await recordTurnFailure(async () => {
       const res = await backendFetch(request, `/api/messages/${assistantMessage.id}`, {
-        method: "PUT", signal: AbortSignal.timeout(10_000),
+        method: "PUT", signal: persistenceSignal(),
         body: JSON.stringify({ completion_version: 1, content: null, response_status: "sync_failed", sources: [] }),
       });
       if (!res.ok) throw new ChatError("Could not record the failed turn.", res.status);
-    } catch (failure) { logChatError("failure_save", failure); }
+      const ack = await res.json();
+      if (ack.message?.response_status === "sync_failed") return "recorded" as const;
+      if (ack.message?.response_status === "answered") return "preserved" as const;
+      throw new ChatError("Could not record the failed turn.", 502);
+    }, (failureStage, failure) => logChatError(failureStage, failure, { message_id: assistantMessage.id }));
     throw error;
   }
 }
