@@ -1,5 +1,7 @@
 # Chat reliability triage — October 25, 2026 (UTC+08)
 
+> **Snapshot, 2026-10-25 — frozen.** Not current state; that is [`progress.md`](progress.md). One of its conclusions was withdrawn the next day: preparation was not unbounded — ADR-092 had already bounded it at 240 s. The correction is in [`progress-log.md`](progress-log.md) (entry dated 2026-10-26). The two recorded defects it proves are still the right reading of the code at that revision.
+
 ## Outcome and scope
 
 Owner-authorized **read-only diagnosis**, not implementation or release. Two application defects are reproducible locally: unsafe re-ranker indices/empty grounding sets, and incomplete/error streams treated as answered. Historical Laravel HTTP 429 failures are now traced to OpenAI embedding during retrieval. The exact cause of the historical Vercel error entries, the OpenAI 429 subtype and current provider-account health remain unproved.

@@ -31,7 +31,7 @@ live in [development-workflow.md](development-workflow.md); this page only point
 | [backup-runbook.md](backup-runbook.md) | procedure | backup, verification, restore drill | a backup or restore step changes |
 | [recording-reliability-runbook.md](recording-reliability-runbook.md) | procedure | recording lifecycle release, recovery, failure surface | that procedure changes |
 | [chat-reliability-runbook.md](chat-reliability-runbook.md) | procedure | chat protocol compatibility, activation order and the checks that are allowed | the chat release procedure changes |
-| [windows-local-setup.md](windows-local-setup.md) | procedure | local toolchain on this machine | the local setup changes |
+| [windows-local-setup.md](windows-local-setup.md) | procedure | local toolchain on this Windows machine, plus how to run the gates | the local setup changes (re-checked 2026-10-26) |
 | [../design-system/MASTER.md](../design-system/MASTER.md) | contract | layout, spacing, radius, component specs | the design system changes |
 | [production-baseline-2026-10-21.md](production-baseline-2026-10-21.md) | evidence | dated production audit | never (add a new dated report) |
 | [chat-triage-2026-10-25.md](chat-triage-2026-10-25.md) | evidence | dated chat incident triage | never |
@@ -41,8 +41,9 @@ live in [development-workflow.md](development-workflow.md); this page only point
 
 ## Where a new document goes
 
-- A dated investigation or audit → `docs/evidence/<yyyy-mm-dd>-<topic>.md`, written once and
-  never edited afterwards.
+- A dated investigation or audit → `docs/<yyyy-mm-dd>-<topic>.md`, written once, frozen with a
+  "Snapshot" header that points at `progress.md`, and never edited afterwards. They stay in `docs/`
+  because the append-only log already cites those paths.
 - An operating procedure → `docs/<area>-runbook.md`, one per area.
 - Anything superseded → `docs/archive/`, verbatim, with a date in the filename.
 - A decision → a new ADR in [adr.md](adr.md); never rewrite an accepted one, only its

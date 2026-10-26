@@ -1,5 +1,7 @@
 # Nakhoda — read-only production baseline, 2026-10-21
 
+> **Snapshot, 2026-10-21 — frozen.** Not current state; that is [`progress.md`](progress.md). Read it for the method and the patterns it found (worker/cron shape, backup inventory, advisory counts); its numbers have since moved, and the ordered actions it recommended were all taken in the following days.
+
 ## Decision summary
 
 Production is reachable, both applications point at the expected commit, workers/cron are running, and weekly R2 database backup objects are present. This is **not** a clean bill of health: the deployed dependency baseline still matches advisories, the recording queue has a confirmed reservation/timeout mismatch, chat-related errors are present, and source-document disaster recovery is not demonstrated.

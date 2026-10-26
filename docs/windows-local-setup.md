@@ -1,15 +1,15 @@
 # Windows local development — restart baseline
 
-Verified locally on 2026-10-21. This is a development setup, not evidence that production has been upgraded.
+Toolchain verified locally on 2026-10-21 and re-checked on 2026-10-26 (PHP 8.4.25, Composer 2.10.3, Node 24.14.1, npm 11.11.0). This is a development setup for this machine; it is not evidence about production, and it does not track test totals — those belong to `progress-log.md`.
 
-Final pre-PR gates rerun on **2026-10-22 (UTC+08)** against the unchanged security/bootstrap diff: PHP 8.4.25 direct PHPUnit **993/993 tests, 3492 assertions**; Composer strict manifest validation; frontend route type generation, TypeScript, zero-warning lint and production build all passed on Node 24.14.1. Tests used process-only SQLite in-memory/array-mail/sync-queue overrides, dummy R2 and blank provider/tracking keys; the owner's env files were not replaced. Direct PHPUnit avoids the Composer test script's config-clear step, so actual configured CI (Composer script, Ubuntu/Node 22) is still required. No server or paid integration was exercised. Earlier clean-install/Postgres/auth-smoke results below remain October 21 evidence, not repeated by this final gate run.
+Local gates, when you run them: `vendor/bin/phpunit -c phpunit.xml` in `backend/` (direct PHPUnit avoids the Composer script's config-clear step), then in `frontend/` the checked-in CI order — `npx next typegen`, `npx tsc --noEmit`, `npm run test:recordings`, `npm run test:chat`, `npm run lint`, `npm run build`. Whatever they print, record the numbers in `progress-log.md`, not here.
 
-Session-close state and the ordered resume plan are in `SESSION-HANDOFF.md`. Local app servers are deliberately stopped (ports 3000/8000 closed); Postgres and Tailscale remain running. Recheck state before restarting anything.
+Current state is `progress.md`; this file only covers the local machine. Application servers are not left running: start them per the commands below when you need them, and check that ports 3000 and 8000 are free first.
 
 ## Checkout and safety
 
 - Checkout: `C:\Users\User\Desktop\Work\Project\nakhoda` (moved from `C:\Users\User\nakhoda`, including `.git` and installed frontend dependencies).
-- Work branch: `fix/local-bootstrap-security`, based on `fb81c46`.
+- Work branch: create one per task from `origin/main` (`feat/…`, `fix/…`, `docs/…`); never commit on `main`.
 - `main` auto-deploys Forge and Vercel. Do not push directly to it. Local verification is not release evidence; see progress/handoff for the current branch, PR and CI state. A task-branch push is not permission to merge/release.
 - Local Postgres is a separate Docker database, published on **127.0.0.1:5433 only**. Never copy production DB connection values into this setup.
 
@@ -60,7 +60,7 @@ The first initialization already ran `php artisan migrate --seed` against the fr
 ## Verification completed
 
 - Postgres: 94 applied migrations, `vector` and `pg_trgm` extensions, four seeded users.
-- Backend before and after the security updates: **993 tests, 3492 assertions, zero failures/errors/skips**, using the configured SQLite in-memory test suite. This is not a full PostgreSQL integration suite; Postgres was separately exercised by migrations, seeding, and the real HTTP auth test.
+- Backend: run the suite with `vendor/bin/phpunit -c phpunit.xml` (SQLite in memory, blank provider keys). The current totals are in the newest `progress-log.md` entry.
 - Frontend: clean lockfile reinstall, route type generation, TypeScript, ESLint with `--max-warnings=0`, and a production build with **60/60 static pages** generated.
 - HTTP cookie-auth smoke via Next.js: CSRF 204 → login 200 → authenticated `/api/me` 200 → logout 204 → `/api/me` 401. Read the current XSRF cookie before each mutating request; login rotates it. A stale token in a test harness produces 419 and is not evidence of an application regression.
 - Backend `/up` and frontend `/signin` return 200 locally.
@@ -91,7 +91,7 @@ Backend tests follow `.github/workflows/ci.yml`: use the SQLite in-memory settin
 
 1. The owner has supplied provider/production credentials, but AI completion, embeddings, recording transcription and real R2 uploads have not been exercised. Agree safe development keys/buckets and obtain approval before billable calls or writes to production storage.
 2. Imagick is not installed. A successful scanned-PDF OCR test still requires Imagick plus working PDF rendering and an approved development API key.
-3. Access and a read-only production baseline were verified on October 21: see `production-baseline-2026-10-21.md` and the handoff, not a repeated access bootstrap. Exact private target metadata remains outside Git. Forge is not a technically read-only account; production inspection is separately scoped and no elevation is implied.
+3. Access and a read-only production baseline were verified on 2026-10-21 — see the frozen `production-baseline-2026-10-21.md` for the method, and `progress.md` for what is true now.
 4. The dated audit records matching backend/frontend SHAs, active workers/cron and eight R2 database backup objects. A fresh restore, complete source-document recovery coverage and R2 lifecycle-policy inspection remain unverified. Public HTTP 200 and object presence do not establish those guarantees.
 5. Queue reservation/shutdown, source-document coverage, chat errors and OCR execution-budget findings need separately approved remediation scope. They are not fixed by this dependency/bootstrap patch, and this runbook does not authorize infrastructure changes or job replay.
 6. Push/PR/CI/release remain separate steps. Do not infer successful deployment from local verification.

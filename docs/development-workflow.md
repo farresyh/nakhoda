@@ -31,7 +31,7 @@ procedure edits exactly two files:
 | A decision is made, changed or superseded | `adr.md` (new ADR); its `**Status:**` line once the change is released |
 | An operating procedure changes | that one runbook |
 | A session pauses mid-work | the current section of `SESSION-HANDOFF.md` (rewrite; archive the replaced one) |
-| A dated investigation happens | a new report under `docs/evidence/` (never edited afterwards) |
+| A dated investigation happens | a new `docs/<yyyy-mm-dd>-<topic>.md`, frozen with a "Snapshot" header that points at `progress.md`; never edited afterwards |
 | Nothing changed | nothing |
 
 Do not restate a PR body in the log, and do not restate the log in `progress.md`: the log
