@@ -2,6 +2,15 @@
 
 Read this first in a new session, then `prd.md` (what to build) and `adr.md` (why it's built this way). This file only tracks *where we are* — it does not repeat spec or rationale that already lives in those two files.
 
+## Status: **2026-10-26 (tenth) — the chat status vocabulary is a contract both apps assert; S3 is declined**
+
+- **S1, built:** `contracts/chat-status-vocabulary.json` declares every response status and its cohort. Ownership did not move — `MessageTransitions::ALL_STATUSES` still owns the complete set and `ChatTurnMetricsReport` owns the split — but the *record* of both is now machine-readable, so drift is visible without reading PHP.
+- **Two assertions, one per side:** `ChatStatusVocabularyContractTest` (PHPUnit) fails if the contract and `MessageTransitions::ALL_STATUSES` diverge, or if a cohort in the file stops matching `RETRIEVAL_COHORT` / `PRE_RETRIEVAL_COHORT` / the single non-terminal state; `chat-status-vocabulary.test.cjs` (node) fails if any `response_status: "<literal>"` in `frontend/src` names a status the contract does not declare.
+- **Honest limit of the frontend half:** the client's types are `string | null`, so only literals are visible to a static check. The complete-set direction stays owned by the backend test; the client side proves it cannot write an undeclared status, not that it can write all of them.
+- **Mutation proofs:** adding `legacy_probe` to the contract reddens both backend assertions; a `response_status: "not_a_status"` literal in `frontend/src` reddens the node test.
+- **S3 (`chat_turn_metrics`), declined on purpose:** `chat:report-turns` already answers the questions the table was meant to serve (outcome mix per bucket, answered rate, duration summary, leftovers), and volume is ~1–4 turns/day, so the per-turn table would add a write on every turn plus a second source of truth for the same numbers. ADR-095's own wording gates S3 on a fresh justification and this is the fresh justification: none. The trigger that would reopen it is a need for per-turn attribution that outlives log retention — the same trigger ADR-098 already wrote for a `failure_stage` column.
+- **Release state:** local build verified; PR pending at commit time. Contract + tests only: no runtime behaviour changes.
+
 ## Status: **2026-10-26 (ninth) — the two log tables finally have an owner for their age**
 
 - **The state that motivated it (read-only, production):** `llm_usage_logs` 1,837 rows since 2026-08-19 and `re_ranker_logs` 216 rows since 2026-08-23, both growing and neither ever pruned. `re_ranker_logs.question_text` is customer text; the usage table is a per-call record of every paid request. ADR-095 S4 pre-registered the fix and nothing owned it.
