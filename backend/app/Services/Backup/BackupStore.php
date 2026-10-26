@@ -82,6 +82,60 @@ final class BackupStore
     }
 
     /**
+     * The stored byte count of one object. Raises through the disk's `throw => true`
+     * instance rather than returning a guess, because every caller is about to decide
+     * whether to delete something.
+     */
+    public function bytesAt(string $key): int
+    {
+        return (int) $this->disk->size($key);
+    }
+
+    /**
+     * Move an artifact to another key in the same namespace tree without ever leaving two
+     * copies or a truncated one: copy through the disk, prove the destination's byte count
+     * equals the source's, and only then delete the source. A destination that already
+     * exists is never overwritten — the caller decides, after comparing sizes.
+     *
+     * Returns the verified size of the destination.
+     */
+    public function relocate(string $from, string $to): int
+    {
+        if ($this->exists($to)) {
+            throw new RuntimeException('destination already exists and is never overwritten: '.$to);
+        }
+
+        $sourceBytes = (int) $this->disk->size($from);
+        $handle = $this->disk->readStream($from);
+
+        if (! is_resource($handle)) {
+            throw new RuntimeException('source object could not be read: '.$from);
+        }
+
+        try {
+            $this->disk->put($to, $handle, ['add_content_md5' => true]);
+        } catch (Throwable $e) {
+            throw new RuntimeException('copy failed: '.$e->getMessage(), 0, $e);
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+        }
+
+        $destinationBytes = (int) $this->disk->size($to);
+
+        if ($destinationBytes !== $sourceBytes) {
+            throw new RuntimeException("copied object is {$destinationBytes} bytes, the source is {$sourceBytes}");
+        }
+
+        // The copy is proven before the original is removed, so a failure here leaves the
+        // artifact where it was rather than nowhere.
+        $this->delete($from);
+
+        return $destinationBytes;
+    }
+
+    /**
      * Every dump-shaped object in a namespace, with the size the store can confirm and
      * the timestamp parsed from its own name. A listed object that cannot be sized is an
      * operational defect and raises, rather than being silently skipped.

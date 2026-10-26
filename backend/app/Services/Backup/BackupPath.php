@@ -18,6 +18,19 @@ final class BackupPath
     /** Operator checkpoints: never counted, never pruned by the scheduled run. */
     public const MANUAL = 'backups/manual';
 
+    /** The bare namespace the pre-ADR-099 command wrote to; no artifact may be born here. */
+    public const LEGACY = 'backups';
+
+    /**
+     * The weekly run's clock — `weeklyOn(0, '3:00')` in routes/console.php, in the
+     * application timezone. One constant owns the classification of a legacy artifact
+     * (weekly artifact versus operator checkpoint), and a divergence test asserts the
+     * schedule still agrees with it.
+     */
+    public const WEEKLY_WEEKDAY = 0;
+
+    public const WEEKLY_HOUR = 3;
+
     /** The only shape a prunable scheduled artifact may take. */
     private const DATED_NAME = '/^nakhoda-(\d{8})-(\d{6})\.dump$/';
 
@@ -38,6 +51,33 @@ final class BackupPath
         }
 
         return (bool) preg_match(self::DATED_NAME, basename($key));
+    }
+
+    /**
+     * A dump still sitting in the bare `backups/` prefix the pre-ADR-099 command wrote
+     * to. The predicate is the namespace, not the name: a legacy object has a perfectly
+     * valid `nakhoda-Ymd-His.dump` name, which is why a name-based check never fired.
+     */
+    public function isLegacy(string $key): bool
+    {
+        return str_starts_with($key, self::LEGACY.'/')
+            && substr_count($key, '/') === 1
+            && str_ends_with($key, '.dump');
+    }
+
+    /**
+     * Whether a legacy artifact was minted by the weekly run rather than by an operator.
+     * Only the timestamp is evidence: the key grammar is identical for both, so the clock
+     * decides, and anything that does not parse is treated as not weekly.
+     */
+    public function isWeeklyArtifact(string $key): bool
+    {
+        $at = $this->storedAt($key);
+
+        return $at !== null
+            && $at->dayOfWeek === self::WEEKLY_WEEKDAY
+            && $at->hour === self::WEEKLY_HOUR
+            && $at->minute === 0;
     }
 
     /**
