@@ -126,10 +126,14 @@ class ChatMessageCompletionTest extends TestCase
     public function test_non_completion_requests_keep_trimming_strings(): void
     {
         $message = $this->pending();
+        // ADR-093 decision 6 phase 2 rejects an unversioned `answered` write, so the
+        // legacy trimming assertion uses an instant status: the point being proved is
+        // that the trim skip is scoped to the versioned completion path, not that
+        // every legacy write was exempt from trimming.
         $this->putJson("/api/messages/{$message->id}", [
-            'response_status' => 'answered', 'content' => '  Legacy synthetic answer.  ',
-        ])->assertOk()->assertJsonPath('message.content', 'Legacy synthetic answer.');
-        $this->assertSame('Legacy synthetic answer.', $message->fresh()->content);
+            'response_status' => 'insufficient', 'content' => '  Legacy synthetic reply.  ',
+        ])->assertOk()->assertJsonPath('message.content', 'Legacy synthetic reply.');
+        $this->assertSame('Legacy synthetic reply.', $message->fresh()->content);
 
         $this->postJson("/api/conversations/{$this->conversation->id}/messages", [
             'completion_version' => 1, 'role' => 'agent', 'content' => '  Synthetic question.  ',
@@ -425,19 +429,17 @@ class ChatMessageCompletionTest extends TestCase
         $this->assertSame(2, $message->sources()->count());
     }
 
-    public function test_legacy_update_without_capability_flag_keeps_existing_behavior(): void
+    public function test_legacy_write_without_the_capability_flag_is_rejected_and_leaves_the_row_open(): void
     {
         $message = $this->pending();
+        // ADR-093 decision 6, phase 2 — the unversioned answered write is closed. The
+        // rejection is a 409 that does not advertise the versioned contract, and the
+        // row stays open so the sweep (not this request) owns its fate.
         $this->putJson("/api/messages/{$message->id}", ['response_status' => 'answered', 'content' => 'Legacy synthetic answer'])
-            ->assertOk()->assertJsonMissingPath('chat_completion_version');
-        // ADR-093 decision 6 — the answered→sync_failed downgrade is now
-        // rejected by the writer's transition table. The legacy answered write
-        // itself is still accepted; only its 409 completion_version_required
-        // rejection is deferred to phase 2.
-        $this->putJson("/api/messages/{$message->id}", ['response_status' => 'sync_failed', 'content' => 'Legacy synthetic partial'])
-            ->assertConflict();
-        $this->assertSame('answered', $message->fresh()->response_status);
-        $this->assertSame('Legacy synthetic answer', $message->fresh()->content);
+            ->assertConflict()->assertJsonMissingPath('chat_completion_version');
+
+        $this->assertSame('in_progress', $message->fresh()->response_status);
+        $this->assertNull($message->fresh()->content);
         $this->assertSame(0, $message->sources()->count());
     }
 

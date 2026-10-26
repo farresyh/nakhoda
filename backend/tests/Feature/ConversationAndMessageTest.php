@@ -92,14 +92,31 @@ class ConversationAndMessageTest extends TestCase
             'content' => null,
             'response_status' => 'in_progress',
         ]);
+        $version = KnowledgeVersion::factory()->create(['organization_id' => $organization->id]);
 
-        $response = $this->actingAs($agent)->putJson("/api/messages/{$message->id}", [
+        // ADR-093 decision 6, phase 2 — the write-ahead row is still completed after
+        // streaming finishes, but only through the versioned contract, so the answer
+        // carries the source that justified it. The unversioned fill-in is rejected.
+        $this->actingAs($agent)->putJson("/api/messages/{$message->id}", [
             'content' => 'Claims are processed within 14 working days.',
             'response_status' => 'answered',
+        ])->assertStatus(409);
+
+        $response = $this->actingAs($agent)->putJson("/api/messages/{$message->id}", [
+            'completion_version' => 1,
+            'content' => 'Claims are processed within 14 working days.',
+            'response_status' => 'answered',
+            'sources' => [[
+                'knowledge_version_id' => $version->id,
+                'chunk_source_field' => 'approved_content',
+                'chunk_index' => 0,
+                'similarity_score' => 0.81,
+            ]],
         ])->assertOk();
 
         $this->assertSame('Claims are processed within 14 working days.', $response->json('message.content'));
         $this->assertSame('answered', $response->json('message.response_status'));
+        $this->assertSame(1, $message->fresh()->sources()->count());
     }
 
     public function test_gatekeeper_match_is_a_distinct_response_status_from_answered(): void

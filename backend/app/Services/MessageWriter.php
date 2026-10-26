@@ -207,9 +207,11 @@ class MessageWriter
     /**
      * ADR-093 decision 6 — the legacy (unversioned) PUT is an adapter too, so
      * it shares the row lock and the transition table with the versioned
-     * completion. Phase 1 keeps the legacy answered write working (COMPAT) and
-     * rejects only the approved changes: answered→sync_failed, answered with
-     * blank/null content, and any write onto a row that already has a status.
+     * completion. Phase 2 has landed: an `answered` write through this path is
+     * rejected with one stable 409 code, because the deployed frontend writes
+     * every answer through the versioned contract. Everything the phase-1
+     * compatibility window still carries — instant statuses, the failure
+     * marker, and their exact-retry acknowledgements — is unchanged.
      */
     public function update(Message $message, ?User $actor, array $data): Message
     {
@@ -219,7 +221,15 @@ class MessageWriter
 
             $status = $data['response_status'];
             $outcome = MessageTransitions::legacyEdge($locked->response_status, $status);
-            if ($outcome !== MessageTransitions::APPLY && $outcome !== MessageTransitions::COMPAT) {
+
+            if ($outcome === MessageTransitions::VERSION_REQUIRED) {
+                // One stable code, not a prose sentence: an old client (or a log
+                // reader) can tell this apart from the other 409s on this route,
+                // and the row is left untouched so nothing half-written survives.
+                abort(409, 'completion_version_required: an answered reply must be written through the versioned completion contract (completion_version=1).');
+            }
+
+            if ($outcome !== MessageTransitions::APPLY) {
                 abort(409, 'This message has already reached a final state.');
             }
 
