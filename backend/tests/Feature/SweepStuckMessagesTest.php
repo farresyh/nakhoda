@@ -8,6 +8,7 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Services\MessageTransitions;
 use App\Services\MessageWriter;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -164,5 +165,50 @@ class SweepStuckMessagesTest extends TestCase
     public function test_the_sweep_window_outlives_the_longest_possible_turn_write(): void
     {
         $this->assertGreaterThan(240 + 30, MessageTransitions::STUCK_AFTER_MINUTES * 60);
+    }
+
+    /**
+     * A row that cannot be converged is exactly the incident this command exists
+     * for. Reporting success while skipping rows meant the one mechanism that
+     * makes a failed turn visible reported health during a mass outage.
+     */
+    public function test_it_fails_the_run_when_a_row_cannot_be_converged(): void
+    {
+        $conversation = $this->conversation();
+        $message = Message::factory()->create([
+            'organization_id' => $conversation->organization_id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => null,
+            'response_status' => 'in_progress',
+        ]);
+        $message->timestamps = false;
+        $message->created_at = now()->subMinutes(10);
+        $message->updated_at = now()->subMinutes(10);
+        $message->save();
+
+        $writer = \Mockery::mock(MessageWriter::class);
+        $writer->shouldReceive('failStuck')->once()->andThrow(new \RuntimeException('lock timeout'));
+        $this->app->instance(MessageWriter::class, $writer);
+
+        $this->artisan('messages:sweep-stuck')->assertFailed();
+    }
+
+    /**
+     * The scheduler path was the silent one: the command had no onFailure and a
+     * skipped row still exited 0, so nothing was recorded anywhere but a
+     * warning line. Laravel implements onFailure() as a then()-callback, so the
+     * marker lives in afterCallbacks.
+     */
+    public function test_the_sweep_is_scheduled_and_carries_its_own_marker(): void
+    {
+        $event = collect($this->app->make(Schedule::class)->events())
+            ->first(fn ($event) => str_contains((string) $event->command, 'messages:sweep-stuck'));
+
+        $this->assertNotNull($event, 'the convergence path must actually run');
+        $this->assertSame('*/5 * * * *', $event->expression);
+
+        $callbacks = (new \ReflectionProperty($event, 'afterCallbacks'))->getValue($event);
+        $this->assertNotEmpty($callbacks, 'a scheduled failure must leave a marker');
     }
 }

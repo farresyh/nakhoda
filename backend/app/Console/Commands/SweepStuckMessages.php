@@ -50,6 +50,7 @@ class SweepStuckMessages extends Command
         // vanished row must not end the run).
         $staleBefore = now()->subMinutes(self::STUCK_AFTER_MINUTES);
         $count = 0;
+        $skipped = 0;
 
         Message::query()
             ->withoutGlobalScope(OrganizationScope::class)
@@ -57,14 +58,20 @@ class SweepStuckMessages extends Command
             ->where('response_status', MessageTransitions::IN_PROGRESS)
             ->where('created_at', '<', $staleBefore)
             ->select('id')
-            ->chunkById(500, function ($candidates) use ($writer, &$count) {
+            ->chunkById(500, function ($candidates) use ($writer, &$count, &$skipped) {
                 foreach ($candidates as $candidate) {
                     try {
                         if ($writer->failStuck($candidate, self::STUCK_AFTER_MINUTES)) {
                             $count++;
                         }
                     } catch (\Throwable $error) {
-                        Log::warning('Stuck-message sweep skipped one row', [
+                        // Per-row isolation keeps the run going, but a skipped
+                        // row is the failure this command exists to surface —
+                        // so it is counted and it fails the run below, instead
+                        // of printing "Marked 0" and exiting 0 during exactly
+                        // the incident that matters.
+                        $skipped++;
+                        Log::warning('messages.sweep_skipped_row', [
                             'message_id' => $candidate->id,
                             'error_class' => $error::class,
                         ]);
@@ -73,6 +80,12 @@ class SweepStuckMessages extends Command
             });
 
         $this->info("Marked {$count} stuck message(s) as sync_failed.");
+
+        if ($skipped > 0) {
+            $this->error("Skipped {$skipped} row(s) that could not be converged — see messages.sweep_skipped_row.");
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }
