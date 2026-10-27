@@ -123,6 +123,34 @@ class KnowledgeItemLifecycleTest extends TestCase
         $this->assertNull($item->fresh()->pendingVersion());
     }
 
+    public function test_publishing_a_pending_edit_keeps_the_superseded_chunks_until_the_replacement_is_written(): void
+    {
+        // The chunk job is queued, so the replacement's chunks do not exist at
+        // publish time. Deleting the previous version's rows here meant a publish
+        // whose job then failed (embeddings unavailable, retries spent) left the
+        // item Published with no chunks at all — the assistant answered "not in
+        // the knowledge base" to content that had worked a minute earlier.
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+        $item = $this->draftItem($organization, $leader);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish");
+
+        $previous = $item->fresh()->currentVersion;
+        KnowledgeChunk::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_version_id' => $previous->id,
+        ]);
+
+        $this->actingAs($leader)->putJson("/api/leader/knowledge-items/{$item->id}", ['approved_content' => 'Edited']);
+        $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
+
+        $this->assertSame(
+            1,
+            $previous->chunks()->count(),
+            'the superseded chunks are the only copy until the job writes the replacement'
+        );
+    }
+
     public function test_cannot_publish_an_archived_item_directly(): void
     {
         $organization = Organization::factory()->create();
@@ -270,7 +298,7 @@ class KnowledgeItemLifecycleTest extends TestCase
         Queue::assertPushed(ChunkKnowledgeVersion::class);
     }
 
-    public function test_republishing_deletes_the_superseded_versions_chunks(): void
+    public function test_republishing_hands_the_superseded_version_to_the_chunk_job(): void
     {
         $organization = Organization::factory()->create();
         $leader = $this->leader($organization);
@@ -288,7 +316,14 @@ class KnowledgeItemLifecycleTest extends TestCase
         ])->assertOk();
         $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$item->id}/publish")->assertOk();
 
-        $this->assertCount(0, $firstVersion->chunks()->get());
+        // The superseded version's chunks are still deleted, but by the job and
+        // only after it has written the replacement — deleting them here left a
+        // publish whose job then failed with nothing servable at all. This test
+        // pins the hand-off; ChunkKnowledgeVersionJobTest pins the delete itself.
+        Queue::assertPushed(
+            ChunkKnowledgeVersion::class,
+            fn (ChunkKnowledgeVersion $job) => $job->supersededVersionId === $firstVersion->id
+        );
     }
 
     public function test_unpublishing_deletes_the_current_versions_chunks(): void

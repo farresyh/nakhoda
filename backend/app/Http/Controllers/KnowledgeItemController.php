@@ -306,11 +306,16 @@ class KnowledgeItemController extends Controller
         });
 
         // docs/adr.md ADR-023 #5 — a chunk only exists while its version is
-        // published+current; the version current_version_id just moved away
-        // from is neither anymore, so its chunks (a regenerable artifact,
-        // not source-of-truth) are deleted rather than kept around.
-        $previousVersion?->chunks()->delete();
-        ChunkKnowledgeVersion::dispatch($versionToPublish);
+        // published+current, and the superseded version's chunks are a
+        // regenerable artifact rather than source-of-truth. They are deleted by
+        // the job *after* it has written the replacement: deleting them here
+        // meant a publish whose chunk job then failed (embeddings unavailable,
+        // all three tries spent) left the item Published with no chunks at all,
+        // so the assistant answered "not in the knowledge base" to content that
+        // had worked a minute earlier. The old rows are unservable in the
+        // meantime — retrieval gates on servesVersion — so keeping them costs
+        // nothing but disk.
+        ChunkKnowledgeVersion::dispatch($versionToPublish, $previousVersion?->id);
 
         $this->auditLog->record('published', $knowledgeItem, ['version_id' => $versionToPublish->id]);
 
