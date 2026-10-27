@@ -8,8 +8,10 @@ use App\Models\KnowledgeVersion;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\KnowledgeChunkingService;
+use App\Services\OpenAiEmbeddingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /**
@@ -139,5 +141,87 @@ class ChunkKnowledgeVersionJobTest extends TestCase
         $this->runJob($version);
 
         $this->assertSame(0, $version->chunks()->count());
+    }
+
+    /**
+     * Publish used to delete the superseded version's chunks before dispatching
+     * this job, so a job that never succeeded left the item published with no
+     * servable rows at all. The job now owns that deletion, after the write.
+     */
+    private function supersededPair(Organization $organization): array
+    {
+        [$item, $previous] = $this->publishedItem($organization);
+        $this->runJob($previous);
+        $this->assertSame(1, $previous->chunks()->count());
+
+        $replacement = KnowledgeVersion::factory()->create([
+            'organization_id' => $organization->id,
+            'knowledge_item_id' => $item->id,
+            'created_by' => $item->created_by,
+            'version_number' => 2,
+            'approved_content' => 'Claims are settled within 7 working days.',
+            'question_variations' => null,
+            'customer_response_example' => null,
+        ]);
+        $item->update(['current_version_id' => $replacement->id]);
+
+        return [$item->fresh(), $replacement->fresh(), $previous->fresh()];
+    }
+
+    public function test_it_deletes_the_superseded_chunks_after_the_replacement_is_written(): void
+    {
+        $organization = Organization::factory()->create();
+        [$item, $replacement, $previous] = $this->supersededPair($organization);
+
+        (new ChunkKnowledgeVersion($replacement, $previous->id))
+            ->handle(app(KnowledgeChunkingService::class));
+
+        $this->assertSame(1, $replacement->chunks()->count());
+        $this->assertSame(0, $previous->chunks()->count());
+    }
+
+    public function test_a_failed_rebuild_keeps_the_superseded_chunks_in_place(): void
+    {
+        $organization = Organization::factory()->create();
+        [$item, $replacement, $previous] = $this->supersededPair($organization);
+
+        // A provider that is down for the whole job, which is what spends all
+        // three tries in production (Http::fake would merge with the setUp stub
+        // and the first matching stub wins, so the failure is injected at the
+        // service the chunker actually calls).
+        $this->app->instance(OpenAiEmbeddingService::class, new class extends OpenAiEmbeddingService
+        {
+            public function embed(string $text, ?Organization $organization = null): array
+            {
+                throw new \RuntimeException('embeddings unavailable');
+            }
+        });
+
+        try {
+            (new ChunkKnowledgeVersion($replacement, $previous->id))
+                ->handle(app(KnowledgeChunkingService::class));
+        } catch (\Throwable) {
+            // The worker records the exception; this test is about what survived it.
+        }
+
+        $this->assertSame(0, $replacement->chunks()->count());
+        $this->assertSame(1, $previous->chunks()->count(), 'a failed rebuild must not cost the leader their servable copy');
+    }
+
+    public function test_a_failed_job_records_which_item_and_version_stalled(): void
+    {
+        $organization = Organization::factory()->create();
+        [$item, $replacement, $previous] = $this->supersededPair($organization);
+
+        Log::spy();
+
+        (new ChunkKnowledgeVersion($replacement, $previous->id))
+            ->failed(new \RuntimeException('embeddings unavailable'));
+
+        Log::shouldHaveReceived('error')->once()->withArgs(
+            fn (string $message, array $context = []) => $message === 'knowledge.chunk_failed'
+                && $context['knowledge_version_id'] === $replacement->id
+                && $context['knowledge_item_id'] === $item->id
+        );
     }
 }
