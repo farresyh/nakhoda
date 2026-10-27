@@ -1,4 +1,4 @@
-import { Outfit } from 'next/font/google';
+import localFont from 'next/font/local';
 import { PrimeReactProvider } from 'primereact/api';
 import './globals.css';
 import { SidebarProvider } from '@/context/SidebarContext';
@@ -6,8 +6,17 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/components/ui/toast/Toast';
 
-const outfit = Outfit({
-  subsets: ["latin"],
+// Vendored from Google Fonts (SIL OFL 1.1, licence in ./fonts/OFL.txt) instead of
+// `next/font/google`. That helper downloads the font during the build, so a network
+// blip fails the whole deployment while the previous release keeps serving — the
+// exact way one Forge release died on 2026-10-26. Same family, same variable weight
+// range, same latin + latin-ext subsets that `Outfit({ subsets: ["latin"] })` resolved to.
+const outfit = localFont({
+  src: [
+    { path: './fonts/outfit-latin.woff2', weight: '100 900', style: 'normal' },
+    { path: './fonts/outfit-latin-ext.woff2', weight: '100 900', style: 'normal' },
+  ],
+  display: 'swap',
 });
 
 export default function RootLayout({
