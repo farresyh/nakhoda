@@ -174,14 +174,20 @@ export async function generateKnowledgeBuilderDraft(request: NextRequest, conver
     backendFetch(request, "/api/leader/knowledge-categories"),
     backendFetch(request, "/api/leader/products"),
   ]);
-  const { user }: { user: { organization_id: number } } = meRes.ok
-    ? await meRes.json()
-    : { user: { organization_id: -1 } };
+  // These three carry the org id and the org's own category/product names. A
+  // non-ok here used to be papered over (org id -1, empty lists), which produced
+  // a draft with no category and no product and nothing in the logs — the leader
+  // had to notice the gap themselves.
+  if (!meRes.ok || !categoriesRes.ok || !productsRes.ok) {
+    throw new KnowledgeBuilderError(
+      "Could not load your categories and products, so the draft was not generated. Try again.",
+      502
+    );
+  }
+  const { user }: { user: { organization_id: number } } = await meRes.json();
   const { knowledge_categories: allCategories }: { knowledge_categories: (NamedOption & { organization_id: number })[] } =
-    categoriesRes.ok ? await categoriesRes.json() : { knowledge_categories: [] };
-  const { products: allProducts }: { products: (NamedOption & { organization_id: number })[] } = productsRes.ok
-    ? await productsRes.json()
-    : { products: [] };
+    await categoriesRes.json();
+  const { products: allProducts }: { products: (NamedOption & { organization_id: number })[] } = await productsRes.json();
   // docs/adr.md ADR-030 #9 — both endpoints also return knowledge_sharing_group
   // siblings' own categories/products for display, but a new knowledge item
   // can only ever be attached to THIS org's own records (KnowledgeItemController::

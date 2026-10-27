@@ -128,7 +128,13 @@ export async function checkChatQuota(request: NextRequest, signal?: AbortSignal)
   // usage-metering must never be the reason a real chat turn breaks.
   try {
     const res = await withChatSignal(signal, () => backendFetch(request, "/api/usage/check?pool=chat", { method: "GET", signal }));
-    if (!res.ok) return "ok";
+    if (!res.ok) {
+      // Fails open on purpose, but not silently: a 401/403/404 here means the
+      // check is broken for everyone and spend is effectively unlimited, which
+      // is exactly the state an operator has to be able to see.
+      logChatError("quota", new ChatError("usage check failed", res.status));
+      return "ok";
+    }
     const data: { status: UsageStatus; bypassed: boolean } = await withChatSignal(signal, () => res.json());
     return data.bypassed ? "ok" : data.status;
   } catch (error) {
@@ -275,6 +281,16 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // docs/adr.md ADR-087 #1 — only set for response_status='web_search_answered'.
     webSearchSources?: WebSearchCitation[]
   ) => {
+    // An instant reply is terminal: the row is filled in and the agent reads it
+    // as a finished answer. Writing "" here produced a success row with no text
+    // plus a billed usage entry — a web-search answer whose provider response
+    // carried no message item, or a gatekeeper match with no stored example.
+    // Refuse before the write so the turn routes to the failure marker instead,
+    // and the agent sees an honest error rather than an empty bubble.
+    if (content.trim() === "") {
+      throw new ChatError(`instant reply for ${responseStatus} has no content`, 502);
+    }
+
     await fillInMessage(request, assistantMessage.id, {
       content,
       response_status: responseStatus,
@@ -508,7 +524,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     if (!chunkRes.ok) {
       // Rare edge case (chunk unpublished/deleted between the disambiguation
       // response and the agent's click) — degrade to the same fallback text
-      // a normal insufficient turn gets, rather than a hard error.
+      // a normal insufficient turn gets, rather than a hard error. Logged
+      // because the agent's pick is discarded here: without a line, a broken
+      // chunk route is indistinguishable from a library that knows nothing.
+      logChatError("selection", new ChatError("selected chunk refetch failed", chunkRes.status));
       return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
     }
     const { chunk } = await withChatSignal(signal, () => chunkRes.json());

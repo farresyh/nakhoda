@@ -45,7 +45,13 @@ export async function fetchChatHistory(request: NextRequest, conversationId: num
       method: "GET",
       signal,
     }));
-    if (!res.ok) return [];
+    if (!res.ok) {
+      // Fails open to an empty history — the turn degrades to no-memory
+      // behaviour rather than breaking. Logged because a persistent 401/403
+      // here silently strips context from every follow-up question.
+      logChatError("memory", new Error(`chat history fetch failed (${res.status})`));
+      return [];
+    }
     const data: { pairs: HistoryPair[] } = await withChatSignal(signal, () => res.json());
     return data.pairs;
   } catch (error) {

@@ -55,7 +55,12 @@ export async function getLlmCredentials(
       headers: { "X-Internal-Api-Secret": process.env.INTERNAL_API_SECRET ?? "" },
     }));
     if (!res.ok) {
-      if (failClosed) throw new Error("Unable to prepare recording credentials.");
+      if (failClosed) throw new Error(`Unable to prepare recording credentials (${res.status}).`);
+      // Fail open by design, but a persistent 401 here means every BYOK org is
+      // silently billed to the platform instead of to their own key — the
+      // status is the only signal, so it has to be in the line.
+      console.error(`[ai/credentials] credential lookup returned ${res.status}; using established platform fallback`);
+
       return PLATFORM_CREDENTIALS;
     }
     return await withChatSignal(signal, () => res.json());
