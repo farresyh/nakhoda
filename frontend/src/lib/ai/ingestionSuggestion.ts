@@ -86,11 +86,14 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
     backendFetch(request, "/api/leader/products"),
     backendFetch(request, "/api/me"),
   ]);
-  const { knowledge_categories: allCategories }: { knowledge_categories: NamedOption[] } = categoriesRes.ok
-    ? await categoriesRes.json()
-    : { knowledge_categories: [] };
-  const { products: allProducts }: { products: NamedOption[] } = productsRes.ok ? await productsRes.json() : { products: [] };
-  const me: { user?: { organization_id: number } } = meRes.ok ? await meRes.json() : {};
+  // Same rule as the knowledge builder: without these the suggestion silently
+  // loses its category and product instead of failing.
+  if (!categoriesRes.ok || !productsRes.ok || !meRes.ok) {
+    throw new IngestionSuggestionError("Could not load your categories and products. Try again.", 502);
+  }
+  const { knowledge_categories: allCategories }: { knowledge_categories: NamedOption[] } = await categoriesRes.json();
+  const { products: allProducts }: { products: NamedOption[] } = await productsRes.json();
+  const me: { user?: { organization_id: number } } = await meRes.json();
   const ownOrganizationId = me.user?.organization_id ?? null;
 
   // docs/adr.md ADR-030 — only offer this org's own options to suggest from.
