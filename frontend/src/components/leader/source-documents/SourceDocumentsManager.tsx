@@ -251,8 +251,12 @@ export default function SourceDocumentsManager() {
                     <Badge size="sm" color={statusBadgeColor(doc)}>
                       {statusLabel(doc)}
                     </Badge>
-                    {doc.status === "failed" && doc.error_message && (
-                      <span className="text-theme-xs text-error-500">{doc.error_message}</span>
+                    {(doc.status === "failed" || doc.status === "extracted") && doc.error_message && (
+                      <span
+                        className={`text-theme-xs ${doc.status === "failed" ? "text-error-500" : "text-warning-500"}`}
+                      >
+                        {doc.error_message}
+                      </span>
                     )}
                   </div>
                 )}
@@ -333,8 +337,12 @@ export default function SourceDocumentsManager() {
               <Badge size="sm" color={statusBadgeColor(doc)}>
                 {statusLabel(doc)}
               </Badge>
-              {doc.status === "failed" && doc.error_message && (
-                <span className="text-theme-xs text-error-500">{doc.error_message}</span>
+              {(doc.status === "failed" || doc.status === "extracted") && doc.error_message && (
+                <span
+                        className={`text-theme-xs ${doc.status === "failed" ? "text-error-500" : "text-warning-500"}`}
+                      >
+                        {doc.error_message}
+                      </span>
               )}
             </div>
             {((doc.knowledge_items_count && doc.knowledge_items_count > 1) || doc.knowledge_item || (doc.status === "failed" && doc.source_type === "upload")) && (

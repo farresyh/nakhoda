@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\OcrUnavailableException;
 use App\Jobs\ExtractSourceDocumentText;
 use App\Models\Organization;
 use App\Models\SourceDocument;
 use App\Models\User;
 use App\Services\DocumentTextExtractor;
 use App\Services\SourceDocumentDraftService;
+use App\Support\OcrExtraction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -117,7 +119,7 @@ class SourceDocumentIngestionTest extends TestCase
         $leader = $this->leader($organization);
 
         // Not a real PDF — parsing it throws, which the extractor treats the
-        // same as a scanned/image-only PDF: no extractable text, no LLM call.
+        // same as a scanned/image-only PDF: no text layer, so OCR runs next.
         $path = Storage::disk('local')->putFileAs(
             'source-documents/'.$organization->id,
             UploadedFile::fake()->createWithContent('scan.pdf', '%PDF-not-a-real-pdf'),
@@ -135,16 +137,99 @@ class SourceDocumentIngestionTest extends TestCase
             'status' => 'pending',
         ]);
 
+        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr->shouldReceive('extractText')->once()->andReturn(new OcrExtraction(null, 0, 0));
+
         (new ExtractSourceDocumentText($document))->handle(
             app(DocumentTextExtractor::class),
             app(SourceDocumentDraftService::class),
-            app(\App\Services\OpenAiVisionOcrService::class),
+            $mockOcr,
         );
 
         $document->refresh();
         $this->assertSame('failed', $document->status);
-        $this->assertNotNull($document->error_message);
+        $this->assertStringContainsString('Couldn\'t find any extractable text', $document->error_message);
         $this->assertDatabaseMissing('knowledge_items', ['source_document_id' => $document->id]);
+    }
+
+    public function test_extraction_job_reports_scanning_unavailable_instead_of_blaming_the_file(): void
+    {
+        Storage::fake('local');
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+
+        $path = Storage::disk('local')->putFileAs(
+            'source-documents/'.$organization->id,
+            UploadedFile::fake()->createWithContent('scan.pdf', '%PDF-not-a-real-pdf'),
+            'scan.pdf'
+        );
+
+        $document = SourceDocument::create([
+            'organization_id' => $organization->id,
+            'uploaded_by' => $leader->id,
+            'source_type' => 'upload',
+            'original_filename' => 'scan.pdf',
+            'file_path' => $path,
+            'mime_type' => 'application/pdf',
+            'size' => 20,
+            'status' => 'pending',
+        ]);
+
+        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr->shouldReceive('extractText')->once()->andThrow(OcrUnavailableException::rendererMissing());
+
+        (new ExtractSourceDocumentText($document))->handle(
+            app(DocumentTextExtractor::class),
+            app(SourceDocumentDraftService::class),
+            $mockOcr,
+        );
+
+        $document->refresh();
+        $this->assertSame('failed', $document->status);
+        // The distinction that matters: this is not the leader's document.
+        $this->assertStringContainsString('temporarily unavailable', $document->error_message);
+        $this->assertStringNotContainsString('try pasting the content as text', $document->error_message);
+    }
+
+    public function test_extraction_job_records_partial_ocr_coverage_on_the_document(): void
+    {
+        Storage::fake('local');
+        $organization = Organization::factory()->create();
+        $leader = $this->leader($organization);
+
+        $path = Storage::disk('local')->putFileAs(
+            'source-documents/'.$organization->id,
+            UploadedFile::fake()->createWithContent('scan.pdf', '%PDF-not-a-real-pdf'),
+            'scan.pdf'
+        );
+
+        $document = SourceDocument::create([
+            'organization_id' => $organization->id,
+            'uploaded_by' => $leader->id,
+            'source_type' => 'upload',
+            'original_filename' => 'scan.pdf',
+            'file_path' => $path,
+            'mime_type' => 'application/pdf',
+            'size' => 20,
+            'status' => 'pending',
+        ]);
+
+        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr->shouldReceive('extractText')->once()->andReturn(
+            new OcrExtraction("--- Page 1 ---\nPartial scan text.", 2, 5)
+        );
+
+        (new ExtractSourceDocumentText($document))->handle(
+            app(DocumentTextExtractor::class),
+            app(SourceDocumentDraftService::class),
+            $mockOcr,
+        );
+
+        $document->refresh();
+        $this->assertSame('extracted', $document->status);
+        $this->assertStringContainsString('Partial scan text.', $document->extracted_text);
+        $this->assertStringContainsString('Only 2 of 5 pages were read', $document->error_message);
+        $this->assertDatabaseHas('knowledge_items', ['source_document_id' => $document->id]);
     }
 
     public function test_extraction_job_uses_ocr_fallback_when_pdf_text_extractor_returns_null(): void
@@ -174,7 +259,9 @@ class SourceDocumentIngestionTest extends TestCase
         $mockExtractor->shouldReceive('extract')->once()->andReturnNull();
 
         $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
-        $mockOcr->shouldReceive('extractText')->once()->andReturn("--- Page 1 ---\nScanned OCR text extracted via vision.");
+        $mockOcr->shouldReceive('extractText')->once()->andReturn(
+            new OcrExtraction("--- Page 1 ---\nScanned OCR text extracted via vision.", 1, 1)
+        );
 
         (new ExtractSourceDocumentText($document))->handle(
             $mockExtractor,

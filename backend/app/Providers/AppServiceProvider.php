@@ -4,10 +4,12 @@ namespace App\Providers;
 
 use App\Contracts\BackupCatalog;
 use App\Contracts\ChatTurnSummarizer;
+use App\Contracts\PdfPageRenderer;
 use App\Services\Backup\BackupPath;
 use App\Services\Backup\BackupStore;
 use App\Services\Backup\PgBackupCatalog;
 use App\Services\ChatTurnMetricsReport;
+use App\Services\ImagickPdfPageRenderer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
@@ -31,6 +33,12 @@ class AppServiceProvider extends ServiceProvider
         // RecordingAnalysisLifecycle::audioDisk(): one configuration changed for one
         // consumer, every other R2 reader untouched.
         $this->app->bind(BackupCatalog::class, PgBackupCatalog::class);
+
+        // ADR-090 — rendering PDF pages needs Imagick, which is not installed
+        // everywhere. The contract is what lets the ingestion path be tested on a
+        // host without the extension, and what lets the job tell "this host
+        // cannot scan" apart from "this document has no text".
+        $this->app->bind(PdfPageRenderer::class, ImagickPdfPageRenderer::class);
         $this->app->bind(BackupStore::class, fn ($app) => new BackupStore(
             Storage::build(array_replace(config('filesystems.disks.r2'), ['throw' => true])),
             $app->make(BackupPath::class),

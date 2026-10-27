@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use Smalot\PdfParser\Parser as PdfParser;
 
@@ -39,13 +40,21 @@ class DocumentTextExtractor
         return @iconv('UTF-8', 'UTF-8//IGNORE', $text) ?: $text;
     }
 
+    /**
+     * Every parser exception used to be swallowed with no log at all, so a
+     * corrupt DOCX and a scanned PDF both reached the leader as "no extractable
+     * text" and left nothing behind for an operator. The exception class is
+     * enough to act on and never carries document content.
+     */
     private function extractPdf(string $absolutePath): ?string
     {
         try {
             $pdf = (new PdfParser)->parseFile($absolutePath);
 
             return $pdf->getText();
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('document.parse_failed', ['mime' => 'application/pdf', 'exception_class' => $e::class]);
+
             return null;
         }
     }
@@ -65,7 +74,12 @@ class DocumentTextExtractor
             }
 
             return implode("\n", $text);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('document.parse_failed', [
+                'mime' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'exception_class' => $e::class,
+            ]);
+
             return null;
         }
     }

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\OcrUnavailableException;
 use App\Models\SourceDocument;
 use App\Services\DocumentTextExtractor;
 use App\Services\SourceDocumentDraftService;
@@ -10,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -40,9 +42,29 @@ class ExtractSourceDocumentText implements ShouldQueue
 
         $absolutePath = Storage::disk('local')->path($document->file_path);
         $text = $extractor->extract($absolutePath, $document->mime_type);
+        $coverage = null;
 
         if ($text === null && $document->mime_type === 'application/pdf') {
-            $text = $ocrService->extractText($absolutePath, $document->organization);
+            try {
+                $coverage = $ocrService->extractText($absolutePath, $document->organization);
+                $text = $coverage->text;
+            } catch (OcrUnavailableException $e) {
+                // The scanning path is down on this host or in this
+                // configuration — telling the leader their file has no text
+                // would send every one of them to check a document that is fine.
+                Log::warning('document.ocr_unavailable', [
+                    'source_document_id' => $document->id,
+                    'organization_id' => $document->organization_id,
+                    'reason' => $e->reason,
+                ]);
+
+                $document->update([
+                    'status' => 'failed',
+                    'error_message' => 'Document scanning is temporarily unavailable, so this file could not be read. Try again later — if it keeps failing, contact support.',
+                ]);
+
+                return;
+            }
         }
 
         if ($text === null) {
@@ -54,7 +76,24 @@ class ExtractSourceDocumentText implements ShouldQueue
             return;
         }
 
-        $document->update(['status' => 'extracted', 'extracted_text' => $text]);
+        $document->update([
+            'status' => 'extracted',
+            'extracted_text' => $text,
+            // A partial transcription is still useful, so it is kept — but the
+            // gap is recorded on the row the leader reviews, not only in a log.
+            'error_message' => $coverage?->hasGaps() ? $coverage->note() : null,
+        ]);
+
+        if ($coverage?->hasGaps()) {
+            Log::warning('document.ocr_partial', [
+                'source_document_id' => $document->id,
+                'organization_id' => $document->organization_id,
+                'pages_processed' => $coverage->pagesProcessed,
+                'pages_total' => $coverage->pagesTotal,
+                'failed_pages' => $coverage->failedPages,
+            ]);
+        }
+
         $draftService->createDraft($document);
     }
 
