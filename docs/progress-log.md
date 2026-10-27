@@ -13,6 +13,48 @@ current state and is rewritten each session.
 
 ---
 
+## Build 2026-10-27 — the sweep stops reporting health while skipping rows
+
+- **What changed:** `messages:sweep-stuck` counts rows it could not converge, logs each as `messages.sweep_skipped_row`, and returns FAILURE when any exist; the five-minute schedule entry gained an `onFailure` marker (`messages.sweep_failed`, stage=scheduler).
+- **Evidence:** RED first — `Unexpected status code 0 was received` for the throwing-writer test and an empty `afterCallbacks` array for the schedule test; GREEN after.
+- **Gates:** full backend suite 1219/1219, 4867 assertions; pint clean on all three touched files.
+- **Release stage:** PR #106, merged at `a51e5fc1`, Forge `81356042` finished at that SHA, probes 200/200/307/409.
+- **Not proved:** that a real lock timeout produces the same path — the throw is injected through a mocked `MessageWriter`.
+
+## Build 2026-10-27 — a failure is no longer written as a success in chat, and four fail-open paths log
+
+- **What changed:** `respondInstantly()` refuses blank content before writing, so an empty web-search answer (`contentObj?.text || ""`) or an empty gatekeeper match (`customer_response_example ?? ""`) fails the turn instead of persisting a success; `checkChatQuota`, `fetchChatHistory`, `getLlmCredentials` and the disambiguation chunk re-fetch log their status while keeping their fail-open policy; the knowledge builder and ingestion suggestion return 502 instead of falling back to `organization_id: -1` and empty option lists.
+- **Evidence:** four new tests in `frontend/tests/chat-instant-reply.test.cjs` run the real route with synthetic I/O; deleting the blank guard turns the two empty-answer tests red.
+- **Gates:** chat group 90/90; `next typegen`, `tsc --noEmit`, `eslint .` clean.
+- **Release stage:** PR #105, merged at `ef961203`, Forge `81349376` finished at that SHA, probes 200/200/307/409.
+- **Not proved:** that the marker is immediate — `return respondInstantly(...)` returns a promise, so the rejection bypasses the handler's `try/catch` and the row converges via the sweep instead.
+
+## Build 2026-10-27 — OCR reports what it actually read, and a broken scanner no longer blames the file
+
+- **What changed:** rendering moved behind a `PdfPageRenderer` contract (`ImagickPdfPageRenderer`), `OcrExtraction` carries `pagesProcessed`/`pagesTotal`/`failedPages` and the customer-facing note, `OcrUnavailableException` separates "this host cannot scan" from "this document has no text", a page that fails to render or at the provider is counted and skipped, `DocumentTextExtractor` logs `document.parse_failed`, and the leader UI now shows `error_message` for `extracted` rows too.
+- **Evidence:** the truncation assertion is mutation-checked (flipping `pagesProcessed < pagesTotal` to `>` turns it red); new service tests inject a fake renderer so the cap, a provider 500 and an unrenderable page all run without Imagick.
+- **Gates:** full backend suite 1217/1217, 4862 assertions; frontend typegen/tsc/eslint clean.
+- **Release stage:** PR #104, merged at `a50a055c`, Forge `81345688` finished at that SHA, probes 200/200/307/409.
+- **Not proved:** the Imagick renderer itself never ran — no host in this session had the extension.
+
+## Build 2026-10-27 — publishing an edit can no longer leave the item with nothing to serve
+
+- **What changed:** `KnowledgeItemController::publish()` no longer deletes the superseded version's chunks; `ChunkKnowledgeVersion` takes `supersededVersionId` and deletes them only after `rebuildIfServing()` wrote the replacement, and its new `failed()` logs `knowledge.chunk_failed` with item/version/org ids.
+- **Evidence:** RED first — the publish test saw 0 surviving chunks, the job test saw the old chunks never deleted, and `failed()` did not exist; the old eager-delete test was converted to assert the hand-off instead of being deleted.
+- **Gates:** full backend suite 1210/1210, 4835 assertions; pint clean on the four touched files.
+- **Release stage:** PR #103, merged at `3c8c53b6`, Forge `81331706` finished at that SHA, probes 200/200/307/409.
+- **Not proved:** the leader still cannot see "published but not indexed" on the item; today the trace is `failed_jobs` plus the new marker.
+
+## Build 2026-10-27 — the OCR and web-search model label is priced
+
+- **What changed:** `config/llm-rates.php` gained `gpt-4o-mini` ($0.15 input / $0.075 cached / $0.60 output per 1M, verified against OpenAI's model page on 2026-10-27); the label-coverage test now iterates all four labels the app writes instead of two, and `OpenAiVisionOcrService::MODEL` is public so a model change fails a test rather than pricing at 0.0.
+- **Evidence:** RED first — `a missing rate prices gpt-4o-mini at 0.0` — then GREEN; two producers write that label (web search in `frontend/`, OCR in `backend/`).
+- **Gates:** estimator/OCR/usage-log suites 18/18; pint clean on the two files whose style is this branch's.
+- **Release stage:** PR #102, merged at `0eb95ef9`, Forge `81326110` finished at that SHA, probes 200/200/307/409.
+- **Not proved:** rows written before this release still carry a label that priced at 0.0 at report time — the estimator recomputes from config, so historical rows now price correctly, but nothing re-totals an already-exported report.
+
+---
+
 ## Build 2026-10-26 — dated evidence frozen, local setup untangled from session state
 
 - **What changed:** the two dated reports (`production-baseline-2026-10-21`, `chat-triage-2026-10-25`) now open with a frozen "Snapshot" header pointing at `progress.md` — and the triage header names the conclusion that was withdrawn the next day. `docs/research/` gained a README saying what those four notes derive and that they are frozen. `windows-local-setup.md` lost its session-state lines (old work branch, "session close", gate counts) and now states only the toolchain plus how to run the gates; the two dated references in it point at the frozen report and the state file.
