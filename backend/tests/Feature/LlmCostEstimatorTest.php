@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LlmUsageLog;
 use App\Services\LlmCostEstimator;
+use App\Services\OpenAiVisionOcrService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -79,10 +80,20 @@ class LlmCostEstimatorTest extends TestCase
         // silently — so changing the label without adding its rate makes every new turn
         // look free. The label moved from the retired alias to `deepseek-flash`; both must
         // price identically, because they are the same served model.
+        //
+        // Every label below is written by a live producer, so the list is not "the models we
+        // like" — it is the set of rows the usage report will actually sum:
+        //   deepseek-flash — chat completion (frontend/src/lib/ai/provider.ts)
+        //   deepseek-chat  — the retired alias, still on historical rows
+        //   gpt-4o         — roleplay turns (provider.ts, roleplay client)
+        //   gpt-4o-mini    — web-search answers (frontend/src/lib/chat/webSearch.ts) and
+        //                    scanned-PDF OCR (backend OpenAiVisionOcrService)
+        $labels = ['deepseek-chat', 'deepseek-flash', 'gpt-4o', 'gpt-4o-mini'];
+
         $at = Carbon::create(2026, 8, 19, 12, 0, 0, 'UTC');
         $costs = [];
 
-        foreach (['deepseek-chat', 'deepseek-flash'] as $model) {
+        foreach ($labels as $model) {
             $log = LlmUsageLog::factory()->create([
                 'provider' => 'deepseek',
                 'model' => $model,
@@ -96,8 +107,22 @@ class LlmCostEstimatorTest extends TestCase
             $costs[$model] = app(LlmCostEstimator::class)->estimate($log);
         }
 
-        $this->assertGreaterThan(0.0, $costs['deepseek-flash'], 'a missing rate prices the turn at 0.0');
+        foreach ($labels as $model) {
+            $this->assertGreaterThan(0.0, $costs[$model], "a missing rate prices {$model} at 0.0");
+        }
+
         $this->assertEqualsWithDelta($costs['deepseek-chat'], $costs['deepseek-flash'], 0.0001);
+    }
+
+    public function test_ocr_service_model_label_has_a_rate(): void
+    {
+        // The OCR label is declared in one place now, so this assertion follows it
+        // instead of repeating the string: change the model and this goes red rather
+        // than silently pricing every scanned page at zero.
+        $this->assertIsArray(
+            config('llm-rates.token_models.'.OpenAiVisionOcrService::MODEL),
+            'OpenAiVisionOcrService::MODEL has no token_models rate entry'
+        );
     }
 
     public function test_transcription_cost_uses_per_minute_duration_rate(): void

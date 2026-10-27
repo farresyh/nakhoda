@@ -17,7 +17,13 @@ use Throwable;
 class OpenAiVisionOcrService
 {
     public const DEFAULT_MAX_PAGES = 30;
-    private const MODEL = 'gpt-4o-mini';
+
+    /**
+     * Public so the rate table's guard test can assert this label is priced —
+     * a missing rate returns 0.0 silently (LlmCostEstimator), which is how
+     * every OCR page went unbilled before the entry existed.
+     */
+    public const MODEL = 'gpt-4o-mini';
 
     public function extractText(string $pdfAbsolutePath, ?Organization $organization = null, int $maxPages = self::DEFAULT_MAX_PAGES): ?string
     {
