@@ -51,6 +51,20 @@ return [
             'output_per_million' => 10.00,
         ],
 
+        // developers.openai.com/api/docs/models/gpt-4o-mini — flat, verified
+        // 2026-10-27 against the model page ($0.15 input / $0.075 cached input
+        // / $0.60 output per 1M). Two live producers write this label and both
+        // were priced at 0.0 before this entry existed: web-search answers
+        // (frontend `webSearch.ts`, billed from `chat/completion.ts`) and
+        // scanned-PDF OCR (backend `OpenAiVisionOcrService`). The model page
+        // marks gpt-4o-mini `Deprecated`, so treat this as the current rate for
+        // a model that still serves — moving off it is a separate decision.
+        'gpt-4o-mini' => [
+            'input_cache_hit_per_million' => 0.075,
+            'input_cache_miss_per_million' => 0.15,
+            'output_per_million' => 0.60,
+        ],
+
     ],
 
     // USD per minute of audio.
