@@ -35,14 +35,18 @@ ownership and change rules live in [development-workflow.md](development-workflo
   bytes. Those runtime observations are historical, not re-run on 2026-11-03. This
   removes the font dependency, not every network dependency in a deployment.
 
-## Local slice S1 — approved 2026-11-03, not released
+## Slice S1 — locally verified; publication approved, release not approved
 
 - Owner approved the narrow snapshot/resolved-target correction **locally only**, with
   maintainability/reliability/scalability/hygiene and no caller-specific patchwork.
   Classification: restore ADR-099's existing same-snapshot invariant; no new ADR needed.
   ADR-100, retention, process locking and the Forge hook remain unaccepted proposals.
 - Branch `fix/backup-snapshot-target` contains the prior #108 documentation follow-up
-  plus S1. No push, PR, merge, deployment, production command or paid request performed.
+  plus S1. Local verification checkpoint is `9efdb83`. The owner subsequently approved
+  **branch push + PR creation for CI only** (2026-11-03), not merge/production release.
+  This is the pre-publication/CI documentation checkpoint: the PR's exact current head
+  and live checks own publication/CI evidence. Do not read earlier local-only log entries
+  as a later publication blocker. No production command or paid request is authorized.
 - `BackupCatalog::configuration()` owns the same explicit, cached PostgreSQL source used
   for snapshot/counts; pg_dump uses its Laravel-resolved settings and TLS options rather
   than reading a second raw configuration. Snapshot is explicitly REPEATABLE READ READ
@@ -174,9 +178,10 @@ ownership and change rules live in [development-workflow.md](development-workflo
 
 ## Next order
 
-1. S1 is locally verified and independent review closed. Obtain publication/PR/CI
-   approval next; no external write or merge is implied. #108 docs are reconciled locally;
-   do not rebuild the already released font fix.
+1. Publication/PR/CI is approved for S1. Push the branch/open its PR once; on resume,
+   find the existing PR and read its exact head/checks rather than recreating it.
+   The next owner gate after green CI is **merge/release approval**, not more local work.
+   #108 docs are reconciled; do not rebuild the already released font fix.
 2. One in-flight release: publish/review/CI and separately approved merge of S1 before
    starting the next structural backup slice. Existing four required contexts are unchanged;
    the new backup PostgreSQL check should be made required only with owner approval.

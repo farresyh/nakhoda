@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Checkpoint 2026-11-03 — S1 publication scope approved (pre-PR/CI)
+
+- **Decision:** after local checkpoint `9efdb83`, owner approved pushing `fix/backup-snapshot-target` and creating its PR for CI. Merge, production operations and required-check settings remain separately gated; ADR-100 policies are still unaccepted.
+- **Evidence:** source/app tests at `9efdb83` are unchanged by this documentation-only scope update; independent round-two closure and local receipts remain valid. `origin/main` was freshly fetched as `9761b1a6`; no existing branch PR was found before publication.
+- **Gates:** local S1 evidence is 1242/4936 SQLite, 5/17 PostgreSQL, 56/170 focused, seven caught/reverted mutations and scoped Pint. This entry does not predict CI success; the PR's live exact-head checks own that evidence.
+- **Release stage:** approved for branch publication and PR creation only. This commit is a pre-publication checkpoint; read back the remote ref/PR head after the write, and read current checks before any merge proposal. Prior local-only entries remain historical facts, not current permission state.
+- **Not proved:** no new remote CI verdict, deployment, real dump/restore/R2 round trip or live TLS handshake is asserted here. The new backup PostgreSQL job is not among the four configured required contexts; no branch settings changed.
+
 ## Build 2026-11-03 — backup snapshot and dump share one resolved source (S1, local only)
 
 - **What changed / decision:** owner approved local S1 under ADR-099's existing invariant, no new ADR: one catalog-owned PostgreSQL configuration feeds dump and snapshot, URL/connector endpoint overrides and TLS agree, explicit repeatable-read/read-only snapshot is required, unsafe targets/missing snapshot fail closed, caller transactions are preserved, and snapshot closes before archive/storage I/O. No new artifact pipeline, retention, mutex or deploy hook is implied.

@@ -3,7 +3,7 @@
 Updated: **2026-11-03 (UTC+08)**. Current state: [progress.md](progress.md).
 Replaced historical cursor: [archive/session-handoffs-2026-11.md](archive/session-handoffs-2026-11.md).
 
-## Current cursor — S1 locally verified and review closed; publication needs approval
+## Current cursor — S1 verified; push + PR approved, merge still gated
 
 - Branch `fix/backup-snapshot-target`, base `9761b1a6` (released #108); no publication
   or production change. Prior #108 docs edits are preserved on this branch.
@@ -24,9 +24,12 @@ Replaced historical cursor: [archive/session-handoffs-2026-11.md](archive/sessio
   suggestions. Parent verified reviewed-diff SHA256
   `f419468943c48dff5bffcc21036a1de33c17d9ced88d22d7e4fd9543ccce1248`
   and matching functional gate bytes. No further review loop required.
-- Next: ask owner for publication/PR/CI approval. Local approval does not include push,
-  PR, merge, production operations or making the new CI check required. One in-flight
-  release: close S1's approved release before S2/Forge hook work. See `review-round-2.json`,
+- Owner subsequently approved **push branch + create PR for CI only**. Do not ask for
+  those two actions again, and do not interpret that approval as merge/production or
+  changing required checks. This is the pre-publication checkpoint: read the existing
+  branch PR and exact-head checks for final publication/CI evidence on resume.
+- Next owner gate is merge/release approval after green CI. One in-flight release:
+  close S1's approved release before S2/Forge hook work. See `review-round-2.json`,
   `corrected-gates-index.json`, `corrected-mutation-summary.json` in the evidence directory.
 - Evidence/proposal/harness outside Git:
   `C:/Users/User/.config/nakhoda/audits/2026-11-03-pre-migration/`.
