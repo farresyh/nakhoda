@@ -44,3 +44,34 @@ php vendor/phpunit/phpunit/phpunit -c phpunit.chat.xml --do-not-cache-result --f
 Covered on real PostgreSQL (SQLite cannot see any of it): exact answer bytes through Laravel's trimming middleware and a `text` column; the PDO-bound `similarity_score` representation on `float8`; a replay that provably performs no UPDATE (asserted with the row's `xmin` version, because second-precision timestamps can hide a rewriting UPDATE); a changed payload returning 409; a Unicode-blank answer rejected without writing content or sources.
 
 Local run: disposable PostgreSQL 16 with pgvector, the `nakhoda_chat_test` database created alongside (never the developer database), then `phpunit.chat.xml` from a sanitized copy — see the script recorded in the audit evidence. CI: the `chat-integration` job.
+
+
+## ADR-099: backup snapshot consistency (PostgreSQL)
+
+`php vendor/phpunit/phpunit/phpunit -c phpunit.backup.xml --do-not-cache-result --fail-on-risky`
+
+Opt-in only, in `tests/Integration/Backup`, excluded from the recursive recording suite.
+The guard requires `NAKHODA_BACKUP_INTEGRATION=1`, `APP_ENV=testing`, PostgreSQL,
+the exact `nakhoda_backup_test` database, a loopback host, blank URL/provider/storage
+credentials, an explicit empty `DB_URL`, no nonempty `.env*` file, and no default or
+overridden config cache. It re-checks `current_database()`
+before creating/dropping its synthetic `backup_snapshot_probe` table. Never use the
+ordinary development database. No application migrations or production rows are touched.
+
+Two actual PostgreSQL sessions export/import the same snapshot while a synthetic row
+commits after export; the catalog must count the snapshot's one row rather than the live
+two. Additional cases pin PostgreSQL despite a different app-default connection, exercise
+URL-resolved settings on a real session, refuse counts outside a snapshot, and preserve a
+caller's transaction instead of nesting inside it. CLI target/TLS propagation, missing
+snapshot rejection, early snapshot release and unsupported target shapes are in the
+default no-network Unit/Feature suite.
+
+Local: reuse the existing PostgreSQL container, creating `nakhoda_backup_test` separately,
+and use a sanitized backend copy. CI: `backup-integration` copies only source/dependencies,
+not `.env` or storage. The new job name is not automatically a required branch-protection
+context; changing required checks needs separate owner approval. Existing four required
+contexts are not renamed.
+
+Limits: the PostgreSQL tests import the snapshot via SQL, not a real pg_dump/pg_restore
+or R2 upload. TLS option forwarding is asserted with synthetic processes, not a live TLS
+handshake. Local success is not CI, merge, activation, backup-artifact or restore evidence.

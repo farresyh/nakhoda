@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Contracts\BackupCatalog;
 use App\Services\Backup\BackupPath;
 use App\Services\Backup\BackupStore;
+use App\Services\Backup\PgBackupCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -70,6 +72,59 @@ class BackupDatabaseToR2Test extends TestCase
 
         // The local copy is only removed once the artifact is proven.
         $this->assertSame([], glob(storage_path('app/backups/staging/*.dump')) ?: []);
+    }
+
+    public function test_dump_uses_the_catalogs_url_resolved_target_and_tls_settings(): void
+    {
+        config(['database.connections.pgsql.url' => 'postgres://fixture-user:fixture-password@backup-source.invalid:6543/snapshot-db'
+            .'?sslmode=verify-full&sslrootcert=%2Ffixture%2Froot.crt&sslcert=%2Ffixture%2Fclient.crt&sslkey=%2Ffixture%2Fclient.key',
+            'database.connections.pgsql.host' => 'raw-target.invalid',
+        ]);
+        DB::purge('pgsql');
+        $this->bindCatalog(app(PgBackupCatalog::class)->configuration());
+        $this->bindStore();
+        $this->fakeProcesses();
+
+        $this->artisan('backup:database')->assertSuccessful();
+        Process::assertRan(function (PendingProcess $process) {
+            $command = $process->command;
+
+            return ($command[0] ?? '') === 'pg_dump'
+                && $command[array_search('-h', $command) + 1] === 'backup-source.invalid'
+                && $command[array_search('-p', $command) + 1] === '6543'
+                && $command[array_search('-U', $command) + 1] === 'fixture-user'
+                && $command[array_search('-d', $command) + 1] === 'snapshot-db'
+                && $process->environment['PGPASSWORD'] === 'fixture-password'
+                && ($process->environment['PGSSLMODE'] ?? null) === 'verify-full'
+                && ($process->environment['PGSSLROOTCERT'] ?? null) === '/fixture/root.crt'
+                && ($process->environment['PGSSLCERT'] ?? null) === '/fixture/client.crt'
+                && ($process->environment['PGSSLKEY'] ?? null) === '/fixture/client.key';
+        });
+    }
+
+    public function test_snapshot_is_closed_before_archive_validation_and_storage(): void
+    {
+        $catalog = app(BackupCatalog::class);
+        $checked = 0;
+        $this->bindStore();
+        $this->fakeProcesses(beforeValidation: function () use ($catalog, &$checked) {
+            $this->assertTrue($catalog->closed, 'do not hold an exported snapshot during archive or storage I/O');
+            $checked++;
+        });
+
+        $this->artisan('backup:database')->assertSuccessful();
+        $this->assertSame(1, $checked);
+    }
+
+    public function test_no_dump_runs_when_the_source_cannot_export_a_snapshot(): void
+    {
+        app(BackupCatalog::class)->snapshot = null;
+        $disk = $this->bindStore();
+        Process::fake();
+
+        $this->artisan('backup:database')->assertFailed();
+        Process::assertNothingRan();
+        $this->assertSame([], $disk->allFiles());
     }
 
     public function test_it_fails_and_keeps_the_local_dump_when_the_stored_object_is_the_wrong_size(): void
@@ -259,7 +314,7 @@ class BackupDatabaseToR2Test extends TestCase
             ->assertSuccessful();
     }
 
-    private function bindCatalog(): void
+    private function bindCatalog(?array $connection = null): void
     {
         $manifest = [
             'tables' => ['messages' => 3, 'users' => 1],
@@ -269,13 +324,22 @@ class BackupDatabaseToR2Test extends TestCase
             'constraints' => ['p' => 2],
         ];
 
-        $this->app->instance(BackupCatalog::class, new class($manifest) implements BackupCatalog
+        $this->app->instance(BackupCatalog::class, new class($manifest, $connection ?? DB::connection('pgsql')->getConfig()) implements BackupCatalog
         {
-            public function __construct(private array $manifest) {}
+            public bool $closed = false;
+
+            public ?string $snapshot = '00000003-0000001F-1';
+
+            public function __construct(private array $manifest, private array $connection) {}
+
+            public function configuration(): array
+            {
+                return $this->connection;
+            }
 
             public function open(): ?string
             {
-                return '00000003-0000001F-1';
+                return $this->snapshot;
             }
 
             public function describe(): array
@@ -283,7 +347,10 @@ class BackupDatabaseToR2Test extends TestCase
                 return $this->manifest;
             }
 
-            public function close(): void {}
+            public function close(): void
+            {
+                $this->closed = true;
+            }
         });
     }
 
@@ -295,11 +362,11 @@ class BackupDatabaseToR2Test extends TestCase
         return $disk;
     }
 
-    private function fakeProcesses(?string $listOutput = null, bool $dataReadable = true, bool $dumpOk = true): void
+    private function fakeProcesses(?string $listOutput = null, bool $dataReadable = true, bool $dumpOk = true, ?\Closure $beforeValidation = null): void
     {
         $listOutput ??= self::LIST_OUTPUT;
 
-        Process::fake(function (PendingProcess $process) use ($listOutput, $dataReadable, $dumpOk) {
+        Process::fake(function (PendingProcess $process) use ($listOutput, $dataReadable, $dumpOk, $beforeValidation) {
             $command = $process->command;
 
             if (($command[0] ?? '') === 'pg_dump') {
@@ -313,6 +380,8 @@ class BackupDatabaseToR2Test extends TestCase
             }
 
             if (in_array('--list', $command, true)) {
+                $beforeValidation?->__invoke();
+
                 return Process::result(exitCode: 0, output: $listOutput);
             }
 

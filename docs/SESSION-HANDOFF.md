@@ -1,86 +1,39 @@
 # Nakhoda — session handoff
 
-Updated: **2026-10-26 (session 5 close, UTC+08)** — six releases landed (PRs #90-#96), each proved after deploy. This file is now a **cursor only**: the current section is rewritten when a session pauses, and every earlier section lives in [archive/session-handoffs-2026-10.md](archive/session-handoffs-2026-10.md).
+Updated: **2026-11-03 (UTC+08)**. Current state: [progress.md](progress.md).
+Replaced historical cursor: [archive/session-handoffs-2026-11.md](archive/session-handoffs-2026-11.md).
 
-> Read `docs/progress.md` for state, this file for what to do next. History is archived, not deleted; when this section is replaced, move it to the archive file rather than stacking another section here.
+## Current cursor — S1 locally verified and review closed; publication needs approval
 
-## Current handoff — five system fixes shipped, and the decisions that are still the owner's
-
-### State
-
-- `main` = `a51e5fc1` (PR #106). Every merge this session is proved by the Forge deployment
-  record at the merge SHA plus the post-deploy probes — not by a release label:
-
-  | PR | merge SHA | deployment | what a user noticed |
-  | --- | --- | --- | --- |
-  | #102 priced model label | `0eb95ef9` | Forge `81326110` | OCR and web-search spend stops reading as $0 |
-  | #103 publish keeps chunks | `3c8c53b6` | Forge `81331706` | a failed re-index no longer empties a published item |
-  | #104 OCR coverage | `a50a055c` | Forge `81345688` | a partly-read scan says so; a broken scanner stops blaming the file |
-  | #105 no empty success | `ef961203` | Forge `81349376` | an empty answer is never saved as a finished one |
-  | #106 sweep fails loudly | `a51e5fc1` | Forge `81356042` | the convergence job reports its own failures |
-
-- Probes after every release: `/up` 200, `/signin` 200, `/llm/chat` 307 anonymous and 409 with
-  the indicator cookie. **No content-hash readback** was done this session — no SSH window was
-  opened, so no deployed file was compared to its merge-SHA blob. Say that plainly rather than
-  letting the release id stand in for the files.
-
-### What this session established
-
-1. **A cost label without a rate prices at 0.0.** Two producers wrote `gpt-4o-mini`; the rate
-   table had three other labels. The old guard test iterated two of the four labels the app
-   writes, which is why this survived review.
-2. **Publish deleted the old chunks before the replacement existed.** With no `failed()` on the
-   chunk job, an embeddings outage left the item published with zero servable rows. Deletion now
-   belongs to the job, after the write.
-3. **The OCR fallback reported coverage nowhere.** A 45-page scan read to page 30 arrived as a
-   complete transcription; an unavailable scanner arrived as "your file has no text". Rendering
-   moved behind `PdfPageRenderer` so the behaviour could be tested at all — Imagick is absent on
-   this box.
-4. **Three empty-answer paths and four silent fail-open paths in chat.** `respondInstantly()`
-   now refuses blank content; quota, history, credential and chunk-refetch branches log their
-   status without changing their fail-open policy.
-5. **The convergence job reported health during an incident.** It skipped rows, printed
-   "Marked 0" and exited 0 with no scheduler marker. Now it exits non-zero and marks the run.
-
-### Next session — the queue is now decisions, not defects
-
-1. **Content (owner), unchanged and still the biggest gap:** 148 open questions; hibah valuation,
-   faraid shares per state/heir, eligibility with no assets, the post-presentation closing
-   script, and Life First surrender values that need a policy illustration (never invent a
-   figure). Drafting blocks come from the `nakhoda-production-resume` skill's
-   `references/knowledge-content-authoring.md`.
-2. **Font self-hosting (no decision needed).** `backend/vite.config.js` uses
-   `laravel-vite-plugin/fonts`' `bunny()` and `frontend/src/app/layout.tsx` uses
-   `next/font/google`; both fetch during a build, and one release has already died that way.
-3. **Decide the pre-deploy dump (ADR-100 proposal).** The deploy script runs `migrate --force`
-   with no dump first; the newest verified artifact can be six days old. Do this before the next
-   migration-bearing feature.
-4. **Decide, separately:** a leader-visible "published but not indexed" surface (schema), an OCR
-   `purpose` value (enum migration), and whether an instant-reply failure should write its marker
-   immediately instead of waiting for the sweep.
-5. **Re-capture the baseline** with `chat:report-turns --days=7 --bucket=day` after a week on
-   this code, then decide the gatekeeper class on that number.
-
-### Do not
-
-- Do not claim a deploy by release id alone, and do not call this session's releases
-  content-hash proved.
-- Do not raise the OCR page cap without a cost decision; the cap is ADR-090's.
-- Do not add a model label anywhere without a `token_models` rate and the label in the guard test.
-- Do not delete a superseded version's chunks at publish time again — the job owns that, after
-  the write.
-- Do not treat ADR-065 #8 (no staging) as a gap to close silently; reversing it is a new ADR.
-- Do not retry the 44 historical `failed_jobs` rows.
-
-### Start here next session
-
-1. Read `AGENTS.md`, `docs/progress.md` (state), then this section; `docs/progress-log.md` only
-   when you need the reasoning trail, and `docs/adr.md`'s index when you need a decision.
-2. Inspect git state and the real remote head before any pull or checkout; never reset or stash
-   someone else's work, and never overwrite the ignored env files.
-3. Local gates: `vendor/bin/phpunit -c phpunit.xml` in `backend/` (1219 tests today), then
-   `npx next typegen && npx tsc --noEmit && npm run lint && npm run build` in `frontend/`.
-   PHPUnit's default config is SQLite in-memory, so the Postgres-specific suites only run in CI.
-4. A normal build touches two files: `docs/progress.md` (state blocks) and one new entry in
-   `docs/progress-log.md`. Do not append a new section to this file unless the session pauses
-   mid-work.
+- Branch `fix/backup-snapshot-target`, base `9761b1a6` (released #108); no publication
+  or production change. Prior #108 docs edits are preserved on this branch.
+- Owner approved narrow LOCAL S1 under ADR-099, with no patchwork. Snapshot and pg_dump
+  now use one catalog-owned explicit PostgreSQL source, resolved URL/endpoint/TLS settings,
+  and repeatable-read/read-only snapshot. Early close and fail-closed lifecycle guards
+  have regression coverage. ADR-100/retention/locking/Forge policies remain draft.
+- Corrected gates: full SQLite 1242/4936, real PostgreSQL 5/17, backup group 56/170,
+  scoped Pint/diff; seven mutations fail as intended and revert green. Full source
+  fingerprint `e952855530a5846b83898f7bab55a28422d3e8f89f061e8537b637ff08caa854`;  later docs updates only. New dedicated CI job exists locally,
+  not run or made required; existing four required names remain unchanged.
+- Round 1's introduced test cleanup/alternate-env blocker was reproduced and fixed by
+  separate context `deleg_cb3b45e8`; parent verified receipts and final full/PG gates.
+  Cleanup now requires owned resources; pure lifecycle tests have their own synthetic
+  guard root and also pass with a nonempty outer dotenv. No production code change from
+  this review fix. Guard still runs; it is not stubbed or disabled.
+- Independent round 2 `deleg_d59c7ad5` passed with no security/logic blockers or
+  suggestions. Parent verified reviewed-diff SHA256
+  `f419468943c48dff5bffcc21036a1de33c17d9ced88d22d7e4fd9543ccce1248`
+  and matching functional gate bytes. No further review loop required.
+- Next: ask owner for publication/PR/CI approval. Local approval does not include push,
+  PR, merge, production operations or making the new CI check required. One in-flight
+  release: close S1's approved release before S2/Forge hook work. See `review-round-2.json`,
+  `corrected-gates-index.json`, `corrected-mutation-summary.json` in the evidence directory.
+- Evidence/proposal/harness outside Git:
+  `C:/Users/User/.config/nakhoda/audits/2026-11-03-pre-migration/`.
+  The local PostgreSQL test database is `nakhoda_backup_test` inside the existing container;
+  no production env/storage copied. The owned empty database was dropped and its absence
+  verified; `run-s1.py` recreates it when the PostgreSQL suite is rerun.
+- Not proved: real dump/restore/upload, live TLS or production behavior. No production
+  artifact failure has been established; the earlier successful restore remains evidence.
+- Content separate owner work; staging remains ADR-065's accepted deferral. No retries of
+  historical failed jobs, paid calls, production SSH or implicit release permission.

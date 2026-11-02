@@ -11,6 +11,13 @@ namespace App\Contracts;
 interface BackupCatalog
 {
     /**
+     * Laravel-resolved settings of the same source connection that owns the snapshot.
+     *
+     * @return array<string, mixed>
+     */
+    public function configuration(): array;
+
+    /**
      * Open a consistent read snapshot and return the identifier to hand to
      * `pg_dump --snapshot`, or null when the connection cannot export one.
      */
