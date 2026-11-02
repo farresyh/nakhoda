@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Release 2026-11-03 — S1 backup source/snapshot correction #109 verified
+
+- **Outcome/decision:** owner explicitly approved production release after local work and PR/CI. PR #109 squash-merged at `00025433`, restoring ADR-099; no new schema, dependency, frontend or ADR-100 policy. No manual backup/restore or paid model request. At session close, owner selected a real production-source backup plus isolated restore drill for the **next session**; current scope is records only, never restoring over the active app database.
+- **Evidence:** Forge `81900099` finished at merge SHA; non-root SSH current path and all three changed runtime hashes match git blobs, with repeatable-read marker absent before/present after. Four workers use current; scheduler/shared storage unchanged. Vercel `dpl_H72MjPtC29UBAKYpC8mRydWqdPmW` READY/production at same SHA for both aliases; both served HTML ids match.
+- **Gates:** five PR-head jobs passed and five merge-SHA jobs passed (run `41507273293`); post-release API/agent/console 200, chat anonymous307 and indicator-only/no-protocol409. Earlier local 1242/4936 SQLite, 5/17 PostgreSQL, 56/170 focused, seven mutations, Pint and independent round-two closure remain dated build evidence, not fresh local reruns.
+- **Release stage:** deployed and activation/safe-smoke verified. Fresh rollback identities and existing backup metadata were checked before merge. Detail: [verified release comment](https://github.com/farresyh/nakhoda/pull/109#issuecomment-6586166007); local `2026-11-03-s1-release/00-release-evidence-index.json`. This follow-up changes documentation only; it is a local checkpoint, not a second production merge.
+- **Not proved:** no new production dump/restore/R2 or live TLS round trip/authenticated chat. Existing Nov1 dump 6,610,550 bytes has matching HEAD/manifest but no SHA-256 metadata; listing is not restore. New backup check not required yet; branch protection unchanged. ADR-100 hook/retention/lock decisions remain pending.
+
 ## Checkpoint 2026-11-03 — S1 publication scope approved (pre-PR/CI)
 
 - **Decision:** after local checkpoint `9efdb83`, owner approved pushing `fix/backup-snapshot-target` and creating its PR for CI. Merge, production operations and required-check settings remain separately gated; ADR-100 policies are still unaccepted.

@@ -21,7 +21,7 @@ ADR it references has the reasoning.
 
 ---
 
-## Current truth (2026-10-26) — read this first, verify it before trusting it
+## Current truth (2026-11-03) — read this first, verify it before trusting it
 
 - **Both apps auto-deploy from `main`.** `backend/` is released by Forge (server `1241937`,
   site `3341878`, `nakhoda-yukay4tv.on-forge.com`); `frontend/` by Vercel (team JW Brothers,
@@ -45,6 +45,10 @@ ADR it references has the reasoning.
   dependency, not all build-time network dependencies. The token
   `C:\Users\User\.config\nakhoda\.env` was observed to have **no deploy scope**; do
   not assume an API-triggered retry is available after another kind of build failure.
+- **Latest release #109:** `00025433`, Forge `81900099`, Vercel production
+  `dpl_H72MjPtC29UBAKYpC8mRydWqdPmW` on both aliases. Three changed backend runtime
+  hashes and the served frontend deployment ids match; five main CI jobs passed.
+  This changes backup source/snapshot correctness, not the deploy script or schema.
 - **Config-cache gotcha:** after changing any env value run
   `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` (the Forge Commands box
   starts at the repo root). Tell: `Access-Control-Allow-Origin` echoing an old domain, or
@@ -102,21 +106,17 @@ remote, so nothing else in this runbook works without it.
      `npm run lint`, `npm run build`.
    - Trigger: `pull_request` targeting `main` (and optionally `push` to
      `main` as a post-merge sanity check).
-4. **Branch protection — attempted, blocked, deferred.** Both classic branch
-   protection and the newer Rulesets API 403'd with "Upgrade to GitHub Pro or
-   make this repository public to enable this feature" — a private repo on
-   GitHub's free tier can't technically enforce either. Founder chose to
-   stay on the free tier rather than upgrade or go public (2026-08-18,
-   `docs/progress.md`): CI still runs and reports on every PR, but nothing
-   GitHub-side blocks a direct push to `main` right now — enforcement is
-   discipline only (AGENTS.md's rule + this runbook), not a platform gate.
-   Revisit only if an actual bad push slips through, or Pro's $4/mo becomes
-   trivial to justify once there's real client revenue.
-5. From this point on: branch per task (`feat/...`/`fix/...`), PR into
-   `main`, wait for CI, merge. No more direct commits to `main` (AGENTS.md
-   non-negotiable rules, added same session as ADR-064) — **not
-   technically enforced** per #4 above, so this depends on every session
-   (agent and founder both) actually following it.
+4. **Branch protection — configured, read back 2026-11-03.** Required contexts are
+   `Backend (Laravel)`, `Frontend (Next.js)`, `Recording concurrency (PostgreSQL + Redis)`
+   and `Chat completion replay (PostgreSQL)`. Force-push/deletion are off; no required
+   reviews; administrators retain an intentional bypass. The old free-tier 403 during
+   2026-08-18 provisioning is history, not today's state. Do not infer current policy
+   from that old error. The new `Backup snapshot consistency (PostgreSQL)` job passes
+   but is **not required yet**; changing that setting needs owner approval.
+5. Use a task branch and PR; verify every applicable job on the exact head, obtain owner
+   merge approval and remember a merge auto-deploys both apps. Never direct-push main.
+   Protection blocks unapproved non-admin paths; the owner/admin bypass means this is
+   not an absolutely locked branch. Read the branch API before reporting its state.
 
 ---
 
