@@ -37,12 +37,14 @@ ADR it references has the reasoning.
   (`git cat-file blob <sha>:<path> | sha256sum` versus `sha256sum` on the server). A Forge
   release id or a commit label is a trigger record, not proof of the bytes. The frontend is
   proved by the `data-dpl-id` in the served HTML.
-- **Known deploy failure mode (seen 2026-10-26):** the release runs `npm ci && npm run build`
-  inside `backend/`, and `laravel-vite-plugin` fetches a remote font during the build. A
-  network blip fails the release with `TypeError: fetch failed` / `ConnectTimeoutError` and the
-  previous release keeps serving. The Forge token in `C:\Users\User\.config\nakhoda\.env`
-  has **no deploy scope** (`POST …/deployments` → 403 "Invalid scope(s) provided"), so the
-  recovery is the next merge, which rebuilds the same tree.
+- **Font-download failure resolved (PR #108, 2026-10-28 UTC+08):** the failed release
+  seen on 2026-10-26 downloaded a font during the Vite build. The backend no longer
+  configures that remote font; the frontend loads vendored Outfit through
+  `next/font/local`. Forge release `81359233` finished at `9761b1a6`; the previous
+  session also observed the local font served by the frontend. This removes the font
+  dependency, not all build-time network dependencies. The token
+  `C:\Users\User\.config\nakhoda\.env` was observed to have **no deploy scope**; do
+  not assume an API-triggered retry is available after another kind of build failure.
 - **Config-cache gotcha:** after changing any env value run
   `cd $FORGE_RELEASE_DIRECTORY/backend && php artisan optimize:clear` (the Forge Commands box
   starts at the repo root). Tell: `Access-Control-Allow-Origin` echoing an old domain, or

@@ -9,6 +9,7 @@
             <!-- ADR-092/093 chat completion replay lives in its own opt-in suite
                  (phpunit.chat.xml) against a different dedicated database. -->
             <exclude>tests/Integration/Chat</exclude>
+            <exclude>tests/Integration/Backup</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

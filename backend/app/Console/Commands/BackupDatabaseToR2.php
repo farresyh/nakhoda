@@ -45,7 +45,7 @@ class BackupDatabaseToR2 extends Command
         $keepLocal = false;
 
         try {
-            $connection = config('database.connections.pgsql');
+            $connection = $catalog->configuration();
             $namespace = $this->option('manual') ? BackupPath::MANUAL : BackupPath::SCHEDULED;
             $staging = storage_path('app/backups/staging');
 
@@ -66,6 +66,11 @@ class BackupDatabaseToR2 extends Command
 
             $stage = 'dump';
             $snapshot = $catalog->open();
+
+            if ($snapshot === null || $snapshot === '') {
+                throw new RuntimeException('backup source did not export a snapshot');
+            }
+
             $dump = Process::env($this->dumpEnv($connection))
                 ->timeout(600)
                 ->run($this->dumpCommand($connection, $localPath, $snapshot));
@@ -80,6 +85,7 @@ class BackupDatabaseToR2 extends Command
             // manifest describes the rows this artifact actually contains.
             $stage = 'describe';
             $manifest = $catalog->describe();
+            $catalog->close();
 
             $stage = 'verify';
             $this->proveArchive($connection, $localPath, $manifest);
@@ -140,9 +146,16 @@ class BackupDatabaseToR2 extends Command
      */
     private function dumpEnv(array $connection): array
     {
-        $password = $connection['password'] ?? null;
+        $environment = [];
 
-        return $password === null || $password === '' ? [] : ['PGPASSWORD' => (string) $password];
+        foreach (['password' => 'PGPASSWORD', 'sslmode' => 'PGSSLMODE',
+            'sslcert' => 'PGSSLCERT', 'sslkey' => 'PGSSLKEY', 'sslrootcert' => 'PGSSLROOTCERT'] as $key => $variable) {
+            if (isset($connection[$key])) {
+                $environment[$variable] = (string) $connection[$key];
+            }
+        }
+
+        return $environment;
     }
 
     /**

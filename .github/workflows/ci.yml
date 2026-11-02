@@ -213,6 +213,79 @@ jobs:
           cd "$clean"
           php vendor/phpunit/phpunit/phpunit -c phpunit.chat.xml --do-not-cache-result --fail-on-risky
 
+  backup-integration:
+    name: Backup snapshot consistency (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: nakhoda_backup_test
+          POSTGRES_USER: backup_test
+          POSTGRES_PASSWORD: backup-test-only
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U backup_test -d nakhoda_backup_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, mbstring, intl, dom, xml, xmlwriter
+          coverage: none
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress
+      - name: Run isolated backup snapshot tests
+        timeout-minutes: 3
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          APP_DEBUG: "false"
+          DB_CONNECTION: pgsql
+          DB_DATABASE: nakhoda_backup_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_USERNAME: backup_test
+          DB_PASSWORD: backup-test-only
+          DB_SSLMODE: disable
+          DB_URL: ""
+          DATABASE_URL: ""
+          NAKHODA_BACKUP_INTEGRATION: "1"
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          MAIL_MAILER: array
+          QUEUE_CONNECTION: sync
+          LOG_CHANNEL: "null"
+          OPENAI_API_KEY: ""
+          OPENAI_ROLEPLAY_API_KEY: ""
+          OPENAI_TRANSCRIBE_API_KEY: ""
+          DEEPSEEK_API_KEY: ""
+          ELEVENLABS_API_KEY: ""
+          R2_ACCESS_KEY_ID: ""
+          R2_SECRET_ACCESS_KEY: ""
+          AWS_ACCESS_KEY_ID: ""
+          AWS_SECRET_ACCESS_KEY: ""
+          AWS_EC2_METADATA_DISABLED: "true"
+          NIGHTWATCH_ENABLED: "false"
+          PULSE_ENABLED: "false"
+          TELESCOPE_ENABLED: "false"
+        run: |
+          clean="$RUNNER_TEMP/nakhoda-backup-audit-backend"
+          mkdir -p "$clean"
+          tar --exclude='.env*' --exclude='bootstrap/cache/*' -cf - \
+            app bootstrap config database routes vendor tests artisan composer.json composer.lock phpunit.backup.xml \
+            | tar -xf - -C "$clean"
+          mkdir -p "$clean/storage/framework/cache" "$clean/storage/framework/sessions" \
+            "$clean/storage/framework/views" "$clean/storage/logs" "$clean/bootstrap/cache"
+          touch "$clean/.env"
+          cd "$clean"
+          php vendor/phpunit/phpunit/phpunit -c phpunit.backup.xml --do-not-cache-result --fail-on-risky
+
   frontend:
     name: Frontend (Next.js)
     runs-on: ubuntu-latest
