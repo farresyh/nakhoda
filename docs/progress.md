@@ -201,11 +201,13 @@ ownership and change rules live in [development-workflow.md](development-workflo
 ## Next order
 
 1. **Release ADR-100 slice 1** (`feat/pre-migration-checkpoint`): code, ADR and the
-   documentation checkpoint travel as one PR; the Forge deploy script gains
-   `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately before `migrate --force`
-   as a separate approved write, and the activation readback names the checkpoint. The
-   remaining ADR-100 pieces (abandoned-attempt sweep, second-host coordination, tamper
-   resistance) stay proposals until their own decision.
+   documentation checkpoint travel as one PR. **Order matters:** merge first, then add
+   `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately above `migrate --force` in
+   the Forge script — the gate line must not precede the release that defines the command, or
+   the merge's own deploy calls a missing command and fails. The gate then applies from the
+   next deployment, and that release's log names its checkpoint. The remaining ADR-100 pieces
+   (abandoned-attempt sweep, second-host coordination, tamper resistance) stay proposals until
+   their own decision.
 2. **Backup CI is now a required context** (set 2026-11-03): main requires five checks, and
    `Backup snapshot consistency (PostgreSQL)` is registered on every PR.
 3. The documentation checkpoint is carried by the slice-1 PR rather than its own merge —

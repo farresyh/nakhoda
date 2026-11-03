@@ -40,11 +40,15 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
 ### Next session — in this order
 
 1. Read the diff, then push and open one PR. CI must show **five** checks on the exact head.
-2. Forge deploy script: add `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately
-   above `artisan migrate --force` (line 11 of 15), then read the script back. This is a
-   separate approval; the Forge token can read deployments but cannot deploy.
-3. Merge is a production deploy action: prove activation by content hash of the changed
-   files, and confirm the release log carries `Checkpoint backups/pre-migration/...`.
+2. **Merge is a production deploy action, and it comes first.** The gate line must not be in
+   the Forge script before the release that defines the command is live: the merge's own
+   deploy would call a missing command and fail before activation.
+3. Only after that deploy is active, add `$FORGE_PHP artisan backup:pre-migration || exit 1`
+   immediately above `artisan migrate --force` (line 11 of 15) and read the script back. This
+   is a separate approval; the Forge token can read deployments but cannot deploy. The gate
+   then applies from the next deployment, whose release log must carry
+   `Checkpoint backups/pre-migration/...`; prove activation by content hash of the changed
+   files.
 4. Then measure `chat:report-turns --days=7` on the current code and choose the gatekeeper
    class on that number, not the pre-fix 46 %.
 
