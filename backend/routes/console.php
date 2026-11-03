@@ -4,6 +4,7 @@ use App\Console\Commands\AssertBackupFresh;
 use App\Console\Commands\AssertQueueClean;
 use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
+use App\Console\Commands\PruneCheckpoints;
 use App\Console\Commands\ReconcileRecordingProcessing;
 use App\Console\Commands\SweepStuckMessages;
 use Illuminate\Foundation\Inspiring;
@@ -53,6 +54,15 @@ Schedule::command(AssertBackupFresh::class)
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure(fn () => Log::error('backup.stale', ['stage' => 'scheduler']));
+
+// ADR-100 — checkpoint retention belongs to its own command, outside the release path. A
+// deploy never prunes, so a retention defect cannot fail a release and a release cannot
+// delete a recovery copy it did not create.
+Schedule::command(PruneCheckpoints::class)
+    ->dailyAt('07:30')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure(fn () => Log::error('backup.prune_failed', ['stage' => 'scheduler']));
 
 // A failed queue job is the one failure the application records but nobody reads:
 // `failed_jobs` is worker-owned, there is no dashboard alert, and with `--tries=1` a

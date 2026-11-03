@@ -1,57 +1,57 @@
 # Nakhoda — session handoff
 
-Updated: **2026-11-03 (UTC+08), session close after the production restore drill**.
+Updated: **2026-11-03 (UTC+08), mid-session after ADR-100 slice 1 was built**.
 Current state: [progress.md](progress.md). The replaced cursor is archived verbatim in
 [November archive](archive/session-handoffs-2026-11.md).
 
-## Current cursor — drill done; next session builds the pre-migration checkpoint
+## Current cursor — gate built on a branch; next is review, PR, deploy-script write, activation
 
 ### Already complete — do not repeat
 
-- Production drill executed 2026-11-03 15:35 UTC+08 from release `81900099` with
-  instrument fingerprint `a2da7184e45c664d9a76a7cbfa809702f07e196e441d8cc122e73d242799d59d`:
-  artifact `backups/manual/nakhoda-20261103-073539.dump` (6,648,926 bytes, sha256
-  `7f5134e9…`), same-snapshot manifest (46 tables, 319 indexes, `vector 0.8.6`), restored
-  into scratch `nakhoda_drill_20261103153220_782f198fbaa54ba2` (oid 27830), verified
-  against that manifest, then dropped. Readback: `nakhoda_drill_*` count 0, staging empty,
-  instrument and receipt directories removed, `defaultdb` oid 16472 unchanged
-  (46 tables, 576 chunks, 107 users).
-- Evidence: `C:/Users/User/.config/nakhoda/audits/2026-11-03-restore-drill/`
-  (`drill-result-summary.json`, `drill-receipt.jsonl`, `EXECUTION-PLAN.md`,
-  `parent-verification/`). Harness: 37 lifecycle tests on Windows and Linux WSL, two
-  provider-boot/fatal privacy scenarios, 13 lints, six release-hash pins, negative-checkout
-  regression. DBRE, lifecycle and AppSec reviews each closed their findings first.
-- Documentation recorded locally as commit `26df7a1` on `docs/record-backup-s1-release`
-  (progress.md state blocks rewritten, one progress-log entry, dated ADR-099 Status
-  outcome). **Not pushed, no PR, no second deploy.**
-- Limits that still stand: same-cluster restore only (roles/tablespaces/`pg_hba`),
-  `sslmode=prefer` rather than `verify-full`, provider recovery history not erased, no
-  concurrent-load restore, no tamper-resistance claim.
+- Production drill (2026-11-03 15:35 UTC+08) executed and read back; artifact
+  `backups/manual/nakhoda-20261103-073539.dump` (6,648,926 bytes) restored into a scratch
+  database and matched its own manifest, then dropped. Evidence index:
+  `C:/Users/User/.config/nakhoda/audits/2026-11-03-restore-drill/`.
+- **Branch protection now requires five contexts**, including
+  `Backup snapshot consistency (PostgreSQL)` (set 2026-11-03, read back; before/payload/after
+  receipts in `C:/Users/User/.config/nakhoda/audits/2026-11-03-branch-protection/`). Every
+  other setting was left as it was. Do not re-run this.
+- **ADR-100 slice 1 is built** on `feat/pre-migration-checkpoint` (branched from the local
+  docs checkpoint, so `38fedb0` / `26df7a1` / `a6a5ac9` travel with it): `BackupArtifactCreator`
+  owns artifact creation and returns a receipt; `backup:pre-migration` locks, skips when no
+  migration is pending, writes one verified checkpoint into `backups/pre-migration/` inside a
+  180 s budget and exits non-zero; `backup:prune-checkpoints` owns retention outside the
+  release path; per-attempt staging replaces `basename($key)`. ADR-100 is written as accepted.
+- Gates on that tree: backend full suite **1260/1260, 4997 assertions, exit 0**; Feature
+  1057/1057; focused backup suites 13/13; scoped Pint clean; six deliberate mutations each
+  turned their named test red and the reverted tree is green
+  (`C:/Users/User/.config/nakhoda/audits/2026-11-03-premigration-gate/mutation-summary.json`).
+- **Nothing is pushed, no PR, no merge, and the Forge deploy script is unchanged.**
 
-### Owner decision taken this session — lock it before coding
+### Owner decisions locked this session — do not re-litigate without new evidence
 
-The pre-migration checkpoint is **fail-closed**: if the verified manual checkpoint fails,
-the deploy stops instead of continuing to `migrate --force`. Chosen deliberately over
-"warn and continue"; the accepted cost is that an R2 outage blocks releases, which is
-preferable to a migration with no restore point.
+- The gate is **fail-closed**: a failed checkpoint stops the deploy before `migrate --force`.
+  Accepted cost: an R2 or database outage blocks releases.
+- The gate is a **dedicated entry point**, not `backup:database --manual`. Rejected because
+  that call writes to a namespace retention never prunes (one full dump per deploy), prunes
+  scheduled artifacts as a release side effect, shares a staging basename across namespaces,
+  and is invisible to the scheduler's `withoutOverlapping`.
 
 ### Next session — in this order
 
-1. Make `Backup snapshot consistency (PostgreSQL)` a required context. Read the current
-   branch-protection settings first and change only that; it passes but is not enforced.
-2. One PR, ADR-100 slice 1: the deploy runs `backup:database --manual` and halts before
-   `migrate --force` when the artifact fails verification. Use the product command — never
-   the drill harness, which stays a test instrument outside the repo. Fold `26df7a1`'s
-   documentation into this PR so one release carries one evidence set. Prove the gate by
-   mutation: remove it and watch the named test fail.
-3. Then measure, before deciding new behaviour: `chat:report-turns --days=7` on the current
-   code, and choose the gatekeeper class on that number rather than the pre-fix 46 %.
-4. After the number: decide the leader-visible "published but not indexed" surface.
+1. Read the diff, then push and open one PR. CI must show **five** checks on the exact head.
+2. Forge deploy script: add `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately
+   above `artisan migrate --force` (line 11 of 15), then read the script back. This is a
+   separate approval; the Forge token can read deployments but cannot deploy.
+3. Merge is a production deploy action: prove activation by content hash of the changed
+   files, and confirm the release log carries `Checkpoint backups/pre-migration/...`.
+4. Then measure `chat:report-turns --days=7` on the current code and choose the gatekeeper
+   class on that number, not the pre-fix 46 %.
 
 ### Explicit non-goals for the next session
 
-- The rest of ADR-100 (artifact service, orchestration, retention, process lock), content
-  debt, staging (ADR-065), R2 Object Lock, fresh-cluster restore, and the OCR-purpose enum
-  migration are unchanged and out of scope.
+- The rest of ADR-100 (abandoned-attempt sweep, second-host coordination, artifact
+  orchestration), content debt, staging (ADR-065), R2 Object Lock, fresh-cluster restore and
+  the OCR-purpose enum migration are unchanged and out of scope.
 - No deploy, migration, settings change or R2 deletion without separate approval in that
-  session.
+  session. A checkpoint is a recovery point at snapshot time, not a zero-loss guarantee.

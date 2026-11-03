@@ -69,8 +69,9 @@ ownership and change rules live in [development-workflow.md](development-workflo
   reran full/focused/Postgres gates. Independent review **round 2 passed**, no security/logic blockers or suggestions.
   Parent verified the exact reviewed diff still matches executed functional gates.
 - The dedicated PostgreSQL backup CI job passed both the PR head and merge SHA,
-  alongside the four existing jobs. Branch protection still requires the original four
-  contexts only; making the backup job required needs owner approval. No settings changed.
+  alongside the four existing jobs. Branch protection now requires **five** contexts,
+  including `Backup snapshot consistency (PostgreSQL)` (set 2026-11-03, read back after the
+  change); force-push, deletion and review settings were untouched.
 - Drill S1 (2026-11-03, 15:35 UTC+08) ran the released path for real: one manual dump,
   restored into scratch database `nakhoda_drill_20261103153220_782f198fbaa54ba2`
   (oid 27830) and verified against its own manifest, then dropped. Result: attempt,
@@ -151,18 +152,21 @@ ownership and change rules live in [development-workflow.md](development-workflo
    over 7 days on the post-#105 code before deciding on an extra model call per turn.
 4. **Item 42 duplicate (content).** "FWD Life First — Faedah Kemalangan…" produces two
    identical `question_variations` chunks.
-5. **A verified dump before `migrate --force` (needs a decision, proposed as ADR-100).** The
-   Forge deploy script creates the release, builds, runs `migrate --force` and activates —
-   with no dump first (deploy script re-read 2026-11-03). The weekly R2 schedule does
-   not guarantee a same-deploy off-provider checkpoint; the existing 2026-11-01 dump's
-   size/recency was freshly read above, not a new checksum/restore check. DO-managed daily
-   backups are a separate provider recovery path,
-   not proof of a checkpoint tied to this migration. ADR-100 is proposed, not accepted.
-   **Prerequisite closed:** the same-snapshot/resolved-target correction shipped in
-   #109 and its deployed bytes are verified. Do not rebuild or re-release S1. Four independent
-   design reviews also identified shared staging/concurrency,
-   failure logging and artifact-pair concerns for the later pipeline work; none is
-   claimed fixed by S1. No new retention or deployment policy is accepted here.
+5. **A verified dump before `migrate --force` — ADR-100 accepted, slice 1 built, not
+   released.** The Forge deploy script creates the release, builds, runs `migrate --force`
+   and activates — with no dump first (deploy script re-read 2026-11-03), and the previous
+   release keeps serving while the data has already moved. The owner chose fail-closed on
+   2026-11-03. On `feat/pre-migration-checkpoint`: `backup:pre-migration` takes a
+   process-lifetime lock, writes one verified checkpoint into `backups/pre-migration/` only
+   when a migration is pending, and exits non-zero so the deploy stops before the schema
+   moves; `BackupArtifactCreator` is the one producer of a verified artifact, so the gate
+   does not inherit the weekly command's namespace or retention policy;
+   `backup:prune-checkpoints` owns checkpoint retention outside the release path. The
+   deploy script itself is unchanged: its two added lines are a separate Forge-side write
+   awaiting approval. **Prerequisite closed:** the same-snapshot/resolved-target correction
+   shipped in #109 and its deployed bytes are verified — do not rebuild or re-release S1.
+   Still open from ADR-100: the abandoned-attempt sweep, a second backup host's
+   coordination, and every artifact-pipeline question the four design reviews raised.
 
 6. **A "published but not indexed" surface for the leader (needs a decision).** Today the
    only trace of a failed chunk job is the daily `queue:assert-clean` count and the
@@ -196,14 +200,16 @@ ownership and change rules live in [development-workflow.md](development-workflo
 
 ## Next order
 
-1. **Decide ADR-100's remaining pieces before S2**, using the drill as the baseline: the
-   artifact pipeline, the Forge pre-migration hook, retention and process locking are still
-   proposals. The drill proved the restore path; it did not install a safety net before
-   `migrate --force`.
-2. **Make the backup CI job a required context** if the owner wants it enforced; it passes
-   but branch protection still lists only the original four. No setting has been changed.
-3. **Publish this docs checkpoint** (`docs/record-backup-s1-release`) only with separate
-   approval — merge is a production deploy action.
+1. **Release ADR-100 slice 1** (`feat/pre-migration-checkpoint`): code, ADR and the
+   documentation checkpoint travel as one PR; the Forge deploy script gains
+   `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately before `migrate --force`
+   as a separate approved write, and the activation readback names the checkpoint. The
+   remaining ADR-100 pieces (abandoned-attempt sweep, second-host coordination, tamper
+   resistance) stay proposals until their own decision.
+2. **Backup CI is now a required context** (set 2026-11-03): main requires five checks, and
+   `Backup snapshot consistency (PostgreSQL)` is registered on every PR.
+3. The documentation checkpoint is carried by the slice-1 PR rather than its own merge —
+   merge remains a production deploy action and needs explicit approval.
 4. Re-capture the chat baseline with `chat:report-turns --days=7` on the current code, then
    decide the gatekeeper class on that number rather than on the pre-fix figure.
 5. Content debt and the recorded decisions (staging per ADR-065, R2 tamper resistance,

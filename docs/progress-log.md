@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## ADR-100 slice 1 — the deployment gate is built (2026-11-03)
+
+- **What changed:** ADR-100 accepted (fail-closed, owner's choice). `BackupArtifactCreator` is now the one producer of a verified artifact and returns a receipt; `backup:pre-migration` takes a process-lifetime `flock`, skips the dump when no migration is pending, otherwise writes one verified checkpoint to `backups/pre-migration/` inside a 180 s budget, and exits non-zero so a deploy fails before `migrate --force`; per-attempt staging replaces the namespace-dropping `basename($key)` path; `backup:prune-checkpoints` (daily 07:30) owns checkpoint retention outside the release path. `config/backup.php` owns the staging root, lock path, deadline and retention count.
+- **Evidence:** branch `feat/pre-migration-checkpoint`; six deliberate mutations each turned their named test red and the reverted tree is green again (`mutation-summary.json` in the local audit index); focused backup suites 13/13; backend Feature suite 1057/1057; full suite 1260/1260 tests, 4997 assertions (exit=0).
+- **Gates:** scoped Pint clean on every touched file; `artisan list` registers both new commands; the branch-protection change was made and read back in the same session (five required contexts).
+- **Release stage:** not pushed, not merged, not deployed. The Forge deploy script still has no gate — adding `$FORGE_PHP artisan backup:pre-migration || exit 1` above `migrate --force` is a separate Forge-side write awaiting approval, and merge is a production deploy action.
+- **Not proved:** no production run of the gate, no real `pg_dump` against production, no deploy-script change and no activation. Detection's positive path is proven at gate level through the injected contract and against a synthetic repository table, not against the production migration history. A checkpoint is a recovery point at snapshot time, not a zero-loss guarantee.
+
 ## Drill 2026-11-03 — production-source backup restored into an isolated scratch database
 
 - **Outcome/decision:** owner approved the prepared execution plan; no product code or ADR-100 policy changed. The drill used the released `backup:database --manual` path from release `81900099` and one single-use scratch database; the active `defaultdb` was never a restore target.
@@ -3000,3 +3008,4 @@ Then built ADR-074 (design-locked 2026-08-21 earlier this same session, see `doc
 One dev-DB-only side effect noticed during this testing, not caused by the fix above: the original orphaned conversation used for the first round of live-verification (`conversation_id=17`, "FWD Medical Care+ ada 24-jam khidmat kecemasan.") ended up deleted from the local dev database at some point during the session's browser testing — exact click not pinned down, and not worth chasing further since it's disposable local dev seed data, not production/client data. Noted here only so a future session doesn't go looking for it and wonder where it went.
 
 **ADR-074 is now fully built and smoke-tested.** Nothing left open on it.
+
