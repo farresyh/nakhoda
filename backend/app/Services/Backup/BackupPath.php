@@ -18,6 +18,13 @@ final class BackupPath
     /** Operator checkpoints: never counted, never pruned by the scheduled run. */
     public const MANUAL = 'backups/manual';
 
+    /**
+     * ADR-100 — one verified checkpoint per release that moves the schema. Written by the
+     * deployment gate, pruned by `backup:prune-checkpoints` alone, and never counted
+     * against the weekly window.
+     */
+    public const PRE_MIGRATION = 'backups/pre-migration';
+
     /** The bare namespace the pre-ADR-099 command wrote to; no artifact may be born here. */
     public const LEGACY = 'backups';
 

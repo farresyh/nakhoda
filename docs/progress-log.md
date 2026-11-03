@@ -13,6 +13,30 @@ current state and is rewritten each session.
 
 ---
 
+## ADR-100 slice 1 — the deployment gate is built (2026-11-03)
+
+- **What changed:** ADR-100 accepted (fail-closed, owner's choice). `BackupArtifactCreator` is now the one producer of a verified artifact and returns a receipt; `backup:pre-migration` takes a process-lifetime `flock`, skips the dump when no migration is pending, otherwise writes one verified checkpoint to `backups/pre-migration/` inside a 180 s budget, and exits non-zero so a deploy fails before `migrate --force`; per-attempt staging replaces the namespace-dropping `basename($key)` path; `backup:prune-checkpoints` (daily 07:30) owns checkpoint retention outside the release path. `config/backup.php` owns the staging root, lock path, deadline and retention count.
+- **Evidence:** branch `feat/pre-migration-checkpoint`; six deliberate mutations each turned their named test red and the reverted tree is green again (`mutation-summary.json` in the local audit index); focused backup suites 13/13; backend Feature suite 1057/1057; full suite 1260/1260 tests, 4997 assertions (exit=0).
+- **Gates:** scoped Pint clean on every touched file; `artisan list` registers both new commands; the branch-protection change was made and read back in the same session (five required contexts).
+- **Release stage:** not pushed, not merged, not deployed. The Forge deploy script still has no gate — adding `$FORGE_PHP artisan backup:pre-migration || exit 1` above `migrate --force` is a separate Forge-side write awaiting approval, and merge is a production deploy action.
+- **Not proved:** no production run of the gate, no real `pg_dump` against production, no deploy-script change and no activation. Detection's positive path is proven at gate level through the injected contract and against a synthetic repository table, not against the production migration history. A checkpoint is a recovery point at snapshot time, not a zero-loss guarantee.
+
+## Drill 2026-11-03 — production-source backup restored into an isolated scratch database
+
+- **Outcome/decision:** owner approved the prepared execution plan; no product code or ADR-100 policy changed. The drill used the released `backup:database --manual` path from release `81900099` and one single-use scratch database; the active `defaultdb` was never a restore target.
+- **Evidence:** new artifact `backups/manual/nakhoda-20261103-073539.dump`, 6,648,926 bytes, sha256 `7f5134e9d8956e36a71388941a2a3c50bd80df1b598e676859c5b4d6a9451926`, with its same-snapshot manifest (46 public tables, 319 indexes, `vector 0.8.6`, 46 table counts). Downloaded bytes matched the manifest hash before the scratch database was created.
+- **Gates:** harness fingerprint `a2da7184e45c664d9a76a7cbfa809702f07e196e441d8cc122e73d242799d59d` (37 lifecycle tests on Windows and on Linux WSL, 2 provider-boot/fatal privacy scenarios, 13 lints, six release-hash pins, negative-checkout regression); reviewed by DBRE, lifecycle and AppSec passes. Production run exited 0 with attempt/artifact/restore/file-cleanup/database-cleanup all true and `unknown_creation` false.
+- **Release stage:** production drill executed and independently read back. Scratch database (oid 27830) dropped; `nakhoda_drill_*` count is 0; staging empty; instrument and receipt directories removed after the receipt was copied locally. No deploy, migration, restart, R2 prune or settings change.
+- **Not proved:** same-cluster restore only — roles, tablespaces and `pg_hba` remain a fresh-cluster exercise; configured TLS is `prefer`, not `verify-full`; the provider may retain the dropped scratch copy in its own recovery history; no concurrent-load restore, R2 tamper resistance or ADR-100 pre-migration gate is claimed. Evidence: `C:/Users/User/.config/nakhoda/audits/2026-11-03-restore-drill/` (`drill-result-summary.json`, `drill-receipt.jsonl`, `EXECUTION-PLAN.md`).
+
+## Release 2026-11-03 — S1 backup source/snapshot correction #109 verified
+
+- **Outcome/decision:** owner explicitly approved production release after local work and PR/CI. PR #109 squash-merged at `00025433`, restoring ADR-099; no new schema, dependency, frontend or ADR-100 policy. No manual backup/restore or paid model request. At session close, owner selected a real production-source backup plus isolated restore drill for the **next session**; current scope is records only, never restoring over the active app database.
+- **Evidence:** Forge `81900099` finished at merge SHA; non-root SSH current path and all three changed runtime hashes match git blobs, with repeatable-read marker absent before/present after. Four workers use current; scheduler/shared storage unchanged. Vercel `dpl_H72MjPtC29UBAKYpC8mRydWqdPmW` READY/production at same SHA for both aliases; both served HTML ids match.
+- **Gates:** five PR-head jobs passed and five merge-SHA jobs passed (run `41507273293`); post-release API/agent/console 200, chat anonymous307 and indicator-only/no-protocol409. Earlier local 1242/4936 SQLite, 5/17 PostgreSQL, 56/170 focused, seven mutations, Pint and independent round-two closure remain dated build evidence, not fresh local reruns.
+- **Release stage:** deployed and activation/safe-smoke verified. Fresh rollback identities and existing backup metadata were checked before merge. Detail: [verified release comment](https://github.com/farresyh/nakhoda/pull/109#issuecomment-6586166007); local `2026-11-03-s1-release/00-release-evidence-index.json`. This follow-up changes documentation only; it is a local checkpoint, not a second production merge.
+- **Not proved:** no new production dump/restore/R2 or live TLS round trip/authenticated chat. Existing Nov1 dump 6,610,550 bytes has matching HEAD/manifest but no SHA-256 metadata; listing is not restore. New backup check not required yet; branch protection unchanged. ADR-100 hook/retention/lock decisions remain pending.
+
 ## Checkpoint 2026-11-03 — S1 publication scope approved (pre-PR/CI)
 
 - **Decision:** after local checkpoint `9efdb83`, owner approved pushing `fix/backup-snapshot-target` and creating its PR for CI. Merge, production operations and required-check settings remain separately gated; ADR-100 policies are still unaccepted.
@@ -2984,3 +3008,4 @@ Then built ADR-074 (design-locked 2026-08-21 earlier this same session, see `doc
 One dev-DB-only side effect noticed during this testing, not caused by the fix above: the original orphaned conversation used for the first round of live-verification (`conversation_id=17`, "FWD Medical Care+ ada 24-jam khidmat kecemasan.") ended up deleted from the local dev database at some point during the session's browser testing — exact click not pinned down, and not worth chasing further since it's disposable local dev seed data, not production/client data. Noted here only so a future session doesn't go looking for it and wonder where it went.
 
 **ADR-074 is now fully built and smoke-tested.** Nothing left open on it.
+

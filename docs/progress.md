@@ -1,19 +1,24 @@
 # Nakhoda — current state
 
-Last updated: **2026-11-03** (resume; PR #108 release record reconciled). This file is **rewritten each session**, not
+Last updated: **2026-11-03** (PR #109 released; production backup/restore drill executed and verified). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
 
 ## Where we are
 
-- `origin/main` = `9761b1a6` (PR #108), freshly fetched on 2026-11-03. PR #108 is
-  merged; all four required check runs on that merge SHA are completed/success; the
-  newest Forge record is `81359233`, finished at the same SHA. No open PRs. These are
-  fresh control-plane reads, not a new authenticated smoke or deployed-file hash proof.
+- `origin/main` = `00025433` (PR #109), freshly read after the owner-approved release
+  on 2026-11-03 UTC+08. All **five** post-merge CI jobs completed/success. Forge release
+  `81900099` finished at that SHA; non-root SSH readback proves all three changed runtime
+  files match the merge blobs, with the repeatable-read marker absent before/present after.
+- Both frontend production aliases resolve to READY deployment
+  `dpl_H72MjPtC29UBAKYpC8mRydWqdPmW` at the same SHA; both served sign-in pages carry that
+  deployment id. `/up`, agent sign-in and console login return 200; chat remains 307
+  anonymous and 409 at the no-protocol gate with only the indicator cookie. No paid call
+  or authenticated feature smoke was made.
 - Every app deploys from `main` automatically (Forge for `backend/`, Vercel for
   `frontend/`). The previous session shipped five fixes, one release at a time, then
-  #108 removed build-time font downloads:
+  #108 removed build-time font downloads; #109 corrects backup source/snapshot ownership:
 
   | PR | merge SHA | deployment | what changed for a user |
   | --- | --- | --- | --- |
@@ -23,30 +28,26 @@ ownership and change rules live in [development-workflow.md](development-workflo
   | #105 | `ef961203` | Forge `81349376` | an empty answer is no longer saved as a finished one; four fail-open paths log their status |
   | #106 | `a51e5fc1` | Forge `81356042` | the stuck-message sweep exits non-zero and marks the scheduler when a row cannot be converged |
   | #108 | `9761b1a6` | Forge `81359233` | both builds stop depending on a remote font download; the frontend keeps Outfit locally |
+  | #109 | `00025433` | Forge `81900099` | dump and manifest use one resolved source and one repeatable-read snapshot; unsupported/missing state fails closed |
 
-  Identities are the Forge deployment record at the merge SHA (release id, commit hash,
-  `finished`) plus the post-deploy HTTP probes: `/up` 200, `/signin` 200, `/llm/chat` 307
-  anonymous and 409 with the indicator cookie. **Content-hash readback was not performed**
-  this session — no SSH window was opened, so no deployed file was compared against its
-  merge-SHA blob.
+  Rows #102–#108 retain their historical evidence. #109 has fresh deployment-file
+  hash readback (3/3), both alias/HTML identities and HTTP probes. Four queue workers
+  point into the new current release; the scheduler and shared storage remain present.
+  This proves activation/process layout, not completion of every queued job.
 - The font-download failure observed on 2026-10-26 was resolved by #108 (merged
   2026-10-28, UTC+08). Both local builds passed in that session; the served frontend
   preloaded the two vendored Outfit files and its latin font returned 200 / 32,292
   bytes. Those runtime observations are historical, not re-run on 2026-11-03. This
   removes the font dependency, not every network dependency in a deployment.
 
-## Slice S1 — locally verified; publication approved, release not approved
+## Slice S1 — released #109; production backup/restore drill executed and verified
 
-- Owner approved the narrow snapshot/resolved-target correction **locally only**, with
-  maintainability/reliability/scalability/hygiene and no caller-specific patchwork.
-  Classification: restore ADR-099's existing same-snapshot invariant; no new ADR needed.
+- Owner approved local S1, then push/PR and finally production release. This restores
+  ADR-099's existing same-source/same-snapshot invariant; no new ADR was needed.
   ADR-100, retention, process locking and the Forge hook remain unaccepted proposals.
-- Branch `fix/backup-snapshot-target` contains the prior #108 documentation follow-up
-  plus S1. Local verification checkpoint is `9efdb83`. The owner subsequently approved
-  **branch push + PR creation for CI only** (2026-11-03), not merge/production release.
-  This is the pre-publication/CI documentation checkpoint: the PR's exact current head
-  and live checks own publication/CI evidence. Do not read earlier local-only log entries
-  as a later publication blocker. No production command or paid request is authorized.
+- Code checkpoint `9efdb83`, published head `6ed6cc3`, squash merge `00025433` (PR #109).
+  Publication and post-merge CI evidence are recorded in the PR; the follow-up here is
+  documentation only and must not be mistaken for another unshipped S1 code change.
 - `BackupCatalog::configuration()` owns the same explicit, cached PostgreSQL source used
   for snapshot/counts; pg_dump uses its Laravel-resolved settings and TLS options rather
   than reading a second raw configuration. Snapshot is explicitly REPEATABLE READ READ
@@ -67,16 +68,31 @@ ownership and change rules live in [development-workflow.md](development-workflo
   checkout root without bypassing the guard. Parent verified child RED/GREEN receipts and
   reran full/focused/Postgres gates. Independent review **round 2 passed**, no security/logic blockers or suggestions.
   Parent verified the exact reviewed diff still matches executed functional gates.
-- A dedicated PostgreSQL CI job is added locally but has not run on GitHub and is not
-  automatically a required branch-protection context.
-- Limits: snapshot import is real PostgreSQL, not a real pg_dump/restore/R2 round trip;
-  TLS forwarding is synthetic-process coverage, not a TLS handshake. Production source,
-  artifacts and isolation were not inspected by S1. The owned empty local test database
-  was dropped and its absence verified; the private harness recreates it on rerun.
-  Receipt and full dirty-tree source
-  fingerprint: `C:/Users/User/.config/nakhoda/audits/2026-11-03-pre-migration/`.
+- The dedicated PostgreSQL backup CI job passed both the PR head and merge SHA,
+  alongside the four existing jobs. Branch protection now requires **five** contexts,
+  including `Backup snapshot consistency (PostgreSQL)` (set 2026-11-03, read back after the
+  change); force-push, deletion and review settings were untouched.
+- Drill S1 (2026-11-03, 15:35 UTC+08) ran the released path for real: one manual dump,
+  restored into scratch database `nakhoda_drill_20261103153220_782f198fbaa54ba2`
+  (oid 27830) and verified against its own manifest, then dropped. Result: attempt,
+  artifact, restore, file-cleanup and database-cleanup all true, `unknown_creation`
+  false, exit 0. Independent readback: `nakhoda_drill_*` count 0, scratch oid absent,
+  staging empty, instrument/receipt directories removed. `defaultdb` identity unchanged
+  (oid 16472, 46 tables, 576 servable chunks, 107 users).
+- Drill limits: same cluster, so roles, tablespaces and `pg_hba` stay a fresh-cluster
+  exercise; configured TLS is `prefer` (an encrypted session was observed, not
+  `verify-full`); the provider may retain the dropped scratch copy in its own
+  recovery history; no restore under concurrent load.
+- R2 listing read after the drill: the new manual pair `backups/manual/
+  nakhoda-20261103-073539.dump` (6,648,926 bytes) and its `.json` manifest is now the
+  newest artifact; its manifest hash matches the receipt and the bytes verified before
+  restore. The earlier 2026-11-01 scheduled dump is unchanged and nothing was pruned.
+- Evidence: [production release readback](https://github.com/farresyh/nakhoda/pull/109#issuecomment-6586166007),
+  [post-merge CI](https://github.com/farresyh/nakhoda/actions/runs/41507273293); local index
+  `C:/Users/User/.config/nakhoda/audits/2026-11-03-s1-release/00-release-evidence-index.json`.
+  Local build/review receipts remain under `2026-11-03-pre-migration/`.
 
-## What is true in production (measured 2026-10-26, read-only — **not re-measured 2026-10-27**)
+## Historical production aggregates (2026-10-26; not re-measured by the #109 release)
 
 - Knowledge index: **576 servable chunks / 57 versions**; `approved_content` max 600
   characters with 0 over target; 14 `question_variations` and 17 `customer_response_example`
@@ -104,6 +120,8 @@ ownership and change rules live in [development-workflow.md](development-workflo
   only convergence path, and a failure marker cannot fake an answer.
 - A backup is only a backup when its artifact is verified (listing + data-section read +
   table count + stored byte count), and retention cannot delete an unverified object.
+  **Proved on 2026-11-03:** a production-source artifact with a same-snapshot manifest
+  was restored into an isolated scratch database and matched that manifest exactly.
 - A failed job is visible daily, and both log tables age out on a configured cutoff.
 - The chat status vocabulary is a contract asserted by both apps.
 - **Every model label the app writes has a rate**, and the test iterates all four labels
@@ -134,17 +152,21 @@ ownership and change rules live in [development-workflow.md](development-workflo
    over 7 days on the post-#105 code before deciding on an extra model call per turn.
 4. **Item 42 duplicate (content).** "FWD Life First — Faedah Kemalangan…" produces two
    identical `question_variations` chunks.
-5. **A verified dump before `migrate --force` (needs a decision, proposed as ADR-100).** The
-   Forge deploy script creates the release, builds, runs `migrate --force` and activates —
-   with no dump first (deploy script re-read 2026-11-03). The weekly R2 schedule does
-   not guarantee a same-deploy off-provider checkpoint; actual artifact recency was not
-   re-measured today. DO-managed daily backups are a separate provider recovery path,
-   not proof of a checkpoint tied to this migration. ADR-100 is proposed, not accepted.
-   **Prerequisite found on resume:** the same-snapshot/resolved-target correction is
-   built and tested **locally** in S1 above, not deployed. Keep it first in the release
-   order. Four independent design reviews also identified shared staging/concurrency,
-   failure logging and artifact-pair concerns for the later pipeline work; none is
-   claimed fixed by S1. No new retention or deployment policy is accepted here.
+5. **A verified dump before `migrate --force` — ADR-100 accepted, slice 1 built, not
+   released.** The Forge deploy script creates the release, builds, runs `migrate --force`
+   and activates — with no dump first (deploy script re-read 2026-11-03), and the previous
+   release keeps serving while the data has already moved. The owner chose fail-closed on
+   2026-11-03. On `feat/pre-migration-checkpoint`: `backup:pre-migration` takes a
+   process-lifetime lock, writes one verified checkpoint into `backups/pre-migration/` only
+   when a migration is pending, and exits non-zero so the deploy stops before the schema
+   moves; `BackupArtifactCreator` is the one producer of a verified artifact, so the gate
+   does not inherit the weekly command's namespace or retention policy;
+   `backup:prune-checkpoints` owns checkpoint retention outside the release path. The
+   deploy script itself is unchanged: its two added lines are a separate Forge-side write
+   awaiting approval. **Prerequisite closed:** the same-snapshot/resolved-target correction
+   shipped in #109 and its deployed bytes are verified — do not rebuild or re-release S1.
+   Still open from ADR-100: the abandoned-attempt sweep, a second backup host's
+   coordination, and every artifact-pipeline question the four design reviews raised.
 
 6. **A "published but not indexed" surface for the leader (needs a decision).** Today the
    only trace of a failed chunk job is the daily `queue:assert-clean` count and the
@@ -162,32 +184,38 @@ ownership and change rules live in [development-workflow.md](development-workflo
 
 ## Not proved
 
-- The production backup manifest's same-snapshot guarantee has not been re-verified.
-  Local S1 has real PostgreSQL regression proof, not deployed artifact/restore proof.
-  The historical restore passed; no failed production artifact was found in this work.
+- The drill proves a same-snapshot dump restores on the *same* cluster. It does not prove
+  fresh-cluster recovery, a `verify-full` TLS policy, or that provider-side recovery
+  history no longer holds the dropped scratch copy.
 - No authenticated chat turn has been run since #105; the guard and the logging are proved by
   tests that run the real route with synthetic I/O, not by a real turn.
 - OCR has still never run against a host with Imagick. Every new OCR test injects a fake
   renderer, so the page cap, the per-page failure count and the unavailable-scanner branch are
   proved; the `ImagickPdfPageRenderer` itself is not.
 - The frontend release is identified by the served `data-dpl-id`, not by a source hash.
-- Backend deploy identity this session is the Forge record plus HTTP probes; no deployed file
-  was compared to its merge-SHA blob.
+- Backend hash readback covers all three changed runtime files, not every vendor/build
+  asset in the release. HTTP probes do not prove authenticated business behavior.
 - The ADR-095 baseline predates the reliability releases, so the 46 % answered figure is a
   floor. Re-capture with `chat:report-turns --days=7` after a week on this code.
 
 ## Next order
 
-1. Publication/PR/CI is approved for S1. Push the branch/open its PR once; on resume,
-   find the existing PR and read its exact head/checks rather than recreating it.
-   The next owner gate after green CI is **merge/release approval**, not more local work.
-   #108 docs are reconciled; do not rebuild the already released font fix.
-2. One in-flight release: publish/review/CI and separately approved merge of S1 before
-   starting the next structural backup slice. Existing four required contexts are unchanged;
-   the new backup PostgreSQL check should be made required only with owner approval.
-3. Decide the remaining ADR-100 pipeline/gate policies before implementation or Forge
-   changes. No retention, lock, pre-migration dump hook or automatic restore shipped here.
-4. Re-capture chat baseline before deciding gatekeeper. Content stays separate owner work.
+1. **Release ADR-100 slice 1** (`feat/pre-migration-checkpoint`): code, ADR and the
+   documentation checkpoint travel as one PR. **Order matters:** merge first, then add
+   `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately above `migrate --force` in
+   the Forge script — the gate line must not precede the release that defines the command, or
+   the merge's own deploy calls a missing command and fails. The gate then applies from the
+   next deployment, and that release's log names its checkpoint. The remaining ADR-100 pieces
+   (abandoned-attempt sweep, second-host coordination, tamper resistance) stay proposals until
+   their own decision.
+2. **Backup CI is now a required context** (set 2026-11-03): main requires five checks, and
+   `Backup snapshot consistency (PostgreSQL)` is registered on every PR.
+3. The documentation checkpoint is carried by the slice-1 PR rather than its own merge —
+   merge remains a production deploy action and needs explicit approval.
+4. Re-capture the chat baseline with `chat:report-turns --days=7` on the current code, then
+   decide the gatekeeper class on that number rather than on the pre-fix figure.
+5. Content debt and the recorded decisions (staging per ADR-065, R2 tamper resistance,
+   fresh-cluster restore) are unchanged and still need their own decisions.
 
 ## How to update this file
 

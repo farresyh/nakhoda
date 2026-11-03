@@ -111,6 +111,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-097 | Builder answers are born terminal; chat answers are not | released |
 | ADR-098 | A turn's fate is recorded by one owner, and no request may lose or fake it | released |
 | ADR-099 | An off-provider backup is only a backup when its artifact is verified, and the restore path… | released |
+| ADR-100 | A release that moves the schema needs a verified checkpoint before it runs, or it does not run | accepted |
 
 ---
 
@@ -3258,7 +3259,7 @@ Two independent reviewers also established that the earlier fear ("preparation i
 **Status:** Accepted and **released** (2026-10-26) — PR #87 merged at `c2f83c44`; Forge release `81192131` finished 08:04:39Z at that commit and all nine changed files are byte-identical to the merge-SHA blobs. First production run: `backups/scheduled/nakhoda-20261026-080710.dump`, 6,584,546 bytes, manifest 46 tables / `vector 0.8.6` / 319 indexes, exit 0 in 4.9 s. The same run showed the legacy-orphan report never firing (the predicate tested the name, not the namespace); PR #88 fixed it and merged at `b1b3123d` (Forge release `81198388`). The manifest-based drill then passed on this artifact (2026-10-26): restored into a `template0` database with `--exit-on-error`, exit 0, no ignored errors, 46/46 tables with zero count mismatches, 319/319 indexes, identical constraint counts and extension versions, `vector(1536)` with 0 null or wrong-dimension embeddings, 41 sequences all ahead of their data, and the downloaded bytes matching the manifest sha256. The Acceptance bullets that say "no
 production run" and "no restore of any production artifact" describe the pre-release
 state; both were satisfied on 2026-10-26 as recorded above, while the third bullet
-(no tamper resistance) still stands. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable. → 2026-10-26 (later the same day): the 10 objects still sitting in the bare `backups/` prefix were moved by `backup:relocate-legacy` (PR #90, `10d47ca`, Forge release `81210197`) — 7 weekly artifacts to `backups/scheduled/`, 3 operator checkpoints to `backups/manual/`, each source deleted only after the destination's byte count matched. The readback showed `legacy_bare=0`.
+(no tamper resistance) still stands. Supersedes nothing; it corrects the write path introduced with ADR-029's weekly R2 copy and makes the restore half of ADR-037 executable. → 2026-10-26 (later the same day): the 10 objects still sitting in the bare `backups/` prefix were moved by `backup:relocate-legacy` (PR #90, `10d47ca`, Forge release `81210197`) — 7 weekly artifacts to `backups/scheduled/`, 3 operator checkpoints to `backups/manual/`, each source deleted only after the destination's byte count matched. The readback showed `legacy_bare=0`. → 2026-11-03: ADR-099 same-source/repeatable-read correction released as PR #109 (`00025433`, Forge `81900099`); all three changed runtime files match merge blobs and five post-merge CI jobs passed. This proves code activation, not a new production backup/restore round trip. Owner deferred the new production-source backup and isolated scratch restore drill to the next session; the active app database must never be overwritten. Current evidence and limits: `docs/progress.md`. → 2026-11-03 (drill executed): the owner-approved production-source drill ran the released `backup:database --manual` path from release `81900099`. New artifact `backups/manual/nakhoda-20261103-073539.dump` (6,648,926 bytes, sha256 `7f5134e9`) restored into scratch database `nakhoda_drill_20261103153220_782f198fbaa54ba2` (oid 27830) and matched its own manifest (46 tables, 319 indexes, `vector 0.8.6`); the scratch database was then dropped and its absence read back, with `defaultdb` identity unchanged. Limits that still stand: same-cluster only (roles/tablespaces/`pg_hba`), TLS `prefer` rather than `verify-full`, provider recovery history not erased, and no concurrent-load restore. Tamper resistance (bullet 3) and a fresh-cluster restore remain open.
 
 ### Context
 
@@ -3313,3 +3314,66 @@ Measured while writing this ADR (read-only probes and two throwaway scratch data
 
 - The application connects as `doadmin`: cluster admin, `CREATEDB`, owner of every object. Any SQL-level defect or migration runs with those rights, and the backup credential is the same key that writes customer audio. A scoped R2 token (no delete on `backups/scheduled/`) plus a least-privilege application role are two separate changes with their own windows; this ADR does not pretend to close them.
 - `pg_dump -F c` of one database carries no roles, tablespaces or `pg_hba`, and `pg_verifybackup` does not apply to it. A fresh-cluster recovery therefore includes a provision-and-repoint step that only a real drill on a fresh cluster can exercise.
+
+
+## ADR-100: A release that moves the schema needs a verified checkpoint before it runs, or it does not run
+
+**Status:** Accepted (2026-11-03) by the owner, who chose fail-closed deliberately over "warn and continue": the accepted cost is that a storage or database outage blocks releases, which is preferable to a migration with no restore point. Implementation, push/PR, merge and Forge activation are separate approvals; `docs/progress.md` owns the verification record. Extends ADR-099; supersedes nothing.
+
+### Context
+
+`docs/adr.md` ADR-099 made one artifact verifiable and made its restore path a procedure with evidence. Both were proved on 2026-11-03 with a production-source dump restored into an isolated scratch database. Neither put an artifact in front of a migration.
+
+The Forge deploy script for this site is fifteen lines (re-read through the site-scoped API on 2026-11-03): create release, `composer install`, `npm ci || npm install`, `npm run build`, `artisan optimize`, `storage:link`, `artisan migrate --force`, activate, restart queues. There is no `artisan down`, no dump and no gate. A migration therefore runs against production with the newest restorable copy being whatever the weekly schedule last wrote — up to seven days old — and a failed migration leaves committed changes behind while the previous release keeps serving. Reverting code does not revert data.
+
+The obvious shortcut is to have the deploy call the command that already exists. That command is not a dump primitive: it composes namespace choice, key minting, archive proof, byte-equality on the stored object, manifest writing, retention pruning and legacy reporting. A deploy inheriting all six acquires four behaviours it must never have:
+
+1. `--manual` writes to `backups/manual/`, which retention never prunes. Every merge to `main` deploys the backend, so that namespace would grow by one full copy of production (6.6 MB today) per release, forever.
+2. Its prune deletes scheduled artifacts as a side effect of a release. A retention defect and a release failure would be one event.
+3. The local filename is `basename($key)`, so the namespace is dropped. Two entry points starting in the same second — the weekly run and a deploy — pick the same staging path and write the same file.
+4. `withoutOverlapping(120)` and `onOneServer()` in `routes/console.php` serialise the scheduler against itself only. A direct artisan invocation from a deploy is invisible to both, so nothing coordinates it with the weekly dump.
+
+The root cause is ownership, not the missing line: the artifact sequence lives in the command body, so a second caller can only be added by duplicating the sequence or by inheriting the first caller's policy. ADR-099 decision 4 had already split the rules into one owner each — `BackupPath` (namespace and key grammar), `BackupStore` (the only writer, with byte-equality enforcement), `BackupRetention::plan()` (a pure function over identified artifacts) and the `BackupCatalog` contract (snapshot, describe, close) — which left the sequence itself, and two `Process` proof steps, as the only thing to move.
+
+### Decisions
+
+1. **One producer of a verified artifact.** `BackupArtifactCreator::create(namespace, deadlineSeconds)` runs snapshot → dump → describe → prove → store → manifest and returns a `BackupReceipt` (key, manifest key, bytes, sha256, snapshot). It owns no retention and no namespace choice. `backup:database` keeps exactly the decisions that are its own — which namespace, whether to prune, legacy reporting — and its console output and production behaviour are unchanged. A failure carries its stage in `BackupFailed`, so every caller logs one vocabulary instead of reconstructing where it broke.
+
+2. **The gate is fail-closed and lives immediately before the migration.** `backup:pre-migration` exits non-zero unless a verified checkpoint exists, and the deploy script runs it before `artisan migrate --force`. A non-zero exit stops the release before the schema moves: the previous release keeps serving and the data still matches it. This is the reason the owner chose it over a warning that only a human reads.
+
+3. **No pending migration means no artifact.** Candidate filenames come from the migrator's registered paths plus `database/migrations` — the same set `migrate` composes — and are compared with the repository's recorded names. Migration PHP is never included: the gate must not execute the code it exists to protect, and a migration that throws on include would otherwise fail the release it was meant to guard. A missing repository, an unreadable table or no visible files all answer "pending", because skipping a checkpoint is the only answer that can be wrong silently.
+
+4. **One process-lifetime mutex for every entry point.** `BackupLock` takes a non-blocking `flock` on a shared-storage path before anything is read; failure exits non-zero and writes nothing. This covers the weekly run, an operator checkpoint and the deployment gate on this single-host deployment. It is deliberately not a distributed lock: a second backup host needs its own coordination decision, and the lock path must be proved writable and shared on the host before activation.
+
+5. **Each attempt stages in its own directory.** The local dump path is derived from an attempt directory, not from the key's basename, so two entry points minting the same second cannot share a file. A kept dump (one that passed verification but failed to upload) stays inside its attempt directory as evidence, and the existing bounded staging rule still ages kept dumps out.
+
+6. **One deadline for the whole checkpoint.** `backup.gate_deadline_seconds` (180 by default) is propagated to every stage as the smaller of that stage's own ceiling and the time left, and a stage that starts with no budget left fails the run. Forge records a ten-minute deployment limit, so a gate that could spend 600 seconds on a dump would overrun the deployment window; the budget makes that a reported failure instead of a timeout nobody attributes.
+
+7. **Checkpoint retention is its own command, outside the release path.** `backup:prune-checkpoints` (daily, 07:30) keeps the newest eight artifacts in `backups/pre-migration/` and deletes older pairs with their manifests. The gate never prunes: a retention defect must not be able to fail a release, and a release must not be able to delete a recovery copy it did not create. The scheduled and manual namespaces are untouched by it.
+
+8. **The release record names its restore point.** The receipt is printed to the console, which the Forge deployment record keeps, and logged as `backup.checkpoint_created` with key, bytes and sha256. After a release, the checkpoint that protects it is a named artifact rather than an inference from a timestamp.
+
+### Acceptance
+
+- RED first, on the pre-change tree: no pending migration writes no artifact and runs no process; a pending migration writes exactly one verified artifact into `backups/pre-migration/` with its manifest; an archive that fails the data-section read fails the run, creates nothing and logs `backup.failed` at stage `verify`; a second concurrent run refuses the lock, writes nothing and logs stage `lock`; the gate prunes neither namespace; the dump timeout is bounded by the configured deadline; two entry points on the same second dump to different local files; pruning keeps the newest eight checkpoints with their manifests and touches neither the scheduled nor the manual namespace.
+- Detection's fail-closed direction is asserted directly: absent repository ⇒ pending; empty repository with shipped files ⇒ pending; every file recorded ⇒ nothing pending; a migration file that throws when included is never included.
+- Every decision above is proved by mutation, not by a green suite: returning success on failure, skipping the lock, ignoring pending detection, ignoring the deadline, sharing the staging path and pruning one artifact too many each turn their named test red, and the reverted tree is green again.
+- A checkpoint is a recovery point at snapshot time, not a zero-loss guarantee: writes accepted after the snapshot are lost by a whole-database restore, and restoring live data remains a separate incident operation with its own approval.
+- Not proved by this ADR: no production run of the gate, no deploy-script change, no activation. The deploy script is a Forge-side write and needs its own approval and readback.
+
+### Deliberately rejected
+
+- **The deploy calling `backup:database --manual`.** Cheaper by roughly two thirds, and it inherits the four behaviours in Context: unbounded manual artifacts, pruning as a release side effect, a shared staging basename, and no coordination with the scheduler. That is patchwork with a known expiry date, paid on the first release that fails.
+- **Warn and continue.** A warning in a deployment log is not a decision point; the migration proceeds either way.
+- **Automatic restore on a failed migration.** Restoring live data must contain writes and reconcile post-snapshot activity; an automatic one turns a failed release into data loss.
+- **A database advisory lock for the mutex.** A session lock is released when the connection ends, and Laravel reconnects transparently outside transactions, so it would need additional failure machinery to mean what a file lock means for free on one host.
+- **Detecting pending work by parsing `migrate:status`, or by a `--pretend` run.** Both load migration PHP and both make the gate's answer depend on a formatted table.
+- **Retention inside the release path, or a "skip backup" flag.** One couples two failures; the other reintroduces the defect the gate exists to prevent.
+- **A generic backup workflow engine, a second store, or a second uploader.** ADR-099's split already gives each rule one owner; this ADR adds a caller, not a parallel pipeline.
+
+### Residual risk and not proved here
+
+- Same-cluster restore limits are unchanged from ADR-099: roles, tablespaces and `pg_hba` are outside `pg_dump -F c`, so a fresh-cluster recovery is still its own exercise, TLS is still `prefer`, and provider-side recovery history is not erased.
+- R2 tamper resistance is unchanged: an actor holding the key can rewrite an object and its metadata. A scoped token without delete, and Object Lock, remain separate decisions.
+- An abandoned attempt's local leftovers are bounded by the existing staging rule, not by an explicit 24-hour sweep; a killed process can leave one attempt directory until the next kept-dump prune.
+- Nothing here reopens the recorded "no staging environment" decision (ADR-065 #8), and no maintenance mode, PITR, or zero-downtime claim is made.

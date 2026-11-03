@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Contracts\BackupCatalog;
 use App\Services\Backup\BackupPath;
-use App\Services\Backup\BackupStore;
 use App\Services\Backup\PgBackupCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -14,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use Tests\Concerns\FakesBackupArtifacts;
 use Tests\TestCase;
 
 /**
@@ -23,12 +23,7 @@ use Tests\TestCase;
  */
 class BackupDatabaseToR2Test extends TestCase
 {
-    private const DUMP_CONTENTS = 'fake-dump-contents';
-
-    private const LIST_OUTPUT = ";\n; Archive created at 2026-10-26 03:00:00\n;\n"
-        ."1; 1259 16385 TABLE public users postgres\n"
-        ."2; 0 0 TABLE DATA public users postgres\n"
-        ."3; 0 0 TABLE DATA public messages postgres\n";
+    use FakesBackupArtifacts;
 
     protected function setUp(): void
     {
@@ -71,7 +66,7 @@ class BackupDatabaseToR2Test extends TestCase
         $this->assertSame('00000003-0000001F-1', $manifest['snapshot']);
 
         // The local copy is only removed once the artifact is proven.
-        $this->assertSame([], glob(storage_path('app/backups/staging/*.dump')) ?: []);
+        $this->assertSame([], glob(storage_path('app/backups/staging/*/*.dump')) ?: []);
     }
 
     public function test_dump_uses_the_catalogs_url_resolved_target_and_tls_settings(): void
@@ -148,7 +143,7 @@ class BackupDatabaseToR2Test extends TestCase
             ->withArgs(fn (string $message, array $context) => $message === 'backup.failed' && $context['stage'] === 'store')
             ->once();
 
-        $this->assertCount(1, glob(storage_path('app/backups/staging/*.dump')) ?: [], 'a proven dump is kept as evidence');
+        $this->assertCount(1, glob(storage_path('app/backups/staging/*/*.dump')) ?: [], 'a proven dump is kept as evidence');
     }
 
     public function test_it_fails_when_the_upload_raises(): void
@@ -163,7 +158,7 @@ class BackupDatabaseToR2Test extends TestCase
 
         $this->artisan('backup:database')->assertFailed();
 
-        $this->assertCount(1, glob(storage_path('app/backups/staging/*.dump')) ?: []);
+        $this->assertCount(1, glob(storage_path('app/backups/staging/*/*.dump')) ?: []);
     }
 
     public function test_it_never_uploads_an_archive_whose_data_section_is_unreadable(): void
@@ -175,7 +170,7 @@ class BackupDatabaseToR2Test extends TestCase
 
         $this->assertSame([], $disk->files(BackupPath::SCHEDULED));
         // A partial archive is not evidence: it is deleted, not retained.
-        $this->assertSame([], glob(storage_path('app/backups/staging/*.dump')) ?: []);
+        $this->assertSame([], glob(storage_path('app/backups/staging/*/*.dump')) ?: []);
     }
 
     public function test_it_never_uploads_an_archive_that_covers_fewer_tables_than_the_snapshot(): void
@@ -196,7 +191,7 @@ class BackupDatabaseToR2Test extends TestCase
         $this->artisan('backup:database')->assertFailed();
 
         $this->assertSame([], $disk->files(BackupPath::SCHEDULED));
-        $this->assertSame([], glob(storage_path('app/backups/staging/*.dump')) ?: []);
+        $this->assertSame([], glob(storage_path('app/backups/staging/*/*.dump')) ?: []);
     }
 
     public function test_it_prunes_to_the_retention_count_and_never_the_artifact_it_just_wrote(): void
@@ -312,93 +307,5 @@ class BackupDatabaseToR2Test extends TestCase
         $this->artisan('backup:database')
             ->doesntExpectOutputToContain('legacy artifact')
             ->assertSuccessful();
-    }
-
-    private function bindCatalog(?array $connection = null): void
-    {
-        $manifest = [
-            'tables' => ['messages' => 3, 'users' => 1],
-            'public_tables' => 2,
-            'extensions' => ['plpgsql' => '1.0', 'vector' => '0.8.6'],
-            'indexes' => 4,
-            'constraints' => ['p' => 2],
-        ];
-
-        $this->app->instance(BackupCatalog::class, new class($manifest, $connection ?? DB::connection('pgsql')->getConfig()) implements BackupCatalog
-        {
-            public bool $closed = false;
-
-            public ?string $snapshot = '00000003-0000001F-1';
-
-            public function __construct(private array $manifest, private array $connection) {}
-
-            public function configuration(): array
-            {
-                return $this->connection;
-            }
-
-            public function open(): ?string
-            {
-                return $this->snapshot;
-            }
-
-            public function describe(): array
-            {
-                return $this->manifest;
-            }
-
-            public function close(): void
-            {
-                $this->closed = true;
-            }
-        });
-    }
-
-    private function bindStore(?Filesystem $disk = null): Filesystem
-    {
-        $disk ??= Storage::fake('r2');
-        $this->app->instance(BackupStore::class, new BackupStore($disk, $this->app->make(BackupPath::class)));
-
-        return $disk;
-    }
-
-    private function fakeProcesses(?string $listOutput = null, bool $dataReadable = true, bool $dumpOk = true, ?\Closure $beforeValidation = null): void
-    {
-        $listOutput ??= self::LIST_OUTPUT;
-
-        Process::fake(function (PendingProcess $process) use ($listOutput, $dataReadable, $dumpOk, $beforeValidation) {
-            $command = $process->command;
-
-            if (($command[0] ?? '') === 'pg_dump') {
-                if (! $dumpOk) {
-                    return Process::result(exitCode: 1, errorOutput: 'connection refused');
-                }
-
-                file_put_contents($command[array_search('-f', $command) + 1], self::DUMP_CONTENTS);
-
-                return Process::result(exitCode: 0);
-            }
-
-            if (in_array('--list', $command, true)) {
-                $beforeValidation?->__invoke();
-
-                return Process::result(exitCode: 0, output: $listOutput);
-            }
-
-            if (in_array('--data-only', $command, true)) {
-                return $dataReadable
-                    ? Process::result(exitCode: 0)
-                    : Process::result(exitCode: 1, errorOutput: 'pg_restore: error: could not read from input file: end of file');
-            }
-
-            return Process::result(exitCode: 0);
-        });
-    }
-
-    private function cleanStaging(): void
-    {
-        foreach (glob(storage_path('app/backups/staging/*')) ?: [] as $file) {
-            @unlink($file);
-        }
     }
 }

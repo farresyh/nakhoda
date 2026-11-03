@@ -5,8 +5,12 @@ namespace App\Providers;
 use App\Contracts\BackupCatalog;
 use App\Contracts\ChatTurnSummarizer;
 use App\Contracts\PdfPageRenderer;
+use App\Contracts\PendingMigrations;
+use App\Services\Backup\BackupArtifactCreator;
+use App\Services\Backup\BackupLock;
 use App\Services\Backup\BackupPath;
 use App\Services\Backup\BackupStore;
+use App\Services\Backup\MigratorPendingMigrations;
 use App\Services\Backup\PgBackupCatalog;
 use App\Services\ChatTurnMetricsReport;
 use App\Services\ImagickPdfPageRenderer;
@@ -42,6 +46,20 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(BackupStore::class, fn ($app) => new BackupStore(
             Storage::build(array_replace(config('filesystems.disks.r2'), ['throw' => true])),
             $app->make(BackupPath::class),
+        ));
+
+        // ADR-100 — one mutex for every backup entry point, and one producer of a verified
+        // artifact. The gate resolves both from the container so a test can hold the lock
+        // and prove contention, and so neither command decides the rule itself.
+        $this->app->bind(BackupLock::class, fn () => new BackupLock((string) config('backup.lock_path')));
+
+        $this->app->bind(PendingMigrations::class, MigratorPendingMigrations::class);
+
+        $this->app->bind(BackupArtifactCreator::class, fn ($app) => new BackupArtifactCreator(
+            $app->make(BackupPath::class),
+            $app->make(BackupStore::class),
+            $app->make(BackupCatalog::class),
+            (string) config('backup.staging'),
         ));
     }
 
