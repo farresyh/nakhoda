@@ -117,6 +117,34 @@ ownership and change rules live in [development-workflow.md](development-workflo
   identity. The deployment-log endpoint is outside the token's scope (403), so that line is
   read in the dashboard.
 
+**Observed on deployment `81992776` (merge `74fd16d7`, 2026-11-03 15:30Z):** the log printed
+`no pending migrations — no checkpoint needed`, then `INFO Nothing to migrate.`, then
+`Activating release` / `Restarting queue workers` / `Deployment complete`. The gate ran on the
+host, answered "no pending" against the live migration history, created no artifact, and the
+release went through. What that leaves unproven is narrow and stated: the branch that creates a
+checkpoint, and the branch that stops a deploy.
+
+## Chat turn metrics — first measurement on the post-#105 code (2026-11-03)
+
+`chat:report-turns --days=7` on release `74fd16d7`, window 2026-10-27..2026-11-03:
+
+- 21 turns created, 21 terminal, 0 leftover, 0 failed turns, no unknown statuses — the
+  one-owner terminal contract holds. 18 of the 21 arrived in the last two days, so this is two
+  active days and five quiet ones, not a steady week.
+- Statuses: 15 `answered`, 5 `disambiguation`, 1 `gatekeeper_match`. Answered rate **0.75**
+  over a cohort of 20 (`15/20`); the two active days alone are `15/18` (0.83).
+- Latency: median 23 s, max 43 s over the 15 answered turns. The printed `slow_share=0.38`
+  **understates** it: the numerator counts answered turns over 20 s (8 of 15) but the
+  denominator is every terminal turn (21), so the honest share of answered turns that were
+  slow is 8/15 = 0.53. Recorded as an open item; the reading, not the print, is what the
+  latency work should start from.
+- **Gatekeeper class decided: no extra model call per turn.** Non-knowledge traffic is 1 turn of
+  21 (≈5 %), while the real non-answer class in the same window is disambiguation — 5 of 21
+  (≈24 %) — which a gatekeeper cannot fix. A sequential classification call would slow the 95 %
+  of turns that are real questions, on a path already at a 23 s median, to save one turn a week.
+  Revisit when a week carries enough volume to separate 5 % from 20 % (`n` ≥ 100), or if a
+  deterministic pre-check can catch greetings and fragments without a paid call.
+
 ## Historical production aggregates (2026-10-26; not re-measured by the #109 release)
 
 - Knowledge index: **576 servable chunks / 57 versions**; `approved_content` max 600
@@ -177,22 +205,23 @@ ownership and change rules live in [development-workflow.md](development-workflo
 2. **Closed — build-time font fetch, PR #108.** The backend removed its unused remote
    font integration; the frontend uses vendored Outfit through `next/font/local`.
    Retained here to reconcile the previous handoff, not as pending work.
-3. **Gatekeeper class (needs one measurement).** Measure the share of non-knowledge turns
-   over 7 days on the post-#105 code before deciding on an extra model call per turn.
+3. **Closed — gatekeeper class.** Measured 2026-11-03 on the post-#105 code: 1 non-knowledge
+   turn of 21 (≈5 %), against 5 disambiguation turns (≈24 %) and a 23 s median. Decision: no
+   extra model call per turn, because it slows the real questions to save one turn a week. The
+   lever is disambiguation and the library, not a classifier. Numbers and the revisit condition
+   are in the metrics block above.
 4. **Item 42 duplicate (content).** "FWD Life First — Faedah Kemalangan…" produces two
    identical `question_variations` chunks.
-5. **A verified dump before `migrate --force` — ADR-100 accepted, slice 1 built, not
-   released.** The Forge deploy script creates the release, builds, runs `migrate --force`
-   and activates — with no dump first (deploy script re-read 2026-11-03), and the previous
-   release keeps serving while the data has already moved. The owner chose fail-closed on
-   2026-11-03. On `feat/pre-migration-checkpoint`: `backup:pre-migration` takes a
-   process-lifetime lock, writes one verified checkpoint into `backups/pre-migration/` only
-   when a migration is pending, and exits non-zero so the deploy stops before the schema
-   moves; `BackupArtifactCreator` is the one producer of a verified artifact, so the gate
-   does not inherit the weekly command's namespace or retention policy;
-   `backup:prune-checkpoints` owns checkpoint retention outside the release path. The
-   deploy script itself is unchanged: its two added lines are a separate Forge-side write
-   awaiting approval. **Prerequisite closed:** the same-snapshot/resolved-target correction
+5. **A verified dump before `migrate --force` — ADR-100 slice 1 released and wired (#110).** The
+   Forge deploy script creates the release, builds, runs `migrate --force` and activates. The
+   owner chose fail-closed on 2026-11-03. `backup:pre-migration` takes a process-lifetime lock,
+   writes one verified checkpoint into `backups/pre-migration/` only when a migration is
+   pending, and exits non-zero so the deploy stops before the schema moves;
+   `BackupArtifactCreator` is the one producer of a verified artifact, so the gate does not
+   inherit the weekly command's namespace or retention policy; `backup:prune-checkpoints` owns
+   checkpoint retention outside the release path. The deploy script was edited on 2026-11-03
+   and read back (16 lines, gate on line 11), and the first gated deployment `81992776` took
+   the "no pending" branch. **Prerequisite closed:** the same-snapshot/resolved-target correction
    shipped in #109 and its deployed bytes are verified — do not rebuild or re-release S1.
    Still open from ADR-100: the abandoned-attempt sweep, a second backup host's
    coordination, and every artifact-pipeline question the four design reviews raised.
@@ -210,6 +239,13 @@ ownership and change rules live in [development-workflow.md](development-workflo
    `pg_dump -F c`).
 10. **Staging remains a recorded decision, not a gap.** ADR-065 #8 accepted "no staging
     environment"; reversing it is a new ADR, not a cleanup.
+11. **The latency share's denominator mixes two populations.** `slow_share` counts its
+    numerator over answered turns (`LATENCY_STATUSES` = answered only) but divides by every
+    terminal turn, so the 2026-11-03 run printed `0.38` while 8 of the 15 answered turns were
+    actually over 20 s — 0.53. A failure is counted as slow on purpose, so the fix is to divide
+    by answered + failed and print the denominator, not to drop failures. This is a reporting
+    fix under ADR-095 rather than a new decision, but it needs a RED test first: the current
+    number looks better than the service is.
 
 ## Not proved
 
@@ -224,16 +260,19 @@ ownership and change rules live in [development-workflow.md](development-workflo
 - The frontend release is identified by the served `data-dpl-id`, not by a source hash.
 - Backend hash readback covers all three changed runtime files, not every vendor/build
   asset in the release. HTTP probes do not prove authenticated business behavior.
-- The ADR-095 baseline predates the reliability releases, so the 46 % answered figure is a
-  floor. Re-capture with `chat:report-turns --days=7` after a week on this code.
-- **The gate has never run in production.** Its behaviour on the host — the lock path being
-  writable and shared, `pg_dump` version and permissions, the 180 s budget against a real
-  database — is inferred from tests and from the fact that `backup:database --manual` works on
-  that host, not from a gated deployment. No checkpoint has been created by the gate yet.
-- Content hash of the deployed #110 release was not read: the Forge token cannot read the
-  deployment log (403) and there is no SSH path from this host. Release identity rests on
-  deployment `81978746` finishing at merge SHA `76bc5870`, plus the owner's
-  `grep -c` = 1 proving the command exists in the live release.
+- **The gate's checkpoint branch has never run in production.** Only the skip branch has
+  (deployment `81992776`: `no pending migrations — no checkpoint needed`, then `Nothing to
+  migrate.`). The branch that creates an artifact on the host — lock path writable and shared,
+  `pg_dump` version and permissions, the 180 s budget against a real database — will first run
+  on the next release that ships a migration. The branch that stops a deploy has never run
+  either.
+- **The answered rate is one week of a low-volume window.** 0.75 over `15/20` with 18 of the
+  21 turns in two days is not a stable rate; the earlier 46 % figure came from a different
+  window and denominator (ADR-095). Do not compare them as a trend.
+- Content hash of the deployed #110 and #111 releases was not read: the Forge token cannot
+  read the deployment log (403) and there is no SSH path from this host. Release identity rests
+  on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
+  command exists in the live release.
 
 ## Next order
 

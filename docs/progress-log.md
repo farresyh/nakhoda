@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## First gated deployment and the chat-turn measurement (2026-11-03)
+
+- **What changed:** PR #111 (docs) merged at `74fd16d7`, and its deployment `81992776` was the first one to run the deploy script's new gate step. Read-only `chat:report-turns --days=7` on the current code closed the last open measurement in the backlog: the gatekeeper-class question is answered "no extra model call per turn".
+- **Evidence:** the deployment log printed `no pending migrations — no checkpoint needed`, then `INFO Nothing to migrate.`, then `Activating release` / `Restarting queue workers` / `Deployment complete` — the gate ran on the host, compared 97 migration files with the live `migrations` table, created no artifact, and the release proceeded. The metrics run: window 2026-10-27..2026-11-03, `created=21 terminal=21 leftover=0 failed_turns=0 unknown_statuses=none`, statuses `answered=15 disambiguation=5 gatekeeper_match=1`, `answered_rate=0.75` (`15/20`), `median_ms=23000`, `max_ms=43000`, `slow_share=0.38` — where that last figure understates latency: its numerator counts answered turns over 20 s (8 of 15), its denominator counts all 21 terminal turns, so 8 of 15 answered turns were slow (0.53). Recorded as an open item rather than silently re-quoted.
+- **Gates:** PR #111 head `a08ba4f` had all five checks green before merge; `refs/heads/main` read back equal to `74fd16d7`; five post-merge checks green on that SHA.
+- **Release stage:** released and observed. The gate's checkpoint-creating branch and its fail-closed branch remain unexercised in production — the next release that ships a migration is the first real test of both the artifact path and the 180 s budget.
+- **Not proved:** no production checkpoint has been created by the gate; no content-hash readback of the #110/#111 releases (deployment log is outside the token scope); and 0.75 is `n=20` with 18 of 21 turns in two days, so it is not a stable rate and is not comparable to the older 46 % figure.
+
 ## Release 2026-11-03 — ADR-100 slice 1 merged (#110) and the gate line added
 
 - **What changed:** PR #110 squash-merged at `76bc58704cc2734cfd18c78e2d19859a1a8be555` (five commits: the gate code, ADR-100, the progress/progress-log update, and the drill session's documentation). The Forge deploy script gained `$FORGE_PHP artisan backup:pre-migration || exit 1` on line 11, immediately above `artisan migrate --force` on line 12.
@@ -3016,5 +3024,6 @@ Then built ADR-074 (design-locked 2026-08-21 earlier this same session, see `doc
 One dev-DB-only side effect noticed during this testing, not caused by the fix above: the original orphaned conversation used for the first round of live-verification (`conversation_id=17`, "FWD Medical Care+ ada 24-jam khidmat kecemasan.") ended up deleted from the local dev database at some point during the session's browser testing — exact click not pinned down, and not worth chasing further since it's disposable local dev seed data, not production/client data. Noted here only so a future session doesn't go looking for it and wonder where it went.
 
 **ADR-074 is now fully built and smoke-tested.** Nothing left open on it.
+
 
 
