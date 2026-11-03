@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Drill 2026-11-03 — production-source backup restored into an isolated scratch database
+
+- **Outcome/decision:** owner approved the prepared execution plan; no product code or ADR-100 policy changed. The drill used the released `backup:database --manual` path from release `81900099` and one single-use scratch database; the active `defaultdb` was never a restore target.
+- **Evidence:** new artifact `backups/manual/nakhoda-20261103-073539.dump`, 6,648,926 bytes, sha256 `7f5134e9d8956e36a71388941a2a3c50bd80df1b598e676859c5b4d6a9451926`, with its same-snapshot manifest (46 public tables, 319 indexes, `vector 0.8.6`, 46 table counts). Downloaded bytes matched the manifest hash before the scratch database was created.
+- **Gates:** harness fingerprint `a2da7184e45c664d9a76a7cbfa809702f07e196e441d8cc122e73d242799d59d` (37 lifecycle tests on Windows and on Linux WSL, 2 provider-boot/fatal privacy scenarios, 13 lints, six release-hash pins, negative-checkout regression); reviewed by DBRE, lifecycle and AppSec passes. Production run exited 0 with attempt/artifact/restore/file-cleanup/database-cleanup all true and `unknown_creation` false.
+- **Release stage:** production drill executed and independently read back. Scratch database (oid 27830) dropped; `nakhoda_drill_*` count is 0; staging empty; instrument and receipt directories removed after the receipt was copied locally. No deploy, migration, restart, R2 prune or settings change.
+- **Not proved:** same-cluster restore only — roles, tablespaces and `pg_hba` remain a fresh-cluster exercise; configured TLS is `prefer`, not `verify-full`; the provider may retain the dropped scratch copy in its own recovery history; no concurrent-load restore, R2 tamper resistance or ADR-100 pre-migration gate is claimed. Evidence: `C:/Users/User/.config/nakhoda/audits/2026-11-03-restore-drill/` (`drill-result-summary.json`, `drill-receipt.jsonl`, `EXECUTION-PLAN.md`).
+
 ## Release 2026-11-03 — S1 backup source/snapshot correction #109 verified
 
 - **Outcome/decision:** owner explicitly approved production release after local work and PR/CI. PR #109 squash-merged at `00025433`, restoring ADR-099; no new schema, dependency, frontend or ADR-100 policy. No manual backup/restore or paid model request. At session close, owner selected a real production-source backup plus isolated restore drill for the **next session**; current scope is records only, never restoring over the active app database.

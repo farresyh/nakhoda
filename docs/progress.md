@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-11-03** (PR #109 released; deployment identity and smoke verified). This file is **rewritten each session**, not
+Last updated: **2026-11-03** (PR #109 released; production backup/restore drill executed and verified). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
@@ -40,7 +40,7 @@ ownership and change rules live in [development-workflow.md](development-workflo
   bytes. Those runtime observations are historical, not re-run on 2026-11-03. This
   removes the font dependency, not every network dependency in a deployment.
 
-## Slice S1 — released #109; activation verified, backup execution not exercised
+## Slice S1 — released #109; production backup/restore drill executed and verified
 
 - Owner approved local S1, then push/PR and finally production release. This restores
   ADR-099's existing same-source/same-snapshot invariant; no new ADR was needed.
@@ -71,14 +71,21 @@ ownership and change rules live in [development-workflow.md](development-workflo
 - The dedicated PostgreSQL backup CI job passed both the PR head and merge SHA,
   alongside the four existing jobs. Branch protection still requires the original four
   contexts only; making the backup job required needs owner approval. No settings changed.
-- Limits: local/CI snapshot import is real PostgreSQL, not a real pg_dump/restore/R2
-  round trip; TLS forwarding has synthetic coverage, not a live handshake. Deployment
-  hashes prove the new code is present; no production backup command was invoked.
-  The owned empty local test database was dropped and absence verified.
-- Fresh metadata-only R2 read: complete `backups/` listing (13 objects, 11 dumps),
-  newest dump `backups/scheduled/nakhoda-20261101-030004.dump` is 6,610,550 bytes with
-  matching HEAD size and its manifest present. No SHA-256 metadata: this is recency/size,
-  not a new integrity/restore check. No objects were written or deleted.
+- Drill S1 (2026-11-03, 15:35 UTC+08) ran the released path for real: one manual dump,
+  restored into scratch database `nakhoda_drill_20261103153220_782f198fbaa54ba2`
+  (oid 27830) and verified against its own manifest, then dropped. Result: attempt,
+  artifact, restore, file-cleanup and database-cleanup all true, `unknown_creation`
+  false, exit 0. Independent readback: `nakhoda_drill_*` count 0, scratch oid absent,
+  staging empty, instrument/receipt directories removed. `defaultdb` identity unchanged
+  (oid 16472, 46 tables, 576 servable chunks, 107 users).
+- Drill limits: same cluster, so roles, tablespaces and `pg_hba` stay a fresh-cluster
+  exercise; configured TLS is `prefer` (an encrypted session was observed, not
+  `verify-full`); the provider may retain the dropped scratch copy in its own
+  recovery history; no restore under concurrent load.
+- R2 listing read after the drill: the new manual pair `backups/manual/
+  nakhoda-20261103-073539.dump` (6,648,926 bytes) and its `.json` manifest is now the
+  newest artifact; its manifest hash matches the receipt and the bytes verified before
+  restore. The earlier 2026-11-01 scheduled dump is unchanged and nothing was pruned.
 - Evidence: [production release readback](https://github.com/farresyh/nakhoda/pull/109#issuecomment-6586166007),
   [post-merge CI](https://github.com/farresyh/nakhoda/actions/runs/41507273293); local index
   `C:/Users/User/.config/nakhoda/audits/2026-11-03-s1-release/00-release-evidence-index.json`.
@@ -112,8 +119,8 @@ ownership and change rules live in [development-workflow.md](development-workflo
   only convergence path, and a failure marker cannot fake an answer.
 - A backup is only a backup when its artifact is verified (listing + data-section read +
   table count + stored byte count), and retention cannot delete an unverified object.
-  #109 adds explicit same-source/repeatable-read ownership; production activation is
-  proved, while a new production artifact/restore round trip remains unexercised.
+  **Proved on 2026-11-03:** a production-source artifact with a same-snapshot manifest
+  was restored into an isolated scratch database and matched that manifest exactly.
 - A failed job is visible daily, and both log tables age out on a configured cutoff.
 - The chat status vocabulary is a contract asserted by both apps.
 - **Every model label the app writes has a rate**, and the test iterates all four labels
@@ -173,10 +180,9 @@ ownership and change rules live in [development-workflow.md](development-workflo
 
 ## Not proved
 
-- A new production backup manifest's same-snapshot guarantee has not been exercised.
-  #109 has real PostgreSQL regression proof and deployed-code identity, not a new
-  production dump/restore or live TLS proof.
-  The historical restore passed; no failed production artifact was found in this work.
+- The drill proves a same-snapshot dump restores on the *same* cluster. It does not prove
+  fresh-cluster recovery, a `verify-full` TLS policy, or that provider-side recovery
+  history no longer holds the dropped scratch copy.
 - No authenticated chat turn has been run since #105; the guard and the logging are proved by
   tests that run the real route with synthetic I/O, not by a real turn.
 - OCR has still never run against a host with Imagick. Every new OCR test injects a fake
@@ -188,28 +194,20 @@ ownership and change rules live in [development-workflow.md](development-workflo
 - The ADR-095 baseline predates the reliability releases, so the 46 % answered figure is a
   floor. Re-capture with `chat:report-turns --days=7` after a week on this code.
 
-## Next order — owner selected at session close (2026-11-03)
+## Next order
 
-1. **Next session: real backup from production and an isolated restore drill.** Owner
-   deferred execution to a new session; do not run either during this records-only close.
-   Use the deployed #109 path to produce a new dump/manifest, verify the retrieved pair,
-   then restore to a newly created, explicitly guarded scratch database in the approved
-   production environment. **Never overwrite, clean or recreate the active app database.**
-   Compare to that dump's own snapshot manifest, not the moving live database. Check
-   tables/rows, indexes, constraints, extensions and sequences; verify owned cleanup.
-2. S1 is released and activation-verified. No more code/review/CI/merge work is pending
-   for #109. This docs checkpoint is committed locally on `docs/record-backup-s1-release`;
-   it is not pushed/PR/merged. Publication or another auto-deploy needs separate approval.
-3. On resume re-read targets, command/retention side effects and the restore runbook;
-   confirm the exact source, owned scratch target and write/cleanup scope before executing.
-   Keep credentials/data on approved infrastructure, old backup objects intact and evidence
-   private. If a safe path cannot meet these conditions, stop rather than widen scope.
-4. Keep the backup check's required-context setting separate: it passed but is not enforced
-   by branch protection. No settings change or automatic restore is authorized here.
-5. After the drill, agree the remaining ADR-100 artifact pipeline/gate policies before S2
-   (reusable artifact service, orchestration, Forge hook last). The pre-migration safety
-   net remains open; S1 and this drill do not implement it. Other system/content backlog
-   items above are unchanged, not permission to start them before the chosen drill.
+1. **Decide ADR-100's remaining pieces before S2**, using the drill as the baseline: the
+   artifact pipeline, the Forge pre-migration hook, retention and process locking are still
+   proposals. The drill proved the restore path; it did not install a safety net before
+   `migrate --force`.
+2. **Make the backup CI job a required context** if the owner wants it enforced; it passes
+   but branch protection still lists only the original four. No setting has been changed.
+3. **Publish this docs checkpoint** (`docs/record-backup-s1-release`) only with separate
+   approval — merge is a production deploy action.
+4. Re-capture the chat baseline with `chat:report-turns --days=7` on the current code, then
+   decide the gatekeeper class on that number rather than on the pre-fix figure.
+5. Content debt and the recorded decisions (staging per ADR-065, R2 tamper resistance,
+   fresh-cluster restore) are unchanged and still need their own decisions.
 
 ## How to update this file
 
