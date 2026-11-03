@@ -1,11 +1,11 @@
 # Nakhoda — session handoff
 
-Updated: **2026-11-03 (UTC+08), after ADR-100 slice 1 was released and the deploy script was
-gated**.
+Updated: **2026-11-03 (UTC+08), after the first gated deployment and the chat-turn
+measurement**.
 Current state: [progress.md](progress.md). The replaced cursor is archived verbatim in
 [November archive](archive/session-handoffs-2026-11.md).
 
-## Current cursor — gate released and wired; the first gated deployment has not run yet
+## Current cursor — gate proven on the skip path; gatekeeper question closed; next real test is a schema release
 
 ### Already complete — do not repeat
 
@@ -35,6 +35,16 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
   12. The API token cannot write that script (`PUT` → 403), so it was a dashboard edit and the
   readback is the proof. The owner's `php artisan list | grep -c backup:pre-migration` returned
   `1`, so the command exists in the live release.
+- **The gate has run in production once**: deployment `81992776` (merge `74fd16d7`) printed
+  `no pending migrations — no checkpoint needed`, then `Nothing to migrate.`, then activated.
+  The skip branch is proved; the branch that creates a checkpoint is not, and neither is the
+  branch that stops a deploy.
+- **Chat measurement taken** on that release: 21 turns created / 21 terminal / 0 leftover /
+  0 failed / no unknown statuses; statuses 15 `answered`, 5 `disambiguation`, 1
+  `gatekeeper_match`; answered rate 0.75 (`15/20`); median 23 s, max 43 s over the 15 answered
+  turns, and the printed `slow_share=0.38` divides those by all 21 terminal turns — 8 of 15
+  answered turns were over 20 s (0.53), recorded as an open item. Gatekeeper decision: **no
+  extra model call per turn** — 1 non-knowledge turn of 21 against 5 disambiguation turns.
 
 ### Owner decisions locked this session — do not re-litigate without new evidence
 
@@ -47,14 +57,17 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
 
 ### Next session — in this order
 
-1. **Read the first gated deployment's log.** The release carrying this handoff is the first
-   one where the script runs `backup:pre-migration` before `migrate --force`. Its dashboard log
-   must show either `no pending migrations — no checkpoint needed` or the
-   `Checkpoint backups/pre-migration/…` identity; record which, and the key if there is one.
-   The deployment-log endpoint is outside the token's scope (403), so this is a dashboard read.
-   A failed gate leaves the previous release serving — by design, not an outage.
-2. Then measure `chat:report-turns --days=7` on the current code and choose the gatekeeper
-   class on that number, not the pre-fix 46 %.
+1. **The next release that ships a migration is the first real exercise of the gate's artifact
+   branch.** Watch its deployment log for `Checkpoint backups/pre-migration/…` with its sha256,
+   and confirm the deploy still activates inside the 180 s budget. That is the only remaining
+   production proof for ADR-100 slice 1; do not manufacture a dummy migration to get it.
+2. The gatekeeper question is closed: **no extra model call per turn** (1 non-knowledge turn of
+   21, against 5 disambiguation turns and a 23 s median). The lever is disambiguation and the
+   library, so the next product work is content (148 open gaps) unless the owner redirects.
+3. Re-run `chat:report-turns --days=7` once a week carries real volume (`n ≥ 100`) before
+   treating 0.75 as a rate rather than a reading of two active days.
+4. Fix the latency denominator (open item 11) with a RED test before any latency work: the
+   printed share is 0.38 while 0.53 of answered turns were actually slow.
 
 ### Explicit non-goals for the next session
 
