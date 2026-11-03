@@ -1,10 +1,11 @@
 # Nakhoda — session handoff
 
-Updated: **2026-11-03 (UTC+08), mid-session after ADR-100 slice 1 was built**.
+Updated: **2026-11-03 (UTC+08), after ADR-100 slice 1 was released and the deploy script was
+gated**.
 Current state: [progress.md](progress.md). The replaced cursor is archived verbatim in
 [November archive](archive/session-handoffs-2026-11.md).
 
-## Current cursor — gate built on a branch; next is review, PR, deploy-script write, activation
+## Current cursor — gate released and wired; the first gated deployment has not run yet
 
 ### Already complete — do not repeat
 
@@ -16,8 +17,8 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
   `Backup snapshot consistency (PostgreSQL)` (set 2026-11-03, read back; before/payload/after
   receipts in `C:/Users/User/.config/nakhoda/audits/2026-11-03-branch-protection/`). Every
   other setting was left as it was. Do not re-run this.
-- **ADR-100 slice 1 is built** on `feat/pre-migration-checkpoint` (branched from the local
-  docs checkpoint, so `38fedb0` / `26df7a1` / `a6a5ac9` travel with it): `BackupArtifactCreator`
+- **ADR-100 slice 1 was built and released** (branch `feat/pre-migration-checkpoint`, merged as
+  #110): `BackupArtifactCreator`
   owns artifact creation and returns a receipt; `backup:pre-migration` locks, skips when no
   migration is pending, writes one verified checkpoint into `backups/pre-migration/` inside a
   180 s budget and exits non-zero; `backup:prune-checkpoints` owns retention outside the
@@ -26,7 +27,14 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
   1057/1057; focused backup suites 13/13; scoped Pint clean; six deliberate mutations each
   turned their named test red and the reverted tree is green
   (`C:/Users/User/.config/nakhoda/audits/2026-11-03-premigration-gate/mutation-summary.json`).
-- **Nothing is pushed, no PR, no merge, and the Forge deploy script is unchanged.**
+- **Released as #110**: squash merge `76bc5870`, Forge deployment `81978746` finished at that
+  commit, five of five post-merge CI checks passed on the merge SHA, and `refs/heads/main` was
+  read back equal to it.
+- **The deploy script is gated**: 16 lines read back, with
+  `$FORGE_PHP artisan backup:pre-migration || exit 1` on line 11 and `migrate --force` on line
+  12. The API token cannot write that script (`PUT` → 403), so it was a dashboard edit and the
+  readback is the proof. The owner's `php artisan list | grep -c backup:pre-migration` returned
+  `1`, so the command exists in the live release.
 
 ### Owner decisions locked this session — do not re-litigate without new evidence
 
@@ -39,17 +47,13 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
 
 ### Next session — in this order
 
-1. Read the diff, then push and open one PR. CI must show **five** checks on the exact head.
-2. **Merge is a production deploy action, and it comes first.** The gate line must not be in
-   the Forge script before the release that defines the command is live: the merge's own
-   deploy would call a missing command and fail before activation.
-3. Only after that deploy is active, add `$FORGE_PHP artisan backup:pre-migration || exit 1`
-   immediately above `artisan migrate --force` (line 11 of 15) and read the script back. This
-   is a separate approval; the Forge token can read deployments but cannot deploy. The gate
-   then applies from the next deployment, whose release log must carry
-   `Checkpoint backups/pre-migration/...`; prove activation by content hash of the changed
-   files.
-4. Then measure `chat:report-turns --days=7` on the current code and choose the gatekeeper
+1. **Read the first gated deployment's log.** The release carrying this handoff is the first
+   one where the script runs `backup:pre-migration` before `migrate --force`. Its dashboard log
+   must show either `no pending migrations — no checkpoint needed` or the
+   `Checkpoint backups/pre-migration/…` identity; record which, and the key if there is one.
+   The deployment-log endpoint is outside the token's scope (403), so this is a dashboard read.
+   A failed gate leaves the previous release serving — by design, not an outage.
+2. Then measure `chat:report-turns --days=7` on the current code and choose the gatekeeper
    class on that number, not the pre-fix 46 %.
 
 ### Explicit non-goals for the next session

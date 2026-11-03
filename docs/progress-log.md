@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Release 2026-11-03 — ADR-100 slice 1 merged (#110) and the gate line added
+
+- **What changed:** PR #110 squash-merged at `76bc58704cc2734cfd18c78e2d19859a1a8be555` (five commits: the gate code, ADR-100, the progress/progress-log update, and the drill session's documentation). The Forge deploy script gained `$FORGE_PHP artisan backup:pre-migration || exit 1` on line 11, immediately above `artisan migrate --force` on line 12.
+- **Evidence:** Forge deployment `81978746` finished at the merge commit (13:35:57Z → 13:36:27Z); `refs/heads/main` read back equal to the merge SHA; all five post-merge CI checks passed on that SHA. Script read back after the edit: 16 lines, the gate string exactly once, every other line unchanged (the API token cannot write the script — `PUT` returns 403 "Invalid scope(s) provided" — so the edit was made in the dashboard and the readback is the proof). The owner's read-only `php artisan list | grep -c backup:pre-migration` returned `1`, so the command exists in the live release.
+- **Gates:** both PR heads (`88eb08f`, `c604578`) had all five contexts green before the merge, including the newly required `Backup snapshot consistency (PostgreSQL)`; the pre-merge local suite on the code commit was 1260/1260 with six mutations proven red.
+- **Release stage:** released; the gate applies from the *next* deployment, because `81978746` ran the old script. No migration was pending, so that deploy published the code without touching data.
+- **Not proved:** the gate has never executed in production — no checkpoint has been created by it, the lock path and `pg_dump` behaviour on the host are inferred rather than observed, and deployment-log readback is outside the token's scope (403), so the first gated deployment's log line must be read in the dashboard.
+
 ## ADR-100 slice 1 — the deployment gate is built (2026-11-03)
 
 - **What changed:** ADR-100 accepted (fail-closed, owner's choice). `BackupArtifactCreator` is now the one producer of a verified artifact and returns a receipt; `backup:pre-migration` takes a process-lifetime `flock`, skips the dump when no migration is pending, otherwise writes one verified checkpoint to `backups/pre-migration/` inside a 180 s budget, and exits non-zero so a deploy fails before `migrate --force`; per-attempt staging replaces the namespace-dropping `basename($key)` path; `backup:prune-checkpoints` (daily 07:30) owns checkpoint retention outside the release path. `config/backup.php` owns the staging root, lock path, deadline and retention count.
@@ -3008,4 +3016,5 @@ Then built ADR-074 (design-locked 2026-08-21 earlier this same session, see `doc
 One dev-DB-only side effect noticed during this testing, not caused by the fix above: the original orphaned conversation used for the first round of live-verification (`conversation_id=17`, "FWD Medical Care+ ada 24-jam khidmat kecemasan.") ended up deleted from the local dev database at some point during the session's browser testing — exact click not pinned down, and not worth chasing further since it's disposable local dev seed data, not production/client data. Noted here only so a future session doesn't go looking for it and wonder where it went.
 
 **ADR-074 is now fully built and smoke-tested.** Nothing left open on it.
+
 

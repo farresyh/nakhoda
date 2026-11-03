@@ -29,6 +29,7 @@ ownership and change rules live in [development-workflow.md](development-workflo
   | #106 | `a51e5fc1` | Forge `81356042` | the stuck-message sweep exits non-zero and marks the scheduler when a row cannot be converged |
   | #108 | `9761b1a6` | Forge `81359233` | both builds stop depending on a remote font download; the frontend keeps Outfit locally |
   | #109 | `00025433` | Forge `81900099` | dump and manifest use one resolved source and one repeatable-read snapshot; unsupported/missing state fails closed |
+  | #110 | `76bc5870` | Forge `81978746` | a deploy now writes one verified checkpoint before `migrate --force`, and stops if it cannot |
 
   Rows #102–#108 retain their historical evidence. #109 has fresh deployment-file
   hash readback (3/3), both alias/HTML identities and HTTP probes. Four queue workers
@@ -92,6 +93,30 @@ ownership and change rules live in [development-workflow.md](development-workflo
   `C:/Users/User/.config/nakhoda/audits/2026-11-03-s1-release/00-release-evidence-index.json`.
   Local build/review receipts remain under `2026-11-03-pre-migration/`.
 
+## ADR-100 slice 1 — released #110; the gate line is in the deploy script
+
+- Squash merge `76bc5870` (PR #110). Forge deployment `81978746` finished at that commit
+  (13:35:57Z → 13:36:27Z). All five post-merge CI checks passed on the merge SHA and
+  `refs/heads/main` was read back equal to it. The PR carried five commits: the ADR-100 code,
+  ADR-100 itself, the progress/progress-log update, and the drill session's documentation.
+- Deploy script edited 2026-11-03 and read back: **16 lines**, with
+  `$FORGE_PHP artisan backup:pre-migration || exit 1` on line 11 and
+  `$FORGE_PHP artisan migrate --force` on line 12, every other line unchanged. The API token
+  cannot write the script (`PUT` → 403 "Invalid scope(s) provided"), so this was a dashboard
+  edit and the readback is what proves it landed. Cosmetic: lines 3-16 carry two leading
+  spaces and the file no longer ends with a newline; harmless to bash.
+- The command exists in the live release: a read-only
+  `php artisan list | grep -c backup:pre-migration` returned `1` (owner-reported; not
+  independently re-run here).
+- **What this means:** from the next deployment onward, `migrate --force` cannot run before a
+  verified checkpoint exists, or before the gate proves no migration is pending. It does not
+  apply retroactively to `81978746`, which ran without it.
+- **Not proved:** no deployment has exercised the gate in production yet. The first one is the
+  release carrying this documentation; its log must show either
+  `no pending migrations — no checkpoint needed` or the `Checkpoint backups/pre-migration/…`
+  identity. The deployment-log endpoint is outside the token's scope (403), so that line is
+  read in the dashboard.
+
 ## Historical production aggregates (2026-10-26; not re-measured by the #109 release)
 
 - Knowledge index: **576 servable chunks / 57 versions**; `approved_content` max 600
@@ -135,6 +160,10 @@ ownership and change rules live in [development-workflow.md](development-workflo
   logged with the exception class.
 - **A chat turn cannot be persisted as a successful empty answer**, and the quota, history,
   credential and selected-chunk paths log their status while keeping their fail-open policy.
+- **A deploy cannot migrate without first proving a restore point exists** — the Forge script
+  runs `backup:pre-migration || exit 1` immediately above `migrate --force` (script read back
+  2026-11-03). The wiring is proved; the gate's own behaviour in production is still
+  unobserved, because no deployment has run with it yet.
 - **The stuck-message sweep fails loudly**: it counts rows it could not converge, returns
   FAILURE and carries an `onFailure` marker on its five-minute schedule.
 
@@ -197,24 +226,27 @@ ownership and change rules live in [development-workflow.md](development-workflo
   asset in the release. HTTP probes do not prove authenticated business behavior.
 - The ADR-095 baseline predates the reliability releases, so the 46 % answered figure is a
   floor. Re-capture with `chat:report-turns --days=7` after a week on this code.
+- **The gate has never run in production.** Its behaviour on the host — the lock path being
+  writable and shared, `pg_dump` version and permissions, the 180 s budget against a real
+  database — is inferred from tests and from the fact that `backup:database --manual` works on
+  that host, not from a gated deployment. No checkpoint has been created by the gate yet.
+- Content hash of the deployed #110 release was not read: the Forge token cannot read the
+  deployment log (403) and there is no SSH path from this host. Release identity rests on
+  deployment `81978746` finishing at merge SHA `76bc5870`, plus the owner's
+  `grep -c` = 1 proving the command exists in the live release.
 
 ## Next order
 
-1. **Release ADR-100 slice 1** (`feat/pre-migration-checkpoint`): code, ADR and the
-   documentation checkpoint travel as one PR. **Order matters:** merge first, then add
-   `$FORGE_PHP artisan backup:pre-migration || exit 1` immediately above `migrate --force` in
-   the Forge script — the gate line must not precede the release that defines the command, or
-   the merge's own deploy calls a missing command and fails. The gate then applies from the
-   next deployment, and that release's log names its checkpoint. The remaining ADR-100 pieces
-   (abandoned-attempt sweep, second-host coordination, tamper resistance) stay proposals until
-   their own decision.
-2. **Backup CI is now a required context** (set 2026-11-03): main requires five checks, and
-   `Backup snapshot consistency (PostgreSQL)` is registered on every PR.
-3. The documentation checkpoint is carried by the slice-1 PR rather than its own merge —
-   merge remains a production deploy action and needs explicit approval.
-4. Re-capture the chat baseline with `chat:report-turns --days=7` on the current code, then
+1. **Observe the first gated deployment.** The release carrying this paragraph is the first
+   one where the script runs `backup:pre-migration` before `migrate --force`. Its dashboard log
+   must show either `no pending migrations — no checkpoint needed` or the `Checkpoint
+   backups/pre-migration/…` identity; record which, and the key if there is one. A failed gate
+   leaves the previous release serving — that is the design, not an outage.
+2. Re-capture the chat baseline with `chat:report-turns --days=7` on the current code, then
    decide the gatekeeper class on that number rather than on the pre-fix figure.
-5. Content debt and the recorded decisions (staging per ADR-065, R2 tamper resistance,
+3. The rest of ADR-100 stays proposals until its own decision: the abandoned-attempt sweep, a
+   second backup host's coordination, and any artifact-orchestration change.
+4. Content debt and the recorded decisions (staging per ADR-065, R2 tamper resistance,
    fresh-cluster restore) are unchanged and still need their own decisions.
 
 ## How to update this file
