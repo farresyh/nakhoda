@@ -3053,4 +3053,33 @@ One dev-DB-only side effect noticed during this testing, not caused by the fix a
 - **Not proved / next.** No word error rate (no human reference); 90-minute single request,
   three-voice meeting and other accents untested; no production upload yet. Next: PR, CI, then
   one real agent upload to confirm the first speaker is labelled from what actually happened.
+  **→ Superseded later the same day:** the PR merged as `7687cab` and a real upload (recording 63)
+  exercised it; the release note at the end of this entry owns the outcome.
 
+
+- **Released and exercised (same day).** PR #113 squash-merged as `7687cab`; five of five
+  post-merge checks green; Forge deployment `82081218` finished at that commit and the four HTTP
+  probes were unchanged afterwards. One real upload (recording 63) ran the new path: the first
+  turn is `[Klien]` and the owner, listening to the first five minutes, reports the transcript
+  matches what the client said. Content hashes of the deployed files were not read (no SSH path).
+
+## Coaching-analysis redesign — design and three measured variants (2026-11-04, no code shipped)
+
+- **Problem.** On recording 63 the coaching quoted `[Ejen]: Siapa tinggal?` and reported "only
+  asked short questions and failed to explore the real financial impact", while the agent asked
+  the consequence question about a minute later and the client disclosed an existing hibah. The
+  criticised behaviour was compliance with the doctrine.
+- **Instrument.** A 12-step checklist derived from the embedded methodology, reviewed read-only
+  by three Agency specialists (Sales Coach, Discovery Coach, Prompt Engineer), then extended with
+  BNM's *Prohibited Business Conduct* definition of pressure (repeated solicitation after
+  disinterest, 9.5(a)) and LAER (Carew) for objection handling.
+- **Owner decisions.** Step 10 becomes behaviour, not a phrase list; step 13 (LAER) is added and
+  owns the `objection_handling` pillar; a single factual loss statement stays acceptable.
+- **Measured.** v2 single-pass: 8 steps flagged, pressure and objection both missed, items
+  misprioritised. v3 (steps 10/13 added): both graded `done`, both wrong. v4 (inventory pass then
+  grading): steps 10, 13, 11 correct with the owner's two findings, but steps 6-9 wrongly `done`
+  and one gap cited a client turn (contract violation). Conclusion: one grading call cannot hold
+  13 standards; the fix is architectural (per-step grading with a cached transcript prefix and
+  code-enforced evidence), not more prompt wording.
+- **Not shipped.** No ADR-102, no analysis code change. Evidence:
+  `C:/Users/User/.config/nakhoda/audits/2026-11-04-recording-accuracy/`.

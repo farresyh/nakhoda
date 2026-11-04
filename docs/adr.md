@@ -112,7 +112,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-098 | A turn's fate is recorded by one owner, and no request may lose or fake it | released |
 | ADR-099 | An off-provider backup is only a backup when its artifact is verified, and the restore path… | released |
 | ADR-100 | A release that moves the schema needs a verified checkpoint before it runs, or it does not run | accepted |
-| ADR-101 | One transcription request per recording; speaker roles come from the provider, not from speaker order | accepted |
+| ADR-101 | One transcription request per recording; speaker roles come from the provider, not from speaker order | released |
 
 ---
 
@@ -3381,7 +3381,7 @@ The root cause is ownership, not the missing line: the artifact sequence lives i
 
 ## ADR-101: Analyze a Recording is transcribed in one request, and the speaker roles come from the provider
 
-**Status:** Accepted (2026-11-04) by the owner after a measured audit of one real 20.5-minute
+**Status:** Accepted and **released** (2026-11-04) — PR #113, squash merge `7687cab`, Forge deployment `82081218` finished at that commit, five of five post-merge checks green, backend suite 1257/1257 (4888 assertions) before merge. Exercised once in production by a real upload (recording 63): the first turn is `[Klien]` and the owner reports the first five minutes match what was said. Still unproved: word error rate, a 90-minute single request, a three-voice meeting. Accepted by the owner after a measured audit of one real 20.5-minute
 Malay recording (Kelantanese accent). Implementation, push/PR, merge and Forge activation stay
 separate approvals; `docs/progress.md` owns the verification record. Extends ADR-086; supersedes
 nothing.

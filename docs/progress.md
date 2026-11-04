@@ -1,16 +1,18 @@
 # Nakhoda — current state
 
-Last updated: **2026-11-04** (ADR-101 recording transcription fixed locally; #110/#111/#112 released on 2026-11-03). This file is **rewritten each session**, not
+Last updated: **2026-11-04** (ADR-101 released as #113 and exercised by one real upload; coaching-analysis redesign in progress). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
 
 ## Where we are
 
-- `origin/main` = `00025433` (PR #109), freshly read after the owner-approved release
-  on 2026-11-03 UTC+08. All **five** post-merge CI jobs completed/success. Forge release
-  `81900099` finished at that SHA; non-root SSH readback proves all three changed runtime
-  files match the merge blobs, with the repeatable-read marker absent before/present after.
+- `origin/main` = `7687cab` (PR #113, ADR-101), read back equal to the merge SHA on
+  2026-11-04. All **five** post-merge CI jobs completed/success on that SHA; Forge deployment
+  `82081218` finished at it (12:28:35Z → 12:29:07Z). Content hashes of the deployed #113 files
+  were **not** read (no SSH path from this host), so release identity rests on the deployment
+  record, not on file bytes. The previous readback (`00025433`, Forge `81900099`, all three
+  changed files byte-identical) still stands for #109.
 - Both frontend production aliases resolve to READY deployment
   `dpl_H72MjPtC29UBAKYpC8mRydWqdPmW` at the same SHA; both served sign-in pages carry that
   deployment id. `/up`, agent sign-in and console login return 200; chat remains 307
@@ -182,9 +184,48 @@ accent, mono 48 kHz AAC 65 kbps). Evidence and instruments:
   conversion and timeout providers) and four arrived (one request for a 20-minute file,
   client-first labelled `[Klien]`, a response without roles failing closed, the
   language/keyterm payload).
+- **Released and exercised.** Squash merge `7687cab` (PR #113), five of five post-merge checks
+  green, Forge `82081218` finished at that SHA, and afterwards `/up` 200, signin 200, console
+  200, chat 307 anonymous and 409 at the no-protocol gate.
+- **One real upload has run it** (recording 63, 2026-11-04): the owner listened to the first five
+  minutes and reported the transcript matches what the client actually said, and the first turn
+  is `[Klien]` where the old path had `[Ejen]`. The stored row and the Stage-2 report were not
+  read back here, so this is the owner's listening, not a database readback.
 - **Not proved.** Word error rate (no human reference transcript); a 90-minute single request
-  (proven at 20.5 minutes); a three-voice meeting; role detection on other accents; and no
-  production upload has run this code yet.
+  (proven at 20.5 minutes); a three-voice meeting; role detection on other accents.
+
+## Analyze a Recording — the coaching layer (ADR-102, design in progress, nothing shipped)
+
+ADR-101 fixed who-said-what; the owner then reported the *coaching* is still wrong on the same
+recording: the report quoted `[Ejen]: Siapa tinggal?` and concluded the agent "only asked short
+questions and failed to explore the real financial impact", while the agent had asked the
+consequence question about a minute later and the client answered with a disclosed hibah.
+
+- **Instrument.** A 12-step checklist derived from the embedded methodology, reviewed
+  independently by three Agency specialists (Sales Coach, Discovery Coach, Prompt Engineer), then
+  extended with external evidence: BNM's *Prohibited Business Conduct* policy document defines
+  pressure as repeated solicitation after a consumer communicates disinterest (9.5(a)), not as
+  vocabulary, and LAER (Carew International) is the standard objection-handling structure.
+  Evidence: `C:/Users/User/.config/nakhoda/audits/2026-11-04-recording-accuracy/`.
+- **Owner decisions (2026-11-04).** Step 10 becomes behaviour: no manufactured deadline, a
+  factual consequence stated once, and no re-solicitation after a decision — one clarifying
+  question allowed, a second pitch not. Step 13 (LAER) is added and owns the
+  `objection_handling` pillar, which previously had no steps and could only score 0/0. A single
+  factual loss statement is acceptable house style.
+- **Measured on recording 63's transcript, three variants, one pass each.** v2 (single grading
+  pass) flagged 8 steps and still missed both the repeated pitching and the unhandled objection;
+  its coaching items went to a boundary artefact instead of the real gaps. v3 (added step 13,
+  rewrote step 10) graded steps 10 **and** 13 `done` — both wrong. v4 (an inventory pass, then
+  grading with that inventory injected) got steps 10, 13 and 11 right and produced the two
+  findings the owner wanted, but flipped steps 6-9 to `done` although no gap, premium, fit or
+  exclusion was ever discussed, and one gap cited a client turn, which the contract rejects.
+- **Conclusion.** One grading call over 384 turns cannot hold 13 standards: every prompt fix
+  moved the error somewhere else. The blocker is the architecture, not the wording. Proposed
+  next design: one small call per step with the transcript as a cached prefix (~USD0.30-0.40 per
+  recording), evidence validated in code, one retry on a rejected finding.
+- **Still open:** per-step grading versus the two-pass shape; whether the report keeps four
+  pillar scores (recommendation: keep, computed in code with the denominator printed). No ADR-102
+  has been written and no analysis code has changed.
 
 ## Historical production aggregates (2026-10-26; not re-measured by the #109 release)
 
@@ -234,8 +275,9 @@ accent, mono 48 kHz AAC 65 kbps). Evidence and instruments:
   credential and selected-chunk paths log their status while keeping their fail-open policy.
 - **A deploy cannot migrate without first proving a restore point exists** — the Forge script
   runs `backup:pre-migration || exit 1` immediately above `migrate --force` (script read back
-  2026-11-03). The wiring is proved; the gate's own behaviour in production is still
-  unobserved, because no deployment has run with it yet.
+  2026-11-03). The **skip** branch is proved in production (deployments `81992776` and
+  `82081218` both reported no pending migration and activated); the **checkpoint** branch and
+  the **stop** branch have still never run.
 - **The stuck-message sweep fails loudly**: it counts rows it could not converge, returns
   FAILURE and carries an `onFailure` marker on its five-minute schedule.
 
@@ -317,24 +359,26 @@ accent, mono 48 kHz AAC 65 kbps). Evidence and instruments:
 - **The answered rate is one week of a low-volume window.** 0.75 over `15/20` with 18 of the
   21 turns in two days is not a stable rate; the earlier 46 % figure came from a different
   window and denominator (ADR-095). Do not compare them as a trend.
-- Content hash of the deployed #110 and #111 releases was not read: the Forge token cannot
+- Content hash of the deployed #110, #111 and #113 releases was not read: the Forge token cannot
   read the deployment log (403) and there is no SSH path from this host. Release identity rests
   on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
   command exists in the live release.
 
 ## Next order
 
-1. **Observe the first gated deployment.** The release carrying this paragraph is the first
-   one where the script runs `backup:pre-migration` before `migrate --force`. Its dashboard log
-   must show either `no pending migrations — no checkpoint needed` or the `Checkpoint
-   backups/pre-migration/…` identity; record which, and the key if there is one. A failed gate
-   leaves the previous release serving — that is the design, not an outage.
-2. Re-capture the chat baseline with `chat:report-turns --days=7` on the current code, then
-   decide the gatekeeper class on that number rather than on the pre-fix figure.
-3. The rest of ADR-100 stays proposals until its own decision: the abandoned-attempt sweep, a
-   second backup host's coordination, and any artifact-orchestration change.
-4. Content debt and the recorded decisions (staging per ADR-065, R2 tamper resistance,
-   fresh-cluster restore) are unchanged and still need their own decisions.
+1. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
+   shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
+   validated in code, one retry per rejected finding. Validate any variant against recording 63
+   with three pass conditions: the "Siapa tinggal?" criticism is gone, steps 10 and 13 are
+   `missing` with the decline/repeat evidence, and steps 6-9 are not credited as `done`.
+2. **Content debt is still the dominant product gap** (148 open gaps as of 2026-10-26, not
+   re-measured): the recurring questions are hibah valuation, faraid shares, eligibility with no
+   assets, the closing script, and Life First surrender values that need a policy illustration.
+3. **The rest of ADR-100 stays proposals** until its own decision: the abandoned-attempt sweep, a
+   second backup host's coordination, and any artifact-orchestration change. The gate's checkpoint
+   branch first runs on a release that ships a migration — do not manufacture one.
+4. Recorded decisions unchanged: staging (ADR-065 #8), R2 tamper resistance, fresh-cluster
+   restore, and the latency-share denominator fix (open item 11), which still needs its RED test.
 
 ## How to update this file
 
