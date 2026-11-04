@@ -112,6 +112,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-098 | A turn's fate is recorded by one owner, and no request may lose or fake it | released |
 | ADR-099 | An off-provider backup is only a backup when its artifact is verified, and the restore path… | released |
 | ADR-100 | A release that moves the schema needs a verified checkpoint before it runs, or it does not run | accepted |
+| ADR-101 | One transcription request per recording; speaker roles come from the provider, not from speaker order | accepted |
 
 ---
 
@@ -3377,3 +3378,109 @@ The root cause is ownership, not the missing line: the artifact sequence lives i
 - R2 tamper resistance is unchanged: an actor holding the key can rewrite an object and its metadata. A scoped token without delete, and Object Lock, remain separate decisions.
 - An abandoned attempt's local leftovers are bounded by the existing staging rule, not by an explicit 24-hour sweep; a killed process can leave one attempt directory until the next kept-dump prune.
 - Nothing here reopens the recorded "no staging environment" decision (ADR-065 #8), and no maintenance mode, PITR, or zero-downtime claim is made.
+
+## ADR-101: Analyze a Recording is transcribed in one request, and the speaker roles come from the provider
+
+**Status:** Accepted (2026-11-04) by the owner after a measured audit of one real 20.5-minute
+Malay recording (Kelantanese accent). Implementation, push/PR, merge and Forge activation stay
+separate approvals; `docs/progress.md` owns the verification record. Extends ADR-086; supersedes
+nothing.
+
+### Context
+
+`ElevenLabsTranscriptionService` split every recording at 600 seconds and sent each segment as
+its own request, then labelled `speaker_0` as `[Ejen]` and every other speaker id as `[Klien]`.
+Measured on one production-shaped recording (evidence:
+`C:/Users/User/.config/nakhoda/audits/2026-11-04-recording-accuracy/`):
+
+1. **Who-said-what inverted for half the meeting.** Each segment's diarization restarts, so
+   `speaker_0` in segment 0 and `speaker_0` in segment 1 are not the same person. Word-level
+   alignment against a single-request transcript shows segment 1 flipped relative to segments 0
+   and 2. The client spoke first in this recording — confirmed by the owner — so minutes 0-10 and
+   the final 30 seconds stored the client's words as the agent's. Stage 2 grades the agent from
+   those labels, so pillar 1 (discovery) and the closing were scored from the client's speech.
+2. **The language hint was never sent.** Each 10-minute segment came back `ind` (Indonesian,
+   probability 0.45-0.56) for Malay with a Kelantanese accent; the whole file came back `msa`,
+   and with an explicit `language_code=ms` the probability was 1.00. ADR-084 had already recorded
+   the same failure mode for the dormant DeepInfra path.
+3. **The split lost content.** 3787 words versus 3863 for one request, and the 30-second final
+   segment produced a 163-word fragment its neighbours do not support.
+4. **Stage 1 does not repair it.** The same prompt and `gpt-4o` inherited the inversion in the
+   production transcript and mislabelled a clear agent explanation in the whole-file version. An
+   LLM re-guessing roles from content is not an anchor.
+5. **The provider can label the roles itself.** With `detect_speaker_roles=true` the response
+   returns `speaker_id` values `agent` and `customer`, and on this recording the assignment was
+   correct from the first word.
+
+### Decision
+
+1. **One request per recording.** The prepared (mono 96 kbps MP3) file is sent whole, up to the
+   existing 90-minute cap. The 600-second split, its chunk-cleanup path and
+   `RecordingProcessingPolicy::MAX_CHUNKS` are removed rather than kept as a fallback branch.
+2. **The speaker role comes from the provider.** The request carries `detect_speaker_roles=true`;
+   the mapping is `agent -> [Ejen]`, `customer -> [Klien]`, and any other speaker id is folded
+   into `[Klien]` while `recording.extra_speakers` logs the distinct count. The label is never
+   derived from the order of the speaker ids.
+3. **A response without a role fails closed.** If neither `agent` nor `customer` appears in the
+   words, the job throws instead of storing a guessed transcript. A recording can fail visibly;
+   it must not be coached from a transcript nobody verified.
+4. **The call carries the language and the domain vocabulary.** `language_code` is the
+   organization's first enabled language, falling back to `config('recording.language_default')`
+   (`ms`). `config('recording.php')` holds the keyterm list; each term is sent as its own
+   `keyterms` field.
+5. **`num_speakers` is not sent.** It made no measurable difference to the diarization on the
+   audited file, and pinning it to 2 would merge a rare third voice into one of two roles.
+
+### Alternatives rejected
+
+- **A confirmation screen ("which voice is you?"), stored on the row.** Rejected because the
+  provider already returned the correct roles from the first word on the audited recording, and
+  the screen adds a step to every upload forever to solve a problem that is now solved upstream.
+  It remains the fallback if role detection proves unreliable in production.
+- **Keep splitting, add overlap, reconcile identities afterwards.** Rejected: reconciliation
+  still guesses, it keeps two code paths that behave differently, and it leaves the language
+  detection running on slices.
+- **Force `num_speakers=2`.** Rejected: no measured benefit, and it hides a third voice.
+- **Fall back to `speaker_0 -> [Ejen]` when roles are missing.** Rejected: that is exactly the
+  rule this ADR removes, and it would silently reintroduce the inversion.
+
+### Consequences
+
+- Cost: keyterms add 20% to the transcription call (~USD0.26/hour of audio at the recorded rate);
+  the role flag's billing effect is not yet confirmed from an invoice.
+- One long request per recording instead of N short ones. Proven at 20.5 minutes (one request,
+  ~1-2 minutes wall clock); a 90-minute request is untested and is the first thing to watch on
+  the next long upload.
+- The dormant `OpenAiTranscriptionService` and `DeepInfraTranscriptionService` keep their own
+  chunking. They are not wired to this path (ADR-086 #2); re-activating either would need the
+  same treatment.
+- `recording_analyses` gains no column and no migration: the transcript stays text, and the role
+  vocabulary does not change.
+- A provider regression that stops returning roles now fails recordings visibly instead of
+  quietly inverting them.
+
+### Acceptance criteria
+
+- Backend suite green, including: one request for a 20-minute file, a client-first transcript
+  labelled `[Klien]`, a response without roles failing closed, and the language/keyterm payload.
+- Re-running the audited recording through the patched service reproduces the role-correct
+  transcript (client-first labelled `[Klien]`), and Stage 1 quotes the agent's tax explanation as
+  `[Ejen]`.
+- After release: one real upload by an agent produces a transcript whose first speaker matches
+  who actually spoke first.
+
+### Non-goals
+
+- Storing word timestamps (needs a storage decision: ~4 MB per 90-minute row).
+- A per-organization keyterm management UI.
+- Dialect-aware model evaluation (Kelantanese-accented Malay remains an acoustic problem; the
+  gadgets/recorders question is separate and unpurchased).
+- A distinct label for a third speaker.
+- Any change to the Stage 1 or Stage 2 prompts.
+
+### Not proved here
+
+- Word error rate: there is no human reference transcript, so every accuracy statement is a
+  comparison between arms.
+- A 90-minute single request, and a meeting with three or more voices.
+- That role detection is stable across accents and recording conditions beyond this one file.

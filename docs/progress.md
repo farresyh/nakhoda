@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-11-03** (PR #109 released; production backup/restore drill executed and verified). This file is **rewritten each session**, not
+Last updated: **2026-11-04** (ADR-101 recording transcription fixed locally; #110/#111/#112 released on 2026-11-03). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
@@ -145,6 +145,47 @@ checkpoint, and the branch that stops a deploy.
   Revisit when a week carries enough volume to separate 5 % from 20 % (`n` ≥ 100), or if a
   deterministic pre-check can catch greetings and fragments without a paid call.
 
+## Analyze a Recording — speaker roles and language fixed (ADR-101, 2026-11-04)
+
+Measured on one real 20.5-minute recording (`Kampung Padang Behor`, Malay with a Kelantanese
+accent, mono 48 kHz AAC 65 kbps). Evidence and instruments:
+`C:/Users/User/.config/nakhoda/audits/2026-11-04-recording-accuracy/`.
+
+- **What was wrong.** The service split every recording at 600 s and labelled `speaker_0` as
+  `[Ejen]`. Each segment's diarization restarts, so that label meant a different person per
+  segment. The client spoke first in this recording (owner-confirmed), so minutes 0-10 and the
+  final 30 s stored the client's words as the agent's — the discovery half that pillar 1 and the
+  client profile are built from. Each 10-minute segment also came back `ind` (Indonesian,
+  probability 0.45-0.56) for Malay, and the split dropped ~2% of the words and mangled the tail.
+  Stage 1 (`gpt-4o`) inherited the inversion and added its own role errors, so the analysis layer
+  cannot be relied on to repair it.
+- **What changed (ADR-101).** One request per recording instead of N; the request asks for
+  `detect_speaker_roles=true` and maps `agent -> [Ejen]`, `customer -> [Klien]`, other ids ->
+  `[Klien]` with a distinct-count log; `language_code` from the org's first enabled language;
+  keyterms from `config/recording.php`; and a response carrying neither role fails the job instead
+  of storing a guessed transcript. `MAX_CHUNKS`, the split path and its tests are gone.
+- **Same file, before and after** (both formatted by the shipped formatter; before = the old
+  three-segment path rebuilt from its own stored responses, after = the patched service run
+  locally in 41.7 s):
+
+  | | before | after |
+  | --- | --- | --- |
+  | first turn | `[Ejen]: Dia, dia, dia macam ni, dia rajinlah.` (the client) | `[Klien]: Dia, dia, dia macam ni, dia rajinlah.` |
+  | last turn | `[Klien]: Okey, lima dua babi.` | `[Ejen]: Okey, nak buat bagi` |
+  | language | `ind`, 0.45-0.56 per segment | `msa`, 1.00 |
+  | tokens / turns | 4,135 / 348 | 4,209 / 372 |
+  | requests | 3 | 1 |
+
+- **Local gates.** Backend suite **1257 / 1257, 4888 assertions**, exit 0; focused
+  `Recording|ElevenLabs` 66/66; scoped Pint clean. Six former chunk-path cases went with the path
+  (nine-chunk rejection, split-without-outputs, prior-chunk time, and the split rows of the
+  conversion and timeout providers) and four arrived (one request for a 20-minute file,
+  client-first labelled `[Klien]`, a response without roles failing closed, the
+  language/keyterm payload).
+- **Not proved.** Word error rate (no human reference transcript); a 90-minute single request
+  (proven at 20.5 minutes); a three-voice meeting; role detection on other accents; and no
+  production upload has run this code yet.
+
 ## Historical production aggregates (2026-10-26; not re-measured by the #109 release)
 
 - Knowledge index: **576 servable chunks / 57 versions**; `approved_content` max 600
@@ -177,6 +218,9 @@ checkpoint, and the branch that stops a deploy.
   was restored into an isolated scratch database and matched that manifest exactly.
 - A failed job is visible daily, and both log tables age out on a configured cutoff.
 - The chat status vocabulary is a contract asserted by both apps.
+- **A transcript's speaker labels come from the provider's role detection**, never from the order
+  of the speaker ids (ADR-101); a response without `agent`/`customer` fails the recording instead
+  of being coached as a guess.
 - **Every model label the app writes has a rate**, and the test iterates all four labels
   rather than the two it used to; the OCR service exposes its label so a model change goes
   red instead of pricing at 0.0.
@@ -257,6 +301,10 @@ checkpoint, and the branch that stops a deploy.
 - OCR has still never run against a host with Imagick. Every new OCR test injects a fake
   renderer, so the page cap, the per-page failure count and the unavailable-scanner branch are
   proved; the `ImagickPdfPageRenderer` itself is not.
+- **Recording transcription is measured against arms, not ground truth.** There is no human
+  transcript of the audited recording, so the ADR-101 before/after shows labels, language and
+  word counts — not a word error rate. A 90-minute single request, a three-voice meeting and role
+  detection on other accents are untested.
 - The frontend release is identified by the served `data-dpl-id`, not by a source hash.
 - Backend hash readback covers all three changed runtime files, not every vendor/build
   asset in the release. HTTP probes do not prove authenticated business behavior.
