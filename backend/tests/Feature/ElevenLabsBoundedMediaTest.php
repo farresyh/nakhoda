@@ -12,6 +12,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
+/**
+ * ADR-101: the whole recording is transcribed in one request, so the budget,
+ * cleanup and fail-closed guarantees are asserted against a single paid call.
+ *
+ * Converted from the previous chunk-oriented suite: the split cases are gone with
+ * the split itself, and the ones whose subject was "every chunk ..." now assert
+ * the same guarantee on the one request that exists.
+ */
 class ElevenLabsBoundedMediaTest extends TestCase
 {
     private string $source;
@@ -28,7 +36,9 @@ class ElevenLabsBoundedMediaTest extends TestCase
         config(['services.elevenlabs.key' => 'synthetic-test-key']);
         Http::preventStrayRequests();
         Http::fake(['api.elevenlabs.io/v1/speech-to-text' => function ($request, array $options) {
-            return $this->providerHandler ? ($this->providerHandler)($request, $options) : Http::response(['text' => 'Synthetic transcript']);
+            return $this->providerHandler
+                ? ($this->providerHandler)($request, $options)
+                : Http::response($this->syntheticTranscript());
         }]);
         Process::preventStrayProcesses();
         $this->source = tempnam(sys_get_temp_dir(), 'bounded-source-');
@@ -44,6 +54,20 @@ class ElevenLabsBoundedMediaTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * A provider response must carry a role, otherwise the service fails closed.
+     */
+    private function syntheticTranscript(): array
+    {
+        return [
+            'text' => 'Synthetic transcript',
+            'words' => [
+                ['text' => 'Synthetic', 'speaker_id' => 'agent'],
+                ['text' => 'transcript', 'speaker_id' => 'agent'],
+            ],
+        ];
+    }
+
     private function fakeMedia(string $duration, int $count = 1, string $outcome = 'success'): void
     {
         Process::fake(function (PendingProcess $process) use ($duration, $count, $outcome) {
@@ -54,10 +78,9 @@ class ElevenLabsBoundedMediaTest extends TestCase
                 return Process::result(output: $duration);
             }
 
-            $pattern = $process->command[array_key_last($process->command)];
+            $path = $process->command[array_key_last($process->command)];
             for ($index = 0; $index < $count; $index++) {
-                $path = str_contains($pattern, '%03d') ? sprintf($pattern, $index) : $pattern;
-                file_put_contents($path, 'synthetic chunk');
+                file_put_contents($path, 'synthetic prepared audio');
                 $this->outputs[] = $path;
             }
 
@@ -75,8 +98,6 @@ class ElevenLabsBoundedMediaTest extends TestCase
             'mono unsuccessful' => ['600', 'failure', 1],
             'mono exception' => ['1', 'throw', 1],
             'mono missing output' => ['600', 'success', 0],
-            'split unsuccessful' => ['601', 'failure', 2],
-            'split exception' => ['601', 'throw', 2],
         ];
     }
 
@@ -100,21 +121,22 @@ class ElevenLabsBoundedMediaTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_more_than_nine_chunks_is_rejected_and_every_output_is_cleaned(): void
+    public function test_a_twenty_minute_recording_is_sent_in_one_request(): void
     {
-        $this->fakeMedia('5400', 10);
+        // The 600s split used to re-derive who speaker_0 was for every segment.
+        $this->fakeMedia('1230');
+        $commands = [];
+        $this->mediaObserver = function (PendingProcess $process) use (&$commands) {
+            $commands[] = $process->command;
+        };
 
-        try {
-            (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source);
-            $this->fail('More than nine chunks must not be sent.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('Recording exceeds the maximum of 9 audio chunks.', $exception->getMessage());
-        }
+        (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source);
 
-        foreach ($this->outputs as $output) {
-            $this->assertFileDoesNotExist($output);
+        Http::assertSentCount(1);
+        foreach ($commands as $command) {
+            $this->assertNotContains('segment', $command, 'The recording must not be split.');
         }
-        Http::assertNothingSent();
+        $this->assertSame(1, count(array_filter($commands, fn (array $command) => $command[0] === 'ffmpeg')));
     }
 
     public static function invalidDeadlines(): array
@@ -138,15 +160,9 @@ class ElevenLabsBoundedMediaTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public static function successfulMedia(): array
+    public function test_every_io_timeout_is_capped_by_the_same_remaining_budget(): void
     {
-        return ['mono boundary' => ['600', 1], 'split boundary' => ['5400', 9]];
-    }
-
-    #[DataProvider('successfulMedia')]
-    public function test_every_io_timeout_is_capped_by_the_same_remaining_budget(string $duration, int $count): void
-    {
-        $this->fakeMedia($duration, $count);
+        $this->fakeMedia('1230');
         $deadline = microtime(true) + 5;
         $processTimeouts = [];
         $httpOptions = [];
@@ -156,18 +172,18 @@ class ElevenLabsBoundedMediaTest extends TestCase
         $this->providerHandler = function ($request, array $options) use (&$httpOptions) {
             $httpOptions[] = $options;
 
-            return Http::response(['text' => 'Synthetic transcript']);
+            return Http::response($this->syntheticTranscript());
         };
 
         $result = (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source, null, $deadline);
 
-        $this->assertSame(implode("\n\n", array_fill(0, $count, 'Synthetic transcript')), $result);
+        $this->assertSame('[Ejen]: Synthetic transcript', $result);
         $this->assertCount(2, $processTimeouts);
         foreach ($processTimeouts as $timeout) {
             $this->assertGreaterThan(0, $timeout);
             $this->assertLessThanOrEqual(4, $timeout);
         }
-        $this->assertCount($count, $httpOptions);
+        $this->assertCount(1, $httpOptions);
         foreach ($httpOptions as $options) {
             $this->assertGreaterThan(0, $options['timeout']);
             $this->assertLessThanOrEqual(4, $options['timeout']);
@@ -178,32 +194,36 @@ class ElevenLabsBoundedMediaTest extends TestCase
             $this->assertFileDoesNotExist($output);
         }
         $this->assertFileExists($this->source);
-        Http::assertSentCount($count);
+        Http::assertSentCount(1);
     }
 
-    public function test_private_chunk_optional_deadline_caps_http_timeout_and_connect_timeout(): void
+    public function test_private_provider_call_caps_http_timeout_and_connect_timeout(): void
     {
         $this->providerHandler = function ($request, array $options) {
             $this->assertLessThanOrEqual(4, $options['timeout']);
             $this->assertLessThanOrEqual(4, $options['connect_timeout']);
 
-            return Http::response(['text' => 'Synthetic transcript']);
+            return Http::response($this->syntheticTranscript());
         };
-        $method = new \ReflectionMethod(ElevenLabsTranscriptionService::class, 'transcribeChunk');
-        $this->assertSame('Synthetic transcript', $method->invoke(new ElevenLabsTranscriptionService, $this->source, 'synthetic-key', null, microtime(true) + 5));
+        $method = new \ReflectionMethod(ElevenLabsTranscriptionService::class, 'transcribeRecording');
+        $this->assertSame('[Ejen]: Synthetic transcript', $method->invoke(
+            new ElevenLabsTranscriptionService,
+            $this->source,
+            'synthetic-key',
+            null,
+            microtime(true) + 5
+        ));
     }
 
-    #[DataProvider('successfulMedia')]
-    public function test_late_final_provider_result_is_not_returned_and_all_chunks_are_cleaned(string $duration, int $count): void
+    public function test_late_final_provider_result_is_not_returned_and_the_prepared_file_is_cleaned(): void
     {
-        $this->fakeMedia($duration, $count);
-        $calls = 0;
-        $this->providerHandler = function () use (&$calls, $count) {
-            if (++$calls === $count) {
-                usleep(1600000);
-            }
+        $this->fakeMedia('1230');
+        $this->providerHandler = function () {
+            usleep(1600000);
 
-            return Http::response(['text' => 'Late transcript']);
+            return Http::response(['text' => 'Late transcript', 'words' => [
+                ['text' => 'Late', 'speaker_id' => 'agent'],
+            ]]);
         };
 
         try {
@@ -213,7 +233,7 @@ class ElevenLabsBoundedMediaTest extends TestCase
             $this->assertStringContainsString('budget', $exception->getMessage());
         }
 
-        Http::assertSentCount($count);
+        Http::assertSentCount(1);
         foreach ($this->outputs as $output) {
             $this->assertFileDoesNotExist($output);
         }
@@ -225,7 +245,6 @@ class ElevenLabsBoundedMediaTest extends TestCase
         return [
             'probe' => ['probeDuration', '1', 'ffprobe'],
             'mono' => ['transcodeMonoMp3', '600', 'ffmpeg'],
-            'split' => ['splitIntoChunks', '601', 'ffmpeg'],
         ];
     }
 
@@ -259,9 +278,9 @@ class ElevenLabsBoundedMediaTest extends TestCase
     }
 
     #[DataProvider('providerFailures')]
-    public function test_provider_failure_is_never_retried_and_cleans_all_chunks(int $status): void
+    public function test_provider_failure_is_never_retried_and_cleans_the_prepared_file(int $status): void
     {
-        $this->fakeMedia('601', 2);
+        $this->fakeMedia('1230');
         $calls = 0;
         $this->providerHandler = function () use ($status, &$calls) {
             $calls++;
@@ -286,38 +305,7 @@ class ElevenLabsBoundedMediaTest extends TestCase
         $this->assertFileExists($this->source);
     }
 
-    public function test_split_without_outputs_fails_before_provider(): void
-    {
-        $this->fakeMedia('601', 0);
-        $this->expectExceptionMessage('ffmpeg produced no audio chunks.');
-        try {
-            (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source);
-        } finally {
-            Http::assertNothingSent();
-        }
-    }
-
-    public function test_preprocessing_and_prior_chunk_time_are_not_given_back_to_later_requests(): void
-    {
-        $this->fakeMedia('601', 2);
-        $timeouts = [];
-        $this->providerHandler = function ($request, array $options) use (&$timeouts) {
-            $timeouts[] = $options['timeout'];
-            if (count($timeouts) === 1) {
-                usleep(1100000);
-            }
-
-            return Http::response(['text' => 'Synthetic transcript']);
-        };
-
-        (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source, null, microtime(true) + 4);
-
-        $this->assertCount(2, $timeouts);
-        $this->assertLessThan($timeouts[0], $timeouts[1]);
-        Http::assertSentCount(2);
-    }
-
-    public function test_provider_contract_preserves_scribe_v2_diarization_and_event_tagging(): void
+    public function test_provider_contract_preserves_scribe_v2_diarization_roles_and_event_tagging(): void
     {
         $this->fakeMedia('1');
         $this->providerHandler = function ($request) {
@@ -325,17 +313,17 @@ class ElevenLabsBoundedMediaTest extends TestCase
             $this->assertTrue($request->hasHeader('xi-api-key', 'synthetic-test-key'));
             $this->assertTrue($request->isMultipart());
             $body = $request->body();
-            foreach (['model_id', 'scribe_v2', 'diarize', 'tag_audio_events', 'true'] as $part) {
+            foreach (['model_id', 'scribe_v2', 'diarize', 'tag_audio_events', 'detect_speaker_roles', 'language_code', 'keyterms'] as $part) {
                 $this->assertStringContainsString($part, $body);
             }
 
             return Http::response(['words' => [
-                ['text' => 'Salam', 'speaker_id' => 'speaker_0'],
-                ['text' => 'Ya', 'speaker_id' => 'speaker_1'],
+                ['text' => 'Salam', 'speaker_id' => 'customer'],
+                ['text' => 'Ya', 'speaker_id' => 'agent'],
             ]]);
         };
 
-        $this->assertSame("[Ejen]: Salam\n\n[Klien]: Ya", (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source));
+        $this->assertSame("[Klien]: Salam\n\n[Ejen]: Ya", (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source));
         Http::assertSentCount(1);
     }
 
@@ -384,5 +372,19 @@ class ElevenLabsBoundedMediaTest extends TestCase
         Process::assertNotRan(fn (PendingProcess $process) => $process->command[0] === 'ffmpeg');
         Http::assertNothingSent();
         $this->assertFileExists($this->source);
+    }
+
+    public function test_a_response_without_roles_is_not_persisted_as_a_transcript(): void
+    {
+        $this->fakeMedia('1230');
+        $this->providerHandler = fn () => Http::response([
+            'text' => 'Salam',
+            'words' => [['text' => 'Salam', 'speaker_id' => 'speaker_0']],
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('no agent/customer speaker roles');
+
+        (new ElevenLabsTranscriptionService)->transcribeLongRecording($this->source);
     }
 }

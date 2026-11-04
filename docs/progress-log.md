@@ -3027,3 +3027,30 @@ One dev-DB-only side effect noticed during this testing, not caused by the fix a
 
 
 
+
+## ADR-101 (Analyze a Recording: one request, provider speaker roles) — built locally (2026-11-04 session)
+
+- **What changed.** `ElevenLabsTranscriptionService` sends the whole prepared recording in one
+  request and takes the speaker role from the provider (`detect_speaker_roles=true`:
+  `agent -> [Ejen]`, `customer -> [Klien]`, any other id -> `[Klien]` with a distinct-count log).
+  The request also carries `language_code` (the org's first enabled language, else
+  `config('recording.php')`'s `ms`) and the keyterm list. A response with neither role fails the
+  job. The 600-second split, `RecordingProcessingPolicy::MAX_CHUNKS` and the chunk-cleanup path
+  are removed.
+- **Why.** Audited on one real 20.5-minute Malay recording with a Kelantanese accent: the split
+  restarted diarization per segment and `speaker_0 -> [Ejen]`, so minutes 0-10 and the final 30 s
+  stored the client's words as the agent's (the client spoke first, owner-confirmed). Segments
+  came back `ind` at 0.45-0.56 probability; the split lost ~2% of the words and mangled the tail.
+  Stage 1 (`gpt-4o`) inherited the inversion rather than repairing it. Evidence and instruments:
+  `C:/Users/User/.config/nakhoda/audits/2026-11-04-recording-accuracy/`.
+- **Same file, before/after.** First turn `[Ejen]` -> `[Klien]`; last turn `Okey, lima dua babi`
+  -> `Okey, nak buat bagi`; language `ind` -> `msa` (1.00); 4,135 -> 4,209 tokens; 3 -> 1 request;
+  the patched service ran the file in 41.7 s.
+- **Gates.** Backend suite 1257/1257 (4888 assertions) exit 0; focused `Recording|ElevenLabs`
+  66/66; scoped Pint clean. Six chunk-path cases removed with the path, four added (single
+  request for a 20-minute file, client-first labelled `[Klien]`, fail-closed without roles,
+  language/keyterm payload).
+- **Not proved / next.** No word error rate (no human reference); 90-minute single request,
+  three-voice meeting and other accents untested; no production upload yet. Next: PR, CI, then
+  one real agent upload to confirm the first speaker is labelled from what actually happened.
+

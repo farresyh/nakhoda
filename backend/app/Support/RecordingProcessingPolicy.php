@@ -19,7 +19,5 @@ final class RecordingProcessingPolicy
 
     public const MAX_DURATION_SECONDS = 5400;
 
-    public const MAX_CHUNKS = 9;
-
     public const CLEANUP_RETRY_SECONDS = 300;
 }

@@ -6,6 +6,7 @@ use App\Models\LlmUsageLog;
 use App\Models\Organization;
 use App\Support\RecordingProcessingPolicy;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -13,8 +14,13 @@ use Throwable;
 
 /**
  * docs/adr.md ADR-086 — ElevenLabs Scribe v2 for Analyze a Recording.
- * Provides native speaker diarization (separating Agent vs Client automatically)
- * and word-level audio event tagging across 90+ languages.
+ * docs/adr.md ADR-101 — one request per recording, with the speaker roles taken
+ * from the provider instead of from the order of the speaker ids.
+ *
+ * The whole recording is sent in a single request. Splitting used to re-derive
+ * "who is speaker_0" for every segment, which inverted agent and client wherever
+ * a segment did not start with the agent, and it also made the provider guess the
+ * language from ten minutes of audio at a time.
  */
 class ElevenLabsTranscriptionService
 {
@@ -22,7 +28,10 @@ class ElevenLabsTranscriptionService
 
     private const MODEL = 'scribe_v2';
 
-    private const SEGMENT_SECONDS = 600;
+    /** Provider role ids (ADR-101). Any other id is folded into the client label. */
+    private const ROLE_AGENT = 'agent';
+
+    private const ROLE_CUSTOMER = 'customer';
 
     /**
      * $deadline is an absolute microtime(true) deadline shared with caller I/O.
@@ -32,19 +41,19 @@ class ElevenLabsTranscriptionService
         $deadline ??= microtime(true) + RecordingProcessingPolicy::WORK_SECONDS;
         $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
         $key = $this->resolveKey($organization);
-        $chunkPaths = $this->splitIntoChunks($absolutePath, $deadline);
+
+        $durationSeconds = $this->probeDuration($absolutePath, $deadline);
+
+        if ($durationSeconds > RecordingProcessingPolicy::MAX_DURATION_SECONDS) {
+            throw new RuntimeException('Recording exceeds the maximum duration of 90 minutes.');
+        }
+
+        $preparedPath = $this->transcodeMonoMp3($absolutePath, $deadline);
 
         try {
-            $transcripts = [];
-            foreach ($chunkPaths as $chunkPath) {
-                $transcripts[] = $this->transcribeChunk($chunkPath, $key, $organization, $deadline);
-            }
-
-            return trim(implode("\n\n", array_filter($transcripts)));
+            return $this->transcribeRecording($preparedPath, $key, $organization, $deadline);
         } finally {
-            foreach ($chunkPaths as $chunkPath) {
-                @unlink($chunkPath);
-            }
+            @unlink($preparedPath);
         }
     }
 
@@ -71,65 +80,6 @@ class ElevenLabsTranscriptionService
         return $key;
     }
 
-    /**
-     * @return array<int, string>
-     */
-    private function splitIntoChunks(string $absolutePath, float $deadline): array
-    {
-        $durationSeconds = $this->probeDuration($absolutePath, $deadline);
-
-        if ($durationSeconds > RecordingProcessingPolicy::MAX_DURATION_SECONDS) {
-            throw new RuntimeException('Recording exceeds the maximum duration of 90 minutes.');
-        }
-
-        if ($durationSeconds <= self::SEGMENT_SECONDS) {
-            return [$this->transcodeMonoMp3($absolutePath, $deadline)];
-        }
-
-        $pattern = sys_get_temp_dir().'/'.Str::uuid().'_chunk_%03d.mp3';
-
-        $globPattern = str_replace('%03d', '*', $pattern);
-
-        try {
-            $result = Process::timeout($this->remainingTimeout($deadline, 1200))->run([
-                'ffmpeg',
-                '-y',
-                '-i', $absolutePath,
-                '-f', 'segment',
-                '-segment_time', (string) self::SEGMENT_SECONDS,
-                '-reset_timestamps', '1',
-                '-ac', '1',
-                '-b:a', '96k',
-                $pattern,
-            ]);
-
-            $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
-
-            if (! $result->successful()) {
-                throw new RuntimeException('ffmpeg split failed.');
-            }
-
-            $chunks = glob($globPattern) ?: [];
-            sort($chunks);
-
-            if (empty($chunks)) {
-                throw new RuntimeException('ffmpeg produced no audio chunks.');
-            }
-
-            if (count($chunks) > RecordingProcessingPolicy::MAX_CHUNKS) {
-                throw new RuntimeException('Recording exceeds the maximum of 9 audio chunks.');
-            }
-
-            return $chunks;
-        } catch (Throwable $exception) {
-            foreach (glob($globPattern) ?: [] as $chunkPath) {
-                @unlink($chunkPath);
-            }
-
-            throw $exception;
-        }
-    }
-
     private function transcodeMonoMp3(string $sourcePath, float $deadline): string
     {
         $outputPath = sys_get_temp_dir().'/'.Str::uuid().'_mono.mp3';
@@ -138,9 +88,12 @@ class ElevenLabsTranscriptionService
             $result = Process::timeout($this->remainingTimeout($deadline, 300))->run([
                 'ffmpeg',
                 '-y',
-                '-i', $sourcePath,
-                '-ac', '1',
-                '-b:a', '96k',
+                '-i',
+                $sourcePath,
+                '-ac',
+                '1',
+                '-b:a',
+                '96k',
                 $outputPath,
             ]);
 
@@ -162,9 +115,12 @@ class ElevenLabsTranscriptionService
     {
         $result = Process::timeout($this->remainingTimeout($deadline, 30))->run([
             'ffprobe',
-            '-v', 'error',
-            '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1',
+            '-v',
+            'error',
+            '-show_entries',
+            'format=duration',
+            '-of',
+            'default=noprint_wrappers=1:nokey=1',
             $absolutePath,
         ]);
 
@@ -178,21 +134,28 @@ class ElevenLabsTranscriptionService
         return (float) $trimmed;
     }
 
-    private function transcribeChunk(string $chunkPath, string $key, ?Organization $organization, ?float $deadline = null): string
+    private function transcribeRecording(string $preparedPath, string $key, ?Organization $organization, ?float $deadline = null): string
     {
         $deadline ??= microtime(true) + RecordingProcessingPolicy::WORK_SECONDS;
-        $fileResource = fopen($chunkPath, 'r');
+        $fileResource = fopen($preparedPath, 'r');
+
         try {
-            $request = Http::timeout($this->remainingTimeout($deadline, 600))
+            $request = Http::timeout($this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS))
                 ->connectTimeout($this->remainingTimeout($deadline, 30))
                 ->withHeaders([
                     'xi-api-key' => $key,
                 ])
                 ->asMultipart()
-                ->attach('file', $fileResource, basename($chunkPath))
+                ->attach('file', $fileResource, basename($preparedPath))
                 ->attach('model_id', self::MODEL)
                 ->attach('diarize', 'true')
-                ->attach('tag_audio_events', 'true');
+                ->attach('tag_audio_events', 'true')
+                ->attach('detect_speaker_roles', 'true')
+                ->attach('language_code', $this->languageCode($organization));
+
+            foreach ($this->keyterms() as $keyterm) {
+                $request->attach('keyterms', $keyterm);
+            }
 
             $response = $request->post(self::ENDPOINT)->throw();
         } finally {
@@ -203,7 +166,7 @@ class ElevenLabsTranscriptionService
 
         $data = $response->json();
         $this->logUsage($organization, $data['audio_duration_secs'] ?? null);
-        $this->remainingTimeout($deadline, 600);
+        $this->remainingTimeout($deadline, RecordingProcessingPolicy::WORK_SECONDS);
 
         $words = $data['words'] ?? [];
         $rawText = (string) ($data['text'] ?? '');
@@ -211,11 +174,45 @@ class ElevenLabsTranscriptionService
         return $this->formatDiarizedDialogue($words, $rawText);
     }
 
+    private function languageCode(?Organization $organization): string
+    {
+        $enabled = $organization?->systemSetting?->enabled_languages;
+        $first = is_array($enabled) && $enabled !== [] ? reset($enabled) : null;
+
+        return is_string($first) && $first !== ''
+            ? $first
+            : (string) config('recording.language_default', 'ms');
+    }
+
     /**
+     * @return array<int, string>
+     */
+    private function keyterms(): array
+    {
+        $terms = config('recording.keyterms', []);
+
+        return is_array($terms) ? array_values(array_filter($terms, 'is_string')) : [];
+    }
+
+    /**
+     * ADR-101: the speaker label comes from the role the provider detected (agent
+     * or customer), never from the order of the speaker ids. A response carrying
+     * neither role fails closed, because a guessed transcript would otherwise be
+     * coached as if it had been verified.
+     *
      * @param  array<int, array<string, mixed>>  $words
      */
     private function formatDiarizedDialogue(array $words, string $fallbackText): string
     {
+        $knownRoles = array_filter(
+            array_map(fn ($word) => $word['speaker_id'] ?? null, $words),
+            fn ($speaker) => in_array($speaker, [self::ROLE_AGENT, self::ROLE_CUSTOMER], true)
+        );
+
+        if ($knownRoles === []) {
+            throw new RuntimeException('Transcription returned no agent/customer speaker roles.');
+        }
+
         if (empty($words)) {
             return $fallbackText;
         }
@@ -223,18 +220,22 @@ class ElevenLabsTranscriptionService
         $dialogue = '';
         $currentSpeaker = null;
         $currentSegment = [];
+        $extraSpeakers = [];
 
         foreach ($words as $word) {
-            $speaker = $word['speaker_id'] ?? 'speaker_0';
+            $speaker = is_string($word['speaker_id'] ?? null) ? $word['speaker_id'] : self::ROLE_CUSTOMER;
             $text = trim((string) ($word['text'] ?? ''));
 
             if ($text === '') {
                 continue;
             }
 
+            if (! in_array($speaker, [self::ROLE_AGENT, self::ROLE_CUSTOMER], true)) {
+                $extraSpeakers[$speaker] = true;
+            }
+
             if ($currentSpeaker !== null && $speaker !== $currentSpeaker) {
-                $label = $this->speakerLabel($currentSpeaker);
-                $dialogue .= $label.': '.implode(' ', $currentSegment)."\n\n";
+                $dialogue .= $this->speakerLabel($currentSpeaker).': '.implode(' ', $currentSegment)."\n\n";
                 $currentSpeaker = $speaker;
                 $currentSegment = [$text];
             } else {
@@ -246,8 +247,13 @@ class ElevenLabsTranscriptionService
         }
 
         if (! empty($currentSegment) && $currentSpeaker !== null) {
-            $label = $this->speakerLabel($currentSpeaker);
-            $dialogue .= $label.': '.implode(' ', $currentSegment);
+            $dialogue .= $this->speakerLabel($currentSpeaker).': '.implode(' ', $currentSegment);
+        }
+
+        if ($extraSpeakers !== []) {
+            // A third voice is folded into the client label; the distinct count is
+            // the only thing needed to know how often that happens (ADR-101).
+            Log::info('recording.extra_speakers', ['distinct' => count($extraSpeakers)]);
         }
 
         return ! empty(trim($dialogue)) ? trim($dialogue) : $fallbackText;
@@ -255,7 +261,7 @@ class ElevenLabsTranscriptionService
 
     private function speakerLabel(string $speakerId): string
     {
-        return $speakerId === 'speaker_0' ? '[Ejen]' : '[Klien]';
+        return $speakerId === self::ROLE_AGENT ? '[Ejen]' : '[Klien]';
     }
 
     private function logUsage(?Organization $organization, mixed $durationSeconds): void
