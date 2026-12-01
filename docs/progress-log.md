@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Tools Suite Refactor (PR B) — remaining 8 calculator engines extracted, shared `ToolCard`, & `test:tools` suite (2026-12-01, local verified)
+
+- **What changed:** Following squash-merge of PR #120 (`dfaef53`, Life First v2 / ADR-102, 5/5 CI green + Vercel deployed), refactored all remaining 8 `/tools` calculators (`BscCalculator`, `CashValueCalculator`, `GajiCalculator`, `HibahCalculator`, `FamilySurvivalCalculator`, `EstateCostCalculator`, `TaxReliefCalculator`, `DameStrategyCalculator`) on branch `refactor/tools-engines-and-tests` to move domain constants, types, and pure formulas into `frontend/src/lib/tools/` (`bsc.ts`, `cashValue.ts`, `gaji.ts`, `hibah.ts`, `familySurvival.ts`, `estateCost.ts`, `taxRelief.ts`, `dame.ts`, barrel `index.ts`) and standardize the 7 card-based calculators onto `ToolCard.tsx` while keeping existing calculation math and DAME wizard layout unchanged.
+- **Evidence:** Added `frontend/tests/tools-calculators.test.cjs` verifying all 8 extracted engines alongside `tests/tools-life-first.test.cjs` (**14/14** tests in `npm run test:tools`, 0 failures, preserving exact formulas including ARB statutory slabs, LHDN reliefs, 40% BNM rule, BSC KPI bands, retirement caps, and DAME myPusaka asset tap clamping).
+- **Gates:** Ran complete frontend verification suite after final edits: `next typegen`, `tsc --noEmit`, `npm run test:tools` (**14/14**), `npm run test:recordings` (**28/28**), `npm run test:chat` (**94/94**), `npm run lint` (`eslint . --max-warnings=0`), and `npm run build` (**58/58 static pages**). Backend untouched.
+- **Release stage:** **verified locally** on `refactor/tools-engines-and-tests` (PR #120 `dfaef53` already merged & Vercel-deployed; PR B ready for PR/CI/merge).
+- **Not proved:** Live production/preview browser interaction across all 9 `/tools` tabs after PR #120 + PR B merge has not yet been re-checked visually in Chrome.
+
 ## ADR-102 — Life First v2 parametric rate engine, UI rebuild & CI test gate (2026-12-01, local verified)
 
 - **What changed:** On branch `feat/life-first-calculator-v2` (from `main` `ff2eda6`): added `ADR-102` (updating ADR-046 #4 for Life First); separated pure calculation engine and normalized Male & Female ages `17–60` rate table into `frontend/src/lib/tools/lifeFirst/` (`rates.ts`, `engine.ts`, `index.ts`) fixing 2 source CSV errata (`Female 47` opt 3 `25000 -> 250000`, `Male 22` opt 1 `210000 -> 190000`); added shared `ToolCard.tsx` and `formatRM2()` (`rm.ts`); rebuilt `LifeFirstCalculator.tsx` (Male/Female, primary Age 17–60 + Birth Year converter, 3 preset plans + Custom Sum Covered, 4 independent rider toggles with dynamic `CI Waiver`, 5-line monthly breakdown, WhatsApp summary) and removed legacy `lifeFirstData.ts`.

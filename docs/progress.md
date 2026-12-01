@@ -1,13 +1,14 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-01** (`main` = `ad2ef95`, PR #118 merged & deployed; read-only smoke check verified on `account.appnakhoda.com`). This file is **rewritten each session**, not
+Last updated: **2026-12-01** (`main` = `dfaef53`, PR #120 Life First v2 merged; PR B `/tools` modularization verified locally on `refactor/tools-engines-and-tests`). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
 
 ## Where we are
 
-- `origin/main` = `ad2ef95` (PR #118, end of 4-PR hardening series `#115`–`#118` after PR #114). All **five** post-merge CI check-runs (`Backend (Laravel)`, `Backup snapshot consistency (PostgreSQL)`, `Chat completion replay (PostgreSQL)`, `Recording concurrency (PostgreSQL + Redis)`, `Frontend (Next.js)`) passed on `ad2ef95`, Vercel status reported `Deployment has completed` (`HkXS8yo5znHvhnWyr3oVPYtQRSG4`), and owner confirmed Forge backend deployment completed.
+- `origin/main` = `dfaef53` (PR #120 `feat/life-first-calculator-v2` / ADR-102 squash-merged after PR #119 `ff2eda6` docs sync and hardening `#115`–`#118` `ad2ef95`, 5/5 CI checks green). PR B (`refactor/tools-engines-and-tests`) extracts the remaining 8 `/tools` calculator engines into `frontend/src/lib/tools/` (`bsc`, `cashValue`, `gaji`, `hibah`, `familySurvival`, `estateCost`, `taxRelief`, `dame`, barrel `index.ts`), wires 7 calculators onto shared `ToolCard`, and passes `next typegen`, `tsc --noEmit`, `test:tools` (**14/14**), `test:recordings` (**28/28**), `test:chat` (**94/94**), `eslint . --max-warnings=0`, and `next build` (**58/58** static pages).
+- Prior hardening baseline (`#115`–`#118` at `ad2ef95`): all **five** post-merge CI check-runs (`Backend (Laravel)`, `Backup snapshot consistency (PostgreSQL)`, `Chat completion replay (PostgreSQL)`, `Recording concurrency (PostgreSQL + Redis)`, `Frontend (Next.js)`) passed on `ad2ef95`, Vercel status reported `Deployment has completed` (`HkXS8yo5znHvhnWyr3oVPYtQRSG4`), and owner confirmed Forge backend deployment completed.
 - Authenticated read-only browser smoke check on `https://account.appnakhoda.com` (Leader role, `GET /api/me` HTTP `200`, sign-in `/signin` also checked `200`) confirmed clean console/runtime rendering and zero `4xx`/`5xx` XHR responses across `/`, `/faraid/cases`, `/support`, `/roleplay-scenarios`, `/leader/knowledge-items`, and `/tools` (`calc=life_first`). `console.appnakhoda.com` (`platform_admin`), agent-role live sessions, write mutations, and paid `/llm/*` turns were not exercised.
 - Historical production anchor (#102–#110, #113): Forge deploy `82081218` at `7687cab` and earlier deployment table remain recorded in [progress-log.md](progress-log.md); content hashes and Forge deploy-log readback are not accessible from this host (no SSH path/Forge log scope).
 - Every app deploys from `main` automatically (Forge for `backend/`, Vercel for
@@ -363,7 +364,7 @@ consequence question about a minute later and the client answered with a disclos
 
 ## Next order
 
-1. **PR/CI/merge `feat/life-first-calculator-v2` (ADR-102), then execute PR B** to extract and test the remaining 8 `/tools` calculators (`BSC`, `TaxRelief`, `EstateCost`, `FamilySurvival`, `Hibah`, `CashValue`, `Gaji`, `DAME`) under `frontend/src/lib/tools/` + `npm run test:tools`.
+1. **Merge PR B (`refactor/tools-engines-and-tests`)** and visually smoke-check `/tools` (all 9 calculators, esp. Life First v2) on `https://account.appnakhoda.com` once Vercel finishes deploying.
 2. **Decide the coaching analysis architecture (ADR-103).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63

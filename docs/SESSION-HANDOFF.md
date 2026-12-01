@@ -1,14 +1,15 @@
 # Nakhoda — session handoff
 
-Updated: **2026-12-01 (UTC+08), after the 4-PR codebase hardening release (`ad2ef95`)**.
+Updated: **2026-12-01 (UTC+08), after Life First v2 (`dfaef53`) & `/tools` calculator refactor (`PR B`)**.
 Current state: [progress.md](progress.md). The replaced cursor is archived verbatim in
 [November archive](archive/session-handoffs-2026-11.md).
 
-## Current cursor — transcription is fixed and live; the coaching layer is now the open problem
+## Current cursor — `/tools` engines extracted; the coaching layer (`ADR-103`) is the next product task
 
 ### Already complete — do not repeat
 
-- **Codebase hardening & modularization (`#115` `729a3db`, `#116` `286f74a`, `#117` `fc71ea5`, `#118` `ad2ef95`)**: Released to `main` with 5/5 CI checks green, Forge & Vercel deployed, and read-only Leader portal smoke check verified on `https://account.appnakhoda.com`. Next calculator work queued ahead of coaching: Life First v2 rebuild + `/tools` modularization (`src/lib/tools/`).
+- **Life First v2 & `/tools` calculator suite refactor (`#120` `dfaef53` + `refactor/tools-engines-and-tests`)**: Replaced hardcoded `lifeFirstData.ts` with 264-row official parametric engine (`src/lib/tools/lifeFirst/`), added `ADR-102` + `npm run test:tools` CI gate, extracted all remaining 8 `/tools` calculator engines into `src/lib/tools/*` with unit coverage (`14/14` in `test:tools`), and standardized 7 card-based calculators on `ToolCard`. Live visual smoke-check of `/tools` on production awaits deploy.
+- **Codebase hardening & modularization (`#115` `729a3db`, `#116` `286f74a`, `#117` `fc71ea5`, `#118` `ad2ef95`)**: Released to `main` with 5/5 CI checks green, Forge & Vercel deployed, and read-only Leader portal smoke check verified on `https://account.appnakhoda.com`.
 - **ADR-101 is released**: PR #113, squash merge `7687cab`, Forge deployment `82081218` finished at
   that commit, five of five post-merge checks green, backend suite **1257/1257, 4888 assertions**.
   Afterwards `/up` 200, signin 200, console 200, chat 307 anonymous and 409 at the no-protocol gate.

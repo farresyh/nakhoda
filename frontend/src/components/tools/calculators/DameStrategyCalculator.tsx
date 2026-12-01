@@ -24,46 +24,31 @@ import {
 } from "lucide-react";
 import FormulaInfo from "../FormulaInfo";
 import { formatRM } from "../rm";
+import {
+  DAME_ANALYSES_KEY,
+  DAME_ASSET_TYPES,
+  DAME_EDU_TARGETS,
+  DAME_SESSION_KEY,
+  calculateDameMetrics,
+  freshDameState,
+  totalDameAsset,
+  updateDameTapStrategy,
+  type DameEducationChild,
+  type DameMarital,
+  type DameState,
+  type SavedDameAnalysis,
+} from "@/lib/tools/dame";
 
-type Marital = "single" | "married" | "widowed";
-type Client = { name: string; age: number; marital: Marital; children: number };
-type Protection = { monthly: number; asset: number };
-type Asset = { type: string; value: number };
-type EducationChild = { name: string; age: number; uniAge: number; target: number };
-type Tap = { type: string; tap: number };
-type Strategy = { allocate: number; takaful: number; taps: Tap[] };
-type DameState = {
-  id: string | null;
-  client: Client;
-  protection: Protection;
-  assets: Asset[];
-  education: EducationChild[];
-  strategy: Strategy;
-};
-type SavedAnalysis = Omit<DameState, "id"> & { id: string; savedAt: number; gap: number };
+type Marital = DameMarital;
+type EducationChild = DameEducationChild;
+type SavedAnalysis = SavedDameAnalysis;
 
-const ASSET_TYPES = ["ASB", "Tabung Haji", "Simpanan Bank", "Fixed Deposit", "Unit Trust", "Hartanah", "KWSP", "Lain-lain"];
-const EDU_TARGETS = [50000, 100000, 250000, 500000];
-const SESSION_KEY = "nakhoda_dame_session";
-const ANALYSES_KEY = "nakhoda_dame_analyses";
-
-function freshState(): DameState {
-  return {
-    id: null,
-    client: { name: "", age: 0, marital: "married", children: 0 },
-    protection: { monthly: 0, asset: 0 },
-    assets: [],
-    education: [],
-    strategy: { allocate: 0, takaful: 0, taps: [] },
-  };
-}
-
-function totalAsset(s: DameState): number {
-  return s.assets.reduce((sum, a) => sum + (a.value || 0), 0);
-}
-function totalEdu(s: DameState): number {
-  return s.education.reduce((sum, e) => sum + (e.target || 0), 0);
-}
+const ASSET_TYPES = DAME_ASSET_TYPES;
+const EDU_TARGETS = DAME_EDU_TARGETS;
+const SESSION_KEY = DAME_SESSION_KEY;
+const ANALYSES_KEY = DAME_ANALYSES_KEY;
+const freshState = freshDameState;
+const totalAsset = totalDameAsset;
 
 function DameFormula() {
   return (
@@ -107,7 +92,7 @@ export default function DameStrategyCalculator() {
 
   function saveAnalysis() {
     const id = S.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const gap = Math.max(0, S.protection.monthly * 12 + totalEdu(S) - (totalAsset(S) || S.protection.asset));
+    const { gap } = calculateDameMetrics(S);
     const rec: SavedAnalysis = { ...S, id, savedAt: Date.now(), gap };
     try {
       const list: SavedAnalysis[] = JSON.parse(localStorage.getItem(ANALYSES_KEY) || "[]");
@@ -276,11 +261,13 @@ function WizardScreen({
   onSave: () => void;
   onReset: () => void;
 }) {
-  const annual = S.protection.monthly * 12;
-  const ta = totalAsset(S) || S.protection.asset;
-  const edu = totalEdu(S);
-  const need = annual + edu;
-  const gap = Math.max(0, need - ta);
+  const {
+    annual,
+    totalAssets: ta,
+    totalEducation: edu,
+    totalNeed: need,
+    gap,
+  } = calculateDameMetrics(S);
 
   return (
     <div className="space-y-5">
@@ -694,11 +681,7 @@ function Step5Strategy({ S, setS, onBack, onNext }: { S: DameState; setS: (s: Da
   const assets = S.assets.length ? S.assets : S.protection.asset ? [{ type: "Simpanan", value: S.protection.asset }] : [];
 
   function setTap(type: string, value: number, maxVal: number) {
-    const v = Math.min(Math.max(0, value), maxVal);
-    const taps = S.strategy.taps.filter((t) => t.type !== type);
-    if (v > 0) taps.push({ type, tap: v });
-    const allocate = taps.reduce((s, t) => s + t.tap, 0);
-    setS({ ...S, strategy: { taps, allocate, takaful: allocate > 0 ? 500000 : 0 } });
+    setS({ ...S, strategy: updateDameTapStrategy(S.strategy.taps, type, value, maxVal) });
   }
 
   const total = S.strategy.taps.reduce((s, t) => s + t.tap, 0);

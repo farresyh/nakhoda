@@ -8,15 +8,16 @@ import Badge from "@/components/ui/badge/Badge";
 import { ShieldCheck } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
 import CollapsibleFields from "../CollapsibleFields";
-import FormulaInfo from "../FormulaInfo";
 import { ResultCard, ResultRow } from "../ResultCard";
 import { formatRM } from "../rm";
+import { ToolCard } from "../ToolCard";
+import { calculateHibah, type HibahMaritalStatus } from "@/lib/tools/hibah";
 
 // docs/adr.md ADR-046 #4 — verbatim from hibah-calculator.html: years =
 // min(baseYears, 60-age), hibah = max(0, income*12*years + debts - assets).
 export default function HibahCalculator() {
   const [age, setAge] = useState("30");
-  const [status, setStatus] = useState<"single" | "married_5" | "married">("married");
+  const [status, setStatus] = useState<HibahMaritalStatus>("married");
   const [income, setIncome] = useState("5000");
   const [home, setHome] = useState("300000");
   const [car, setCar] = useState("40000");
@@ -32,26 +33,26 @@ export default function HibahCalculator() {
   const savingsNum = parseFloat(savings) || 0;
   const coverageNum = parseFloat(coverage) || 0;
 
-  const isRetired = ageNum >= 60;
-  const baseYears = status === "single" ? 3 : status === "married_5" ? 5 : 10;
-  const yearsToRetire = Math.max(0, 60 - ageNum);
-  const years = Math.min(baseYears, yearsToRetire);
-  const capped = years < baseYears && !isRetired;
-
-  const incomeBlock = incomeNum * 12 * years;
-  const totalDebts = homeNum + carNum + otherNum;
-  const totalAssets = savingsNum + coverageNum;
-  const hibah = Math.max(0, incomeBlock + totalDebts - totalAssets);
+  const { isRetired, years, capped, incomeBlock, hibah } = calculateHibah({
+    age: ageNum,
+    status,
+    monthlyIncome: incomeNum,
+    homeLoan: homeNum,
+    carLoan: carNum,
+    otherDebts: otherNum,
+    savings: savingsNum,
+    existingCoverage: coverageNum,
+  });
 
   return (
     <CalculatorGrid>
       {/* Input Column */}
-      <div className="w-full min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h4 className="text-base sm:text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
-            Hibah Calculator
-          </h4>
-          <FormulaInfo title="Hibah Calculator (Penggantian Pendapatan)">
+      <ToolCard
+        title="Hibah Calculator"
+        description="Anggarkan jumlah perlindungan pampasan Hibah Takaful yang diperlukan pelanggan."
+        formulaTitle="Hibah Calculator (Penggantian Pendapatan)"
+        formulaContent={
+          <>
             <p>
               <strong>Tahun Perlindungan</strong> = min(3 tahun bujang / 5 tahun berkahwin / 10 tahun berkahwin, 60 − umur)
             </p>
@@ -59,13 +60,11 @@ export default function HibahCalculator() {
               <strong>Hibah</strong> = (Pendapatan Bulanan × 12 × Tahun) + Jumlah Hutang − (Simpanan + Perlindungan Sedia Ada)
             </p>
             <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
-              *Formula standard industri untuk penggantian pendapatan (Income Replacement) & pelupusan liabiliti.
+              *Formula standard industri untuk penggantian pendapatan (Income Replacement) &amp; pelupusan liabiliti.
             </p>
-          </FormulaInfo>
-        </div>
-        <p className="mb-4 text-theme-xs sm:text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-          Anggarkan jumlah perlindungan pampasan Hibah Takaful yang diperlukan pelanggan.
-        </p>
+          </>
+        }
+      >
 
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -178,7 +177,7 @@ export default function HibahCalculator() {
             </div>
           )}
         </div>
-      </div>
+      </ToolCard>
 
       {/* Result Column */}
       <div className="w-full min-w-0 space-y-4">

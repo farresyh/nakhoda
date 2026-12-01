@@ -7,46 +7,16 @@ import Select from "@/components/form/Select";
 import Badge from "@/components/ui/badge/Badge";
 import { DollarSign, Info, Sparkles, TrendingDown, UserCheck } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
-import FormulaInfo from "../FormulaInfo";
 import { ResultCard, ResultRow } from "../ResultCard";
 import { formatRM } from "../rm";
-
-type EmploymentStatus = "gov_pension" | "gov_kwsp_private";
-type ContributionFrequency = "monthly" | "annual";
-type TaxInputMode = "bracket" | "income";
-
-interface TaxBracket {
-  range: string;
-  rate: number;
-  label: string;
-  notes?: string;
-}
-
-const TAX_BRACKETS: TaxBracket[] = [
-  { range: "RM 0 – RM 5,000", rate: 0, label: "0% — Pendapatan Bawah RM 5,000 (Tiada Cukai)" },
-  { range: "RM 5,001 – RM 20,000", rate: 1, label: "1% — Pendapatan RM 5,001 – RM 20,000" },
-  { range: "RM 20,001 – RM 35,000", rate: 3, label: "3% — Pendapatan RM 20,001 – RM 35,000" },
-  { range: "RM 35,001 – RM 50,000", rate: 6, label: "6% — Pendapatan RM 35k–RM 50k (PCB ~RM50–RM150)" },
-  { range: "RM 50,001 – RM 70,000", rate: 11, label: "11% — Pendapatan RM 50k–RM 70k (PCB ~RM200–RM450)" },
-  { range: "RM 70,001 – RM 100,000", rate: 19, label: "19% — Pendapatan RM 70k–RM 100k (Lazim Cikgu DG44–DG48)" },
-  { range: "RM 100,001 – RM 400,000", rate: 25, label: "25% — Pendapatan RM 100k–RM 400k (PCB >RM1,000)" },
-  { range: "RM 400,001 – RM 600,000", rate: 26, label: "26% — Pendapatan RM 400k–RM 600k" },
-  { range: "RM 600,001 – RM 2,000,000", rate: 28, label: "28% — Pendapatan RM 600k–RM 2,000,000" },
-  { range: "> RM 2,000,000", rate: 30, label: "30% — Pendapatan Melebihi RM 2,000,000" },
-];
-
-function getRateFromIncome(income: number): number {
-  if (income <= 5000) return 0;
-  if (income <= 20000) return 1;
-  if (income <= 35000) return 3;
-  if (income <= 50000) return 6;
-  if (income <= 70000) return 11;
-  if (income <= 100000) return 19;
-  if (income <= 400000) return 25;
-  if (income <= 600000) return 26;
-  if (income <= 2000000) return 28;
-  return 30;
-}
+import { ToolCard } from "../ToolCard";
+import {
+  TAX_BRACKETS,
+  calculateTaxRelief,
+  type ContributionFrequency,
+  type EmploymentStatus,
+  type TaxInputMode,
+} from "@/lib/tools/taxRelief";
 
 export default function TaxReliefCalculator() {
   const [employmentStatus, setEmploymentStatus] = useState<EmploymentStatus>("gov_pension");
@@ -58,58 +28,47 @@ export default function TaxReliefCalculator() {
   const [taxBracketRate, setTaxBracketRate] = useState<number>(19);
   const [taxableIncome, setTaxableIncome] = useState("85000");
 
-  // Limits based on employment status
-  const maxLifeLimit = employmentStatus === "gov_pension" ? 7000 : 3000;
-  const maxMedicalLimit = 4000;
-  const maxInsuranceLimit = maxLifeLimit + maxMedicalLimit;
-
-  // Individual Relief (LHDN S46(1)(a))
-  const individualReliefAmount = includeIndividualRelief ? 9000 : 0;
-  const maxCombinedLimit = individualReliefAmount + maxInsuranceLimit;
-
-  // Numerical inputs
-  const lifeInput = parseFloat(lifeContribution) || 0;
-  const medInput = parseFloat(medicalContribution) || 0;
   const incomeInput = parseFloat(taxableIncome) || 0;
 
-  // Annualize contribution
-  const annualLife = frequency === "monthly" ? lifeInput * 12 : lifeInput;
-  const annualMed = frequency === "monthly" ? medInput * 12 : medInput;
-  const totalAnnualContribution = annualLife + annualMed;
-  const monthlyContributionEquivalent = totalAnnualContribution / 12;
-
-  // Eligible Tax Relief (Capped at LHDN limits)
-  const eligibleLifeRelief = Math.min(annualLife, maxLifeLimit);
-  const eligibleMedRelief = Math.min(annualMed, maxMedicalLimit);
-  const eligibleInsuranceRelief = eligibleLifeRelief + eligibleMedRelief;
-  const totalEligibleRelief = individualReliefAmount + eligibleInsuranceRelief;
-
-  // Resolved Tax Rate
-  const effectiveTaxRate = taxMode === "bracket" ? taxBracketRate : getRateFromIncome(incomeInput);
-
-  // Total Tax Savings (e-Filing Total)
-  const annualTaxSavings = totalEligibleRelief * (effectiveTaxRate / 100);
-  const monthlyTaxSavings = annualTaxSavings / 12;
-
-  // Insurance-Only Specific Tax Savings (For Net Cost & Pitching)
-  const insuranceTaxSavingsAnnual = eligibleInsuranceRelief * (effectiveTaxRate / 100);
-  const insuranceTaxSavingsMonthly = insuranceTaxSavingsAnnual / 12;
-
-  // Net Cost & Pitching Metrics
-  const netMonthlyCost = Math.max(0, monthlyContributionEquivalent - insuranceTaxSavingsMonthly);
-  const netAnnualCost = Math.max(0, totalAnnualContribution - insuranceTaxSavingsAnnual);
-  const subsidyPercent =
-    totalAnnualContribution > 0 ? (insuranceTaxSavingsAnnual / totalAnnualContribution) * 100 : 0;
+  const {
+    maxLifeLimit,
+    maxMedicalLimit,
+    maxInsuranceLimit,
+    maxCombinedLimit,
+    annualLife,
+    annualMed,
+    monthlyContributionEquivalent,
+    eligibleLifeRelief,
+    eligibleMedRelief,
+    totalEligibleRelief,
+    effectiveTaxRate,
+    annualTaxSavings,
+    monthlyTaxSavings,
+    insuranceTaxSavingsAnnual,
+    insuranceTaxSavingsMonthly,
+    netMonthlyCost,
+    netAnnualCost,
+    subsidyPercent,
+  } = calculateTaxRelief({
+    employmentStatus,
+    includeIndividualRelief,
+    frequency,
+    lifeContribution: parseFloat(lifeContribution) || 0,
+    medicalContribution: parseFloat(medicalContribution) || 0,
+    taxMode,
+    taxBracketRate,
+    taxableIncome: incomeInput,
+  });
 
   return (
     <CalculatorGrid>
       {/* Input Form Column */}
-      <div className="w-full min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h4 className="text-base sm:text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
-            Kalkulator Pelepasan Cukai
-          </h4>
-          <FormulaInfo title="Pelepasan Cukai Individu & Insurans (LHDN)">
+      <ToolCard
+        title="Kalkulator Pelepasan Cukai"
+        description="Kira anggaran penjimatan cukai tahunan & bulanan serta kos bersih perlindungan takaful pelanggan."
+        formulaTitle="Pelepasan Cukai Individu & Insurans (LHDN)"
+        formulaContent={
+          <>
             <p>
               <strong>1. Pelepasan Asas Individu (RM 9,000):</strong> Diberikan secara automatik oleh LHDN di bawah Seksyen 46(1)(a) Akta Cukai Pendapatan 1967 kepada setiap pembayar cukai warganegara.
             </p>
@@ -131,11 +90,10 @@ export default function TaxReliefCalculator() {
             <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
               *Penjimatan cukai adalah nilai anggaran pemulangan wang tunai (tax refund) atau pengurangan bayaran cukai LHDN semasa e-Filing.
             </p>
-          </FormulaInfo>
-        </div>
-        <p className="mb-4 text-theme-xs sm:text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-          Kira anggaran penjimatan cukai tahunan & bulanan serta kos bersih perlindungan takaful pelanggan.
-        </p>
+          </>
+        }
+        className="w-full min-w-0 p-4 sm:p-5"
+      >
 
         <div className="space-y-4">
           {/* Status Pekerjaan */}
@@ -329,7 +287,7 @@ export default function TaxReliefCalculator() {
             )}
           </div>
         </div>
-      </div>
+      </ToolCard>
 
       {/* Result Column */}
       <div className="w-full min-w-0 space-y-4">

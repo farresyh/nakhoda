@@ -7,9 +7,10 @@ import Badge from "@/components/ui/badge/Badge";
 import { AlertTriangle, CheckCircle2, Siren } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
 import CollapsibleFields from "../CollapsibleFields";
-import FormulaInfo from "../FormulaInfo";
 import { ResultCard, ResultRow } from "../ResultCard";
 import { formatRM } from "../rm";
+import { ToolCard } from "../ToolCard";
+import { calculateFamilySurvival } from "@/lib/tools/familySurvival";
 
 const num = (v: string) => parseFloat(v) || 0;
 
@@ -32,25 +33,21 @@ export default function FamilySurvivalCalculator() {
   const [epf, setEpf] = useState("35000");
 
   const spouse = num(spouseIncome);
-  const totalExp = num(living) + num(school) + num(otherExp);
-  const totalDebts =
-    num(homeLoan) +
-    num(carLoan) +
-    num(ptptn) +
-    num(creditCard) +
-    num(personalLoan) +
-    num(otherDebt);
-  const totalSavings = num(savings) + num(epf);
-  const netSavings = totalSavings - totalDebts;
-  const shortfall = Math.max(0, totalExp - spouse);
-  const months =
-    shortfall > 0
-      ? Math.max(0, Math.floor(netSavings / shortfall))
-      : netSavings > 0
-        ? 9999
-        : 0;
-  const years = Math.floor(months / 12);
-  const remMonths = months % 12;
+  const { totalExp, totalDebts, totalSavings, netSavings, shortfall, months, years, remMonths, level } =
+    calculateFamilySurvival({
+      spouseIncome: spouse,
+      living: num(living),
+      school: num(school),
+      otherExp: num(otherExp),
+      homeLoan: num(homeLoan),
+      carLoan: num(carLoan),
+      ptptn: num(ptptn),
+      creditCard: num(creditCard),
+      personalLoan: num(personalLoan),
+      otherDebt: num(otherDebt),
+      savings: num(savings),
+      epf: num(epf),
+    });
 
   const debtRows: [string, number][] = (
     [
@@ -64,21 +61,21 @@ export default function FamilySurvivalCalculator() {
   ).filter((r) => r[1] > 0);
 
   const alert =
-    months >= 9999
+    level === "stable"
       ? {
           tone: "success" as const,
           Icon: CheckCircle2,
           title: "Sangat Stabil",
           text: "Pendapatan pasangan mencukupi untuk menanggung perbelanjaan tanpa defisit.",
         }
-      : months < 6
+      : level === "critical"
         ? {
             tone: "error" as const,
             Icon: Siren,
             title: "Tahap Kritikal",
             text: "Keluarga hanya mampu bertahan kurang dari 6 bulan jika berlaku musibah.",
           }
-        : months < 24
+        : level === "risky"
           ? {
               tone: "warning" as const,
               Icon: AlertTriangle,
@@ -95,12 +92,12 @@ export default function FamilySurvivalCalculator() {
   return (
     <CalculatorGrid>
       {/* Input Column */}
-      <div className="w-full min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h4 className="text-base sm:text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
-            Tempoh Survival Keluarga
-          </h4>
-          <FormulaInfo title="Tempoh Survival Keluarga">
+      <ToolCard
+        title="Tempoh Survival Keluarga"
+        description="Berapa lama keluarga boleh bertahan dari segi kewangan jika ketua keluarga meninggal dunia atau hilang upaya?"
+        formulaTitle="Tempoh Survival Keluarga"
+        formulaContent={
+          <>
             <p>
               <strong>Shortfall Bulanan</strong> = max(0, Jumlah Perbelanjaan − Pendapatan Pasangan)
             </p>
@@ -110,11 +107,9 @@ export default function FamilySurvivalCalculator() {
             <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
               *Jika shortfall = 0 dan baki simpanan positif, tempoh dianggap tanpa had (∞).
             </p>
-          </FormulaInfo>
-        </div>
-        <p className="mb-4 text-theme-xs sm:text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-          Berapa lama keluarga boleh bertahan dari segi kewangan jika ketua keluarga meninggal dunia atau hilang upaya?
-        </p>
+          </>
+        }
+      >
 
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -197,7 +192,7 @@ export default function FamilySurvivalCalculator() {
             />
           </CollapsibleFields>
         </div>
-      </div>
+      </ToolCard>
 
       {/* Result Column */}
       <div className="w-full min-w-0 space-y-4">

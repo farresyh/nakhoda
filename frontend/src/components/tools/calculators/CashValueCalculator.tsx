@@ -6,9 +6,10 @@ import Input from "@/components/form/input/InputField";
 import Badge from "@/components/ui/badge/Badge";
 import { Sparkles } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
-import FormulaInfo from "../FormulaInfo";
 import { ResultCard, ResultRow } from "../ResultCard";
 import { formatRM } from "../rm";
+import { ToolCard } from "../ToolCard";
+import { calculateCashValue } from "@/lib/tools/cashValue";
 
 // docs/adr.md ADR-046 #4 — verbatim from cash-value-calculator.html:
 // cashValue = (monthly * 12 * years) * 0.40 (BNM regulation).
@@ -22,20 +23,21 @@ export default function CashValueCalculator() {
   const sy = parseInt(startYear) || currentYear;
   const ey = parseInt(endYear) || currentYear;
 
-  const isInvalidRange = sy > ey;
-  const years = !isInvalidRange ? Math.max(1, ey - sy + 1) : 0;
-  const totalPaid = m * 12 * years;
-  const cashValue = totalPaid * 0.4;
+  const { isInvalidRange, years, totalPaid, cashValue } = calculateCashValue({
+    monthly: m,
+    startYear: sy,
+    endYear: ey,
+  });
 
   return (
     <CalculatorGrid>
       {/* Input Column */}
-      <div className="w-full min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h4 className="text-base sm:text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
-            Cash Value Calculator
-          </h4>
-          <FormulaInfo title="Cash Value Calculator (BNM 40%)">
+      <ToolCard
+        title="Cash Value Calculator"
+        description="Anggaran nilai tunai polisi berdasarkan peraturan 40% Bank Negara Malaysia (BNM)."
+        formulaTitle="Cash Value Calculator (BNM 40%)"
+        formulaContent={
+          <>
             <p>
               <strong>Jumlah Sumbangan</strong> = Sumbangan Bulanan × 12 × Bilangan Tahun
             </p>
@@ -45,11 +47,9 @@ export default function CashValueCalculator() {
             <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
               *Anggaran nilai serahan tunai minimum berdasarkan garis panduan Bank Negara Malaysia (BNM).
             </p>
-          </FormulaInfo>
-        </div>
-        <p className="mb-4 text-theme-xs sm:text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-          Anggaran nilai tunai polisi berdasarkan peraturan 40% Bank Negara Malaysia (BNM).
-        </p>
+          </>
+        }
+      >
 
         <div className="space-y-4">
           {/* Monthly Contribution */}
@@ -113,7 +113,7 @@ export default function CashValueCalculator() {
             </div>
           )}
         </div>
-      </div>
+      </ToolCard>
 
       {/* Result Column */}
       <div className="w-full min-w-0 space-y-4">

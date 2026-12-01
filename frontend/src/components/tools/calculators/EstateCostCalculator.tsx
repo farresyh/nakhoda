@@ -19,37 +19,10 @@ import {
   X,
 } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
-import FormulaInfo from "../FormulaInfo";
 import { ResultCard, ResultRow } from "../ResultCard";
 import { formatRM } from "../rm";
-
-// Skala ARB mengikut Akta Pemegang Amanah Raya:
-// RM 25k pertama = 5%, RM 225k seterusnya = 4%, RM 250k seterusnya = 3%, baki = 2%
-function calculateARBScale(value: number): number {
-  let fee = 0;
-  let rem = value;
-
-  if (rem > 0) {
-    const chunk = Math.min(rem, 25000);
-    fee += chunk * 0.05;
-    rem -= chunk;
-  }
-  if (rem > 0) {
-    const chunk = Math.min(rem, 225000);
-    fee += chunk * 0.04;
-    rem -= chunk;
-  }
-  if (rem > 0) {
-    const chunk = Math.min(rem, 250000);
-    fee += chunk * 0.03;
-    rem -= chunk;
-  }
-  if (rem > 0) {
-    fee += rem * 0.02;
-  }
-
-  return fee;
-}
+import { ToolCard } from "../ToolCard";
+import { calculateEstateCost } from "@/lib/tools/estateCost";
 
 export default function EstateCostCalculator() {
   const [estateValue, setEstateValue] = useState("1500000");
@@ -59,75 +32,29 @@ export default function EstateCostCalculator() {
   const [showPhaseInfoModal, setShowPhaseInfoModal] = useState(false);
 
   const val = parseFloat(estateValue) || 0;
-
-  // --- 1. KIRAAN JKPTG (Pejabat Pembahagian Pusaka Kecil) ---
-  const jkptgNormal = val > 0 ? Math.max(300, val * 0.003 + 100) : 0;
-  const jkptgWorst = val > 0 ? Math.max(5000, jkptgNormal + 8000) : 0;
-
-  let jkptgStatus: { label: string; tone: "success" | "error" | "warning" } = {
-    label: "Layak (≤ RM 5J & Ada Hartanah)",
-    tone: "success",
-  };
-  if (!hasImmovable) {
-    jkptgStatus = { label: "Tidak Layak (Tiada Hartanah)", tone: "error" };
-  } else if (val > 5000000) {
-    jkptgStatus = { label: "Tidak Layak (> RM 5 Juta)", tone: "error" };
-  } else if (hasDispute) {
-    jkptgStatus = { label: "Beresiko (Ada Pertikaian)", tone: "warning" };
-  }
-
-  // --- 2. KIRAAN AMANAH RAYA BERHAD (ARB) ---
-  const arbScale = calculateARBScale(val);
-  const arbNormal = val > 0 ? arbScale + 100 : 0;
-  const arbWorst = val > 0 ? Math.max(val > 100000 ? 10000 : 0, arbScale + 12000) : 0;
-
-  let arbStatus: { label: string; tone: "success" | "warning" | "error" } = {
-    label: "Terhad / Wasiat ARB Sahaja",
-    tone: "warning",
-  };
-  if (val <= 600000 && !hasImmovable) {
-    arbStatus = { label: "Layak Penuh (Harta Alih ≤ RM 600k)", tone: "success" };
-  } else if (val <= 600000) {
-    arbStatus = { label: "Pilihan (Harta Alih Sahaja)", tone: "warning" };
-  }
-
-  // --- 3. KIRAAN MAHKAMAH TINGGI SIVIL ---
-  const hcNormal = val > 0 ? Math.max(3000, val * 0.015) : 0;
-  const valuationFee = val * 0.0035;
-  const hcWorst = val > 0 ? Math.max(30000, hcNormal + valuationFee + 35000) : 0;
-
-  let hcStatus: { label: string; tone: "success" | "warning" } = {
-    label: "Pilihan / Peguam Sivil",
-    tone: "warning",
-  };
-  if (val > 5000000 || hasDispute) {
-    hcStatus = { label: "Saluran Wajib (> RM 5J / Pertikaian)", tone: "success" };
-  }
-
-  // Saluran yang disyorkan
-  const recommendedChannel =
-    val > 5000000 || hasDispute
-      ? "Mahkamah Tinggi Sivil"
-      : hasImmovable && val <= 5000000
-        ? "JKPTG (Pusaka Kecil)"
-        : "Amanah Raya Berhad (ARB)";
-
-  const recommendedWorstCost =
-    recommendedChannel === "Mahkamah Tinggi Sivil"
-      ? hcWorst
-      : recommendedChannel === "JKPTG (Pusaka Kecil)"
-        ? jkptgWorst
-        : arbWorst;
+  const {
+    jkptgNormal,
+    jkptgWorst,
+    jkptgStatus,
+    arbNormal,
+    arbWorst,
+    arbStatus,
+    hcNormal,
+    hcWorst,
+    hcStatus,
+    recommendedChannel,
+    recommendedWorstCost,
+  } = calculateEstateCost({ estateValue: val, hasImmovable, hasDispute });
 
   return (
     <CalculatorGrid>
       {/* Input Form Column */}
-      <div className="w-full min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h4 className="text-base sm:text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">
-            Kalkulator Kos Pengurusan Pusaka
-          </h4>
-          <FormulaInfo title="Panduan Kos & Saluran Pentadbiran Pusaka">
+      <ToolCard
+        title="Kalkulator Kos Pengurusan Pusaka"
+        description="Kira anggaran kos pentadbiran, fi guaman, dan risiko senario terburuk mengikut saluran rasmi di Malaysia."
+        formulaTitle="Panduan Kos & Saluran Pentadbiran Pusaka"
+        formulaContent={
+          <>
             <p>
               <strong>1. JKPTG (Pusaka Kecil):</strong> Mengendalikan harta pusaka yang mempunyai sekurang-kurangnya{" "}
               <strong>satu harta tak alih (hartanah/tanah)</strong> dengan jumlah nilai kasar tidak melebihi{" "}
@@ -144,11 +71,10 @@ export default function EstateCostCalculator() {
             <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
               *Anggaran kos senario terburuk merangkumi kos luar jangka seperti cukai tertunggak, ukur tanah, bon penjamin, fi penilai, dan kos guaman pertikaian.
             </p>
-          </FormulaInfo>
-        </div>
-        <p className="mb-4 text-theme-xs sm:text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-          Kira anggaran kos pentadbiran, fi guaman, dan risiko senario terburuk mengikut saluran rasmi di Malaysia.
-        </p>
+          </>
+        }
+        className="w-full min-w-0 p-4 sm:p-5"
+      >
 
         <div className="space-y-4">
           {/* Input Nilai Harta */}
@@ -320,7 +246,7 @@ export default function EstateCostCalculator() {
             )}
           </div>
         </div>
-      </div>
+      </ToolCard>
 
       {/* Modal Penerangan Objektif 6 Fasa Untuk Ejen */}
       <Modal
