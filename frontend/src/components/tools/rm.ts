@@ -3,3 +3,8 @@
 export function formatRM(n: number): string {
   return "RM " + Math.round(Math.abs(n)).toLocaleString("en-MY");
 }
+
+// 2-decimal currency formatter for exact monthly premium breakdowns (e.g. Life First riders).
+export function formatRM2(n: number): string {
+  return "RM " + Math.abs(n).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}

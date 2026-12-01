@@ -39,7 +39,7 @@ Current state: [progress.md](progress.md). The replaced cursor is archived verba
 
 ### Next session — in this order
 
-1. **Decide the coaching architecture (ADR-102).** Recommended: per-step grading — one small call
+1. **Decide the coaching architecture (ADR-103).** Recommended: per-step grading — one small call
    per step with the transcript as a cached prefix, evidence validated in code, one retry per
    rejected finding (~USD0.30-0.40 per recording). The alternative is the two-pass shape (inventory
    then grade), which was measured and still over-credited steps 6-9.

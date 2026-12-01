@@ -324,6 +324,9 @@ jobs:
       - name: Chat reliability regression tests
         run: npm run test:chat
 
+      - name: Calculator engine tests
+        run: npm run test:tools
+
       - name: Lint
         run: npm run lint
 
