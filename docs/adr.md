@@ -113,6 +113,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-099 | An off-provider backup is only a backup when its artifact is verified, and the restore path… | released |
 | ADR-100 | A release that moves the schema needs a verified checkpoint before it runs, or it does not run | accepted |
 | ADR-101 | One transcription request per recording; speaker roles come from the provider, not from speaker order | released |
+| ADR-102 | JW Calculators — Life First v2 parametric rate engine (`src/lib/tools/lifeFirst/`) + `test:tools` CI gate (supersedes ADR-046 #4 verbatim static lookup for Life First) | accepted |
 
 ---
 
@@ -3484,3 +3485,34 @@ Measured on one production-shaped recording (evidence:
   comparison between arms.
 - A 90-minute single request, and a meeting with three or more voices.
 - That role detection is stable across accents and recording conditions beyond this one file.
+
+---
+
+## ADR-102: JW Calculators — Life First v2 parametric rate engine (`src/lib/tools/lifeFirst/`) & `test:tools` CI gate
+
+**Status:** Accepted (2026-12-01, supersedes ADR-046 #4 verbatim static lookup for Life First).
+
+### Context
+
+`ADR-046 #4` initially ported `tslagroup.my`'s `price-checker.html` verbatim into `lifeFirstData.ts`, which had four concrete limitations confirmed against the live `/tools` deployment and official agency sheet:
+- Covered Female only, fixed birth-year keys (`1967–1994`) with no Male table, no direct age (`17–60`) entry, and one `"Coming Soon"` gap (`1973`, `80+80`).
+- Combined `BASE PLAN + HAJJ RIDER` into a single opaque price string, omitting `CI Rider`, `CI Waiver`, and `ADD Rider (+RM50k)`, and omitting the `+RM50k` ADD coverage from `Hibah` display.
+- Mixed rate strings with UI rendering and carried zero automated regression tests.
+
+### Decision
+
+1. **Separate pure calculation domain from React UI (`frontend/src/lib/tools/lifeFirst/`):**
+   - `rates.ts` stores normalized per-age parameters for both `female` and `male` across ages `17–60` (`baseAnnualPer1k`, `hajjAnnualPer1k`, `ciRiderMonthly`, `waiverRate`, `presetBaseK: [b1, b2, b3]`) and a shared 6-band `getAddRiderMonthly(age)` lookup (`17`, `18–25`, `26–35`, `36–45`, `46–55`, `56–60`).
+   - Two verified source CSV errata are corrected in `rates.ts`: Female age `47` option 3 `HIBAH` (`25000` -> `250000`, `Base_k = 100k`) and Male age `22` option 1 `HIBAH` (`210000` -> `190000`, `Base_k = 90k`).
+2. **Deterministic parametric formula (`engine.ts`):**
+   - `Base Plan = round2((baseAnnualPer1k × baseK) / 12)`
+   - `Hajj Rider = round2((hajjAnnualPer1k × hajjK) / 12)` (Bonus Cash Benefit = `3% × Hajj Sum Covered`)
+   - `CI Waiver = round2(waiverRate × (Base Plan + Hajj Rider + ADD Rider))` — dynamically excludes `CI Rider` itself and recomputes accurately when riders or custom sums are toggled.
+   - `Hibah Total = Base Sum Covered + Hajj Sum Covered + ADD Sum Covered`.
+3. **UI & shared shell (`ToolCard.tsx`, `LifeFirstCalculator.tsx`):** Support Female & Male, primary input by Age (`17–60`) with optional Birth Year conversion, 3 official preset tiers plus Custom Sum Covered (`50k–500k` Base, `50k–250k` Hajj), independent toggles for all 4 riders, line-by-line monthly breakdown via `ResultCard`/`ResultRow`, updated WhatsApp summary, and delete legacy `lifeFirstData.ts`.
+4. **Automated regression gate in CI:** Add `frontend/tests/tools-life-first.test.cjs` verifying all 264 rows of the official rate sheet (`<= RM0.015` component rounding tolerance), rider toggles, age/birth-year validation, and custom sum clamping; wire `npm run test:tools` into `Frontend (Next.js)` in `.github/workflows/ci.yml`.
+
+### Consequences
+
+- Establishes `frontend/src/lib/tools/` + `ToolCard.tsx` + `npm run test:tools` as the shared foundation for modularizing the remaining 8 `/tools` calculators in the follow-up PR.
+- Zero backend changes required (`jw_calculators` remains pure client-side per `ADR-046 #3`).

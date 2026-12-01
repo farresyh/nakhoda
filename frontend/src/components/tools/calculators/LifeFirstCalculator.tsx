@@ -1,85 +1,501 @@
 "use client";
 
-import React, { useState } from "react";
-import Label from "@/components/form/Label";
+import React, { useMemo, useState } from "react";
+import { Share2, Shield, Sparkles, Wallet } from "lucide-react";
+import Checkbox from "@/components/form/input/Checkbox";
 import Input from "@/components/form/input/InputField";
-import { Share2, Shield, Wallet } from "lucide-react";
+import Label from "@/components/form/Label";
 import Badge from "@/components/ui/badge/Badge";
-import FormulaInfo from "../FormulaInfo";
-import { LIFE_FIRST_DATA } from "./lifeFirstData";
+import {
+  buildLifeFirstPresets,
+  calculateLifeFirstQuote,
+  formatLifeFirstWhatsApp,
+  LIFE_FIRST_CUSTOM_BASE_MAX_K,
+  LIFE_FIRST_CUSTOM_BASE_MIN_K,
+  LIFE_FIRST_CUSTOM_HAJJ_MAX_K,
+  LIFE_FIRST_CUSTOM_HAJJ_MIN_K,
+  LIFE_FIRST_MAX_AGE,
+  LIFE_FIRST_MIN_AGE,
+  LIFE_FIRST_PRESET_HAJJ_K,
+  LIFE_FIRST_RATES,
+  normalizeCustomSumCovered,
+  resolveLifeFirstAge,
+  type LifeFirstGender,
+  type LifeFirstQuote,
+  type LifeFirstRiders,
+} from "@/lib/tools/lifeFirst";
+import { ResultCard, ResultRow } from "../ResultCard";
+import { formatRM, formatRM2 } from "../rm";
+import { ToolCard } from "../ToolCard";
 
-function shareWhatsApp(year: string, hibah: string, benefit: string, price: string) {
-  const text = `TSLA life First\n\nTahun Lahir: ${year}\n\nHibah: ${hibah}\nCash Benefit: ${benefit}\nSumbangan: ${price} sebulan\n\nHubungi saya untuk maklumat lanjut.`;
+type AgeMode = "age" | "birthYear";
+type PlanMode = "presets" | "custom";
+
+function shareWhatsApp(quote: LifeFirstQuote, birthYear?: number | null) {
+  const text = formatLifeFirstWhatsApp(quote, birthYear);
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
 }
 
-// docs/adr.md ADR-046 #4 — verbatim rate-table lookup from price-checker.html
-// ("Life First", Female Quotation Lookup by year of birth).
-export default function LifeFirstCalculator() {
-  const [year, setYear] = useState("");
-  const plans = LIFE_FIRST_DATA[Number(year)];
-
+function QuoteCard({
+  title,
+  subtitle,
+  highlighted,
+  quote,
+  birthYear,
+}: {
+  title: string;
+  subtitle?: string;
+  highlighted?: boolean;
+  quote: LifeFirstQuote;
+  birthYear?: number | null;
+}) {
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Life First</h4>
-          <FormulaInfo title="Life First">
-            <p>Carian terus dari jadual kadar rasmi (Female), ikut tahun lahir — tiada kiraan, sekadar lookup.</p>
-            <p>
-              <strong>Cash Benefit</strong> = faktor dalam kurungan (contoh &quot;1.5&quot;) × RM1,000.
-            </p>
-            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">Jadual rate hanya cover tahun lahir 1967–1994.</p>
-          </FormulaInfo>
+    <ResultCard
+      className={`flex h-full flex-col justify-between ${highlighted ? "border-brand-400 ring-1 ring-brand-500/30 dark:border-brand-500/60" : ""}`}
+    >
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">{title}</div>
+            {subtitle && (
+              <div className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">{subtitle}</div>
+            )}
+          </div>
+          {highlighted && <Badge color="primary">Popular</Badge>}
         </div>
-        <Label htmlFor="lf-year">Cari Tahun Lahir</Label>
-        <Input id="lf-year" type="number" placeholder="Cari tahun lahir dari 1967 - 1994" value={year} onChange={(e) => setYear(e.target.value)} />
-        <div className="mt-3">
-          <Badge color="primary">Female Quotation Lookup</Badge>
+
+        <div className="mt-4">
+          <div className="flex items-center gap-1.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+            <Shield size={14} /> Jumlah Hibah
+          </div>
+          <div className="mt-0.5 text-2xl font-black text-gray-800 dark:text-obsidian-on-surface">
+            {formatRM(quote.hibahTotal)}
+          </div>
+        </div>
+
+        {quote.riders.hajj ? (
+          <div className="mt-3 flex items-center gap-1.5 rounded-md bg-brand-50 px-3 py-2 text-theme-sm font-bold text-brand-800 dark:bg-brand-500/10 dark:text-brand-500">
+            <Wallet size={15} className="shrink-0" /> Cash Benefit {formatRM(quote.bonusCashBenefit)}
+          </div>
+        ) : (
+          <div className="mt-3 rounded-md bg-gray-50 px-3 py-2 text-theme-xs text-gray-500 dark:bg-obsidian-surface-container-high dark:text-obsidian-on-surface-variant">
+            Hajj Rider dimatikan (tiada Bonus Tunai Hajj)
+          </div>
+        )}
+
+        <div className="mt-4 divide-y divide-gray-100 border-t border-gray-100 dark:divide-obsidian-outline-variant dark:border-obsidian-outline-variant">
+          <ResultRow
+            label={`Base Plan (${formatRM(quote.baseSumCovered)})`}
+            value={formatRM2(quote.basePlanMonthly)}
+          />
+          {quote.riders.hajj && (
+            <ResultRow
+              label={`Hajj Rider (${formatRM(quote.hajjSumCovered)})`}
+              value={formatRM2(quote.hajjRiderMonthly)}
+            />
+          )}
+          {quote.riders.ci && <ResultRow label="Critical Illness (CI)" value={formatRM2(quote.ciRiderMonthly)} />}
+          {quote.riders.ciWaiver && <ResultRow label="CI Waiver" value={formatRM2(quote.ciWaiverMonthly)} />}
+          {quote.riders.add && (
+            <ResultRow label={`ADD Rider (${formatRM(quote.addSumCovered)})`} value={formatRM2(quote.addRiderMonthly)} />
+          )}
         </div>
       </div>
 
-      {!year ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-outline">
-          Cari tahun lahir untuk lihat kelayakan pelan
+      <div className="mt-4 border-t border-gray-100 pt-4 dark:border-obsidian-outline-variant">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-theme-xs font-medium uppercase tracking-wide text-gray-500 dark:text-obsidian-on-surface-variant">
+            Jumlah Sebulan
+          </span>
+          <span className="text-2xl font-black text-brand-800 dark:text-brand-500">{formatRM2(quote.totalMonthly)}</span>
         </div>
-      ) : !plans ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-outline">
-          Tiada data dijumpai
+
+        <button
+          type="button"
+          onClick={() => shareWhatsApp(quote, birthYear)}
+          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-md bg-success-500 px-4 text-theme-sm font-bold text-white transition hover:bg-success-600"
+        >
+          <Share2 size={16} /> Share WhatsApp
+        </button>
+      </div>
+    </ResultCard>
+  );
+}
+
+export default function LifeFirstCalculator() {
+  const currentYear = new Date().getFullYear();
+
+  const [gender, setGender] = useState<LifeFirstGender>("female");
+  const [ageMode, setAgeMode] = useState<AgeMode>("age");
+  const [ageInput, setAgeInput] = useState("34");
+  const [birthYearInput, setBirthYearInput] = useState(String(currentYear - 34));
+  const [planMode, setPlanMode] = useState<PlanMode>("presets");
+  const [customBaseK, setCustomBaseK] = useState("110");
+  const [customHajjK, setCustomHajjK] = useState("70");
+  const [riders, setRiders] = useState<LifeFirstRiders>({
+    hajj: true,
+    ci: true,
+    ciWaiver: true,
+    add: true,
+  });
+
+  const resolvedAge = useMemo(() => {
+    if (ageMode === "age") {
+      if (ageInput.trim() === "") return { age: null, error: null };
+      return resolveLifeFirstAge({ mode: "age", age: Number(ageInput) });
+    }
+    if (birthYearInput.trim() === "") return { age: null, error: null };
+    return resolveLifeFirstAge({
+      mode: "birthYear",
+      birthYear: Number(birthYearInput),
+      referenceYear: currentYear,
+    });
+  }, [ageMode, ageInput, birthYearInput, currentYear]);
+
+  const birthYearForDisplay = useMemo(() => {
+    if (ageMode !== "birthYear") return null;
+    const yr = Number(birthYearInput);
+    return Number.isInteger(yr) ? yr : null;
+  }, [ageMode, birthYearInput]);
+
+  const presetPlans = useMemo(() => {
+    if (resolvedAge.age === null) return null;
+    return buildLifeFirstPresets(gender, resolvedAge.age, riders);
+  }, [gender, resolvedAge.age, riders]);
+
+  const customQuote = useMemo(() => {
+    if (resolvedAge.age === null || planMode !== "custom") return null;
+    const { baseK, hajjK } = normalizeCustomSumCovered(Number(customBaseK), Number(customHajjK));
+    return calculateLifeFirstQuote({
+      gender,
+      age: resolvedAge.age,
+      baseSumCoveredK: baseK,
+      hajjSumCoveredK: hajjK,
+      riders,
+    });
+  }, [gender, resolvedAge.age, planMode, customBaseK, customHajjK, riders]);
+
+  function handleAgeModeChange(next: AgeMode) {
+    setAgeMode(next);
+    if (next === "birthYear" && resolvedAge.age !== null) {
+      setBirthYearInput(String(currentYear - resolvedAge.age));
+    } else if (next === "age" && resolvedAge.age !== null) {
+      setAgeInput(String(resolvedAge.age));
+    }
+  }
+
+  function handlePlanModeChange(next: PlanMode) {
+    setPlanMode(next);
+    if (next === "custom" && resolvedAge.age !== null) {
+      const defaults = LIFE_FIRST_RATES[gender][resolvedAge.age];
+      setCustomBaseK(String(defaults.presetBaseK[0]));
+    }
+  }
+
+  function toggleRider(key: keyof LifeFirstRiders, checked: boolean) {
+    setRiders((prev) => ({ ...prev, [key]: checked }));
+  }
+
+  return (
+    <div className="space-y-6">
+      <ToolCard
+        title="FWD Life First (Plan Asas)"
+        badge={<Badge color="primary">Male &amp; Female · Umur 17–60</Badge>}
+        description="Sebut harga rasmi mengikut jantina, umur (atau tahun lahir), jumlah perlindungan asas, serta pilihan rider."
+        formulaTitle="FWD Life First"
+        formulaContent={
+          <>
+            <p>
+              <strong>Jumlah Hibah</strong> = Base Plan + Hajj Rider (jika aktif) + ADD Rider (RM 50,000 jika aktif).
+            </p>
+            <p>
+              <strong>Cash Benefit (Bonus Hajj)</strong> = 3% × Jumlah Perlindungan Hajj Rider (cth. RM 50,000 → RM 1,500).
+            </p>
+            <p>
+              <strong>Base Plan &amp; Hajj Rider</strong> = (Kadar Tahunan per RM 1,000 × Jumlah Perlindungan dalam ribuan) ÷ 12.
+            </p>
+            <p>
+              <strong>CI Waiver</strong> = Kadar Waiver[jantina, umur] × (Base Plan + Hajj Rider + ADD Rider). Tidak meliputi CI Rider sendiri.
+            </p>
+            <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
+              Julat umur disokong: {LIFE_FIRST_MIN_AGE}–{LIFE_FIRST_MAX_AGE} tahun. ADD Rider RM 50k mengikut 6 julat umur rasmi.
+            </p>
+          </>
+        }
+      >
+        <div className="space-y-5">
+          {/* Gender & Age Mode Row */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div>
+              <Label>Jantina</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { key: "female", label: "Wanita (Female)" },
+                    { key: "male", label: "Lelaki (Male)" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setGender(opt.key)}
+                    className={`h-11 rounded-md border px-3 text-theme-sm font-semibold transition ${
+                      gender === opt.key
+                        ? "border-brand-500 bg-brand-500 text-brand-950"
+                        : "border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <Label htmlFor="lf-age-or-year" className="!mb-0">
+                  {ageMode === "age" ? "Umur (17–60)" : "Tahun Lahir"}
+                </Label>
+                <div className="inline-flex rounded-md border border-gray-200 p-0.5 text-theme-xs dark:border-obsidian-outline-variant">
+                  <button
+                    type="button"
+                    onClick={() => handleAgeModeChange("age")}
+                    className={`rounded px-2 py-0.5 font-medium transition ${
+                      ageMode === "age"
+                        ? "bg-brand-500 text-brand-950"
+                        : "text-gray-500 hover:text-gray-800 dark:text-obsidian-on-surface-variant"
+                    }`}
+                  >
+                    Umur
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAgeModeChange("birthYear")}
+                    className={`rounded px-2 py-0.5 font-medium transition ${
+                      ageMode === "birthYear"
+                        ? "bg-brand-500 text-brand-950"
+                        : "text-gray-500 hover:text-gray-800 dark:text-obsidian-on-surface-variant"
+                    }`}
+                  >
+                    Tahun Lahir
+                  </button>
+                </div>
+              </div>
+
+              {ageMode === "age" ? (
+                <Input
+                  id="lf-age-or-year"
+                  type="number"
+                  min={String(LIFE_FIRST_MIN_AGE)}
+                  max={String(LIFE_FIRST_MAX_AGE)}
+                  placeholder="cth. 34"
+                  value={ageInput}
+                  onChange={(e) => setAgeInput(e.target.value)}
+                  error={Boolean(resolvedAge.error)}
+                />
+              ) : (
+                <Input
+                  id="lf-age-or-year"
+                  type="number"
+                  min={String(currentYear - LIFE_FIRST_MAX_AGE)}
+                  max={String(currentYear - LIFE_FIRST_MIN_AGE)}
+                  placeholder={`cth. ${currentYear - 34}`}
+                  value={birthYearInput}
+                  onChange={(e) => setBirthYearInput(e.target.value)}
+                  error={Boolean(resolvedAge.error)}
+                />
+              )}
+            </div>
+
+            <div>
+              <Label>Mod Sebut Harga</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handlePlanModeChange("presets")}
+                  className={`h-11 rounded-md border px-3 text-theme-sm font-semibold transition ${
+                    planMode === "presets"
+                      ? "border-brand-500 bg-brand-500 text-brand-950"
+                      : "border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
+                  }`}
+                >
+                  3 Pakej Jadual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePlanModeChange("custom")}
+                  className={`h-11 rounded-md border px-3 text-theme-sm font-semibold transition ${
+                    planMode === "custom"
+                      ? "border-brand-500 bg-brand-500 text-brand-950"
+                      : "border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
+                  }`}
+                >
+                  Custom Sum
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Custom Sum Covered controls */}
+          {planMode === "custom" && (
+            <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 bg-gray-50 p-4 md:grid-cols-2 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container-high">
+              <div>
+                <Label htmlFor="lf-custom-base">
+                  Base Plan Sum Covered (RM ribu · {LIFE_FIRST_CUSTOM_BASE_MIN_K}k–{LIFE_FIRST_CUSTOM_BASE_MAX_K}k)
+                </Label>
+                <Input
+                  id="lf-custom-base"
+                  type="number"
+                  min={String(LIFE_FIRST_CUSTOM_BASE_MIN_K)}
+                  max={String(LIFE_FIRST_CUSTOM_BASE_MAX_K)}
+                  step={10}
+                  value={customBaseK}
+                  onChange={(e) => setCustomBaseK(e.target.value)}
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {[100, 150, 200, 300, 500].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setCustomBaseK(String(preset))}
+                      className="rounded-md bg-white px-2.5 py-1 text-theme-xs font-medium text-gray-700 shadow-xs hover:bg-gray-100 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-white/10"
+                    >
+                      RM {preset}k
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="lf-custom-hajj">
+                  Hajj Rider Sum Covered (RM ribu · {LIFE_FIRST_CUSTOM_HAJJ_MIN_K}k–{LIFE_FIRST_CUSTOM_HAJJ_MAX_K}k)
+                </Label>
+                <Input
+                  id="lf-custom-hajj"
+                  type="number"
+                  min={String(LIFE_FIRST_CUSTOM_HAJJ_MIN_K)}
+                  max={String(LIFE_FIRST_CUSTOM_HAJJ_MAX_K)}
+                  step={10}
+                  disabled={!riders.hajj}
+                  value={customHajjK}
+                  onChange={(e) => setCustomHajjK(e.target.value)}
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {LIFE_FIRST_PRESET_HAJJ_K.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={!riders.hajj}
+                      onClick={() => setCustomHajjK(String(preset))}
+                      className="rounded-md bg-white px-2.5 py-1 text-theme-xs font-medium text-gray-700 shadow-xs hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-white/10"
+                    >
+                      RM {preset}k (Bonus {formatRM(preset * 30)})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Rider Toggles */}
+          <div>
+            <div className="mb-2 text-theme-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-obsidian-on-surface-variant">
+              Rider Pilihan
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-md border border-gray-200 px-3 py-2.5 dark:border-obsidian-outline-variant">
+                <Checkbox
+                  id="lf-rider-hajj"
+                  label="Hajj Rider (Bonus 3%)"
+                  checked={riders.hajj}
+                  onChange={(checked) => toggleRider("hajj", checked)}
+                />
+              </div>
+              <div className="rounded-md border border-gray-200 px-3 py-2.5 dark:border-obsidian-outline-variant">
+                <Checkbox
+                  id="lf-rider-ci"
+                  label="Critical Illness (CI)"
+                  checked={riders.ci}
+                  onChange={(checked) => toggleRider("ci", checked)}
+                />
+              </div>
+              <div className="rounded-md border border-gray-200 px-3 py-2.5 dark:border-obsidian-outline-variant">
+                <Checkbox
+                  id="lf-rider-waiver"
+                  label="CI Waiver"
+                  checked={riders.ciWaiver}
+                  onChange={(checked) => toggleRider("ciWaiver", checked)}
+                />
+              </div>
+              <div className="rounded-md border border-gray-200 px-3 py-2.5 dark:border-obsidian-outline-variant">
+                <Checkbox
+                  id="lf-rider-add"
+                  label="ADD Rider (+RM 50k)"
+                  checked={riders.add}
+                  onChange={(checked) => toggleRider("add", checked)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </ToolCard>
+
+      {/* Validation / Empty State vs Results */}
+      {resolvedAge.error ? (
+        <div className="rounded-lg border border-error-200 bg-error-50 p-6 text-center text-theme-sm font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+          {resolvedAge.error}
+        </div>
+      ) : resolvedAge.age === null ? (
+        <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-theme-sm text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-outline">
+          Masukkan umur (17–60 tahun) atau tahun lahir untuk melihat sebut harga Life First.
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-            <div className="text-lg font-bold text-gray-800 dark:text-obsidian-on-surface">{year} Female</div>
-            <div className="mt-1 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">{plans.length} Kelayakan Pelan</div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+            <div className="flex items-center gap-2 text-theme-sm font-bold text-gray-800 dark:text-obsidian-on-surface">
+              <Sparkles size={16} className="text-brand-600 dark:text-brand-500" />
+              <span>
+                Umur {resolvedAge.age} tahun · {gender === "female" ? "Wanita (Female)" : "Lelaki (Male)"}
+                {birthYearForDisplay !== null ? ` · Lahir ${birthYearForDisplay}` : ""}
+              </span>
+            </div>
+            <div className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              {planMode === "presets"
+                ? "3 Pakej Jadual Rasmi"
+                : `Mod Custom · Base ${formatRM((customQuote?.baseSumCovered ?? 0))}`}
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {plans.map(([rawLabel, price], i) => {
-              const match = rawLabel.match(/\((.*?)\)/);
-              const benefit = match ? "RM" + (parseFloat(match[1]) * 1000).toLocaleString() : "-";
-              const hibah = rawLabel.replace(/\s*\(.*?\)/, "");
-              return (
-                <div key={i} className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-                  <div className="flex items-center gap-1.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
-                    <Shield size={14} /> Hibah
-                  </div>
-                  <div className="mt-1 text-2xl font-black text-gray-800 dark:text-obsidian-on-surface">{hibah}</div>
-                  <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-brand-50 p-3 font-bold text-brand-800 dark:text-brand-500 dark:bg-brand-500/10">
-                    <Wallet size={16} /> Cash Benefit {benefit}
-                  </div>
-                  <div className="mt-4 text-2xl font-black text-brand-800 dark:text-brand-500">{price}</div>
-                  <div className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Sebulan</div>
-                  <button
-                    type="button"
-                    onClick={() => shareWhatsApp(year, hibah, benefit, price)}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-success-500 px-3 py-3 font-bold text-white"
-                  >
-                    <Share2 size={16} /> Share WhatsApp
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+
+          {planMode === "presets" && presetPlans && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {presetPlans.map((plan, idx) => (
+                <QuoteCard
+                  key={plan.id}
+                  title={plan.tierLabel}
+                  subtitle={
+                    plan.quote.riders.hajj
+                      ? `Hajj ${formatRM(plan.quote.hajjSumCovered)}`
+                      : `Base ${formatRM(plan.quote.baseSumCovered)}`
+                  }
+                  highlighted={idx === 1}
+                  quote={plan.quote}
+                  birthYear={birthYearForDisplay}
+                />
+              ))}
+            </div>
+          )}
+
+          {planMode === "custom" && customQuote && (
+            <div className="max-w-lg">
+              <QuoteCard
+                title="Sebut Harga Custom"
+                subtitle={`Base ${formatRM(customQuote.baseSumCovered)}${customQuote.riders.hajj ? ` + Hajj ${formatRM(customQuote.hajjSumCovered)}` : ""}`}
+                highlighted
+                quote={customQuote}
+                birthYear={birthYearForDisplay}
+              />
+            </div>
+          )}
         </>
       )}
     </div>

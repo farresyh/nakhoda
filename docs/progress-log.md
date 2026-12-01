@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## ADR-102 — Life First v2 parametric rate engine, UI rebuild & CI test gate (2026-12-01, local verified)
+
+- **What changed:** On branch `feat/life-first-calculator-v2` (from `main` `ff2eda6`): added `ADR-102` (updating ADR-046 #4 for Life First); separated pure calculation engine and normalized Male & Female ages `17–60` rate table into `frontend/src/lib/tools/lifeFirst/` (`rates.ts`, `engine.ts`, `index.ts`) fixing 2 source CSV errata (`Female 47` opt 3 `25000 -> 250000`, `Male 22` opt 1 `210000 -> 190000`); added shared `ToolCard.tsx` and `formatRM2()` (`rm.ts`); rebuilt `LifeFirstCalculator.tsx` (Male/Female, primary Age 17–60 + Birth Year converter, 3 preset plans + Custom Sum Covered, 4 independent rider toggles with dynamic `CI Waiver`, 5-line monthly breakdown, WhatsApp summary) and removed legacy `lifeFirstData.ts`.
+- **Evidence:** `frontend/tests/tools-life-first.test.cjs` + golden fixture `frontend/tests/fixtures/life-first-sheet.json` verified all **264/264** official sheet rows (`<= RM0.015` component rounding tolerance), 6 ADD age bands, dynamic `CI Waiver` formula (`waiverRate * (Base + Hajj + ADD)`), and age/custom-sum clamping.
+- **Gates:** Frontend `next typegen`, `tsc --noEmit`, `test:recordings` (**28/28**), `test:chat` (**94/94**), `test:tools` (**6/6**), `eslint . --max-warnings=0`, and `next build` (**58/58 static pages**) all passed; wired `npm run test:tools` into `.github/workflows/ci.yml`. Backend untouched.
+- **Release stage:** **verified locally** on `feat/life-first-calculator-v2` — ready for PR/CI/merge.
+- **Not proved:** Live Vercel preview / production browser interaction for Life First v2 awaits PR/merge.
+
 ## Release & smoke verification — Hardening PRs #115–#118 deployed on `main` (`ad2ef95`) (2026-12-01, production read-only smoke verified)
 
 - **What changed:** Documentation sync recording the merge, GitHub CI pass, deployment, and live read-only smoke verification of the 4-PR hardening series (`#115` `729a3db`, `#116` `286f74a`, `#117` `fc71ea5`, `#118` `ad2ef95`). Note on entry below: `Hardening PR 4` is now merged at `ad2ef95` (all 5 CI checks passed).

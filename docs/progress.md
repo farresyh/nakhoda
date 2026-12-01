@@ -363,8 +363,8 @@ consequence question about a minute later and the client answered with a disclos
 
 ## Next order
 
-1. **JW Calculators cleanup & Life First v2 (`feat/life-first-calculator-v2`, then tools modularization):** Rebuild Life First from official Male & Female rate sheet (ages 17–60, 5 components + dynamic `CI Waiver`) under `frontend/src/lib/tools/` with automated CI tests, then extract & test the remaining 8 `/tools` calculators.
-2. **Decide the coaching analysis architecture (ADR-102+ / ADR-103).** Per-step grading is the recommended
+1. **PR/CI/merge `feat/life-first-calculator-v2` (ADR-102), then execute PR B** to extract and test the remaining 8 `/tools` calculators (`BSC`, `TaxRelief`, `EstateCost`, `FamilySurvival`, `Hibah`, `CashValue`, `Gaji`, `DAME`) under `frontend/src/lib/tools/` + `npm run test:tools`.
+2. **Decide the coaching analysis architecture (ADR-103).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63
    with three pass conditions: the "Siapa tinggal?" criticism is gone, steps 10 and 13 are
