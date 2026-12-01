@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Release & smoke verification — Hardening PRs #115–#118 deployed on `main` (`ad2ef95`) (2026-12-01, production read-only smoke verified)
+
+- **What changed:** Documentation sync recording the merge, GitHub CI pass, deployment, and live read-only smoke verification of the 4-PR hardening series (`#115` `729a3db`, `#116` `286f74a`, `#117` `fc71ea5`, `#118` `ad2ef95`). Note on entry below: `Hardening PR 4` is now merged at `ad2ef95` (all 5 CI checks passed).
+- **Evidence:** On `ad2ef95`, GitHub commit status shows Vercel `Deployment has completed` (`success`, `HkXS8yo5znHvhnWyr3oVPYtQRSG4`) and Forge backend deployment was confirmed complete by owner. Authenticated read-only browser smoke check on `https://account.appnakhoda.com` (Leader role; `GET /api/me` HTTP `200`) verified HTTP `200` and clean console/network state across `/`, `/faraid/cases`, `/support`, `/roleplay-scenarios`, `/leader/knowledge-items`, and `/tools` (`calc=life_first`).
+- **Gates:** All 5 post-merge GitHub CI checks on `ad2ef95` passed (`Backend (Laravel)` incl. `pint --test`, `Backup snapshot consistency (PostgreSQL)`, `Chat completion replay (PostgreSQL)`, `Recording concurrency (PostgreSQL + Redis)`, `Frontend (Next.js)` incl. `eslint --max-warnings=0`). Docs-only change; no code modified here.
+- **Release stage:** **deployed + production read-only smoke verified** for `account.appnakhoda.com` (`ad2ef95`). Backend: Forge deployed (owner-reported).
+- **Not proved:** Live Forge deploy log line readback (e.g. `backup:pre-migration` artifact output for PR #115's index migration), `console.appnakhoda.com` / `platform_admin` 403 boundary live check, agent-role live session, and live paid `/llm/*` or write/mutation flows were not exercised during read-only smoke testing.
+
 ## Hardening PR 4 — modularize `FaraidController`, split `rest.ts`, unify `UsageService` quota & UI tokens (2026-12-01, local verified)
 
 - **What changed:** On branch `refactor/modular-api-faraid-and-ui` (after PR #117 squash-merged onto `main` at `fc71ea5` with all 5 CI checks green): extracted `App\Faraid\Http\FaraidInputBuilder` and `App\Faraid\Http\FaraidCaseSerializer` out of `FaraidController`; extracted shared `UsageService::enforceRoleplayQuota(User $user)` from `RoleplaySessionController` and `RecordingAnalysisController`. On frontend: split the 2,726-line `frontend/src/lib/api/rest.ts` into domain modules (`helpers.ts`, `knowledge.ts`, `chat.ts`, `roleplay.ts`, `agents.ts`, `platform.ts`, `faraid.ts`, `support.ts`, `clients.ts`) while keeping `rest.ts` as a thin barrel re-export preserving ADR-072 isolation; added `transcribeShortAudio()` in `roleplay.ts` and wired `VoiceRecordButton` to it; aligned radius/color tokens with `design-system/MASTER.md` in `TextArea`, `Select`, `FileInput`, and `Alert`, and updated `DataTable`'s stale comment.

@@ -1,23 +1,15 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-01** (PR #117 merged on `main` at `fc71ea5`; **PR 4** verified locally on branch `refactor/modular-api-faraid-and-ui`, ready for PR/CI). This file is **rewritten each session**, not
+Last updated: **2026-12-01** (`main` = `ad2ef95`, PR #118 merged & deployed; read-only smoke check verified on `account.appnakhoda.com`). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
 
 ## Where we are
 
-- `origin/main` = `7687cab` (PR #113, ADR-101), read back equal to the merge SHA on
-  2026-11-04. All **five** post-merge CI jobs completed/success on that SHA; Forge deployment
-  `82081218` finished at it (12:28:35Z → 12:29:07Z). Content hashes of the deployed #113 files
-  were **not** read (no SSH path from this host), so release identity rests on the deployment
-  record, not on file bytes. The previous readback (`00025433`, Forge `81900099`, all three
-  changed files byte-identical) still stands for #109.
-- Both frontend production aliases resolve to READY deployment
-  `dpl_H72MjPtC29UBAKYpC8mRydWqdPmW` at the same SHA; both served sign-in pages carry that
-  deployment id. `/up`, agent sign-in and console login return 200; chat remains 307
-  anonymous and 409 at the no-protocol gate with only the indicator cookie. No paid call
-  or authenticated feature smoke was made.
+- `origin/main` = `ad2ef95` (PR #118, end of 4-PR hardening series `#115`–`#118` after PR #114). All **five** post-merge CI check-runs (`Backend (Laravel)`, `Backup snapshot consistency (PostgreSQL)`, `Chat completion replay (PostgreSQL)`, `Recording concurrency (PostgreSQL + Redis)`, `Frontend (Next.js)`) passed on `ad2ef95`, Vercel status reported `Deployment has completed` (`HkXS8yo5znHvhnWyr3oVPYtQRSG4`), and owner confirmed Forge backend deployment completed.
+- Authenticated read-only browser smoke check on `https://account.appnakhoda.com` (Leader role, `GET /api/me` HTTP `200`, sign-in `/signin` also checked `200`) confirmed clean console/runtime rendering and zero `4xx`/`5xx` XHR responses across `/`, `/faraid/cases`, `/support`, `/roleplay-scenarios`, `/leader/knowledge-items`, and `/tools` (`calc=life_first`). `console.appnakhoda.com` (`platform_admin`), agent-role live sessions, write mutations, and paid `/llm/*` turns were not exercised.
+- Historical production anchor (#102–#110, #113): Forge deploy `82081218` at `7687cab` and earlier deployment table remain recorded in [progress-log.md](progress-log.md); content hashes and Forge deploy-log readback are not accessible from this host (no SSH path/Forge log scope).
 - Every app deploys from `main` automatically (Forge for `backend/`, Vercel for
   `frontend/`). The previous session shipped five fixes, one release at a time, then
   #108 removed build-time font downloads; #109 corrects backup source/snapshot ownership:
@@ -361,22 +353,18 @@ consequence question about a minute later and the client answered with a disclos
   on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
   command exists in the live release.
 
-## Local cleanup PR 4 — verified on `refactor/modular-api-faraid-and-ui` (PR #115–#117 already merged on `main`, latest `fc71ea5`)
+## Hardening PRs #115–#118 — released on `main` (`ad2ef95`)
 
-- **Hardening PRs #115–#117 merged to `main`:**
-  - **PR #115 (`729a3db`)**: Enforced `organization` middleware boundary (`EnsureUserBelongsToOrganization`), reset-password throttling, unified `KnowledgePublishingService`, `OrgSequenceNumber::createWithNextNumber()`, `organization_id` indexes, `LlmCredentialAuthError` 401/403 fail-closed guard, auth/layout cleanup.
-  - **PR #116 (`286f74a`)**: Pruned unused demo packages/routes and dormant transcription services, enforced `vendor/bin/pint --test` in CI and `eslint . --max-warnings=0`, synced `.env.example` and `/` health JSON.
-  - **PR #117 (`fc71ea5`)**: Bounded `/llm/*` timeouts (`maxDuration` + `createRouteAbortSignal()`), centralized model constants, wired `recordAiSdkUsageSafe()` across helper/builder/recording calls, fixed `slow_share` denominator (`answered + failed`), logged silent failures.
-  - All five GitHub CI checks passed before each squash-merge (`Backend (Laravel)` incl. `pint --test`, `Backup snapshot consistency`, `Chat completion replay`, `Recording concurrency`, `Frontend (Next.js)` incl. `eslint --max-warnings=0`).
-- **PR 4 scope (`refactor/modular-api-faraid-and-ui`):**
-  - Backend: Extracted `App\Faraid\Http\FaraidInputBuilder` and `App\Faraid\Http\FaraidCaseSerializer` out of `FaraidController`; extracted `UsageService::enforceRoleplayQuota(User $user)` from `RoleplaySessionController` and `RecordingAnalysisController`.
-  - Frontend: Split `src/lib/api/rest.ts` into domain modules (`helpers.ts`, `knowledge.ts`, `chat.ts`, `roleplay.ts`, `agents.ts`, `platform.ts`, `faraid.ts`, `support.ts`, `clients.ts`) with `rest.ts` kept as a thin barrel re-export (ADR-072 intact); added `transcribeShortAudio()` for `VoiceRecordButton`; aligned `MASTER.md` radius/color classes in `TextArea`, `Select`, `FileInput`, and `Alert`, and updated `DataTable`'s comment.
-- **Local gates (2026-12-01):** Backend `phpunit.xml` **1246/1246 (4891 assertions)**, `pint --test` clean; frontend `next typegen`, `tsc --noEmit`, `eslint . --max-warnings=0`, `test:recordings` **28/28**, `test:chat` **94/94**, and `next build` **58/58** all passed.
+- **PR #115 (`729a3db`)**: Enforced `organization` middleware boundary (`EnsureUserBelongsToOrganization`), reset-password throttling, unified `KnowledgePublishingService`, `OrgSequenceNumber::createWithNextNumber()`, `organization_id` indexes (`2026_12_01_000001_add_missing_organization_id_indexes`), `LlmCredentialAuthError` 401/403 fail-closed guard, auth/layout cleanup.
+- **PR #116 (`286f74a`)**: Pruned unused demo packages/routes and dormant transcription services, enforced `vendor/bin/pint --test` in CI and `eslint . --max-warnings=0`, synced `.env.example` and `/` health JSON.
+- **PR #117 (`fc71ea5`)**: Bounded `/llm/*` timeouts (`maxDuration` + `createRouteAbortSignal()`), centralized model constants, wired `recordAiSdkUsageSafe()` across helper/builder/recording calls, fixed `slow_share` denominator (`answered + failed`), logged silent failures.
+- **PR #118 (`ad2ef95`)**: Extracted `App\Faraid\Http\FaraidInputBuilder`, `FaraidCaseSerializer`, and `UsageService::enforceRoleplayQuota()`; split `frontend/src/lib/api/rest.ts` into domain modules (barrel preserved, ADR-072 intact); wired `VoiceRecordButton` to `transcribeShortAudio()`; aligned `TextArea`/`Select`/`FileInput`/`Alert` tokens with `MASTER.md`.
+- **Gates & release stage:** All 5 CI checks passed on each PR and on `main` at `ad2ef95` (local final gates before merge: backend `1246/1246`, `pint --test`; frontend `next typegen`, `tsc --noEmit`, `eslint --max-warnings=0`, `test:recordings` `28/28`, `test:chat` `94/94`, `next build` `58/58`). Deployed (Forge owner-confirmed + Vercel `Deployment has completed`) and read-only smoke verified on `account.appnakhoda.com`.
 
 ## Next order
 
-1. **PR/CI/merge PR 4 (`refactor/modular-api-faraid-and-ui`)** to complete the 4-PR maintainability & hygiene pass.
-2. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
+1. **JW Calculators cleanup & Life First v2 (`feat/life-first-calculator-v2`, then tools modularization):** Rebuild Life First from official Male & Female rate sheet (ages 17–60, 5 components + dynamic `CI Waiver`) under `frontend/src/lib/tools/` with automated CI tests, then extract & test the remaining 8 `/tools` calculators.
+2. **Decide the coaching analysis architecture (ADR-102+ / ADR-103).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63
    with three pass conditions: the "Siapa tinggal?" criticism is gone, steps 10 and 13 are
