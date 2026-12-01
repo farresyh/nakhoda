@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Hardening PR 1 — security boundaries, tenant-index gaps, and silent-bug fixes (2026-12-01, local verified)
+
+- **What changed:** On branch `fix/security-tenant-boundaries` (branched from `main` at `a039de2`, plus 52 stale local branches cleaned up): added `EnsureUserBelongsToOrganization` (`organization` middleware) blocking `platform_admin` from org-scoped routes while keeping `/me`, `/change-password`, `/notifications*`, and `/platform/*` intact; added `throttle:6,1` to `POST /reset-password`; unified publishing in `KnowledgePublishingService` so `UnansweredQuestionController::resolveViaPublish()` stamps `published_at` (ADR-094); replaced `count()+1` Faraid numbering with delete- and concurrency-safe `OrgSequenceNumber::createWithNextNumber()`; added `organization_id` indexes on `message_sources` and `support_ticket_messages`; made `getLlmCredentials()` fail closed on `401`/`403` via `LlmCredentialAuthError` mapped across all `/llm/*` handlers; aligned `(admin)/layout.tsx` stale-cookie cleanup with ADR-043 and removed the duplicate `ThemeProvider` in `(auth)/layout.tsx`.
+- **Evidence:** New tests in `backend/tests/Feature/SecurityBoundariesTest.php` (6 tests / 36 assertions) and `frontend/tests/chat-contract.test.cjs` (401/403 fail-closed + 5xx fallback tests).
+- **Gates:** Backend `phpunit.xml` **1263/1263 passed (4924 assertions)**; scoped Pint passed on all PR 1 backend files. Frontend `next typegen`, `tsc --noEmit`, `eslint .`, `test:recordings` (**28/28**), `test:chat` (**92/92**), and `next build` (**60/60 static pages**) all passed.
+- **Release stage:** **verified locally** on `fix/security-tenant-boundaries` — not pushed, no PR opened, not merged, not deployed. Note: this PR includes a schema migration (`2026_12_01_000001_add_missing_organization_id_indexes`), so merging/deploying it will exercise `backup:pre-migration`'s checkpoint branch on Forge for the first time.
+- **Not proved:** The three PostgreSQL/Redis integration suites (`phpunit.backup.xml`, `phpunit.chat.xml`, `phpunit.recordings.xml`) and live CI runners have not run on this branch yet; PR 2–4 hygiene/reliability/refactor slices are queued next.
+
 ## First gated deployment and the chat-turn measurement (2026-11-03)
 
 - **What changed:** PR #111 (docs) merged at `74fd16d7`, and its deployment `81992776` was the first one to run the deploy script's new gate step. Read-only `chat:report-turns --days=7` on the current code closed the last open measurement in the backlog: the gatekeeper-class question is answered "no extra model call per turn".

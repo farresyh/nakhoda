@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { NoObjectGeneratedError } from "ai";
 import { KnowledgeBuilderError, generateKnowledgeBuilderDraft } from "@/lib/ai/knowledgeBuilder";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * BUILD-3/4/7 (docs/prd.md §8.9), docs/adr.md ADR-035 #5 — "Generate Draft".
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
     const result = await generateKnowledgeBuilderDraft(request, conversationId);
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof KnowledgeBuilderError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

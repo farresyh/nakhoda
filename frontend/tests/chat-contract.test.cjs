@@ -24,6 +24,35 @@ test('explicit fail-closed still refuses to fall back', async () => {
   await assert.rejects(() => c.getLlmCredentials({}, controller.signal, { failurePolicy: 'fail-closed' }));
 });
 
+test('401 and 403 reject even in platform-fallback mode so unauthenticated callers cannot bill platform keys', async () => {
+  for (const status of [401, 403]) {
+    const c = load('src/lib/ai/credentials.ts', {
+      '@/lib/server/backendFetch': {
+        backendFetch: async () => new Response(JSON.stringify({ message: 'denied' }), { status }),
+      },
+    });
+    await assert.rejects(
+      () => c.getLlmCredentials({}, undefined, { failurePolicy: 'platform-fallback' }),
+      (err) => err instanceof c.LlmCredentialAuthError && err.status === status,
+    );
+  }
+});
+
+test('transient 5xx still falls back to platform credentials when platform-fallback is selected', async () => {
+  const c = load('src/lib/ai/credentials.ts', {
+    '@/lib/server/backendFetch': {
+      backendFetch: async () => new Response('upstream error', { status: 503 }),
+    },
+  });
+  const original = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await c.getLlmCredentials({}, undefined, { failurePolicy: 'platform-fallback' })).llm_mode, 'platform');
+  } finally {
+    console.error = original;
+  }
+});
+
 test('cancellation after an acknowledged complete sends no failure marker', async () => {
   const s = load('src/lib/chat/streaming.ts');
   let failCalls = 0;

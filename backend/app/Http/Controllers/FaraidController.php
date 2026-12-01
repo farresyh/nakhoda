@@ -27,6 +27,7 @@ use App\Models\FaraidCase;
 use App\Models\FaraidCaseHeir;
 use App\Models\FaraidRuleSource;
 use App\Services\FaraidNetEstateCalculator;
+use App\Support\OrgSequenceNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -85,25 +86,31 @@ class FaraidController extends Controller
         $user = $request->user();
 
         $case = DB::transaction(function () use ($user, $input, $result) {
-            $case = FaraidCase::create([
-                'owner_id' => $user->id,
-                'case_number' => $this->nextCaseNumber($user->organization_id),
-                'status' => $result->status === CalculationStatus::CALCULATED ? 'calculated' : 'review_required',
-                // docs/adr.md ADR-060 #5 — mode derived from which heir shape
-                // the request carried (named_heirs → named, else quick).
-                'mode' => $input->namedHeirs !== [] ? 'named' : 'quick',
-                'deceased_gender' => $input->deceasedGender->value,
-                'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
-                'net_estate_sen' => $input->netEstateSen,
-                // Explicit for the same reason as store() below (ADR-050) —
-                // 1A has no estate module, but the JSON contract should
-                // still be complete rather than silently missing keys.
-                'net_estate_status' => $input->netEstateSen !== null ? 'final' : 'unresolved',
-                'wasiat_validation_status' => 'NONE',
-                'wasiat_beneficiary_is_heir' => 'UNKNOWN',
-                'wasiat_heirs_consented' => 'UNKNOWN',
-                'harta_sepencarian_claim_status' => 'NONE',
-            ]);
+            $case = OrgSequenceNumber::createWithNextNumber(
+                FaraidCase::class,
+                $user->organization_id,
+                'case_number',
+                'FRD',
+                fn (string $caseNumber) => FaraidCase::create([
+                    'owner_id' => $user->id,
+                    'case_number' => $caseNumber,
+                    'status' => $result->status === CalculationStatus::CALCULATED ? 'calculated' : 'review_required',
+                    // docs/adr.md ADR-060 #5 — mode derived from which heir shape
+                    // the request carried (named_heirs → named, else quick).
+                    'mode' => $input->namedHeirs !== [] ? 'named' : 'quick',
+                    'deceased_gender' => $input->deceasedGender->value,
+                    'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
+                    'net_estate_sen' => $input->netEstateSen,
+                    // Explicit for the same reason as store() below (ADR-050) —
+                    // 1A has no estate module, but the JSON contract should
+                    // still be complete rather than silently missing keys.
+                    'net_estate_status' => $input->netEstateSen !== null ? 'final' : 'unresolved',
+                    'wasiat_validation_status' => 'NONE',
+                    'wasiat_beneficiary_is_heir' => 'UNKNOWN',
+                    'wasiat_heirs_consented' => 'UNKNOWN',
+                    'harta_sepencarian_claim_status' => 'NONE',
+                ]),
+            );
 
             if ($input->namedHeirs === []) {
                 foreach ($input->heirCounts as $heirTypeValue => $count) {
@@ -354,23 +361,29 @@ class FaraidController extends Controller
 
         $user = $request->user();
 
-        $case = FaraidCase::create([
-            'owner_id' => $user->id,
-            'case_number' => $this->nextCaseNumber($user->organization_id),
-            'status' => 'draft',
-            'mode' => $data['mode'] ?? 'quick',
-            'deceased_gender' => $data['deceased_gender'],
-            'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
-            // Explicit, not relying on the DB column defaults — Eloquent's
-            // create() does not re-fetch the row, so any column left unset
-            // here would simply be absent from the JSON response (the same
-            // gap already fixed once for net_estate_status below).
-            'net_estate_status' => 'unresolved',
-            'wasiat_validation_status' => 'NONE',
-            'wasiat_beneficiary_is_heir' => 'UNKNOWN',
-            'wasiat_heirs_consented' => 'UNKNOWN',
-            'harta_sepencarian_claim_status' => 'NONE',
-        ]);
+        $case = OrgSequenceNumber::createWithNextNumber(
+            FaraidCase::class,
+            $user->organization_id,
+            'case_number',
+            'FRD',
+            fn (string $caseNumber) => FaraidCase::create([
+                'owner_id' => $user->id,
+                'case_number' => $caseNumber,
+                'status' => 'draft',
+                'mode' => $data['mode'] ?? 'quick',
+                'deceased_gender' => $data['deceased_gender'],
+                'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
+                // Explicit, not relying on the DB column defaults — Eloquent's
+                // create() does not re-fetch the row, so any column left unset
+                // here would simply be absent from the JSON response (the same
+                // gap already fixed once for net_estate_status below).
+                'net_estate_status' => 'unresolved',
+                'wasiat_validation_status' => 'NONE',
+                'wasiat_beneficiary_is_heir' => 'UNKNOWN',
+                'wasiat_heirs_consented' => 'UNKNOWN',
+                'harta_sepencarian_claim_status' => 'NONE',
+            ]),
+        );
 
         return response()->json(['faraid_case' => $case], 201);
     }
@@ -681,24 +694,30 @@ class FaraidController extends Controller
         $deceased = HeirType::from($heir->heir_type);
 
         $child = DB::transaction(function () use ($user, $faraidCase, $heir, $snapshot, $entitlement, $deceased) {
-            $child = FaraidCase::create([
-                'organization_id' => $user->organization_id,
-                'owner_id' => $user->id,
-                'case_number' => $this->nextCaseNumber($user->organization_id),
-                'status' => 'draft',
-                'mode' => 'named',
-                'parent_case_id' => $faraidCase->id,
-                'origin_entitlement_id' => $heir->id,
-                'origin_snapshot_id' => $snapshot->id,
-                'death_sequence' => $faraidCase->death_sequence + 1,
-                'deceased_gender' => $deceased->sex()->value,
-                'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
-                'net_estate_status' => 'unresolved',
-                'wasiat_validation_status' => 'NONE',
-                'wasiat_beneficiary_is_heir' => 'UNKNOWN',
-                'wasiat_heirs_consented' => 'UNKNOWN',
-                'harta_sepencarian_claim_status' => 'NONE',
-            ]);
+            $child = OrgSequenceNumber::createWithNextNumber(
+                FaraidCase::class,
+                $user->organization_id,
+                'case_number',
+                'FRD',
+                fn (string $caseNumber) => FaraidCase::create([
+                    'organization_id' => $user->organization_id,
+                    'owner_id' => $user->id,
+                    'case_number' => $caseNumber,
+                    'status' => 'draft',
+                    'mode' => 'named',
+                    'parent_case_id' => $faraidCase->id,
+                    'origin_entitlement_id' => $heir->id,
+                    'origin_snapshot_id' => $snapshot->id,
+                    'death_sequence' => $faraidCase->death_sequence + 1,
+                    'deceased_gender' => $deceased->sex()->value,
+                    'rule_profile_key' => SelangorMaisSyafiiV1::KEY,
+                    'net_estate_status' => 'unresolved',
+                    'wasiat_validation_status' => 'NONE',
+                    'wasiat_beneficiary_is_heir' => 'UNKNOWN',
+                    'wasiat_heirs_consented' => 'UNKNOWN',
+                    'harta_sepencarian_claim_status' => 'NONE',
+                ]),
+            );
 
             // docs/adr.md ADR-061 #7/#8 — INHERITED_ENTITLEMENT asset,
             // snapped at link time from the parent's latest snapshot.
@@ -1010,13 +1029,6 @@ class FaraidController extends Controller
                 'impediment_determination' => $named->impedimentDetermination?->value,
             ]);
         }
-    }
-
-    private function nextCaseNumber(int $organizationId): string
-    {
-        $sequence = FaraidCase::withoutGlobalScopes()->where('organization_id', $organizationId)->count() + 1;
-
-        return sprintf('FRD-%05d', $sequence);
     }
 
     /**

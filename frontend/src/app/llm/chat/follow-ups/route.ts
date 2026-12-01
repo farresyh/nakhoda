@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 import { generateFollowUps } from "@/lib/chat/followUps";
 import { getOrgLanguage } from "@/lib/chat/completion";
 import { recordLlmUsage } from "@/lib/llmUsage";
@@ -49,6 +50,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ suggestions });
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     logChatError("followups", error);
     return NextResponse.json({ message: "Could not generate follow-up suggestions." }, { status: 502 });
   }

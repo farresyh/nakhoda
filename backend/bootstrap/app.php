@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureRequestIsInternal;
+use App\Http\Middleware\EnsureUserBelongsToOrganization;
 use App\Http\Middleware\EnsureUserIsLeader;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -41,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'leader' => EnsureUserIsLeader::class,
             'account.active' => EnsureAccountIsActive::class,
+            'organization' => EnsureUserBelongsToOrganization::class,
             'internal' => EnsureRequestIsInternal::class,
             // docs/adr.md ADR-044 #2.
             'platform_admin' => EnsurePlatformAdmin::class,

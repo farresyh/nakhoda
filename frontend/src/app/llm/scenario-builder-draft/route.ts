@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { NoObjectGeneratedError } from "ai";
 import { ScenarioBuilderError, generateScenarioBuilderDraft } from "@/lib/ai/scenarioBuilder";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * docs/adr.md ADR-071 #4/#5 — "Generate Draft". Creates the actual
@@ -21,6 +22,8 @@ export async function POST(request: NextRequest) {
     const result = await generateScenarioBuilderDraft(request, conversationId);
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof ScenarioBuilderError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

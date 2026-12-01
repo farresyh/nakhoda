@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backendFetch } from "@/lib/server/backendFetch";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 import {
   ScenarioSuggestInput,
   suggestScenarioBrief,
@@ -21,6 +22,8 @@ export async function POST(request: NextRequest) {
     const result = await suggestScenarioBrief(request, body ?? {});
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error("[llm/roleplay-scenario-suggest] unexpected error", error);
     return NextResponse.json(
       { message: "Could not generate scenario suggestion." },

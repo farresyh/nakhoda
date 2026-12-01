@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\ChunkKnowledgeVersion;
-use App\Models\KnowledgeItem;
-use App\Models\KnowledgeVersion;
 use App\Models\UnansweredQuestion;
 use App\Services\AuditLogService;
+use App\Services\KnowledgePublishingService;
 use App\Services\NotificationService;
 use App\Services\OpenAiEmbeddingService;
 use Illuminate\Http\Request;
@@ -36,6 +34,7 @@ class UnansweredQuestionController extends Controller
         private readonly OpenAiEmbeddingService $embeddings,
         private readonly NotificationService $notifications,
         private readonly AuditLogService $auditLog,
+        private readonly KnowledgePublishingService $publishing,
     ) {}
 
     public function store(Request $request)
@@ -341,18 +340,13 @@ class UnansweredQuestionController extends Controller
             'confirm_pii_removed' => ['required', 'accepted'],
         ]);
 
-        $knowledgeItem = DB::transaction(function () use ($data, $unansweredQuestion) {
-            $item = KnowledgeItem::create([
+        $knowledgeItem = $this->publishing->createAndPublish(
+            itemAttributes: [
                 'title' => $data['title'],
                 'category_id' => $data['category_id'] ?? $unansweredQuestion->category_id,
                 'product_id' => $data['product_id'] ?? $unansweredQuestion->product_id,
-                'status' => 'draft',
-                'created_by' => auth()->id(),
-            ]);
-
-            $version = KnowledgeVersion::create([
-                'knowledge_item_id' => $item->id,
-                'version_number' => 1,
+            ],
+            versionAttributes: [
                 'approved_content' => $data['approved_content'],
                 'language' => $data['language'] ?? (auth()->user()->organization->systemSetting?->enabled_languages[0] ?? 'ms'),
                 'tags' => $data['tags'] ?? [],
@@ -361,21 +355,8 @@ class UnansweredQuestionController extends Controller
                 'is_official_fact' => $data['is_official_fact'] ?? false,
                 'creation_method' => 'unanswered_question_resolution',
                 'effective_date' => $data['effective_date'] ?? null,
-                'created_by' => auth()->id(),
-                'approved_by' => auth()->id(),
-                'approved_at' => now(),
-            ]);
-
-            $item->update(['status' => 'published', 'current_version_id' => $version->id]);
-
-            return $item;
-        });
-
-        // docs/adr.md ADR-023 #5 — chunking only ever happens on an
-        // already-published version, same trigger KnowledgeItemController::publish() uses.
-        ChunkKnowledgeVersion::dispatch($knowledgeItem->currentVersion);
-        $this->auditLog->record('created', $knowledgeItem);
-        $this->auditLog->record('published', $knowledgeItem, ['version_id' => $knowledgeItem->current_version_id]);
+            ],
+        );
 
         $unansweredQuestion->update([
             'status' => 'published_as_knowledge',

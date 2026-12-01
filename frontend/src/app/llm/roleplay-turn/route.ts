@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RoleplayTurnError, handleRoleplayTurn } from "@/lib/roleplay/completion";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * ROLE-1..7 (docs/prd.md §8.5), docs/adr.md ADR-026 #3/#5. /llm/* namespace
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
     const result = await handleRoleplayTurn(request, { sessionId, message });
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof RoleplayTurnError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

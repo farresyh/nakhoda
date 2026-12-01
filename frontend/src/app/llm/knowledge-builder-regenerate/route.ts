@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { KnowledgeBuilderError, regenerateKnowledgeField } from "@/lib/ai/knowledgeBuilder";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * BUILD-6 (docs/prd.md §8.9), docs/adr.md ADR-035 #5 — regenerate a single
@@ -18,6 +19,8 @@ export async function POST(request: NextRequest) {
     const result = await regenerateKnowledgeField(request, { field, currentDraft });
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof KnowledgeBuilderError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }
