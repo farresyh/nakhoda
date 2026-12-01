@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-01** (PR #115 merged on `main` at `729a3db`; **PR 2** verified locally on branch `chore/repo-hygiene-and-ci`, ready for PR/CI). This file is **rewritten each session**, not
+Last updated: **2026-12-01** (PR #116 merged on `main` at `286f74a`; **PR 3** verified locally on branch `fix/reliability-timeouts-and-usage`, ready for PR/CI). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
@@ -325,13 +325,10 @@ consequence question about a minute later and the client answered with a disclos
    `pg_dump -F c`).
 10. **Staging remains a recorded decision, not a gap.** ADR-065 #8 accepted "no staging
     environment"; reversing it is a new ADR, not a cleanup.
-11. **The latency share's denominator mixes two populations.** `slow_share` counts its
-    numerator over answered turns (`LATENCY_STATUSES` = answered only) but divides by every
-    terminal turn, so the 2026-11-03 run printed `0.38` while 8 of the 15 answered turns were
-    actually over 20 s — 0.53. A failure is counted as slow on purpose, so the fix is to divide
-    by answered + failed and print the denominator, not to drop failures. This is a reporting
-    fix under ADR-095 rather than a new decision, but it needs a RED test first: the current
-    number looks better than the service is.
+11. **Fixed in PR 3 (`fix/reliability-timeouts-and-usage`) — `slow_share` denominator.**
+    `ChatTurnMetricsReport` now divides `slow + failed` by `answered + failed` (`slow_denominator`)
+    instead of all terminal turns, and `chat:report-turns` prints `slow_denom=%d`. Covered by
+    `ChatTurnMetricsReportTest`.
 
 ## Not proved
 
@@ -364,18 +361,18 @@ consequence question about a minute later and the client answered with a disclos
   on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
   command exists in the live release.
 
-## Local cleanup PR 2 — verified on `chore/repo-hygiene-and-ci` (PR #115 already merged at `729a3db`)
+## Local cleanup PR 3 — verified on `fix/reliability-timeouts-and-usage` (PR #116 already merged at `286f74a`)
 
-- **PR #115 (PR 1) merged at `729a3db`:** All five CI checks passed (`Backend (Laravel)`, `Backup snapshot consistency`, `Chat completion replay`, `Recording concurrency`, `Frontend (Next.js)`) before squash-merge. Forge/Vercel live deployment logs/readback were not inspected from this host.
-- **PR 2 scope (`chore/repo-hygiene-and-ci`):**
-  - Removed 10 unused npm packages (`@fullcalendar/*`, `@react-jvectormap/*`, `react-dnd*`), `jsvectormap.d.ts`, `.eslintrc.json`, `.jvectormap-*` CSS, unused TailAdmin demo routes/components, and `TailAdmin` footer copy in `not-found.tsx`; enforced `eslint . --max-warnings=0`.
-  - Removed dormant backend `OpenAiTranscriptionService` & `DeepInfraTranscriptionService` (+ their 2 dedicated tests and unused `services.php` keys, retaining historical `llm-rates.php` and DB columns); switched `routes/web.php` `/` to JSON status; synced `backend/.env.example`.
-  - Formatted all 16 previously unformatted PHP files with Pint and wired `vendor/bin/pint --test` into `.github/workflows/ci.yml`.
-- **Local gates (2026-12-01):** Backend `phpunit.xml` **1245/1245 (4887 assertions)**, `pint --test` clean repo-wide; frontend `next typegen`, `tsc --noEmit`, `eslint . --max-warnings=0`, `test:recordings` **28/28**, `test:chat` **92/92**, and `next build` **58/58** all passed.
+- **PR #116 (PR 2) merged at `286f74a`:** All five CI checks passed (`Backend (Laravel)` including `pint --test`, `Backup snapshot consistency`, `Chat completion replay`, `Recording concurrency`, `Frontend (Next.js)` including `eslint --max-warnings=0`) before squash-merge.
+- **PR 3 scope (`fix/reliability-timeouts-and-usage`):**
+  - Exported `maxDuration` (`120`/`300`) and bounded AI calls with `createRouteAbortSignal()` across the remaining 14 `/llm/*` routes; centralized `ROLEPLAY_MODEL_ID`, `WEB_SEARCH_MODEL_ID`, and `TRANSCRIPTION_MODEL_ID` in `provider.ts`.
+  - Added `recordAiSdkUsageSafe()` (`usageReporter.ts`) coverage for `categorySuggest`, `ingestionSuggestion`, `scenarioBuilder`, `recordingAnalysis` (Stage 1+2), and chat helper calls (`generateConversationTitle`, `condenseRetrievalQuery`, `sanitizeSearchQuery`).
+  - Surfaced sibling-draft failures in `ingestionSuggestion.ts`, switched `deleteSupportTicket()` to `leaderFetch`, fixed `ChatTurnMetricsReport` `slow_share`/`slow_denom`, and replaced silent `catch`/R2-delete paths with structured warnings.
+- **Local gates (2026-12-01):** Backend `phpunit.xml` **1246/1246 (4891 assertions)**, `pint --test` clean; frontend `next typegen`, `tsc --noEmit`, `eslint . --max-warnings=0`, `test:recordings` **28/28**, `test:chat` **94/94**, and `next build` **58/58** all passed.
 
 ## Next order
 
-1. **PR/CI/merge PR 2 (`chore/repo-hygiene-and-ci`), then execute PR 3–4** from the 2026-12-01 audit (PR 3: `/llm/*` timeouts, `recordLlmUsage` coverage, silent `catch` logging; PR 4: modularize `rest.ts` & `FaraidController.php` + UI consistency).
+1. **PR/CI/merge PR 3 (`fix/reliability-timeouts-and-usage`), then execute PR 4** from the 2026-12-01 audit (modularize `rest.ts` & `FaraidController.php` + UI consistency / `useToast()`).
 2. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63
@@ -387,8 +384,8 @@ consequence question about a minute later and the client answered with a disclos
 4. **The rest of ADR-100 stays proposals** until its own decision: the abandoned-attempt sweep, a
    second backup host's coordination, and any artifact-orchestration change. The gate's checkpoint
    branch first runs on a release that ships a migration — do not manufacture one.
-5. Recorded decisions unchanged: staging (ADR-065 #8), R2 tamper resistance, fresh-cluster
-   restore, and the latency-share denominator fix (open item 11), which still needs its RED test.
+5. Recorded decisions unchanged: staging (ADR-065 #8), R2 tamper resistance, and fresh-cluster
+   restore.
 
 ## How to update this file
 

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal } from "@/lib/ai/routeError";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 
@@ -81,6 +82,7 @@ export async function suggestScenarioBrief(request: NextRequest, input: Scenario
 
   const { object: suggestion, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     schema: suggestSchema,
     system: "Hasilkan senario latihan jualan Malaysia yang mendalam dan hidup dalam format JSON mengikut skema yang ditetapkan.",
     prompt,

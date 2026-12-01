@@ -7,6 +7,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * frontend right after POST /api/roleplay-sessions/{id}/end succeeds — a
  * single synchronous round-trip, no polling/job status (ADR-026 #5).
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const sessionId = body?.sessionId;

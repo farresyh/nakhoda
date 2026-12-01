@@ -1,7 +1,9 @@
 import { generateObject } from "ai";
 import { z } from "zod";
-import { completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal } from "@/lib/ai/routeError";
+import { recordAiSdkUsageSafe } from "@/lib/ai/usageReporter";
 import { NextRequest } from "next/server";
 import { backendFetch } from "@/lib/server/backendFetch";
 
@@ -35,8 +37,9 @@ export async function handleCategorySuggest(
   const categories: { id: number; name: string }[] = await categoriesRes.json();
 
   try {
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model: completionModel(credentials.deepseek_api_key ?? undefined),
+      abortSignal: createRouteAbortSignal(request.signal),
       schema: categorySuggestionSchema,
       system: "Suggest which knowledge category the following title and content best belong to. Only pick from the provided list of category names. If none fit, return null.",
       prompt: [
@@ -47,6 +50,13 @@ export async function handleCategorySuggest(
         `Content: ${body.approved_content.trim().slice(0, 2000)}`,
       ].join("\n"),
     });
+
+    await recordAiSdkUsageSafe(
+      request,
+      { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "knowledge_builder" },
+      usage,
+      "llm/category-suggest",
+    );
 
     if (object.category_name) {
       const match = categories.find(

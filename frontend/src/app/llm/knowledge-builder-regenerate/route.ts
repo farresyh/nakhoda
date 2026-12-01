@@ -6,6 +6,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * BUILD-6 (docs/prd.md §8.9), docs/adr.md ADR-035 #5 — regenerate a single
  * field on the existing Knowledge Library edit page, not the builder chat.
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const field = body?.field;

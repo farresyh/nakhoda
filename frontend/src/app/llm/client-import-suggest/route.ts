@@ -8,6 +8,8 @@ import {
 
 // docs/adr.md ADR-088 — Client Tracker CSV AI Semantic Normalizer endpoint.
 // Zero-PII: only unmapped headers and unique enum values are processed.
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   // Authentication check — user must be logged in
   const meRes = await backendFetch(request, "/api/me");

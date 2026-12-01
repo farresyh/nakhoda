@@ -1,8 +1,10 @@
 import { generateObject } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal, DEFAULT_LONG_LLM_TIMEOUT_MS } from "@/lib/ai/routeError";
+import { recordAiSdkUsageSafe } from "@/lib/ai/usageReporter";
 import { backendFetch } from "@/lib/server/backendFetch";
 
 /**
@@ -101,8 +103,9 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
   const products = allProducts.filter((p) => p.organization_id === ownOrganizationId);
 
   const credentials = await getLlmCredentials(request);
-  const { object: suggestion } = await generateObject({
+  const { object: suggestion, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal, DEFAULT_LONG_LLM_TIMEOUT_MS),
     schema: multiItemSuggestionSchema,
     maxOutputTokens: 16000,
     prompt: [
@@ -118,6 +121,13 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
       sourceDocument.extracted_text,
     ].join("\n"),
   });
+
+  await recordAiSdkUsageSafe(
+    request,
+    { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "knowledge_builder" },
+    usage,
+    "llm/ingestion-suggest",
+  );
 
   const items = suggestion.items ?? [];
   const firstItem = items[0];
@@ -146,9 +156,10 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
   }
 
   // Items #1..#N (if any) are created as additional sibling drafts sharing source_document_id
+  let failedSiblings = 0;
   for (let i = 1; i < items.length; i++) {
     const item = items[i];
-    await backendFetch(request, "/api/leader/knowledge-items", {
+    const siblingRes = await backendFetch(request, "/api/leader/knowledge-items", {
       method: "POST",
       body: JSON.stringify({
         title: item.title,
@@ -164,6 +175,17 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
         source_document_id: sourceDocumentId,
       }),
     });
+    if (!siblingRes.ok) {
+      failedSiblings += 1;
+      console.error(`[llm/ingestion-suggest] failed to save sibling draft #${i} (${siblingRes.status})`);
+    }
+  }
+
+  if (failedSiblings > 0) {
+    throw new IngestionSuggestionError(
+      `Primary draft was saved, but ${failedSiblings} additional topic draft(s) could not be saved.`,
+      502,
+    );
   }
 
   return enrichRes.json();

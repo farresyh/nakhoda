@@ -2472,7 +2472,7 @@ export async function updateSupportTicket(
 
 // ADR-070 #6 — creator-only, backend 422s unless status=open.
 export async function deleteSupportTicket(id: number): Promise<void> {
-  await apiFetch(`/api/support-tickets/${id}`, { method: "DELETE" });
+  await leaderFetch(`/api/support-tickets/${id}`, { method: "DELETE" });
 }
 
 export async function replySupportTicket(

@@ -50,6 +50,7 @@ export async function generateFollowUps(
   // docs/adr.md ADR-081 #1 — agent-facing, so it follows the org's
   // configured language (ADR-037 Slice 1) same as the real answer does.
   orgLanguage?: string,
+  abortSignal?: AbortSignal,
 ): Promise<FollowUpsResult> {
   const system = orgLanguage
     ? `${followUpsSystemPrompt}\n\nWrite every suggestion in ${resolveLanguageName(orgLanguage)}, regardless of what language the question or answer are written in.`
@@ -57,6 +58,7 @@ export async function generateFollowUps(
 
   const { object, usage } = await generateObject({
     model: completionModel(apiKey),
+    abortSignal,
     schema: followUpsSchema,
     system,
     prompt: `Agent's question: ${question}\n\nAssistant's answer: ${answer}`,

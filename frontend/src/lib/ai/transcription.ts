@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { TRANSCRIPTION_MODEL_ID } from "@/lib/ai/provider";
+import { createRouteAbortSignal } from "@/lib/ai/routeError";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 
@@ -20,7 +22,7 @@ import { backendFetch } from "@/lib/server/backendFetch";
  */
 const OPENAI_TRANSCRIPTIONS_URL = "https://api.openai.com/v1/audio/transcriptions";
 
-const TRANSCRIPTION_MODEL = "gpt-transcribe";
+const TRANSCRIPTION_MODEL = TRANSCRIPTION_MODEL_ID;
 
 // ADR-040 #11's 3-minute cap is enforced primarily client-side (the recorder
 // auto-stops itself); this is a defense-in-depth request-size guard. Kept
@@ -83,6 +85,7 @@ export async function transcribeAudio(request: NextRequest, audio: File): Promis
 
   const res = await fetch(OPENAI_TRANSCRIPTIONS_URL, {
     method: "POST",
+    signal: createRouteAbortSignal(request.signal),
     headers: { Authorization: `Bearer ${apiKey}` },
     body: form,
   });

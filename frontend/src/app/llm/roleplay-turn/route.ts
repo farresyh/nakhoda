@@ -8,6 +8,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * turn-by-turn chat makes; the coaching report (slice 3) is a separate
  * route.
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const sessionId = body?.sessionId;

@@ -1,6 +1,7 @@
 import { generateText } from "ai";
 import { NextRequest } from "next/server";
 import { completionModel } from "@/lib/ai/provider";
+import { type AiSdkTokenUsage } from "@/lib/ai/usageReporter";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { logChatError } from "@/lib/chat/diagnostics";
 import { withChatSignal } from "@/lib/chat/requestBudget";
@@ -84,18 +85,27 @@ function formatHistoryForPrompt(history: HistoryPair[]): string {
  * fallback): retrieval is mandatory scaffolding, condensation is only an
  * accuracy enhancement on top of it.
  */
-export async function condenseRetrievalQuery(history: HistoryPair[], currentMessage: string, apiKey?: string, signal?: AbortSignal): Promise<string> {
+export async function condenseRetrievalQuery(
+  history: HistoryPair[],
+  currentMessage: string,
+  apiKey?: string,
+  signal?: AbortSignal,
+  onUsage?: (usage: AiSdkTokenUsage) => void | Promise<void>,
+): Promise<string> {
   signal?.throwIfAborted();
   if (history.length === 0) return currentMessage;
 
   try {
-    const { text } = await withChatSignal(signal, () => generateText({
+    const { text, usage } = await withChatSignal(signal, () => generateText({
       model: completionModel(apiKey),
       abortSignal: signal,
       system: condensationSystemPrompt,
       prompt: `Conversation history:\n${formatHistoryForPrompt(history)}\n\nCurrent message: ${currentMessage}`,
       temperature: 0,
     }));
+    if (usage && onUsage) {
+      await onUsage(usage);
+    }
     const condensed = text.trim();
     return condensed.length > 0 ? condensed : currentMessage;
   } catch (error) {

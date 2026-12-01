@@ -1,5 +1,6 @@
 import { generateText } from "ai";
-import { completionModel } from "@/lib/ai/provider";
+import { completionModel, WEB_SEARCH_MODEL_ID } from "@/lib/ai/provider";
+import { type AiSdkTokenUsage } from "@/lib/ai/usageReporter";
 import { HistoryPair } from "@/lib/chat/memory";
 import { logChatError } from "@/lib/chat/diagnostics";
 import { withChatSignal } from "@/lib/chat/requestBudget";
@@ -30,7 +31,8 @@ export async function sanitizeSearchQuery(
   rawQuery: string,
   history: HistoryPair[],
   apiKey?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onUsage?: (usage: AiSdkTokenUsage) => void | Promise<void>,
 ): Promise<string> {
   signal?.throwIfAborted();
   const trimmed = rawQuery.trim();
@@ -62,6 +64,9 @@ export async function sanitizeSearchQuery(
       prompt: userPrompt,
       temperature: 0,
     }));
+    if (res.usage && onUsage) {
+      await onUsage(res.usage);
+    }
     const sanitized = res.text.trim().replace(/^["']|["']$/g, "");
     return sanitized || trimmed;
   } catch (error) {
@@ -106,7 +111,7 @@ export async function performOpenAiWebSearch(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "gpt-4o-mini",
+      model: WEB_SEARCH_MODEL_ID ?? "gpt-4o-mini",
       input: [
         {
           role: "system",

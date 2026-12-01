@@ -87,3 +87,78 @@ test('a permanent rejection is not retried as if it were transient', async () =>
   assert.equal(calls, 1);
   assert.ok(Date.now() - started < 1000, 'must not pay six backoff rounds for a permanent answer');
 });
+
+test('condenseRetrievalQuery and generateConversationTitle report usage without changing string return', async () => {
+  const seen = [];
+  const fakeUsage = { inputTokens: 12, outputTokens: 4, inputTokenDetails: { cacheReadTokens: 2 } };
+  const fakeProvider = {
+    '@/lib/ai/provider': { completionModel: () => 'fake-model' },
+    '@/lib/chat/diagnostics': { logChatError: () => {} },
+    ai: {
+      generateText: async () => ({ text: 'Condensed standalone query', usage: fakeUsage }),
+    },
+  };
+  const memory = load('src/lib/chat/memory.ts', fakeProvider);
+  const title = load('src/lib/chat/titleGeneration.ts', fakeProvider);
+
+  const condensed = await memory.condenseRetrievalQuery(
+    [{ question: 'What is Hibah?', answer: 'A gift.' }],
+    'How much?',
+    undefined,
+    undefined,
+    (u) => seen.push(['condense', u]),
+  );
+  const titleText = await title.generateConversationTitle(
+    'Tell me about Hibah',
+    undefined,
+    undefined,
+    (u) => seen.push(['title', u]),
+  );
+
+  assert.equal(condensed, 'Condensed standalone query');
+  assert.equal(titleText, 'Condensed standalone query');
+  assert.deepEqual(seen, [['condense', fakeUsage], ['title', fakeUsage]]);
+});
+
+test('ingestionSuggestion reports sibling draft creation failure instead of silently ignoring it', async () => {
+  const ing = load('src/lib/ai/ingestionSuggestion.ts', {
+    '@/lib/ai/provider': { COMPLETION_MODEL_ID: 'deepseek-flash', completionModel: () => 'fake' },
+    '@/lib/ai/credentials': { getLlmCredentials: async () => ({ llm_mode: 'platform', deepseek_api_key: null }) },
+    '@/lib/ai/usageReporter': { recordAiSdkUsageSafe: async () => {} },
+    '@/lib/server/backendFetch': {
+      backendFetch: async (_req, path) => {
+        if (path === '/api/leader/source-documents/1') {
+          return Response.json({ source_document: { status: 'extracted', extracted_text: 'Body', knowledge_item: { id: 10 } } });
+        }
+        if (path === '/api/leader/knowledge-categories') return Response.json({ knowledge_categories: [] });
+        if (path === '/api/leader/products') return Response.json({ products: [] });
+        if (path === '/api/me') return Response.json({ user: { organization_id: 1 } });
+        if (path === '/api/leader/knowledge-items/10') return Response.json({ knowledge_item: { id: 10 } });
+        if (path === '/api/leader/knowledge-items') return new Response('validation error', { status: 422 });
+        throw new Error(`unexpected path: ${path}`);
+      },
+    },
+    ai: {
+      generateObject: async () => ({
+        object: {
+          items: [
+            { title: 'Topic A', content: 'A', category_name: null, product_name: null, language: 'ms', is_official_fact: false, tags: [], question_variations: null, customer_response_example: null },
+            { title: 'Topic B', content: 'B', category_name: null, product_name: null, language: 'ms', is_official_fact: false, tags: [], question_variations: null, customer_response_example: null },
+          ],
+        },
+        usage: { inputTokens: 10, outputTokens: 20, inputTokenDetails: {} },
+      }),
+    },
+  });
+
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await assert.rejects(
+      () => ing.suggestAndEnrichDraft({ signal: undefined }, 1),
+      (err) => err instanceof ing.IngestionSuggestionError && err.status === 502,
+    );
+  } finally {
+    console.error = original;
+  }
+});

@@ -7,6 +7,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * suggestion for the manual Add Knowledge form, reuses the same completion
  * pattern as Phase 3's ingestionSuggestion.ts (ADR-004 / ADR-022 #5).
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
 

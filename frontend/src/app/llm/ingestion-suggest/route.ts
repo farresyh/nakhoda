@@ -10,6 +10,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * chat, Phase 6 roleplay/coaching, and Phase 8 knowledge builder are expected
  * to live alongside this one.
  */
+export const maxDuration = 300;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const sourceDocumentId = body?.sourceDocumentId;

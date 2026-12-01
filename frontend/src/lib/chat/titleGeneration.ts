@@ -1,5 +1,6 @@
 import { generateText } from "ai";
 import { completionModel } from "@/lib/ai/provider";
+import { type AiSdkTokenUsage } from "@/lib/ai/usageReporter";
 import { withChatSignal } from "@/lib/chat/requestBudget";
 
 /**
@@ -10,8 +11,13 @@ import { withChatSignal } from "@/lib/chat/requestBudget";
  * the background (Next.js 16 `after()`) the same way the reliability
  * persistence step does (docs/adr.md ADR-023 #7).
  */
-export async function generateConversationTitle(firstMessage: string, deepseekApiKey?: string, signal?: AbortSignal): Promise<string> {
-  const { text } = await withChatSignal(signal, () => generateText({
+export async function generateConversationTitle(
+  firstMessage: string,
+  deepseekApiKey?: string,
+  signal?: AbortSignal,
+  onUsage?: (usage: AiSdkTokenUsage) => void | Promise<void>,
+): Promise<string> {
+  const { text, usage } = await withChatSignal(signal, () => generateText({
     model: completionModel(deepseekApiKey),
     abortSignal: signal,
     prompt: [
@@ -21,6 +27,10 @@ export async function generateConversationTitle(firstMessage: string, deepseekAp
       firstMessage,
     ].join("\n"),
   }));
+
+  if (usage && onUsage) {
+    await onUsage(usage);
+  }
 
   return text.trim().replace(/^["']|["']$/g, "");
 }

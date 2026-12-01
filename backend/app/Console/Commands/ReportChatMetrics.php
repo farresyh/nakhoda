@@ -87,8 +87,11 @@ class ReportChatMetrics extends Command
             $parts[] = "{$status}={$count}";
         }
 
+        $slowDenominator = $summary['duration']['slow_denominator']
+            ?? ($summary['duration']['sample'] + $summary['failed_turns']);
+
         return sprintf(
-            '%s created=%d terminal=%d leftover=%d cohort=%d cohort_answered=%d answered_rate=%s failed_turns=%d dur_sample=%d median_ms=%s max_ms=%s slow_share=%s %s',
+            '%s created=%d terminal=%d leftover=%d cohort=%d cohort_answered=%d answered_rate=%s failed_turns=%d dur_sample=%d median_ms=%s max_ms=%s slow_denom=%d slow_share=%s %s',
             $key,
             $summary['created'],
             $summary['terminal'],
@@ -100,6 +103,7 @@ class ReportChatMetrics extends Command
             $summary['duration']['sample'],
             $summary['duration']['median_ms'] ?? 'none',
             $summary['duration']['max_ms'] ?? 'none',
+            $slowDenominator,
             $this->rate($summary['duration']['slow_share']),
             $parts === [] ? 'by_status=none' : implode(' ', $parts),
         );

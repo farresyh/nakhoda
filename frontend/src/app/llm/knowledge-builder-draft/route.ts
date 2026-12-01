@@ -9,6 +9,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * Creates the actual draft `knowledge_item` via the existing
  * KnowledgeItemController::store() — see knowledgeBuilder.ts's docblock.
  */
+export const maxDuration = 300;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const conversationId = body?.conversationId;

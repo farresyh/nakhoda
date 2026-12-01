@@ -278,8 +278,14 @@ class ElevenLabsTranscriptionService
                 'purpose' => 'transcription_long',
                 'audio_seconds' => (int) round((float) $durationSeconds),
             ]);
-        } catch (Throwable) {
-            // Fail-open per ADR-069 #4
+        } catch (Throwable $e) {
+            // Fail-open per ADR-069 #4, but record the failure class so spend gaps stay visible.
+            Log::warning('llm.usage_log_failed', [
+                'organization_id' => $organization->id,
+                'purpose' => 'transcription_long',
+                'model' => self::MODEL,
+                'exception_class' => $e::class,
+            ]);
         }
     }
 }

@@ -5,6 +5,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 /**
  * docs/adr.md ADR-071 #1/#3. /llm/* namespace (ADR-004/ADR-022 #5).
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const conversationId = body?.conversationId ?? null;
