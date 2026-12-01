@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-01** (PR #116 merged on `main` at `286f74a`; **PR 3** verified locally on branch `fix/reliability-timeouts-and-usage`, ready for PR/CI). This file is **rewritten each session**, not
+Last updated: **2026-12-01** (PR #117 merged on `main` at `fc71ea5`; **PR 4** verified locally on branch `refactor/modular-api-faraid-and-ui`, ready for PR/CI). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
@@ -361,18 +361,21 @@ consequence question about a minute later and the client answered with a disclos
   on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
   command exists in the live release.
 
-## Local cleanup PR 3 — verified on `fix/reliability-timeouts-and-usage` (PR #116 already merged at `286f74a`)
+## Local cleanup PR 4 — verified on `refactor/modular-api-faraid-and-ui` (PR #115–#117 already merged on `main`, latest `fc71ea5`)
 
-- **PR #116 (PR 2) merged at `286f74a`:** All five CI checks passed (`Backend (Laravel)` including `pint --test`, `Backup snapshot consistency`, `Chat completion replay`, `Recording concurrency`, `Frontend (Next.js)` including `eslint --max-warnings=0`) before squash-merge.
-- **PR 3 scope (`fix/reliability-timeouts-and-usage`):**
-  - Exported `maxDuration` (`120`/`300`) and bounded AI calls with `createRouteAbortSignal()` across the remaining 14 `/llm/*` routes; centralized `ROLEPLAY_MODEL_ID`, `WEB_SEARCH_MODEL_ID`, and `TRANSCRIPTION_MODEL_ID` in `provider.ts`.
-  - Added `recordAiSdkUsageSafe()` (`usageReporter.ts`) coverage for `categorySuggest`, `ingestionSuggestion`, `scenarioBuilder`, `recordingAnalysis` (Stage 1+2), and chat helper calls (`generateConversationTitle`, `condenseRetrievalQuery`, `sanitizeSearchQuery`).
-  - Surfaced sibling-draft failures in `ingestionSuggestion.ts`, switched `deleteSupportTicket()` to `leaderFetch`, fixed `ChatTurnMetricsReport` `slow_share`/`slow_denom`, and replaced silent `catch`/R2-delete paths with structured warnings.
+- **Hardening PRs #115–#117 merged to `main`:**
+  - **PR #115 (`729a3db`)**: Enforced `organization` middleware boundary (`EnsureUserBelongsToOrganization`), reset-password throttling, unified `KnowledgePublishingService`, `OrgSequenceNumber::createWithNextNumber()`, `organization_id` indexes, `LlmCredentialAuthError` 401/403 fail-closed guard, auth/layout cleanup.
+  - **PR #116 (`286f74a`)**: Pruned unused demo packages/routes and dormant transcription services, enforced `vendor/bin/pint --test` in CI and `eslint . --max-warnings=0`, synced `.env.example` and `/` health JSON.
+  - **PR #117 (`fc71ea5`)**: Bounded `/llm/*` timeouts (`maxDuration` + `createRouteAbortSignal()`), centralized model constants, wired `recordAiSdkUsageSafe()` across helper/builder/recording calls, fixed `slow_share` denominator (`answered + failed`), logged silent failures.
+  - All five GitHub CI checks passed before each squash-merge (`Backend (Laravel)` incl. `pint --test`, `Backup snapshot consistency`, `Chat completion replay`, `Recording concurrency`, `Frontend (Next.js)` incl. `eslint --max-warnings=0`).
+- **PR 4 scope (`refactor/modular-api-faraid-and-ui`):**
+  - Backend: Extracted `App\Faraid\Http\FaraidInputBuilder` and `App\Faraid\Http\FaraidCaseSerializer` out of `FaraidController`; extracted `UsageService::enforceRoleplayQuota(User $user)` from `RoleplaySessionController` and `RecordingAnalysisController`.
+  - Frontend: Split `src/lib/api/rest.ts` into domain modules (`helpers.ts`, `knowledge.ts`, `chat.ts`, `roleplay.ts`, `agents.ts`, `platform.ts`, `faraid.ts`, `support.ts`, `clients.ts`) with `rest.ts` kept as a thin barrel re-export (ADR-072 intact); added `transcribeShortAudio()` for `VoiceRecordButton`; aligned `MASTER.md` radius/color classes in `TextArea`, `Select`, `FileInput`, and `Alert`, and updated `DataTable`'s comment.
 - **Local gates (2026-12-01):** Backend `phpunit.xml` **1246/1246 (4891 assertions)**, `pint --test` clean; frontend `next typegen`, `tsc --noEmit`, `eslint . --max-warnings=0`, `test:recordings` **28/28**, `test:chat` **94/94**, and `next build` **58/58** all passed.
 
 ## Next order
 
-1. **PR/CI/merge PR 3 (`fix/reliability-timeouts-and-usage`), then execute PR 4** from the 2026-12-01 audit (modularize `rest.ts` & `FaraidController.php` + UI consistency / `useToast()`).
+1. **PR/CI/merge PR 4 (`refactor/modular-api-faraid-and-ui`)** to complete the 4-PR maintainability & hygiene pass.
 2. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63
