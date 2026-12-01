@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\OcrUnavailableException;
 use App\Models\SourceDocument;
 use App\Services\DocumentTextExtractor;
+use App\Services\OpenAiVisionOcrService;
 use App\Services\SourceDocumentDraftService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,7 +36,7 @@ class ExtractSourceDocumentText implements ShouldQueue
 
     public function __construct(private readonly SourceDocument $sourceDocument) {}
 
-    public function handle(DocumentTextExtractor $extractor, SourceDocumentDraftService $draftService, \App\Services\OpenAiVisionOcrService $ocrService): void
+    public function handle(DocumentTextExtractor $extractor, SourceDocumentDraftService $draftService, OpenAiVisionOcrService $ocrService): void
     {
         $document = $this->sourceDocument;
         $document->update(['status' => 'processing']);

@@ -18,6 +18,7 @@ use App\Models\SourceDocument;
 use App\Models\UnansweredQuestion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -33,35 +34,56 @@ class RbacMatrixTest extends TestCase
     use RefreshDatabase;
 
     private Organization $org;
+
     private User $leader;
+
     private User $agent;
+
     private User $otherAgent;
 
     // Agent-owned fixtures for shared routes with ownership checks
     private Conversation $agentConversation;
+
     private Message $agentMessage;
+
     private UnansweredQuestion $agentOwnedQuestion;
+
     private RoleplaySession $agentSession;
+
     private Notification $agentNotification;
 
     // Leader-owned fixtures for the same
     private Conversation $leaderConversation;
+
     private Message $leaderMessage;
+
     private UnansweredQuestion $leaderOwnedQuestion;
+
     private RoleplaySession $leaderSession;
+
     private Notification $leaderNotification;
 
     // Org-scoped (no ownership beyond org) — shared by both roles
     private Product $product;
+
     private KnowledgeCategory $knowledgeCategory;
+
     private KnowledgeItem $knowledgeItem;
+
     private KnowledgeItem $targetKnowledgeItem;
+
     private SourceDocument $sourceDocument;
+
     private RoleplayTrainingType $roleplayTrainingType;
+
     private RoleplayScenario $roleplayScenario;
+
     private RoleplayScenario $agentScenario;
+
     private UnansweredQuestion $targetUnansweredQuestion;
+
     private AnswerFeedback $answerFeedback;
+
     private UnansweredQuestion $unansweredQuestion;
 
     protected function setUp(): void
@@ -180,35 +202,35 @@ class RbacMatrixTest extends TestCase
     private function idsFor(User $user): array
     {
         $base = [
-            '{a}'    => (string) $this->otherAgent->id,
-            '{p}'    => (string) $this->product->id,
-            '{tt}'   => (string) $this->roleplayTrainingType->id,
-            '{kc}'   => (string) $this->knowledgeCategory->id,
-            '{ki}'   => (string) $this->knowledgeItem->id,
-            '{tki}'  => (string) $this->targetKnowledgeItem->id,
-            '{sd}'   => (string) $this->sourceDocument->id,
-            '{uq}'   => (string) $this->unansweredQuestion->id,
-            '{tuq}'  => (string) $this->targetUnansweredQuestion->id,
-            '{af}'   => (string) $this->answerFeedback->id,
+            '{a}' => (string) $this->otherAgent->id,
+            '{p}' => (string) $this->product->id,
+            '{tt}' => (string) $this->roleplayTrainingType->id,
+            '{kc}' => (string) $this->knowledgeCategory->id,
+            '{ki}' => (string) $this->knowledgeItem->id,
+            '{tki}' => (string) $this->targetKnowledgeItem->id,
+            '{sd}' => (string) $this->sourceDocument->id,
+            '{uq}' => (string) $this->unansweredQuestion->id,
+            '{tuq}' => (string) $this->targetUnansweredQuestion->id,
+            '{af}' => (string) $this->answerFeedback->id,
         ];
 
         if ($user->id === $this->agent->id) {
             return $base + [
-                '{c}'    => (string) $this->agentConversation->id,
-                '{m}'    => (string) $this->agentMessage->id,
-                '{rs}'   => (string) $this->agentScenario->id,
-                '{rsess}'=> (string) $this->agentSession->id,
-                '{n}'    => (string) $this->agentNotification->id,
+                '{c}' => (string) $this->agentConversation->id,
+                '{m}' => (string) $this->agentMessage->id,
+                '{rs}' => (string) $this->agentScenario->id,
+                '{rsess}' => (string) $this->agentSession->id,
+                '{n}' => (string) $this->agentNotification->id,
                 '{uq_own}' => (string) $this->agentOwnedQuestion->id,
             ];
         }
 
         return $base + [
-            '{c}'    => (string) $this->leaderConversation->id,
-            '{m}'    => (string) $this->leaderMessage->id,
-            '{rs}'   => (string) $this->roleplayScenario->id,
-            '{rsess}'=> (string) $this->leaderSession->id,
-            '{n}'    => (string) $this->leaderNotification->id,
+            '{c}' => (string) $this->leaderConversation->id,
+            '{m}' => (string) $this->leaderMessage->id,
+            '{rs}' => (string) $this->roleplayScenario->id,
+            '{rsess}' => (string) $this->leaderSession->id,
+            '{n}' => (string) $this->leaderNotification->id,
             '{uq_own}' => (string) $this->leaderOwnedQuestion->id,
         ];
     }
@@ -216,10 +238,11 @@ class RbacMatrixTest extends TestCase
     private function resolve(string $url, User $user): string
     {
         $ids = $this->idsFor($user);
+
         return str_replace(array_keys($ids), array_values($ids), $url);
     }
 
-    private function callAs(User $user, string $method, string $url): \Illuminate\Testing\TestResponse
+    private function callAs(User $user, string $method, string $url): TestResponse
     {
         $headers = ['X-Internal-Api-Secret' => 'test-internal-secret'];
         $resolved = $this->resolve($url, $user);

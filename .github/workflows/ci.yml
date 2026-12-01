@@ -46,6 +46,9 @@ jobs:
           R2_BUCKET: ci-dummy-bucket
           R2_ENDPOINT: https://ci-dummy.r2.cloudflarestorage.com
 
+      - name: Check formatting (Pint)
+        run: vendor/bin/pint --test
+
       - name: Run tests
         env:
           R2_ACCESS_KEY_ID: ci-dummy

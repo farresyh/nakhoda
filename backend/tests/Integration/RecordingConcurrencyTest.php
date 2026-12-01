@@ -8,6 +8,7 @@ use App\Models\RecordingAnalysis;
 use App\Models\User;
 use App\Services\RecordingAnalysisLifecycle;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -15,14 +16,19 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 
 /** Real PostgreSQL commits and independent PHP workers; never RefreshDatabase transactions. */
 final class RecordingConcurrencyTest extends TestCase
 {
     private $app;
+
     private User $agent;
+
     private string $root;
+
     private array $children = [];
 
     protected function setUp(): void
@@ -55,7 +61,7 @@ final class RecordingConcurrencyTest extends TestCase
         if ($this->app) {
             $this->app->flush();
         }
-        \Illuminate\Foundation\Bootstrap\HandleExceptions::flushState($this);
+        HandleExceptions::flushState($this);
         parent::tearDown();
     }
 
@@ -115,6 +121,7 @@ final class RecordingConcurrencyTest extends TestCase
             $results[] = json_decode(trim($process->getOutput()), true, 512, JSON_THROW_ON_ERROR);
         }
         $this->assertCount(count($processes), array_unique(array_column($results, 'pid')));
+
         return $results;
     }
 
@@ -161,7 +168,7 @@ final class RecordingConcurrencyTest extends TestCase
             app(RecordingAnalysisLifecycle::class)->finishAnalysis($recording, $stale['token'], 1,
                 ['analysis_summary' => 'Stale report', 'analysis_moments' => []]);
             $this->fail('Stale process completed another owner.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+        } catch (HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
         }
         $this->assertNull($recording->fresh()->analysis_summary);
@@ -291,7 +298,7 @@ final class RecordingConcurrencyTest extends TestCase
         try {
             $process->run();
             $this->fail('The real daemon must hard-kill its timed-out job.');
-        } catch (\Symfony\Component\Process\Exception\ProcessSignaledException $exception) {
+        } catch (ProcessSignaledException $exception) {
             $this->assertTrue($process->hasBeenSignaled());
             $this->assertSame(SIGKILL, $process->getTermSignal());
         }

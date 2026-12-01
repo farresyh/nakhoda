@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Exceptions\OcrUnavailableException;
 use App\Jobs\ExtractSourceDocumentText;
+use App\Models\KnowledgeItem;
 use App\Models\Organization;
 use App\Models\SourceDocument;
 use App\Models\User;
 use App\Services\DocumentTextExtractor;
+use App\Services\OpenAiVisionOcrService;
 use App\Services\SourceDocumentDraftService;
 use App\Support\OcrExtraction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -98,7 +100,7 @@ class SourceDocumentIngestionTest extends TestCase
         (new ExtractSourceDocumentText($document))->handle(
             app(DocumentTextExtractor::class),
             app(SourceDocumentDraftService::class),
-            app(\App\Services\OpenAiVisionOcrService::class),
+            app(OpenAiVisionOcrService::class),
         );
 
         $document->refresh();
@@ -137,7 +139,7 @@ class SourceDocumentIngestionTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr = \Mockery::mock(OpenAiVisionOcrService::class);
         $mockOcr->shouldReceive('extractText')->once()->andReturn(new OcrExtraction(null, 0, 0));
 
         (new ExtractSourceDocumentText($document))->handle(
@@ -175,7 +177,7 @@ class SourceDocumentIngestionTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr = \Mockery::mock(OpenAiVisionOcrService::class);
         $mockOcr->shouldReceive('extractText')->once()->andThrow(OcrUnavailableException::rendererMissing());
 
         (new ExtractSourceDocumentText($document))->handle(
@@ -214,7 +216,7 @@ class SourceDocumentIngestionTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr = \Mockery::mock(OpenAiVisionOcrService::class);
         $mockOcr->shouldReceive('extractText')->once()->andReturn(
             new OcrExtraction("--- Page 1 ---\nPartial scan text.", 2, 5)
         );
@@ -255,10 +257,10 @@ class SourceDocumentIngestionTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $mockExtractor = \Mockery::mock(\App\Services\DocumentTextExtractor::class);
+        $mockExtractor = \Mockery::mock(DocumentTextExtractor::class);
         $mockExtractor->shouldReceive('extract')->once()->andReturnNull();
 
-        $mockOcr = \Mockery::mock(\App\Services\OpenAiVisionOcrService::class);
+        $mockOcr = \Mockery::mock(OpenAiVisionOcrService::class);
         $mockOcr->shouldReceive('extractText')->once()->andReturn(
             new OcrExtraction("--- Page 1 ---\nScanned OCR text extracted via vision.", 1, 1)
         );
@@ -324,12 +326,12 @@ class SourceDocumentIngestionTest extends TestCase
             'status' => 'completed',
         ]);
 
-        \App\Models\KnowledgeItem::factory()->create([
+        KnowledgeItem::factory()->create([
             'organization_id' => $org->id,
             'source_document_id' => $document->id,
             'title' => 'Topic 1 - Benefits',
         ]);
-        \App\Models\KnowledgeItem::factory()->create([
+        KnowledgeItem::factory()->create([
             'organization_id' => $org->id,
             'source_document_id' => $document->id,
             'title' => 'Topic 2 - Exclusions',
@@ -353,12 +355,12 @@ class SourceDocumentIngestionTest extends TestCase
         $docA = SourceDocument::factory()->create(['organization_id' => $org->id, 'uploaded_by' => $leader->id]);
         $docB = SourceDocument::factory()->create(['organization_id' => $org->id, 'uploaded_by' => $leader->id]);
 
-        $itemA = \App\Models\KnowledgeItem::factory()->create([
+        $itemA = KnowledgeItem::factory()->create([
             'organization_id' => $org->id,
             'source_document_id' => $docA->id,
             'title' => 'From Doc A',
         ]);
-        \App\Models\KnowledgeItem::factory()->create([
+        KnowledgeItem::factory()->create([
             'organization_id' => $org->id,
             'source_document_id' => $docB->id,
             'title' => 'From Doc B',

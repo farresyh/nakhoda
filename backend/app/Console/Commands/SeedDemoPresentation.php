@@ -139,47 +139,47 @@ class SeedDemoPresentation extends Command
         $this->info('Seeding knowledge items (real embeddings for every published one — this calls OpenAI, takes a moment)...');
 
         $itemClaimDuration = $this->publishedItem($orgA, $leaderA, 'Tempoh Proses Tuntutan Kemalangan Kereta', $catClaimsA->id, $motor->id, 'product_fact',
-            "Tuntutan kemalangan kereta di bawah Motor Comprehensive Plus biasanya diproses dalam masa 14 hari bekerja selepas semua dokumen lengkap diterima oleh pihak insurans. Tempoh ini boleh lebih lama sekiranya kes melibatkan siasatan pihak ketiga atau tuntutan yang dipertikaikan.",
+            'Tuntutan kemalangan kereta di bawah Motor Comprehensive Plus biasanya diproses dalam masa 14 hari bekerja selepas semua dokumen lengkap diterima oleh pihak insurans. Tempoh ini boleh lebih lama sekiranya kes melibatkan siasatan pihak ketiga atau tuntutan yang dipertikaikan.',
             "Berapa lama proses tuntutan kemalangan kereta?\nHow long does a motor accident claim take?\nBerapa hari nak dapat bayaran tuntutan kereta?",
-            "Tuntutan kemalangan kereta anda biasanya diproses dalam masa 14 hari bekerja selepas semua dokumen lengkap kami terima. Kami akan maklumkan status setiap langkah."
+            'Tuntutan kemalangan kereta anda biasanya diproses dalam masa 14 hari bekerja selepas semua dokumen lengkap kami terima. Kami akan maklumkan status setiap langkah.'
         );
         $itemClaimDocs = $this->publishedItem($orgA, $leaderA, 'Dokumen Diperlukan untuk Tuntutan Kereta', $catClaimsA->id, $motor->id, 'product_fact',
-            "Dokumen yang diperlukan untuk memfailkan tuntutan kemalangan kereta: (1) Salinan laporan polis, (2) Salinan geran kenderaan, (3) Salinan lesen memandu yang sah, (4) Gambar kerosakan kenderaan, (5) Sebut harga bengkel panel. Semua dokumen mesti diserahkan dalam masa 24 jam selepas kejadian untuk mengelakkan kelewatan proses.",
+            'Dokumen yang diperlukan untuk memfailkan tuntutan kemalangan kereta: (1) Salinan laporan polis, (2) Salinan geran kenderaan, (3) Salinan lesen memandu yang sah, (4) Gambar kerosakan kenderaan, (5) Sebut harga bengkel panel. Semua dokumen mesti diserahkan dalam masa 24 jam selepas kejadian untuk mengelakkan kelewatan proses.',
             null, null
         );
         $itemLifeFreeLook = $this->publishedItem($orgA, $leaderA, 'Tempoh Free-Look Polisi Life Protector 360', $catTermsA->id, $life->id, 'product_fact',
             "Life Protector 360 mempunyai tempoh 'free-look' selama 15 hari dari tarikh penerimaan polisi. Dalam tempoh ini, pemegang polisi boleh membatalkan polisi dan mendapat bayaran balik penuh premium yang telah dibayar, tertakluk kepada potongan kos pemeriksaan perubatan jika berkenaan.",
             "What is the free-look period for Life Protector 360?\nBerapa lama tempoh free-look untuk polisi hayat?\nBoleh tak batalkan polisi lepas beli, dapat refund?",
-            "Life Protector 360 ada tempoh free-look 15 hari dari tarikh polisi diterima — dalam tempoh ni encik boleh batalkan dan dapat balik penuh premium yang dibayar."
+            'Life Protector 360 ada tempoh free-look 15 hari dari tarikh polisi diterima — dalam tempoh ni encik boleh batalkan dan dapat balik penuh premium yang dibayar.'
         );
         $itemLifeExclusions = $this->publishedItem($orgA, $leaderA, 'Pengecualian Polisi Life Protector 360', $catTermsA->id, $life->id, 'product_fact',
-            "Life Protector 360 TIDAK melindungi kematian akibat: bunuh diri dalam tempoh 12 bulan pertama polisi, aktiviti sukan berbahaya yang tidak diisytiharkan (contoh: menyelam scuba, terjun payung, mendaki gunung berbahaya), kegiatan jenayah, dan perang/rusuhan. Kematian akibat kemalangan biasa (bukan sukan berbahaya) kekal dilindungi penuh dari hari pertama.",
+            'Life Protector 360 TIDAK melindungi kematian akibat: bunuh diri dalam tempoh 12 bulan pertama polisi, aktiviti sukan berbahaya yang tidak diisytiharkan (contoh: menyelam scuba, terjun payung, mendaki gunung berbahaya), kegiatan jenayah, dan perang/rusuhan. Kematian akibat kemalangan biasa (bukan sukan berbahaya) kekal dilindungi penuh dari hari pertama.',
             "Adakah polisi Life Protector 360 melindungi kematian akibat sukan berbahaya?\nWhat's excluded from Life Protector 360?\nApa yang tak dilindungi dalam Life Protector 360?",
-            "Life Protector 360 tak melindungi kematian akibat bunuh diri dalam 12 bulan pertama, atau aktiviti sukan berbahaya yang tak diisytiharkan semasa permohonan — tapi kemalangan biasa tetap dilindungi penuh dari hari pertama."
+            'Life Protector 360 tak melindungi kematian akibat bunuh diri dalam 12 bulan pertama, atau aktiviti sukan berbahaya yang tak diisytiharkan semasa permohonan — tapi kemalangan biasa tetap dilindungi penuh dari hari pertama.'
         );
         $itemLifeObjectionScript = $this->publishedItem($orgA, $leaderA, "Skrip Jualan: Bantahan 'Masih Nak Fikir' untuk Life Protector 360", $catTermsA->id, $life->id, 'sales_guidance',
             "Apabila prospek kata dia 'masih perlu fikirkan' pelan Life Protector 360, jangan terus tekan untuk closing. Tanya dahulu apa sebenarnya yang buat dia teragak-agak — biasanya either (1) harga, (2) belum faham perlindungan sepenuhnya, atau (3) nak bandingkan dengan pelan lain. Untuk (1)/(2), tawarkan tempoh free-look 15 hari sebagai 'jaminan tanpa risiko' supaya dia rasa selesa mendaftar dulu sambil masih boleh batalkan penuh kalau berubah fikiran. Untuk (3), tanya apa pelan yang dibandingkan dan bantu bezakan nilai secara spesifik, bukan sekadar 'pelan kami lagi bagus'.",
             null, null
         );
         $itemMotorExclusions = $this->publishedItem($orgA, $leaderA, 'Pengecualian Polisi Motor Comprehensive', $catTermsA->id, $motor->id, 'product_fact',
-            "Motor Comprehensive Plus TIDAK melindungi kerosakan akibat: memandu di bawah pengaruh alkohol/dadah, kegunaan komersial tanpa deklarasi, pemandu tanpa lesen sah, dan kerosakan mekanikal biasa (haus dan lusuh). Perlindungan banjir dan kecurian termasuk dalam pelan asas.",
+            'Motor Comprehensive Plus TIDAK melindungi kerosakan akibat: memandu di bawah pengaruh alkohol/dadah, kegunaan komersial tanpa deklarasi, pemandu tanpa lesen sah, dan kerosakan mekanikal biasa (haus dan lusuh). Perlindungan banjir dan kecurian termasuk dalam pelan asas.',
             null, null
         );
         $this->draftItem($orgA, $leaderA, 'Cara Memperbaharui Polisi Insurans', null, null, 'general',
-            "[Draf dalam penulisan] Panduan langkah demi langkah untuk pembaharuan polisi — perlu disemak semula sebelum diterbitkan."
+            '[Draf dalam penulisan] Panduan langkah demi langkah untuk pembaharuan polisi — perlu disemak semula sebelum diterbitkan.'
         );
 
         $itemBaggage = $this->publishedItem($orgB, $leaderB, 'Perlindungan Kehilangan Bagasi - Travel Guard Elite', $catTravelB->id, $travel->id, 'product_fact',
-            "Travel Guard Elite melindungi kehilangan bagasi sehingga RM5,000 setiap perjalanan. Tuntutan mesti disertakan dengan Property Irregularity Report (PIR) daripada pihak penerbangan dan resit pembelian item yang hilang, jika ada.",
+            'Travel Guard Elite melindungi kehilangan bagasi sehingga RM5,000 setiap perjalanan. Tuntutan mesti disertakan dengan Property Irregularity Report (PIR) daripada pihak penerbangan dan resit pembelian item yang hilang, jika ada.',
             "Berapa perlindungan kehilangan bagasi?\nWhat's the baggage loss coverage limit?",
-            "Travel Guard Elite melindungi kehilangan bagasi sehingga RM5,000 setiap perjalanan, tertakluk kepada PIR daripada syarikat penerbangan."
+            'Travel Guard Elite melindungi kehilangan bagasi sehingga RM5,000 setiap perjalanan, tertakluk kepada PIR daripada syarikat penerbangan.'
         );
         $itemTravelAge = $this->publishedItem($orgB, $leaderB, 'Had Umur Perlindungan Travel Guard Elite', $catUnderwritingB->id, $travel->id, 'product_fact',
-            "Travel Guard Elite terbuka kepada pemohon berumur 6 bulan hingga 75 tahun. Pemohon berumur 66-75 tahun tertakluk kepada premium tambahan (loading) 50% dan pengisytiharan kesihatan tambahan.",
+            'Travel Guard Elite terbuka kepada pemohon berumur 6 bulan hingga 75 tahun. Pemohon berumur 66-75 tahun tertakluk kepada premium tambahan (loading) 50% dan pengisytiharan kesihatan tambahan.',
             null, null
         );
         $itemMedicalEmergency = $this->publishedItem($orgB, $leaderB, 'Proses Tuntutan Kecemasan Perubatan Luar Negara', $catTravelB->id, $travel->id, 'product_fact',
-            "Untuk kecemasan perubatan luar negara, pelanggan perlu menghubungi talian kecemasan 24 jam Travel Guard sebelum mendapatkan rawatan jika keadaan membenarkan, supaya proses jaminan terus (guarantee of payment) dengan hospital boleh diatur terus tanpa pelanggan perlu membayar dahulu.",
+            'Untuk kecemasan perubatan luar negara, pelanggan perlu menghubungi talian kecemasan 24 jam Travel Guard sebelum mendapatkan rawatan jika keadaan membenarkan, supaya proses jaminan terus (guarantee of payment) dengan hospital boleh diatur terus tanpa pelanggan perlu membayar dahulu.',
             null, null
         );
         $itemHighRiskTravel = $this->publishedItem($orgB, $leaderB, 'Syarat Underwriting Pelancong Berisiko Tinggi', $catUnderwritingB->id, null, 'sales_guidance',
@@ -187,28 +187,28 @@ class SeedDemoPresentation extends Command
             null, null
         );
         $this->draftItem($orgB, $leaderB, 'Draf: Perlindungan Sukan Ekstrem', $catUnderwritingB->id, $travel->id, 'general',
-            "[Draf] Butiran add-on sukan ekstrem masih dalam perbincangan dengan underwriter — jangan sebarkan lagi."
+            '[Draf] Butiran add-on sukan ekstrem masih dalam perbincangan dengan underwriter — jangan sebarkan lagi.'
         );
 
         $itemPreExisting = $this->publishedItem($orgC, $leaderC, 'Tempoh Menunggu Penyakit Sedia Ada - MediShield', $catHealthC->id, $health->id, 'product_fact',
-            "MediShield Health Plan mengenakan tempoh menunggu 12 bulan untuk penyakit sedia ada (pre-existing conditions) yang diisytiharkan semasa permohonan. Penyakit kritikal yang didiagnosis selepas polisi berkuatkuasa tidak tertakluk kepada tempoh menunggu ini.",
+            'MediShield Health Plan mengenakan tempoh menunggu 12 bulan untuk penyakit sedia ada (pre-existing conditions) yang diisytiharkan semasa permohonan. Penyakit kritikal yang didiagnosis selepas polisi berkuatkuasa tidak tertakluk kepada tempoh menunggu ini.',
             "Berapa lama tempoh menunggu untuk penyakit sedia ada?\nWhat's the waiting period for pre-existing conditions?",
-            "MediShield mengenakan tempoh menunggu 12 bulan untuk penyakit sedia ada yang diisytiharkan semasa permohonan."
+            'MediShield mengenakan tempoh menunggu 12 bulan untuk penyakit sedia ada yang diisytiharkan semasa permohonan.'
         );
         $itemPanelHospitals = $this->publishedItem($orgC, $leaderC, 'Senarai Hospital Panel MediShield', $catHealthC->id, $health->id, 'product_fact',
-            "MediShield mempunyai rangkaian lebih 200 hospital panel di seluruh Malaysia termasuk semua hospital swasta utama di Klang Valley, Pulau Pinang, dan Johor Bahru. Rawatan di hospital panel tidak memerlukan pelanggan membayar dahulu (cashless admission) dengan kad MediShield.",
+            'MediShield mempunyai rangkaian lebih 200 hospital panel di seluruh Malaysia termasuk semua hospital swasta utama di Klang Valley, Pulau Pinang, dan Johor Bahru. Rawatan di hospital panel tidak memerlukan pelanggan membayar dahulu (cashless admission) dengan kad MediShield.',
             null, null
         );
         $itemPremiumPayment = $this->publishedItem($orgC, $leaderC, 'Kaedah Pembayaran Premium Bulanan', $catPremiumC->id, null, 'general',
-            "Premium boleh dibayar secara bulanan melalui potongan kad kredit/debit automatik, GIRO bank, atau FPX manual setiap bulan. Kegagalan pembayaran melebihi 31 hari akan menyebabkan polisi tergantung (lapse) dan perlindungan terhenti sehingga bayaran dijelaskan.",
+            'Premium boleh dibayar secara bulanan melalui potongan kad kredit/debit automatik, GIRO bank, atau FPX manual setiap bulan. Kegagalan pembayaran melebihi 31 hari akan menyebabkan polisi tergantung (lapse) dan perlindungan terhenti sehingga bayaran dijelaskan.',
             null, null
         );
         $itemObjectionScript = $this->publishedItem($orgC, $leaderC, 'Skrip Jualan: Mengatasi Bantahan Premium Mahal', $catPremiumC->id, $health->id, 'sales_guidance',
-            "Apabila prospek kata premium terlalu mahal, jangan terus turunkan harga. Tanya dahulu apa yang mereka bandingkan dengan — selalunya pelan lain yang tidak sama perlindungan. Tekankan nilai (cashless admission, tanpa had tahunan pada pelan Elite) berbanding harga semata-mata, dan tawarkan tempoh pembayaran lebih kerap (bulanan berbanding tahunan) untuk kurangkan tekanan sekali bayar.",
+            'Apabila prospek kata premium terlalu mahal, jangan terus turunkan harga. Tanya dahulu apa yang mereka bandingkan dengan — selalunya pelan lain yang tidak sama perlindungan. Tekankan nilai (cashless admission, tanpa had tahunan pada pelan Elite) berbanding harga semata-mata, dan tawarkan tempoh pembayaran lebih kerap (bulanan berbanding tahunan) untuk kurangkan tekanan sekali bayar.',
             null, null
         );
         $this->draftItem($orgC, $leaderC, 'Draf: Pelan Family Add-on MediShield', $catHealthC->id, $health->id, 'general',
-            "[Draf] Pelan family add-on masih menunggu kelulusan harga daripada pihak provider — jangan terbitkan lagi."
+            '[Draf] Pelan family add-on masih menunggu kelulusan harga daripada pihak provider — jangan terbitkan lagi.'
         );
 
         $this->info('Seeding unanswered questions + notifications...');
@@ -340,7 +340,7 @@ class SeedDemoPresentation extends Command
         $this->notifications->notify($farah, 'unanswered_question_resolved', 'Your question was resolved', 'Leader Utara replied to your question.', "/chat/questions/{$uq3->id}", $uq3);
 
         $newItem = $this->publishedItem($orgB, $leaderB, 'Underwriting Pelanggan Dengan Sejarah Sakit Jantung', null, null, 'sales_guidance',
-            "Pelanggan dengan sejarah sakit jantung boleh dipertimbangkan untuk Travel Guard Elite tertakluk kepada borang pengisytiharan kesihatan tambahan dan surat pengesahan doktor bahawa keadaan stabil dalam tempoh 6 bulan terakhir. Premium tambahan (loading) 30-80% mungkin dikenakan bergantung kepada keterukan kes.",
+            'Pelanggan dengan sejarah sakit jantung boleh dipertimbangkan untuk Travel Guard Elite tertakluk kepada borang pengisytiharan kesihatan tambahan dan surat pengesahan doktor bahawa keadaan stabil dalam tempoh 6 bulan terakhir. Premium tambahan (loading) 30-80% mungkin dikenakan bergantung kepada keterukan kes.',
             null, null
         );
         $uq4 = UnansweredQuestion::create([

@@ -7,6 +7,7 @@ use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Models\Organization;
 use App\Models\Product;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -61,14 +62,14 @@ class KnowledgeItemManagementTest extends TestCase
             'approved_content' => 'Content.',
             'language' => 'mixed',
         ])->assertUnprocessable()
-          ->assertJsonValidationErrors(['language']);
+            ->assertJsonValidationErrors(['language']);
     }
 
     public function test_creating_a_knowledge_item_without_language_defaults_to_the_orgs_enabled_language(): void
     {
         $organization = Organization::factory()->create();
         $leader = $this->leader($organization);
-        \App\Models\SystemSetting::factory()->create([
+        SystemSetting::factory()->create([
             'organization_id' => $organization->id,
             'enabled_languages' => ['en'],
         ]);
@@ -78,7 +79,7 @@ class KnowledgeItemManagementTest extends TestCase
             'approved_content' => 'Content.',
         ])->assertCreated();
 
-        $item = \App\Models\KnowledgeItem::find($response->json('knowledge_item.id'));
+        $item = KnowledgeItem::find($response->json('knowledge_item.id'));
         $this->assertSame('en', $item->versions->first()->language);
     }
 
