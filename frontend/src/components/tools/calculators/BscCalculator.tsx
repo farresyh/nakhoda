@@ -5,42 +5,13 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import CalculatorGrid from "../CalculatorGrid";
-import FormulaInfo from "../FormulaInfo";
 import { ResultCard } from "../ResultCard";
 import { formatRM } from "../rm";
+import { ToolCard } from "../ToolCard";
+import { BSC_CASE_TIERS, BSC_PR_SNAPSHOTS, calculateBscQuote } from "@/lib/tools/bsc";
 
-// docs/adr.md ADR-046 #4 — every score band/weight ported verbatim from
-// bsc-calculator.html (FWD Balanced Scorecard quarterly payout estimator).
-const PR_SNAPSHOTS: Record<number, { date: string; next: string }> = {
-  1: { date: "31 December", next: "Q2" },
-  2: { date: "31 March", next: "Q3" },
-  3: { date: "30 June", next: "Q4" },
-  4: { date: "30 September", next: "Q1 (next year)" },
-};
-
-function scoreCFF(cases: number) {
-  if (cases <= 0) return { score: 0, label: "0%", tone: "error" as const };
-  if (cases <= 2) return { score: 1, label: "100%", tone: "success" as const };
-  if (cases === 3) return { score: 1.25, label: "125%", tone: "success" as const };
-  return { score: 1.5, label: "150%", tone: "success" as const };
-}
-
-function scorePR1(pr: number) {
-  if (pr >= 95) return { score: 1.5, label: "150%", tone: "success" as const };
-  if (pr >= 92.5) return { score: 1.25, label: "125%", tone: "success" as const };
-  if (pr >= 90) return { score: 1, label: "100%", tone: "success" as const };
-  if (pr >= 85) return { score: 0.75, label: "75%", tone: "warning" as const };
-  return { score: 0, label: "0%", tone: "error" as const };
-}
-
-function scorePR2(pr: number) {
-  if (pr >= 90) return { score: 1.5, label: "150%", tone: "success" as const };
-  if (pr >= 85) return { score: 1.25, label: "125%", tone: "success" as const };
-  if (pr >= 80) return { score: 1, label: "100%", tone: "success" as const };
-  if (pr >= 75) return { score: 0.75, label: "75%", tone: "warning" as const };
-  return { score: 0, label: "0%", tone: "error" as const };
-}
-
+// docs/adr.md ADR-046 #4 — every score band/weight lives in @/lib/tools/bsc
+// (FWD Balanced Scorecard quarterly payout estimator).
 const TONE_TEXT: Record<"success" | "warning" | "error", string> = {
   success: "text-success-600 dark:text-success-500",
   warning: "text-warning-600 dark:text-orange-400",
@@ -60,35 +31,38 @@ export default function BscCalculator() {
   const [hasComp, setHasComp] = useState(false);
   const [cpdDone, setCpdDone] = useState(false);
 
-  const snap = PR_SNAPSHOTS[quarter];
-  const casesNum = cases === "" ? 0 : Math.max(0, Math.floor(parseFloat(cases) || 0));
+  const snap = BSC_PR_SNAPSHOTS[quarter];
   const pr1Num = pr1 === "" ? 0 : parseFloat(pr1) || 0;
   const pr2Num = pr2 === "" ? 0 : parseFloat(pr2) || 0;
   const aceNum = parseFloat(ace) || 0;
 
   const showResult = ace !== "" && aceNum > 0 && (pr1 !== "" || pr2 !== "");
 
-  const cff = scoreCFF(casesNum);
-  const kpi2a = scorePR1(pr1Num);
-  const kpi2b = scorePR2(pr2Num);
-  const comp = { score: hasComp ? 0 : 1, label: hasComp ? "0%" : "100%", tone: hasComp ? ("error" as const) : ("success" as const) };
-  const cpd = { score: cpdDone ? 1 : 0, label: cpdDone ? "100%" : "0%", tone: cpdDone ? ("success" as const) : ("error" as const) };
+  const {
+    casesNum,
+    cff,
+    kpi2a,
+    kpi2b,
+    comp,
+    cpd,
+    bscScore,
+    baseComm,
+    adjComm,
+    diff,
+    isSurplus,
+    otherScore,
+    currentTierIdx,
+    scoreTone,
+  } = calculateBscQuote({
+    ace: aceNum,
+    cases: cases === "" ? 0 : parseFloat(cases) || 0,
+    pr1: pr1Num,
+    pr2: pr2Num,
+    hasComplaints: hasComp,
+    cpdDone,
+  });
 
-  const bscScore = cff.score * 0.2 + kpi2a.score * 0.25 + kpi2b.score * 0.3 + comp.score * 0.1 + cpd.score * 0.15;
-  const baseComm = aceNum * 0.32;
-  const adjComm = baseComm * bscScore;
-  const diff = adjComm - baseComm;
-  const isSurplus = diff >= 0;
-  const scoreTone = bscScore >= 1 ? "success" : bscScore >= 0.75 ? "warning" : "error";
-
-  const otherScore = kpi2a.score * 0.25 + kpi2b.score * 0.3 + comp.score * 0.1 + cpd.score * 0.15;
-  const tiers = [
-    { label: "0 cases", score: 0 },
-    { label: "1–2 cases", score: 1 },
-    { label: "3 cases", score: 1.25 },
-    { label: "4+ cases", score: 1.5 },
-  ];
-  const currentTierIdx = casesNum <= 0 ? 0 : casesNum <= 2 ? 1 : casesNum === 3 ? 2 : 3;
+  const tiers = BSC_CASE_TIERS;
 
   const rows = [
     { name: "CFF (Cases)", weight: "20%", wt: 0.2, ...cff, tag: `${casesNum} case${casesNum !== 1 ? "s" : ""}` },
@@ -100,10 +74,12 @@ export default function BscCalculator() {
 
   return (
     <CalculatorGrid>
-      <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-        <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">BSC Calculator</h4>
-          <FormulaInfo title="BSC Calculator">
+      <ToolCard
+        title="BSC Calculator"
+        description="FWD Balanced Scorecard Quarterly Payout Estimator"
+        formulaTitle="BSC Calculator"
+        formulaContent={
+          <>
             <p>
               <strong>BSC Score</strong> = CFF×20% + KPI2A×25% + KPI2B×30% + Complaints×10% + CPD×15%
             </p>
@@ -117,9 +93,9 @@ export default function BscCalculator() {
               CFF: 0 case=0% · 1–2=100% · 3=125% · 4+=150%. KPI2A (1st Yr PR): ≥95%=150% · ≥92.5%=125% · ≥90%=100% ·
               ≥85%=75% · else 0%. KPI2B (2nd Yr PR): ≥90%=150% · ≥85%=125% · ≥80%=100% · ≥75%=75% · else 0%.
             </p>
-          </FormulaInfo>
-        </div>
-        <p className="mb-5 text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">FWD Balanced Scorecard Quarterly Payout Estimator</p>
+          </>
+        }
+      >
 
         <Label>Quarter</Label>
         <div className="mb-4 flex flex-wrap gap-2">
@@ -166,7 +142,7 @@ export default function BscCalculator() {
           <ToggleRow labelOn="No Complaints" labelOff="Has Complaints" value={!hasComp} onChange={(v) => setHasComp(!v)} />
           <ToggleRow labelOn="CPD Completed" labelOff="CPD Not Completed" value={cpdDone} onChange={setCpdDone} />
         </div>
-      </div>
+      </ToolCard>
 
       {showResult && (
         <ResultCard>
