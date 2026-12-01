@@ -21,9 +21,7 @@ export const BASE_BODY_CELL_CLASS =
 // explicitly a LATER phase per ADR-076 Decision #4 ("primitif dulu, adopt Manager lepas") — this
 // file lands the reusable primitive itself, styled to match the app's existing table visual
 // language (STICKY_FIRST_COL_CLASS's header-cell text style, DataTableContainer's row-divider
-// convention), for whichever manager adopts it next. No real consumer yet — verified via a
-// temporary debug harness reproducing a typical manager's shape, then reverted (same pattern as
-// Toast/Drawer/the zero-consumer form primitives before it).
+// convention). Adopted across manager tables per ADR-076.
 export function DataTable<T extends Record<string, unknown>>({
   children,
   ...props

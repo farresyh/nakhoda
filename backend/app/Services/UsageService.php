@@ -210,6 +210,28 @@ class UsageService
         return $organization->llm_mode === 'byok';
     }
 
+    /**
+     * docs/adr.md ADR-029 #7/#10, ADR-032 #8, ADR-040 #12 — shared roleplay
+     * pool enforcement for both RoleplaySession creation and RecordingAnalysis
+     * upload confirmation. BYOK orgs bypass entirely.
+     */
+    public function enforceRoleplayQuota(User $user): void
+    {
+        $organization = $user->organization;
+
+        if ($this->isBypassed($organization)) {
+            return;
+        }
+
+        $status = $this->evaluateAndNotify($organization, 'roleplay', $user);
+
+        abort_if(
+            $status['status'] === 'blocked',
+            422,
+            "Your team's monthly usage limit has been reached for this month. Please contact your leader."
+        );
+    }
+
     public function currentPeriodStart(): Carbon
     {
         return Carbon::now()->startOfMonth();

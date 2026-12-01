@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\RecordingAnalysis;
-use App\Models\User;
 use App\Services\RecordingAnalysisLifecycle;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
@@ -93,7 +92,7 @@ class RecordingAnalysisController extends Controller
 
         [$recording, $created] = $lifecycle->confirmUpload(
             $request->user(), $data,
-            fn () => $this->enforceRoleplayQuota($request->user(), $usage),
+            fn () => $usage->enforceRoleplayQuota($request->user()),
         );
 
         return response()->json(['recording_analysis' => $recording], $created ? 201 : 200);
@@ -180,29 +179,5 @@ class RecordingAnalysisController extends Controller
         $lifecycle->deleteRecording($recordingAnalysis);
 
         return response()->json(status: 204);
-    }
-
-    /**
-     * docs/adr.md ADR-040 #12 — consumes 1 unit from the existing roleplay
-     * pool (no third quota dimension), gated at upload-confirm — the
-     * "Analyze a Recording" equivalent of a roleplay session-start. Exact
-     * same enforcement shape as RoleplaySessionController::enforceRoleplayQuota()
-     * (BYOK bypass, 80%-warning/100%-block via evaluateAndNotify()).
-     */
-    private function enforceRoleplayQuota(User $user, UsageService $usage): void
-    {
-        $organization = $user->organization;
-
-        if ($usage->isBypassed($organization)) {
-            return;
-        }
-
-        $status = $usage->evaluateAndNotify($organization, 'roleplay', $user);
-
-        abort_if(
-            $status['status'] === 'blocked',
-            422,
-            "Your team's monthly usage limit has been reached for this month. Please contact your leader."
-        );
     }
 }

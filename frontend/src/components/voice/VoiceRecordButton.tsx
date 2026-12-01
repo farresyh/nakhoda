@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square } from "lucide-react";
+import { transcribeShortAudio } from "@/lib/api/roleplay";
 
 // docs/adr.md ADR-040 #1/#11 — batch record→stop→transcribe (no live
 // caption), client-enforced 3-minute cap on short clips. This is the single
@@ -51,17 +52,9 @@ export default function VoiceRecordButton({
       return;
     }
 
-    const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
-    const form = new FormData();
-    form.set("audio", blob, `recording.${extension}`);
-
     try {
-      const res = await fetch("/llm/transcribe", { method: "POST", body: form });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(data?.message || "Transcription failed. Please try again.");
-      }
-      onTranscribed(typeof data?.text === "string" ? data.text.trim() : "");
+      const text = await transcribeShortAudio(blob, mimeType);
+      onTranscribed(text);
       setState("idle");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Transcription failed. Please try again.");
