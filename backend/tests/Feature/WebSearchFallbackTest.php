@@ -168,4 +168,3 @@ class WebSearchFallbackTest extends TestCase
         ])->assertForbidden();
     }
 }
-

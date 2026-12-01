@@ -233,7 +233,7 @@ class KnowledgeSharingGroupTest extends TestCase
     {
         [$orgA, $orgB] = $this->groupedOrgs();
         $this->publishedItemWithChunk($orgB, [
-            'question_variations' => "How long does a claim take?",
+            'question_variations' => 'How long does a claim take?',
             'customer_response_example' => 'Claims are settled within 14 working days.',
         ]);
         $agent = User::factory()->create(['organization_id' => $orgA->id, 'role' => 'agent', 'status' => 'active']);

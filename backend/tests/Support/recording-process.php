@@ -8,6 +8,8 @@ use App\Models\RecordingAnalysis;
 use App\Models\User;
 use App\Services\RecordingAnalysisLifecycle;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -54,8 +56,7 @@ try {
     }
     $result = ['pid' => getmypid()];
     if ($command === 'confirm') {
-        $request = Request::create('/integration', 'POST', ['object_key' =>
-            'recording-analyses/'.$agent->organization_id.'/'.$agent->id.'/'.$argument.'.wav', 'label' => 'Synthetic confirmation']);
+        $request = Request::create('/integration', 'POST', ['object_key' => 'recording-analyses/'.$agent->organization_id.'/'.$agent->id.'/'.$argument.'.wav', 'label' => 'Synthetic confirmation']);
         $request->setUserResolver(fn () => $agent);
         try {
             $response = app()->call([new RecordingAnalysisController, 'store'], ['request' => $request]);
@@ -78,8 +79,10 @@ try {
         $processed = 0;
         $startedAt = null;
         $finishedAt = null;
-        Event::listen(\Illuminate\Queue\Events\JobProcessing::class, function () use (&$startedAt) { $startedAt = microtime(true); });
-        Event::listen(\Illuminate\Queue\Events\JobProcessed::class, function () use (&$processed, &$finishedAt) {
+        Event::listen(JobProcessing::class, function () use (&$startedAt) {
+            $startedAt = microtime(true);
+        });
+        Event::listen(JobProcessed::class, function () use (&$processed, &$finishedAt) {
             $processed++;
             $finishedAt = microtime(true);
         });
@@ -87,7 +90,7 @@ try {
             '--max-jobs' => 1, '--stop-when-empty' => true, '--tries' => 1, '--timeout' => 10, '--sleep' => 0]);
         $result += ['processed' => $processed, 'started_at' => $startedAt, 'finished_at' => $finishedAt];
     }
-    print json_encode($result, JSON_THROW_ON_ERROR).PHP_EOL;
+    echo json_encode($result, JSON_THROW_ON_ERROR).PHP_EOL;
 } catch (Throwable $exception) {
     // No provider messages, object keys or tokens in helper error output.
     fwrite(STDERR, 'Integration helper failed: '.$exception::class.' at '.$exception->getFile().':'.$exception->getLine().PHP_EOL);

@@ -54,4 +54,3 @@ return new class extends Migration
         return "ALTER TABLE messages ADD CONSTRAINT messages_response_status_check CHECK (response_status IN ({$list}))";
     }
 };
-

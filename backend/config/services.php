@@ -18,30 +18,10 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
-    // Embeddings only (docs/adr.md ADR-004/ADR-006) — LLM completion is
-    // called from frontend/, never from here. `transcribe_key` (ADR-084) is
-    // the platform's own OpenAI key for long-recording transcription
-    // (OpenAiTranscriptionService, gpt-transcribe) — deliberately a separate
-    // key from `key` for cost-tracking isolation, same reasoning as
-    // frontend's OPENAI_ROLEPLAY_API_KEY split (ADR-027).
+    // Embeddings + Vision OCR (ADR-004/ADR-006/ADR-090) — LLM chat/roleplay
+    // completions run in frontend/, never from here.
     'openai' => [
         'key' => env('OPENAI_API_KEY'),
-        'transcribe_key' => env('OPENAI_TRANSCRIBE_API_KEY'),
-    ],
-
-    // docs/adr.md ADR-040 #2/#6 — long-recording transcription only
-    // (TranscribeRecordingAnalysis job, chunked). The short-clip voice-to-text
-    // path's Groq key lives in frontend/.env.local instead (/llm/transcribe,
-    // ADR-004's "completion calls happen in Next.js" split) — same value can
-    // be used in both places, same pattern as OPENAI_API_KEY existing in both
-    // backend/.env (embeddings) and frontend/.env.local (roleplay).
-    'groq' => [
-        'key' => env('GROQ_API_KEY'),
-    ],
-
-    // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick (PAYG blocked).
-    'deepinfra' => [
-        'key' => env('DEEPINFRA_API_KEY'),
     ],
 
     // docs/adr.md ADR-069 #7 — platform-level balance check only

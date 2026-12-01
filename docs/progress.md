@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-01** (holistic codebase audit completed; **PR 1** built and verified locally on branch `fix/security-tenant-boundaries`, not yet pushed/merged; production `origin/main` remains at `a039de2` / code `7687cab`). This file is **rewritten each session**, not
+Last updated: **2026-12-01** (PR #115 merged on `main` at `729a3db`; **PR 2** verified locally on branch `chore/repo-hygiene-and-ci`, ready for PR/CI). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
@@ -364,21 +364,18 @@ consequence question about a minute later and the client answered with a disclos
   on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
   command exists in the live release.
 
-## Local cleanup PR 1 — verified on `fix/security-tenant-boundaries` (pending push/PR/CI)
+## Local cleanup PR 2 — verified on `chore/repo-hygiene-and-ci` (PR #115 already merged at `729a3db`)
 
-- **Scope & invariants fixed (not yet on `main`):**
-  - `EnsureUserBelongsToOrganization` (`organization` middleware) gates org-scoped `/api/*` routes so `platform_admin` (`organization_id = null`) gets `403` instead of leaking cross-tenant `ClientRecord`/`SupportTicket` rows or triggering null-org 500s, while `/me`, `/change-password`, `/notifications*`, and `/platform/*` stay accessible.
-  - `POST /api/reset-password` now has `throttle:6,1`.
-  - `KnowledgePublishingService` unifies `KnowledgeItemController::publish()` and `UnansweredQuestionController::resolveViaPublish()` so resolving into knowledge stamps `published_at` for sharing-group visibility (ADR-094).
-  - `OrgSequenceNumber::createWithNextNumber()` replaces `count() + 1` in `FaraidController` and `FaraidSettlementController` (savepoint-safe on Postgres, delete-safe).
-  - Migration `2026_12_01_000001_add_missing_organization_id_indexes` adds `organization_id` indexes to `message_sources` and `support_ticket_messages` (will exercise `backup:pre-migration`'s checkpoint branch on deploy).
-  - `getLlmCredentials()` throws `LlmCredentialAuthError` on `401`/`403` (mapped across `/llm/*` routes) so forged indicator cookies cannot fall back to platform billing, while `5xx`/outage keeps `"platform-fallback"` per `chat-contract`.
-  - `(admin)/layout.tsx` clears a stale indicator cookie via `logout()` when `!user` (ADR-043), and `(auth)/layout.tsx` removes its duplicate `ThemeProvider`.
-- **Local gates (2026-12-01):** Backend `phpunit.xml` **1263/1263 (4924 assertions)**, scoped Pint clean; frontend `next typegen`, `tsc --noEmit`, `eslint .`, `test:recordings` **28/28**, `test:chat` **92/92**, and `next build` **60/60** all passed. Postgres/Redis integration suites and CI await PR creation.
+- **PR #115 (PR 1) merged at `729a3db`:** All five CI checks passed (`Backend (Laravel)`, `Backup snapshot consistency`, `Chat completion replay`, `Recording concurrency`, `Frontend (Next.js)`) before squash-merge. Forge/Vercel live deployment logs/readback were not inspected from this host.
+- **PR 2 scope (`chore/repo-hygiene-and-ci`):**
+  - Removed 10 unused npm packages (`@fullcalendar/*`, `@react-jvectormap/*`, `react-dnd*`), `jsvectormap.d.ts`, `.eslintrc.json`, `.jvectormap-*` CSS, unused TailAdmin demo routes/components, and `TailAdmin` footer copy in `not-found.tsx`; enforced `eslint . --max-warnings=0`.
+  - Removed dormant backend `OpenAiTranscriptionService` & `DeepInfraTranscriptionService` (+ their 2 dedicated tests and unused `services.php` keys, retaining historical `llm-rates.php` and DB columns); switched `routes/web.php` `/` to JSON status; synced `backend/.env.example`.
+  - Formatted all 16 previously unformatted PHP files with Pint and wired `vendor/bin/pint --test` into `.github/workflows/ci.yml`.
+- **Local gates (2026-12-01):** Backend `phpunit.xml` **1245/1245 (4887 assertions)**, `pint --test` clean repo-wide; frontend `next typegen`, `tsc --noEmit`, `eslint . --max-warnings=0`, `test:recordings` **28/28**, `test:chat` **92/92**, and `next build` **58/58** all passed.
 
 ## Next order
 
-1. **Push/PR/CI/merge PR 1 (`fix/security-tenant-boundaries`), then proceed with PR 2–4** from the 2026-12-01 audit (PR 2: dead code, Pint config + CI gate, `.env.example`/`routes/web.php` hygiene; PR 3: `/llm/*` timeouts, `recordLlmUsage` coverage, silent `catch` logging; PR 4: modularize `rest.ts` & `FaraidController.php` + UI consistency).
+1. **PR/CI/merge PR 2 (`chore/repo-hygiene-and-ci`), then execute PR 3–4** from the 2026-12-01 audit (PR 3: `/llm/*` timeouts, `recordLlmUsage` coverage, silent `catch` logging; PR 4: modularize `rest.ts` & `FaraidController.php` + UI consistency).
 2. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63
