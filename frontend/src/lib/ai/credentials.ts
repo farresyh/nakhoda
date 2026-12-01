@@ -28,6 +28,16 @@ const PLATFORM_CREDENTIALS: LlmCredentials = {
   deepinfra_api_key: null,
 };
 
+export class LlmCredentialAuthError extends Error {
+  constructor(
+    public readonly status: 401 | 403,
+    message = status === 403 ? "This action is not permitted for your account." : "Unauthenticated.",
+  ) {
+    super(message);
+    this.name = "LlmCredentialAuthError";
+  }
+}
+
 export async function getLlmCredentials(
   request: NextRequest,
   signal?: AbortSignal,
@@ -54,22 +64,24 @@ export async function getLlmCredentials(
       signal,
       headers: { "X-Internal-Api-Secret": process.env.INTERNAL_API_SECRET ?? "" },
     }));
+    if (res.status === 401 || res.status === 403) {
+      throw new LlmCredentialAuthError(res.status);
+    }
     if (!res.ok) {
       if (failClosed) throw new Error(`Unable to prepare recording credentials (${res.status}).`);
-      // Fail open by design, but a persistent 401 here means every BYOK org is
-      // silently billed to the platform instead of to their own key — the
-      // status is the only signal, so it has to be in the line.
+      // Fail open by design on transient backend/server errors (5xx), but never
+      // for explicit 401/403 identity/account rejections above.
       console.error(`[ai/credentials] credential lookup returned ${res.status}; using established platform fallback`);
 
       return PLATFORM_CREDENTIALS;
     }
     return await withChatSignal(signal, () => res.json());
   } catch (error) {
-    // Bounded recording callers fail closed; never silently change who pays
-    // after a preparation failure, or log the backend/provider response.
-    // Other callers retain their established fail-open policy.
+    // Bounded recording callers fail closed; auth/account rejections (401/403)
+    // always fail closed across every caller so unauthenticated or deactivated
+    // requests can never silently bill platform keys.
     signal?.throwIfAborted();
-    if (failClosed) throw error;
+    if (error instanceof LlmCredentialAuthError || failClosed) throw error;
     console.error("[ai/credentials] credential lookup failed; using established platform fallback");
     return PLATFORM_CREDENTIALS;
   }

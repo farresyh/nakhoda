@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RoleplayTurnError, generateRoleplayOpening } from "@/lib/roleplay/completion";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * The customer's opening line for a freshly-started (zero-message) session
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
     const customer_message = await generateRoleplayOpening(request, sessionId);
     return NextResponse.json({ customer_message });
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof RoleplayTurnError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

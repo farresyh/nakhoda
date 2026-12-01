@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { IngestionSuggestionError, suggestAndEnrichDraft } from "@/lib/ai/ingestionSuggestion";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * Deliberately NOT under /api/* — that path is claimed end-to-end by
@@ -21,6 +22,8 @@ export async function POST(request: NextRequest) {
     const result = await suggestAndEnrichDraft(request, sourceDocumentId);
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof IngestionSuggestionError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

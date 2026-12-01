@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logChatError } from "@/lib/chat/diagnostics";
 import { ChatError, handleChatMessage } from "@/lib/chat/completion";
 import { createChatRequestBudget, withChatSignal } from "@/lib/chat/requestBudget";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 export const maxDuration = 300;
 
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest) {
       webSearch: body.webSearch && typeof body.webSearch === "object" ? body.webSearch : undefined,
     }, budget);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof ChatError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

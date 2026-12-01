@@ -16,7 +16,7 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const { isExpanded, isHovered, isMobileOpen } = useSidebar();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const router = useRouter();
 
   // docs/adr.md ADR-044 #3 — a platform_admin has no organization, so
@@ -27,15 +27,23 @@ export default function AdminLayout({
   // elsewhere). Same non-destructive redirect for a user who still owes a
   // password change (ADR-065 #6) — catch a session that landed here before
   // the flag was cleared.
+  // ADR-043: if !user (stale nakhoda_authed indicator cookie outlived the
+  // Laravel session), clear the indicator cookie via logout() before
+  // redirecting to /signin so proxy.ts does not loop back here.
   useEffect(() => {
-    if (!isLoading && user?.role === "platform_admin") {
+    if (isLoading) return;
+    if (!user) {
+      logout().finally(() => router.replace("/signin"));
+      return;
+    }
+    if (user.role === "platform_admin") {
       router.replace("/platform/organizations");
-    } else if (!isLoading && user?.must_change_password) {
+    } else if (user.must_change_password) {
       router.replace("/change-password");
     }
-  }, [isLoading, user, router]);
+  }, [isLoading, user, router, logout]);
 
-  if (!isLoading && (user?.role === "platform_admin" || user?.must_change_password)) {
+  if (isLoading || !user || user.role === "platform_admin" || user.must_change_password) {
     return null;
   }
 

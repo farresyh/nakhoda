@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TranscriptionError, transcribeAudio } from "@/lib/ai/transcription";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * Universal short voice-to-text (docs/adr.md ADR-040 #1/#3) — wired into all
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
     const text = await transcribeAudio(request, audio);
     return NextResponse.json({ text });
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof TranscriptionError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

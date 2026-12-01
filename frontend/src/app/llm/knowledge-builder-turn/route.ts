@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { KnowledgeBuilderError, handleKnowledgeBuilderTurn } from "@/lib/ai/knowledgeBuilder";
+import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 
 /**
  * BUILD-1/2 (docs/prd.md §8.9), docs/adr.md ADR-035 #5. /llm/* namespace
@@ -18,6 +19,8 @@ export async function POST(request: NextRequest) {
     const result = await handleKnowledgeBuilderTurn(request, { conversationId, message });
     return NextResponse.json(result);
   } catch (error) {
+    const authResponse = llmAuthErrorResponse(error);
+    if (authResponse) return authResponse;
     if (error instanceof KnowledgeBuilderError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }

@@ -10,6 +10,7 @@ use App\Faraid\Domain\Settlement\TakharujInput;
 use App\Faraid\Domain\Settlement\TakharujResult;
 use App\Models\FaraidCase;
 use App\Models\FaraidSettlement;
+use App\Support\OrgSequenceNumber;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -79,26 +80,32 @@ class FaraidSettlementController extends Controller
         $user = $request->user();
 
         $settlement = DB::transaction(function () use ($user, $faraidCase, $snapshot, $data, $participants, $result) {
-            return FaraidSettlement::create([
-                'organization_id' => $user->organization_id,
-                'case_id' => $faraidCase->id,
-                'snapshot_id' => $snapshot->id,
-                'settlement_number' => $this->nextSettlementNumber($user->organization_id),
-                'type' => 'TAKHARUJ',
-                'status' => 'DRAFT',
-                'method' => ['value' => $result->method->value, 'label' => $result->method->label(), 'explanation' => $result->method->explanation(), 'source_ids' => $result->method->sourceIds()],
-                'compensation_source' => ['value' => $result->compensationSource->value, 'label' => $result->compensationSource->label(), 'explanation' => $result->compensationSource->explanation(), 'source_ids' => $result->compensationSource->sourceIds()],
-                'participants' => array_map(fn (string $name, array $p) => [
-                    'name' => $name,
-                    'heir_type' => $p['heir_type'],
-                    'role' => $p['role'],
-                ], array_keys($participants), array_values($participants)),
-                'withdrawals' => $data['withdrawals'] ?? [],
-                'compensation' => $data['compensation'] ?? [],
-                'consent_records' => [],
-                'result' => $this->serializeResult($result),
-                'created_by' => $user->id,
-            ]);
+            return OrgSequenceNumber::createWithNextNumber(
+                FaraidSettlement::class,
+                $user->organization_id,
+                'settlement_number',
+                'STL',
+                fn (string $settlementNumber) => FaraidSettlement::create([
+                    'organization_id' => $user->organization_id,
+                    'case_id' => $faraidCase->id,
+                    'snapshot_id' => $snapshot->id,
+                    'settlement_number' => $settlementNumber,
+                    'type' => 'TAKHARUJ',
+                    'status' => 'DRAFT',
+                    'method' => ['value' => $result->method->value, 'label' => $result->method->label(), 'explanation' => $result->method->explanation(), 'source_ids' => $result->method->sourceIds()],
+                    'compensation_source' => ['value' => $result->compensationSource->value, 'label' => $result->compensationSource->label(), 'explanation' => $result->compensationSource->explanation(), 'source_ids' => $result->compensationSource->sourceIds()],
+                    'participants' => array_map(fn (string $name, array $p) => [
+                        'name' => $name,
+                        'heir_type' => $p['heir_type'],
+                        'role' => $p['role'],
+                    ], array_keys($participants), array_values($participants)),
+                    'withdrawals' => $data['withdrawals'] ?? [],
+                    'compensation' => $data['compensation'] ?? [],
+                    'consent_records' => [],
+                    'result' => $this->serializeResult($result),
+                    'created_by' => $user->id,
+                ]),
+            );
         });
 
         return response()->json(['settlement' => $this->serializeSettlement($settlement)], 201);
@@ -367,15 +374,6 @@ class FaraidSettlementController extends Controller
     {
         $ownerId = $settlement->case()->value('owner_id');
         abort_if($ownerId !== $request->user()->id, 403, 'Not your settlement.');
-    }
-
-    private function nextSettlementNumber(int $organizationId): string
-    {
-        $sequence = FaraidSettlement::withoutGlobalScopes()
-            ->where('organization_id', $organizationId)
-            ->count() + 1;
-
-        return sprintf('STL-%05d', $sequence);
     }
 
     /**

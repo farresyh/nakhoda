@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\ChunkKnowledgeVersion;
 use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Services\AuditLogService;
+use App\Services\KnowledgePublishingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -31,7 +31,10 @@ class KnowledgeItemController extends Controller
         'customer_response_example', 'is_official_fact', 'effective_date',
     ];
 
-    public function __construct(private AuditLogService $auditLog) {}
+    public function __construct(
+        private AuditLogService $auditLog,
+        private KnowledgePublishingService $publishing,
+    ) {}
 
     public function index(Request $request)
     {
@@ -294,30 +297,7 @@ class KnowledgeItemController extends Controller
         // superseded (null on a first-ever publish from draft).
         $previousVersion = $knowledgeItem->currentVersion;
 
-        DB::transaction(function () use ($knowledgeItem, $versionToPublish) {
-            $versionToPublish->update(['approved_by' => auth()->id(), 'approved_at' => now()]);
-            $knowledgeItem->update([
-                'status' => 'published',
-                'current_version_id' => $versionToPublish->id,
-                // ADR-094 — stamped once and never cleared: unpublish/restore move
-                // status back to draft, but "was ever shared" must survive.
-                'published_at' => $knowledgeItem->published_at ?? now(),
-            ]);
-        });
-
-        // docs/adr.md ADR-023 #5 — a chunk only exists while its version is
-        // published+current, and the superseded version's chunks are a
-        // regenerable artifact rather than source-of-truth. They are deleted by
-        // the job *after* it has written the replacement: deleting them here
-        // meant a publish whose chunk job then failed (embeddings unavailable,
-        // all three tries spent) left the item Published with no chunks at all,
-        // so the assistant answered "not in the knowledge base" to content that
-        // had worked a minute earlier. The old rows are unservable in the
-        // meantime — retrieval gates on servesVersion — so keeping them costs
-        // nothing but disk.
-        ChunkKnowledgeVersion::dispatch($versionToPublish, $previousVersion?->id);
-
-        $this->auditLog->record('published', $knowledgeItem, ['version_id' => $versionToPublish->id]);
+        $this->publishing->publishExisting($knowledgeItem, $versionToPublish, $previousVersion);
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
     }

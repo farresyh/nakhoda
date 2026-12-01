@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-11-04** (ADR-101 released as #113 and exercised by one real upload; coaching-analysis redesign in progress). This file is **rewritten each session**, not
+Last updated: **2026-12-01** (holistic codebase audit completed; **PR 1** built and verified locally on branch `fix/security-tenant-boundaries`, not yet pushed/merged; production `origin/main` remains at `a039de2` / code `7687cab`). This file is **rewritten each session**, not
 appended: it answers "where are we, what is true, what is left". The history lives in
 [progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
 ownership and change rules live in [development-workflow.md](development-workflow.md).
@@ -364,20 +364,33 @@ consequence question about a minute later and the client answered with a disclos
   on each deployment finishing at its merge SHA, plus the owner's `grep -c` = 1 proving the gate
   command exists in the live release.
 
+## Local cleanup PR 1 — verified on `fix/security-tenant-boundaries` (pending push/PR/CI)
+
+- **Scope & invariants fixed (not yet on `main`):**
+  - `EnsureUserBelongsToOrganization` (`organization` middleware) gates org-scoped `/api/*` routes so `platform_admin` (`organization_id = null`) gets `403` instead of leaking cross-tenant `ClientRecord`/`SupportTicket` rows or triggering null-org 500s, while `/me`, `/change-password`, `/notifications*`, and `/platform/*` stay accessible.
+  - `POST /api/reset-password` now has `throttle:6,1`.
+  - `KnowledgePublishingService` unifies `KnowledgeItemController::publish()` and `UnansweredQuestionController::resolveViaPublish()` so resolving into knowledge stamps `published_at` for sharing-group visibility (ADR-094).
+  - `OrgSequenceNumber::createWithNextNumber()` replaces `count() + 1` in `FaraidController` and `FaraidSettlementController` (savepoint-safe on Postgres, delete-safe).
+  - Migration `2026_12_01_000001_add_missing_organization_id_indexes` adds `organization_id` indexes to `message_sources` and `support_ticket_messages` (will exercise `backup:pre-migration`'s checkpoint branch on deploy).
+  - `getLlmCredentials()` throws `LlmCredentialAuthError` on `401`/`403` (mapped across `/llm/*` routes) so forged indicator cookies cannot fall back to platform billing, while `5xx`/outage keeps `"platform-fallback"` per `chat-contract`.
+  - `(admin)/layout.tsx` clears a stale indicator cookie via `logout()` when `!user` (ADR-043), and `(auth)/layout.tsx` removes its duplicate `ThemeProvider`.
+- **Local gates (2026-12-01):** Backend `phpunit.xml` **1263/1263 (4924 assertions)**, scoped Pint clean; frontend `next typegen`, `tsc --noEmit`, `eslint .`, `test:recordings` **28/28**, `test:chat` **92/92**, and `next build` **60/60** all passed. Postgres/Redis integration suites and CI await PR creation.
+
 ## Next order
 
-1. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
+1. **Push/PR/CI/merge PR 1 (`fix/security-tenant-boundaries`), then proceed with PR 2–4** from the 2026-12-01 audit (PR 2: dead code, Pint config + CI gate, `.env.example`/`routes/web.php` hygiene; PR 3: `/llm/*` timeouts, `recordLlmUsage` coverage, silent `catch` logging; PR 4: modularize `rest.ts` & `FaraidController.php` + UI consistency).
+2. **Decide the coaching analysis architecture (ADR-102).** Per-step grading is the recommended
    shape: thirteen small calls with the transcript as a cached prefix, verdicts and evidence
    validated in code, one retry per rejected finding. Validate any variant against recording 63
    with three pass conditions: the "Siapa tinggal?" criticism is gone, steps 10 and 13 are
    `missing` with the decline/repeat evidence, and steps 6-9 are not credited as `done`.
-2. **Content debt is still the dominant product gap** (148 open gaps as of 2026-10-26, not
+3. **Content debt is still the dominant product gap** (148 open gaps as of 2026-10-26, not
    re-measured): the recurring questions are hibah valuation, faraid shares, eligibility with no
    assets, the closing script, and Life First surrender values that need a policy illustration.
-3. **The rest of ADR-100 stays proposals** until its own decision: the abandoned-attempt sweep, a
+4. **The rest of ADR-100 stays proposals** until its own decision: the abandoned-attempt sweep, a
    second backup host's coordination, and any artifact-orchestration change. The gate's checkpoint
    branch first runs on a release that ships a migration — do not manufacture one.
-4. Recorded decisions unchanged: staging (ADR-065 #8), R2 tamper resistance, fresh-cluster
+5. Recorded decisions unchanged: staging (ADR-065 #8), R2 tamper resistance, fresh-cluster
    restore, and the latency-share denominator fix (open item 11), which still needs its RED test.
 
 ## How to update this file
