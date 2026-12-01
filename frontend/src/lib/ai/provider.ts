@@ -28,6 +28,9 @@ const deepseek = createDeepSeek({ apiKey: process.env.DEEPSEEK_API_KEY });
  * what was actually requested cannot drift apart.
  */
 export const COMPLETION_MODEL_ID = "deepseek-flash";
+export const ROLEPLAY_MODEL_ID = "gpt-4o";
+export const WEB_SEARCH_MODEL_ID = "gpt-4o-mini";
+export const TRANSCRIPTION_MODEL_ID = "gpt-transcribe";
 
 export function completionModel(apiKey?: string) {
   const client = apiKey ? createDeepSeek({ apiKey }) : deepseek;
@@ -49,5 +52,5 @@ const openaiRoleplay = createOpenAI({ apiKey: process.env.OPENAI_ROLEPLAY_API_KE
 
 export function roleplayCompletionModel(apiKey?: string) {
   const client = apiKey ? createOpenAI({ apiKey }) : openaiRoleplay;
-  return client("gpt-4o");
+  return client(ROLEPLAY_MODEL_ID);
 }

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal, DEFAULT_LONG_LLM_TIMEOUT_MS } from "@/lib/ai/routeError";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { checkChatQuota, QUOTA_EXCEEDED_REPLY, type UsageStatus } from "@/lib/chat/completion";
@@ -111,6 +112,7 @@ export async function handleKnowledgeBuilderTurn(request: NextRequest, body: Kno
   const credentials = await getLlmCredentials(request);
   const { text, usage } = await generateText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     system: SYSTEM_PROMPT,
     messages: history,
   });
@@ -200,6 +202,7 @@ export async function generateKnowledgeBuilderDraft(request: NextRequest, conver
   const credentials = await getLlmCredentials(request);
   const { object: draft, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal, DEFAULT_LONG_LLM_TIMEOUT_MS),
     schema: draftSchema,
     // A leader pasting a large source document (seen in production: a
     // 51K-char paste) pushes the model toward an equally large `content`
@@ -278,6 +281,7 @@ export async function regenerateKnowledgeField(
   const credentials = await getLlmCredentials(request);
   const { text, usage } = await generateText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     system:
       "You regenerate one field of a knowledge base draft at a time. Return ONLY the new value as plain text — no quotes, no markdown, no explanation, no field name prefix.",
     prompt: [

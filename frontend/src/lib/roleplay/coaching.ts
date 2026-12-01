@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal } from "@/lib/ai/routeError";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
@@ -155,6 +156,7 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
   const orgLanguage = await getOrgLanguage(request);
   const { object: report, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     schema: coachingSchema,
     system: coachingLanguageInstruction(orgLanguage),
     prompt,

@@ -1,7 +1,8 @@
 import { generateText, type ModelMessage } from "ai";
 import { NextRequest } from "next/server";
-import { roleplayCompletionModel } from "@/lib/ai/provider";
+import { ROLEPLAY_MODEL_ID, roleplayCompletionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal } from "@/lib/ai/routeError";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
@@ -234,7 +235,7 @@ async function logRoleplayUsage(request: NextRequest, usage: { inputTokens?: num
   try {
     await recordLlmUsage(request, {
       provider: "openai",
-      model: "gpt-4o",
+      model: ROLEPLAY_MODEL_ID,
       purpose: "roleplay_turn",
       prompt_tokens: usage.inputTokens,
       cached_tokens: usage.inputTokenDetails.cacheReadTokens,
@@ -266,6 +267,7 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
   const credentials = await getLlmCredentials(request);
   const { text, usage } = await generateText({
     model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     system,
     messages: [
       {
@@ -315,6 +317,7 @@ export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTur
   const credentials = await getLlmCredentials(request);
   const { text: replyText, usage } = await generateText({
     model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     system,
     messages: history,
   });

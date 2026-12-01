@@ -1,8 +1,10 @@
 import { generateObject, generateText, type ModelMessage } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal, DEFAULT_LONG_LLM_TIMEOUT_MS } from "@/lib/ai/routeError";
+import { recordAiSdkUsageSafe } from "@/lib/ai/usageReporter";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { checkChatQuota, QUOTA_EXCEEDED_REPLY, type UsageStatus } from "@/lib/chat/completion";
 
@@ -111,11 +113,19 @@ export async function handleScenarioBuilderTurn(request: NextRequest, body: Scen
   }));
 
   const credentials = await getLlmCredentials(request);
-  const { text } = await generateText({
+  const { text, usage } = await generateText({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     system: SYSTEM_PROMPT,
     messages: history,
   });
+
+  await recordAiSdkUsageSafe(
+    request,
+    { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "knowledge_builder" },
+    usage,
+    "llm/scenario-builder",
+  );
 
   const message = await createMessage(request, conversationId, {
     role: "assistant",
@@ -183,8 +193,9 @@ export async function generateScenarioBuilderDraft(request: NextRequest, convers
   const products = allProducts.filter((p) => p.organization_id === user.organization_id);
 
   const credentials = await getLlmCredentials(request);
-  const { object: draft } = await generateObject({
+  const { object: draft, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal, DEFAULT_LONG_LLM_TIMEOUT_MS),
     schema: draftSchema,
     // Same explicit cap as knowledgeBuilder.ts's generateObject call, for
     // parity — this schema's fields are shorter so the risk is lower here,
@@ -200,6 +211,13 @@ export async function generateScenarioBuilderDraft(request: NextRequest, convers
       transcript,
     ].join("\n"),
   });
+
+  await recordAiSdkUsageSafe(
+    request,
+    { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "knowledge_builder" },
+    usage,
+    "llm/scenario-builder-draft",
+  );
 
   const createRes = await backendFetch(request, "/api/roleplay-scenarios", {
     method: "POST",

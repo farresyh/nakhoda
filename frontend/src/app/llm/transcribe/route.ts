@@ -9,6 +9,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * exactly why this route only ever handles short clips; long-recording
  * uploads for "Analyze a Recording" go straight to R2 instead (Slice 3/4).
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null);
   const audio = form?.get("audio");

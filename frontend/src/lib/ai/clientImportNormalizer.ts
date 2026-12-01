@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { createRouteAbortSignal } from "@/lib/ai/routeError";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { CLIENT_IMPORT_FIELDS, ClientImportFieldKey } from "@/lib/clientImport/fields";
 
@@ -89,6 +90,7 @@ export async function suggestClientImportNormalizations(
 
   const { object: suggestion, usage } = await generateObject({
     model: completionModel(credentials.deepseek_api_key ?? undefined),
+    abortSignal: createRouteAbortSignal(request.signal),
     schema: suggestionSchema,
     prompt: promptSections.join("\n"),
   });

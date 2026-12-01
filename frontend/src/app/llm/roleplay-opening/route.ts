@@ -8,6 +8,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * RoleplaySessionChat right after a session loads with no messages yet, not
  * triggered by anything the agent types.
  */
+export const maxDuration = 120;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const sessionId = body?.sessionId;

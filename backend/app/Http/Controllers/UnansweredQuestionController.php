@@ -9,6 +9,7 @@ use App\Services\NotificationService;
 use App\Services\OpenAiEmbeddingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Pgvector\Laravel\Vector;
@@ -72,7 +73,11 @@ class UnansweredQuestionController extends Controller
         $embedding = null;
         try {
             $embedding = $this->embeddings->embed($questionText, $organization);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            Log::warning('unanswered_question.embedding_failed', [
+                'organization_id' => $organizationId,
+                'exception_class' => $e::class,
+            ]);
             $embedding = null;
         }
 

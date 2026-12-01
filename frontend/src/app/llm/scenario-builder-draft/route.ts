@@ -10,6 +10,8 @@ import { llmAuthErrorResponse } from "@/lib/ai/routeError";
  * (status defaults to 'inactive' there for this creation_method) — see
  * scenarioBuilder.ts's docblock.
  */
+export const maxDuration = 300;
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const conversationId = body?.conversationId;

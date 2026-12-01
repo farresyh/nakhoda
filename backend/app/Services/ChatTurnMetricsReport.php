@@ -235,6 +235,7 @@ final class ChatTurnMetricsReport implements ChatTurnSummarizer
 
         $terminal = $accumulator['terminal'];
         $slow = count(array_filter($durations, fn (int $ms) => $ms > $slowThresholdMs));
+        $slowDenominator = count($durations) + $accumulator['failed'];
 
         return [
             'created' => $accumulator['created'],
@@ -255,7 +256,9 @@ final class ChatTurnMetricsReport implements ChatTurnSummarizer
                 'max_ms' => $durations === [] ? null : max($durations),
                 // A failure is counted as slow, not excluded: a latency number
                 // that improves by losing the tail is worse than no number.
-                'slow_share' => $terminal === 0 ? null : ($slow + $accumulator['failed']) / $terminal,
+                // Divide by the measured+failed population (never instant turns).
+                'slow_denominator' => $slowDenominator,
+                'slow_share' => $slowDenominator === 0 ? null : ($slow + $accumulator['failed']) / $slowDenominator,
             ],
         ];
     }

@@ -1,8 +1,9 @@
 import { generateObject } from "ai";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { roleplayCompletionModel } from "@/lib/ai/provider";
+import { ROLEPLAY_MODEL_ID, roleplayCompletionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
+import { recordAiSdkUsageSafe } from "@/lib/ai/usageReporter";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { resolveLanguageName } from "@/lib/roleplay/language";
 import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
@@ -146,6 +147,12 @@ export async function generateRecordingAnalysis(request: NextRequest, recordingA
         prompt: stage1Prompt,
       });
       const stage1Result = result1.object;
+      await recordAiSdkUsageSafe(
+        request,
+        { provider: "openai", model: ROLEPLAY_MODEL_ID ?? "gpt-4o", purpose: "coaching" },
+        result1.usage,
+        "llm/recording-analysis:stage1",
+      );
 
       const stage2Prompt = [
         "You are a sales coach reviewing an agent's performance in a real client conversation.",
@@ -175,6 +182,12 @@ export async function generateRecordingAnalysis(request: NextRequest, recordingA
       });
       signal.throwIfAborted();
       const stage2Result = result2.object;
+      await recordAiSdkUsageSafe(
+        request,
+        { provider: "openai", model: ROLEPLAY_MODEL_ID ?? "gpt-4o", purpose: "coaching" },
+        result2.usage,
+        "llm/recording-analysis:stage2",
+      );
       return {
         analysis_summary: JSON.stringify({
           overall_score: stage2Result.overall_score,

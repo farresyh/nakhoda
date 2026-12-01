@@ -7,9 +7,11 @@ use App\Models\SupportTicketAttachment;
 use App\Models\SupportTicketMessage;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 /**
  * docs/adr.md ADR-070. Agent+leader accessible (bare route group, not
@@ -125,7 +127,20 @@ class SupportTicketController extends Controller
         abort_unless($supportTicket->status === 'open', 422, 'This ticket already has activity from the platform team and can no longer be deleted.');
 
         foreach (SupportTicketAttachment::whereIn('support_ticket_message_id', $supportTicket->messages()->pluck('id'))->get() as $attachment) {
-            Storage::disk('r2')->delete($attachment->object_key);
+            try {
+                if (! Storage::disk('r2')->delete($attachment->object_key)) {
+                    Log::warning('support_ticket.attachment_delete_failed', [
+                        'support_ticket_id' => $supportTicket->id,
+                        'object_key' => $attachment->object_key,
+                    ]);
+                }
+            } catch (Throwable $e) {
+                Log::warning('support_ticket.attachment_delete_failed', [
+                    'support_ticket_id' => $supportTicket->id,
+                    'object_key' => $attachment->object_key,
+                    'exception_class' => $e::class,
+                ]);
+            }
         }
 
         $supportTicket->delete();

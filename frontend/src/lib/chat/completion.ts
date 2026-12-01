@@ -6,8 +6,9 @@ import { logChatError } from "@/lib/chat/diagnostics";
 import { streamText } from "ai";
 import { NextRequest } from "next/server";
 import { after } from "next/server";
-import { COMPLETION_MODEL_ID, completionModel } from "@/lib/ai/provider";
+import { COMPLETION_MODEL_ID, completionModel, WEB_SEARCH_MODEL_ID } from "@/lib/ai/provider";
 import { getLlmCredentials, LlmCredentials } from "@/lib/ai/credentials";
+import { recordAiSdkUsageSafe } from "@/lib/ai/usageReporter";
 import { runGatekeeper } from "@/lib/chat/gatekeeper";
 import { reRankChunks } from "@/lib/chat/reRanker";
 import { retryWithJitter } from "@/lib/chat/reliability";
@@ -263,7 +264,17 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     after(async () => {
       try {
         const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
-        const title = await generateConversationTitle(body.message, credentials.deepseek_api_key ?? undefined, signal);
+        const title = await generateConversationTitle(
+          body.message,
+          credentials.deepseek_api_key ?? undefined,
+          signal,
+          (usage) => recordAiSdkUsageSafe(
+            request,
+            { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "chat" },
+            usage,
+            "chat:title",
+          ),
+        );
         await setConversationTitle(request, conversationId, title, signal);
       } catch (error) { logChatError("title", error); }
     });
@@ -440,7 +451,15 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       body.message,
       history,
       credentials.deepseek_api_key ?? undefined,
-      signal
+      signal,
+      (usage) => {
+        after(() => recordAiSdkUsageSafe(
+          request,
+          { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "chat" },
+          usage,
+          "chat:sanitize_search",
+        ));
+      },
     );
 
     try {
@@ -478,7 +497,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
           await retryWithJitter(() =>
             recordLlmUsage(request, {
               provider: "openai",
-              model: "gpt-4o-mini",
+              model: WEB_SEARCH_MODEL_ID ?? "gpt-4o-mini",
               purpose: "chat",
               prompt_tokens: searchResult.usage?.promptTokens ?? 0,
               cached_tokens: 0,
@@ -579,7 +598,20 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // the disambiguation/insufficient replies/the final streamed answer.
   const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
   const history = await fetchChatHistory(request, conversationId, signal);
-  const retrievalQuery = await condenseRetrievalQuery(history, body.message, credentials.deepseek_api_key ?? undefined, signal);
+  const retrievalQuery = await condenseRetrievalQuery(
+    history,
+    body.message,
+    credentials.deepseek_api_key ?? undefined,
+    signal,
+    (usage) => {
+      after(() => recordAiSdkUsageSafe(
+        request,
+        { provider: "deepseek", model: COMPLETION_MODEL_ID, purpose: "chat" },
+        usage,
+        "chat:condense_query",
+      ));
+    },
+  );
 
   stage = "retrieval";
   const retrieveRes = await withChatSignal(signal, () => backendFetch(request, "/api/retrieve", {

@@ -350,6 +350,21 @@ class ChatTurnMetricsReportTest extends TestCase
         $output = $this->report(['--days' => 7]);
 
         $this->assertStringContainsString('failed_turns=1', $output);
+        $this->assertStringContainsString('slow_denom=2', $output);
         $this->assertStringContainsString('slow_share=0.50', $output);
+    }
+
+    public function test_slow_share_divides_by_answered_plus_failed_without_instant_turn_dilution(): void
+    {
+        $this->turnWith(5, 'answered');
+        $this->turnWith(30, 'answered');
+        $this->turnWith(5, 'sync_failed');
+        $this->assistantTurns(['disambiguation' => 2, 'canned' => 1]);
+
+        $output = $this->report(['--days' => 7, '--slow' => 20000]);
+
+        $this->assertStringContainsString('terminal=6', $output);
+        $this->assertStringContainsString('slow_denom=3', $output);
+        $this->assertStringContainsString('slow_share=0.67', $output);
     }
 }
