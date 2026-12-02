@@ -7,9 +7,11 @@ const { load } = require('./recording-loader.cjs');
 const {
   buildLifeFirstPresets,
   calculateLifeFirstQuote,
+  formatDisplayBirthDate,
   formatLifeFirstWhatsApp,
   normalizeCustomSumCovered,
   resolveLifeFirstAge,
+  resolveLifeFirstBirthDate,
 } = load('src/lib/tools/lifeFirst/engine.ts');
 
 const { getAddRiderMonthly, LIFE_FIRST_RATES } = load('src/lib/tools/lifeFirst/rates.ts');
@@ -39,7 +41,7 @@ test('all 264 official sheet rows match engine calculations within 1-sen roundin
     assert.equal(quote.addRiderMonthly, expected.addRider, `addRider mismatch ${expected.gender} ${expected.age} #${expected.optionIndex}`);
 
     assert.ok(
-      Math.abs(quote.basePlanMonthly - expected.basePlan) <= 0.015,
+      Math.abs(quote.basePlanMonthly - expected.basePlan) <= 0.001,
       `basePlan ${expected.gender} ${expected.age} #${expected.optionIndex}: got ${quote.basePlanMonthly} vs ${expected.basePlan}`
     );
     assert.ok(
@@ -47,11 +49,11 @@ test('all 264 official sheet rows match engine calculations within 1-sen roundin
       `hajjRider ${expected.gender} ${expected.age} #${expected.optionIndex}: got ${quote.hajjRiderMonthly} vs ${expected.hajjRider}`
     );
     assert.ok(
-      Math.abs(quote.ciWaiverMonthly - expected.ciWaiver) <= 0.02,
+      Math.abs(quote.ciWaiverMonthly - expected.ciWaiver) <= 0.001,
       `ciWaiver ${expected.gender} ${expected.age} #${expected.optionIndex}: got ${quote.ciWaiverMonthly} vs ${expected.ciWaiver}`
     );
     assert.ok(
-      Math.abs(quote.totalMonthly - expected.total) <= 0.04,
+      Math.abs(quote.totalMonthly - expected.total) <= 0.015,
       `total ${expected.gender} ${expected.age} #${expected.optionIndex}: got ${quote.totalMonthly} vs ${expected.total}`
     );
   }
@@ -107,13 +109,45 @@ test('rider toggles zero out disabled riders and dynamically recompute CI Waiver
   assert.equal(noWaiver.ciWaiverMonthly, 0);
 });
 
-test('age resolution supports both direct age and birth-year conversion with clear validation', () => {
+test('age resolution supports ANB from birthDate, currentAge + birthday toggle, direct age, and birthYear', () => {
   assert.deepEqual(resolveLifeFirstAge({ mode: 'age', age: 17 }), { age: 17, error: null });
   assert.deepEqual(resolveLifeFirstAge({ mode: 'age', age: 60 }), { age: 60, error: null });
   assert.equal(resolveLifeFirstAge({ mode: 'age', age: 16 }).age, null);
   assert.equal(resolveLifeFirstAge({ mode: 'age', age: 61 }).age, null);
   assert.equal(resolveLifeFirstAge({ mode: 'age', age: 30.5 }).age, null);
 
+  // ANB from birthDate: born 1980 vs ref 2026-12-02
+  assert.deepEqual(
+    resolveLifeFirstBirthDate('1980-05-15', '2026-12-02'),
+    { anb: 47, currentAge: 46, birthdayPassedThisYear: true, error: null }
+  );
+  assert.deepEqual(
+    resolveLifeFirstBirthDate('1980-12-02', '2026-12-02'),
+    { anb: 47, currentAge: 46, birthdayPassedThisYear: true, error: null }
+  );
+  assert.deepEqual(
+    resolveLifeFirstBirthDate('1980-12-15', '2026-12-02'),
+    { anb: 46, currentAge: 45, birthdayPassedThisYear: false, error: null }
+  );
+  assert.deepEqual(
+    resolveLifeFirstAge({ mode: 'birthDate', birthDate: '1980-05-15', referenceDate: '2026-12-02' }),
+    { age: 47, error: null }
+  );
+  assert.equal(resolveLifeFirstBirthDate('2000-02-30', '2026-12-02').anb, null);
+  assert.equal(resolveLifeFirstBirthDate('2027-01-01', '2026-12-02').anb, null);
+  assert.equal(resolveLifeFirstBirthDate('2012-01-01', '2026-12-02').anb, null);
+
+  // ANB from currentAge + birthdayPassedThisYear toggle
+  assert.deepEqual(
+    resolveLifeFirstAge({ mode: 'currentAge', age: 46, birthdayPassedThisYear: true }),
+    { age: 47, error: null }
+  );
+  assert.deepEqual(
+    resolveLifeFirstAge({ mode: 'currentAge', age: 46, birthdayPassedThisYear: false }),
+    { age: 46, error: null }
+  );
+
+  // Legacy birthYear compatibility
   assert.deepEqual(
     resolveLifeFirstAge({ mode: 'birthYear', birthYear: 1992, referenceYear: 2026 }),
     { age: 34, error: null }
@@ -126,17 +160,19 @@ test('age resolution supports both direct age and birth-year conversion with cle
 test('custom sum covered normalization clamps safely and WhatsApp summary formats accurately', () => {
   assert.deepEqual(normalizeCustomSumCovered(10, 500), { baseK: 50, hajjK: 250 });
   assert.deepEqual(normalizeCustomSumCovered(300.6, 70), { baseK: 301, hajjK: 70 });
+  assert.equal(formatDisplayBirthDate('1980-05-15'), '15/05/1980');
 
   const quote = calculateLifeFirstQuote({
     gender: 'female',
-    age: 34,
-    baseSumCoveredK: 150,
-    hajjSumCoveredK: 70,
+    age: 47,
+    baseSumCoveredK: 90,
+    hajjSumCoveredK: 50,
+    riders: { add: false },
   });
-  const text = formatLifeFirstWhatsApp(quote, 1992);
+  const text = formatLifeFirstWhatsApp(quote, { birthDateDisplay: '15/05/1980' });
   assert.match(text, /Wanita \(Female\)/);
-  assert.match(text, /Umur: 34 tahun \(Lahir 1992\)/);
-  assert.match(text, /Jumlah Hibah: RM 270,000/);
-  assert.match(text, /Cash Benefit \(Bonus Hajj\): RM 2,100/);
-  assert.match(text, /Jumlah Sumbangan: RM .* sebulan/);
+  assert.match(text, /Umur: 47 tahun ANB \(Tarikh Lahir 15\/05\/1980\)/);
+  assert.match(text, /Jumlah Hibah: RM 140,000/);
+  assert.match(text, /Cash Benefit \(Bonus Hajj\): RM 1,500/);
+  assert.match(text, /Jumlah Sumbangan: RM 296\.09 sebulan/);
 });

@@ -14,7 +14,16 @@ import {
 
 export type LifeFirstAgeInput =
   | { mode: "age"; age: number }
+  | { mode: "currentAge"; age: number; birthdayPassedThisYear: boolean }
+  | { mode: "birthDate"; birthDate: string; referenceDate?: string }
   | { mode: "birthYear"; birthYear: number; referenceYear?: number };
+
+export type LifeFirstBirthDateResult = {
+  anb: number | null;
+  currentAge: number | null;
+  birthdayPassedThisYear: boolean;
+  error: string | null;
+};
 
 export type LifeFirstRiders = {
   hajj: boolean;
@@ -65,8 +74,95 @@ function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+export function getTodayLocalIsoDate(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseIsoDate(iso: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+export function formatDisplayBirthDate(iso: string): string | null {
+  const parsed = parseIsoDate(iso);
+  if (!parsed) return null;
+  return `${String(parsed.day).padStart(2, "0")}/${String(parsed.month).padStart(2, "0")}/${parsed.year}`;
+}
+
+/** Computes Malaysian Takaful Age Next Birthday (ANB) from an ISO birth date (`YYYY-MM-DD`). */
+export function resolveLifeFirstBirthDate(birthDate: string, referenceDate?: string): LifeFirstBirthDateResult {
+  const dob = parseIsoDate(birthDate);
+  if (!dob) {
+    return { anb: null, currentAge: null, birthdayPassedThisYear: false, error: "Sila pilih tarikh lahir yang sah." };
+  }
+  const ref = parseIsoDate(referenceDate ?? getTodayLocalIsoDate());
+  if (!ref) {
+    return { anb: null, currentAge: null, birthdayPassedThisYear: false, error: "Tarikh rujukan tidak sah." };
+  }
+
+  const dobNum = dob.year * 10000 + dob.month * 100 + dob.day;
+  const refNum = ref.year * 10000 + ref.month * 100 + ref.day;
+  if (dobNum > refNum) {
+    return {
+      anb: null,
+      currentAge: null,
+      birthdayPassedThisYear: false,
+      error: "Tarikh lahir tidak boleh melebihi tarikh hari ini.",
+    };
+  }
+
+  const birthdayPassedOrToday = ref.month > dob.month || (ref.month === dob.month && ref.day >= dob.day);
+  const yearDiff = ref.year - dob.year;
+  const currentAge = birthdayPassedOrToday ? yearDiff : yearDiff - 1;
+  const anb = currentAge + 1;
+
+  if (anb < LIFE_FIRST_MIN_AGE || anb > LIFE_FIRST_MAX_AGE) {
+    return {
+      anb: null,
+      currentAge,
+      birthdayPassedThisYear: birthdayPassedOrToday,
+      error: `Jadual Life First hanya menyokong umur kiraan FWD (ANB) ${LIFE_FIRST_MIN_AGE}–${LIFE_FIRST_MAX_AGE} tahun (tarikh lahir ini memberi ANB ${anb} tahun).`,
+    };
+  }
+
+  return {
+    anb,
+    currentAge,
+    birthdayPassedThisYear: birthdayPassedOrToday,
+    error: null,
+  };
+}
+
 export function resolveLifeFirstAge(input: LifeFirstAgeInput): { age: number | null; error: string | null } {
-  const refYear = input.mode === "birthYear" ? (input.referenceYear ?? new Date().getFullYear()) : 0;
+  if (input.mode === "birthDate") {
+    const res = resolveLifeFirstBirthDate(input.birthDate, input.referenceDate);
+    return { age: res.anb, error: res.error };
+  }
+
+  if (input.mode === "currentAge") {
+    if (!Number.isFinite(input.age) || !Number.isInteger(input.age) || input.age < 0) {
+      return { age: null, error: "Sila masukkan umur bulat yang sah." };
+    }
+    const anb = input.age + (input.birthdayPassedThisYear ? 1 : 0);
+    if (anb < LIFE_FIRST_MIN_AGE || anb > LIFE_FIRST_MAX_AGE) {
+      return {
+        age: null,
+        error: `Jadual Life First hanya menyokong umur kiraan FWD (ANB) ${LIFE_FIRST_MIN_AGE}–${LIFE_FIRST_MAX_AGE} tahun (ANB dikira: ${anb} tahun).`,
+      };
+    }
+    return { age: anb, error: null };
+  }
 
   if (input.mode === "age") {
     if (!Number.isFinite(input.age) || !Number.isInteger(input.age)) {
@@ -81,6 +177,7 @@ export function resolveLifeFirstAge(input: LifeFirstAgeInput): { age: number | n
     return { age: input.age, error: null };
   }
 
+  const refYear = input.referenceYear ?? new Date().getFullYear();
   if (!Number.isFinite(input.birthYear) || !Number.isInteger(input.birthYear)) {
     return { age: null, error: "Sila masukkan tahun lahir yang sah (cth. 1990)." };
   }
@@ -187,9 +284,19 @@ function fmtRM(value: number, decimals = 2): string {
   );
 }
 
-export function formatLifeFirstWhatsApp(quote: LifeFirstQuote, birthYear?: number | null): string {
+export function formatLifeFirstWhatsApp(
+  quote: LifeFirstQuote,
+  birthInfo?: number | { birthYear?: number | null; birthDateDisplay?: string | null } | null
+): string {
   const genderLabel = quote.gender === "female" ? "Wanita (Female)" : "Lelaki (Male)";
-  const ageLine = birthYear ? `Umur: ${quote.age} tahun (Lahir ${birthYear})` : `Umur: ${quote.age} tahun`;
+  const birthYear = typeof birthInfo === "number" ? birthInfo : birthInfo?.birthYear ?? null;
+  const birthDateDisplay = typeof birthInfo === "object" && birthInfo !== null ? birthInfo.birthDateDisplay : null;
+
+  const ageLine = birthDateDisplay
+    ? `Umur: ${quote.age} tahun ANB (Tarikh Lahir ${birthDateDisplay})`
+    : birthYear
+      ? `Umur: ${quote.age} tahun (Lahir ${birthYear})`
+      : `Umur: ${quote.age} tahun (ANB)`;
 
   const lines = [
     "FWD Life First — Ringkasan Sebut Harga",

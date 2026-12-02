@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import { Share2, Shield, Sparkles, Wallet } from "lucide-react";
 import Checkbox from "@/components/form/input/Checkbox";
 import Input from "@/components/form/input/InputField";
@@ -9,7 +9,9 @@ import Badge from "@/components/ui/badge/Badge";
 import {
   buildLifeFirstPresets,
   calculateLifeFirstQuote,
+  formatDisplayBirthDate,
   formatLifeFirstWhatsApp,
+  getTodayLocalIsoDate,
   LIFE_FIRST_CUSTOM_BASE_MAX_K,
   LIFE_FIRST_CUSTOM_BASE_MIN_K,
   LIFE_FIRST_CUSTOM_HAJJ_MAX_K,
@@ -20,6 +22,7 @@ import {
   LIFE_FIRST_RATES,
   normalizeCustomSumCovered,
   resolveLifeFirstAge,
+  resolveLifeFirstBirthDate,
   type LifeFirstGender,
   type LifeFirstQuote,
   type LifeFirstRiders,
@@ -28,11 +31,11 @@ import { ResultCard, ResultRow } from "../ResultCard";
 import { formatRM, formatRM2 } from "../rm";
 import { ToolCard } from "../ToolCard";
 
-type AgeMode = "age" | "birthYear";
+type AgeMode = "birthDate" | "currentAge";
 type PlanMode = "presets" | "custom";
 
-function shareWhatsApp(quote: LifeFirstQuote, birthYear?: number | null) {
-  const text = formatLifeFirstWhatsApp(quote, birthYear);
+function shareWhatsApp(quote: LifeFirstQuote, birthDateDisplay?: string | null) {
+  const text = formatLifeFirstWhatsApp(quote, { birthDateDisplay });
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
 }
 
@@ -41,13 +44,13 @@ function QuoteCard({
   subtitle,
   highlighted,
   quote,
-  birthYear,
+  birthDateDisplay,
 }: {
   title: string;
   subtitle?: string;
   highlighted?: boolean;
   quote: LifeFirstQuote;
-  birthYear?: number | null;
+  birthDateDisplay?: string | null;
 }) {
   return (
     <ResultCard
@@ -112,7 +115,7 @@ function QuoteCard({
 
         <button
           type="button"
-          onClick={() => shareWhatsApp(quote, birthYear)}
+          onClick={() => shareWhatsApp(quote, birthDateDisplay)}
           className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-md bg-success-500 px-4 text-theme-sm font-bold text-white transition hover:bg-success-600"
         >
           <Share2 size={16} /> Share WhatsApp
@@ -122,13 +125,24 @@ function QuoteCard({
   );
 }
 
+const emptySubscribe = () => () => {};
+
+function useTodayLocalIsoDate(): string | null {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => getTodayLocalIsoDate(),
+    () => null
+  );
+}
+
 export default function LifeFirstCalculator() {
-  const currentYear = new Date().getFullYear();
+  const todayIso = useTodayLocalIsoDate();
 
   const [gender, setGender] = useState<LifeFirstGender>("female");
-  const [ageMode, setAgeMode] = useState<AgeMode>("age");
-  const [ageInput, setAgeInput] = useState("34");
-  const [birthYearInput, setBirthYearInput] = useState(String(currentYear - 34));
+  const [ageMode, setAgeMode] = useState<AgeMode>("birthDate");
+  const [birthDateInput, setBirthDateInput] = useState("1992-01-01");
+  const [currentAgeInput, setCurrentAgeInput] = useState("34");
+  const [birthdayPassedThisYear, setBirthdayPassedThisYear] = useState(true);
   const [planMode, setPlanMode] = useState<PlanMode>("presets");
   const [customBaseK, setCustomBaseK] = useState("110");
   const [customHajjK, setCustomHajjK] = useState("70");
@@ -139,24 +153,31 @@ export default function LifeFirstCalculator() {
     add: true,
   });
 
-  const resolvedAge = useMemo(() => {
-    if (ageMode === "age") {
-      if (ageInput.trim() === "") return { age: null, error: null };
-      return resolveLifeFirstAge({ mode: "age", age: Number(ageInput) });
-    }
-    if (birthYearInput.trim() === "") return { age: null, error: null };
-    return resolveLifeFirstAge({
-      mode: "birthYear",
-      birthYear: Number(birthYearInput),
-      referenceYear: currentYear,
-    });
-  }, [ageMode, ageInput, birthYearInput, currentYear]);
+  const birthDateDetails = useMemo(() => {
+    if (ageMode !== "birthDate" || !todayIso || birthDateInput.trim() === "") return null;
+    return resolveLifeFirstBirthDate(birthDateInput, todayIso);
+  }, [ageMode, birthDateInput, todayIso]);
 
-  const birthYearForDisplay = useMemo(() => {
-    if (ageMode !== "birthYear") return null;
-    const yr = Number(birthYearInput);
-    return Number.isInteger(yr) ? yr : null;
-  }, [ageMode, birthYearInput]);
+  const resolvedAge = useMemo(() => {
+    if (ageMode === "birthDate") {
+      if (!todayIso || birthDateInput.trim() === "") return { age: null, error: null };
+      return {
+        age: birthDateDetails?.anb ?? null,
+        error: birthDateDetails?.error ?? null,
+      };
+    }
+    if (currentAgeInput.trim() === "") return { age: null, error: null };
+    return resolveLifeFirstAge({
+      mode: "currentAge",
+      age: Number(currentAgeInput),
+      birthdayPassedThisYear,
+    });
+  }, [ageMode, birthDateInput, todayIso, birthDateDetails, currentAgeInput, birthdayPassedThisYear]);
+
+  const birthDateForDisplay = useMemo(() => {
+    if (ageMode !== "birthDate" || resolvedAge.age === null) return null;
+    return formatDisplayBirthDate(birthDateInput);
+  }, [ageMode, birthDateInput, resolvedAge.age]);
 
   const presetPlans = useMemo(() => {
     if (resolvedAge.age === null) return null;
@@ -176,11 +197,21 @@ export default function LifeFirstCalculator() {
   }, [gender, resolvedAge.age, planMode, customBaseK, customHajjK, riders]);
 
   function handleAgeModeChange(next: AgeMode) {
+    if (next === ageMode) return;
     setAgeMode(next);
-    if (next === "birthYear" && resolvedAge.age !== null) {
-      setBirthYearInput(String(currentYear - resolvedAge.age));
-    } else if (next === "age" && resolvedAge.age !== null) {
-      setAgeInput(String(resolvedAge.age));
+    if (next === "currentAge" && birthDateDetails?.currentAge !== null && birthDateDetails?.currentAge !== undefined) {
+      setCurrentAgeInput(String(birthDateDetails.currentAge));
+      setBirthdayPassedThisYear(birthDateDetails.birthdayPassedThisYear);
+    } else if (next === "birthDate" && resolvedAge.age !== null && todayIso) {
+      const existing = resolveLifeFirstBirthDate(birthDateInput, todayIso);
+      if (existing.anb !== resolvedAge.age) {
+        const refYear = Number(todayIso.slice(0, 4));
+        const nextBirthDate =
+          todayIso.slice(5) === "12-31"
+            ? `${refYear - resolvedAge.age + 1}-01-01`
+            : `${refYear - resolvedAge.age}-12-31`;
+        setBirthDateInput(nextBirthDate);
+      }
     }
   }
 
@@ -200,11 +231,15 @@ export default function LifeFirstCalculator() {
     <div className="space-y-6">
       <ToolCard
         title="FWD Life First (Plan Asas)"
-        badge={<Badge color="primary">Male &amp; Female · Umur 17–60</Badge>}
-        description="Sebut harga rasmi mengikut jantina, umur (atau tahun lahir), jumlah perlindungan asas, serta pilihan rider."
+        badge={<Badge color="primary">Male &amp; Female · ANB 17–60</Badge>}
+        description="Sebut harga rasmi mengikut jantina, tarikh lahir atau umur (ANB automatik), perlindungan asas, serta pilihan rider."
         formulaTitle="FWD Life First"
         formulaContent={
           <>
+            <p>
+              <strong>Umur Kiraan FWD (ANB — Age Next Birthday):</strong> Jika hari jadi tahun ini sudah lepas atau hari ini, umur kiraan ialah{" "}
+              <strong>umur semasa + 1</strong>. Jika belum lepas, guna umur hari jadi akan datang.
+            </p>
             <p>
               <strong>Jumlah Hibah</strong> = Base Plan + Hajj Rider (jika aktif) + ADD Rider (RM 50,000 jika aktif).
             </p>
@@ -218,7 +253,7 @@ export default function LifeFirstCalculator() {
               <strong>CI Waiver</strong> = Kadar Waiver[jantina, umur] × (Base Plan + Hajj Rider + ADD Rider). Tidak meliputi CI Rider sendiri.
             </p>
             <p className="text-theme-xs text-gray-400 dark:text-obsidian-outline">
-              Julat umur disokong: {LIFE_FIRST_MIN_AGE}–{LIFE_FIRST_MAX_AGE} tahun. ADD Rider RM 50k mengikut 6 julat umur rasmi.
+              Julat umur disokong: {LIFE_FIRST_MIN_AGE}–{LIFE_FIRST_MAX_AGE} tahun (ANB). ADD Rider RM 50k mengikut 6 julat umur rasmi.
             </p>
           </>
         }
@@ -253,57 +288,101 @@ export default function LifeFirstCalculator() {
 
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <Label htmlFor="lf-age-or-year" className="!mb-0">
-                  {ageMode === "age" ? "Umur (17–60)" : "Tahun Lahir"}
+                <Label htmlFor="lf-age-or-dob" className="!mb-0">
+                  {ageMode === "birthDate" ? "Tarikh Lahir" : "Umur Sekarang (Tahun)"}
                 </Label>
                 <div className="inline-flex rounded-md border border-gray-200 p-0.5 text-theme-xs dark:border-obsidian-outline-variant">
                   <button
                     type="button"
-                    onClick={() => handleAgeModeChange("age")}
+                    onClick={() => handleAgeModeChange("birthDate")}
                     className={`rounded px-2 py-0.5 font-medium transition ${
-                      ageMode === "age"
+                      ageMode === "birthDate"
+                        ? "bg-brand-500 text-brand-950"
+                        : "text-gray-500 hover:text-gray-800 dark:text-obsidian-on-surface-variant"
+                    }`}
+                  >
+                    Tarikh Lahir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAgeModeChange("currentAge")}
+                    className={`rounded px-2 py-0.5 font-medium transition ${
+                      ageMode === "currentAge"
                         ? "bg-brand-500 text-brand-950"
                         : "text-gray-500 hover:text-gray-800 dark:text-obsidian-on-surface-variant"
                     }`}
                   >
                     Umur
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAgeModeChange("birthYear")}
-                    className={`rounded px-2 py-0.5 font-medium transition ${
-                      ageMode === "birthYear"
-                        ? "bg-brand-500 text-brand-950"
-                        : "text-gray-500 hover:text-gray-800 dark:text-obsidian-on-surface-variant"
-                    }`}
-                  >
-                    Tahun Lahir
-                  </button>
                 </div>
               </div>
 
-              {ageMode === "age" ? (
-                <Input
-                  id="lf-age-or-year"
-                  type="number"
-                  min={String(LIFE_FIRST_MIN_AGE)}
-                  max={String(LIFE_FIRST_MAX_AGE)}
-                  placeholder="cth. 34"
-                  value={ageInput}
-                  onChange={(e) => setAgeInput(e.target.value)}
-                  error={Boolean(resolvedAge.error)}
-                />
+              {ageMode === "birthDate" ? (
+                <>
+                  <Input
+                    id="lf-age-or-dob"
+                    type="date"
+                    max={todayIso ?? undefined}
+                    value={birthDateInput}
+                    onChange={(e) => setBirthDateInput(e.target.value)}
+                    error={Boolean(resolvedAge.error)}
+                  />
+                  {birthDateDetails && !birthDateDetails.error && (
+                    <div className="mt-1.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Kiraan FWD (ANB):{" "}
+                      <span className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                        {birthDateDetails.anb} tahun
+                      </span>{" "}
+                      · {birthDateDetails.birthdayPassedThisYear ? "Hari jadi tahun ini sudah lepas" : "Hari jadi tahun ini belum lepas"}
+                    </div>
+                  )}
+                </>
               ) : (
-                <Input
-                  id="lf-age-or-year"
-                  type="number"
-                  min={String(currentYear - LIFE_FIRST_MAX_AGE)}
-                  max={String(currentYear - LIFE_FIRST_MIN_AGE)}
-                  placeholder={`cth. ${currentYear - 34}`}
-                  value={birthYearInput}
-                  onChange={(e) => setBirthYearInput(e.target.value)}
-                  error={Boolean(resolvedAge.error)}
-                />
+                <>
+                  <Input
+                    id="lf-age-or-dob"
+                    type="number"
+                    min="16"
+                    max={String(LIFE_FIRST_MAX_AGE)}
+                    placeholder="cth. 34"
+                    value={currentAgeInput}
+                    onChange={(e) => setCurrentAgeInput(e.target.value)}
+                    error={Boolean(resolvedAge.error)}
+                  />
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">Hari jadi tahun ini:</span>
+                    <button
+                      type="button"
+                      onClick={() => setBirthdayPassedThisYear(false)}
+                      className={`rounded-md border px-2 py-0.5 text-theme-xs font-semibold transition ${
+                        !birthdayPassedThisYear
+                          ? "border-brand-500 bg-brand-500 text-brand-950"
+                          : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
+                      }`}
+                    >
+                      Belum lepas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBirthdayPassedThisYear(true)}
+                      className={`rounded-md border px-2 py-0.5 text-theme-xs font-semibold transition ${
+                        birthdayPassedThisYear
+                          ? "border-brand-500 bg-brand-500 text-brand-950"
+                          : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface-variant"
+                      }`}
+                    >
+                      Sudah lepas (+1)
+                    </button>
+                  </div>
+                  {resolvedAge.age !== null && (
+                    <div className="mt-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+                      Kiraan FWD (ANB):{" "}
+                      <span className="font-bold text-gray-800 dark:text-obsidian-on-surface">
+                        {resolvedAge.age} tahun
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -447,7 +526,7 @@ export default function LifeFirstCalculator() {
         </div>
       ) : resolvedAge.age === null ? (
         <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-theme-sm text-gray-400 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-outline">
-          Masukkan umur (17–60 tahun) atau tahun lahir untuk melihat sebut harga Life First.
+          Masukkan tarikh lahir atau umur (kiraan ANB 17–60 tahun) untuk melihat sebut harga Life First.
         </div>
       ) : (
         <>
@@ -455,8 +534,8 @@ export default function LifeFirstCalculator() {
             <div className="flex items-center gap-2 text-theme-sm font-bold text-gray-800 dark:text-obsidian-on-surface">
               <Sparkles size={16} className="text-brand-600 dark:text-brand-500" />
               <span>
-                Umur {resolvedAge.age} tahun · {gender === "female" ? "Wanita (Female)" : "Lelaki (Male)"}
-                {birthYearForDisplay !== null ? ` · Lahir ${birthYearForDisplay}` : ""}
+                Umur {resolvedAge.age} tahun (ANB) · {gender === "female" ? "Wanita (Female)" : "Lelaki (Male)"}
+                {birthDateForDisplay ? ` · Lahir ${birthDateForDisplay}` : ""}
               </span>
             </div>
             <div className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
@@ -479,7 +558,7 @@ export default function LifeFirstCalculator() {
                   }
                   highlighted={idx === 1}
                   quote={plan.quote}
-                  birthYear={birthYearForDisplay}
+                  birthDateDisplay={birthDateForDisplay}
                 />
               ))}
             </div>
@@ -492,7 +571,7 @@ export default function LifeFirstCalculator() {
                 subtitle={`Base ${formatRM(customQuote.baseSumCovered)}${customQuote.riders.hajj ? ` + Hajj ${formatRM(customQuote.hajjSumCovered)}` : ""}`}
                 highlighted
                 quote={customQuote}
-                birthYear={birthYearForDisplay}
+                birthDateDisplay={birthDateForDisplay}
               />
             </div>
           )}
