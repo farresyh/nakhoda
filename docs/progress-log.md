@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Life First v2 ANB birth-date UX & 4-decimal rate precision (2026-12-02, local verified)
+
+- **What changed:** Reconciled live FWD App quote comparisons (`Mizi`, born 1980 -> FWD **Age Next Birthday / ANB 47** `RM 296.10` vs Nakhoda's previous `2026 - 1980 = 46` `RM 287.08`) on branch `fix/life-first-anb-and-precision`: replaced birth-year-only input in `LifeFirstCalculator.tsx` with default `Tarikh Lahir` (`YYYY-MM-DD` date picker auto-computing Malaysian Takaful ANB via `resolveLifeFirstBirthDate()`) plus plain `Umur Sekarang` mode with `[ Belum lepas | Sudah lepas (+1) ]` toggle and live `Kiraan FWD (ANB)` badge, and refined `rates.ts` annual parameters to 4 decimals.
+- **Evidence:** Tightened `frontend/tests/tools-life-first.test.cjs` assertions across all **264/264** official sheet rows: `Base Plan` and `CI Waiver` now match **264/264** rows with **`RM 0.00`** tolerance (`<= 0.001`), `Total Monthly` matches within **`<= RM 0.015`** (**238/264** exact `0.00` match; remaining 26 within `1 sen` due to FWD's two-line Hajj sum), plus unit coverage for exact birthday-day, pre/post-birthday ANB, invalid calendar dates, and `currentAge` toggle.
+- **Gates:** Full frontend suite passed after final edits: `next typegen`, `tsc --noEmit`, `npm run test:tools` (**14/14**), `npm run test:recordings` (**28/28**), `npm run test:chat` (**94/94**), `npm run lint` (`eslint . --max-warnings=0`), and `npm run build` (**58/58 static pages**). Backend untouched.
+- **Release stage:** **verified locally** on `fix/life-first-anb-and-precision` (prior PR #121 `523f190` merged & live browser smoke-verified across all 9 `/tools` tabs on `https://account.appnakhoda.com/tools` with zero console/HTTP errors).
+- **Not proved:** Live production browser check of the new `Tarikh Lahir` / ANB UI awaits PR/CI/merge and Vercel deployment.
+
 ## Tools Suite Refactor (PR B) — remaining 8 calculator engines extracted, shared `ToolCard`, & `test:tools` suite (2026-12-01, local verified)
 
 - **What changed:** Following squash-merge of PR #120 (`dfaef53`, Life First v2 / ADR-102, 5/5 CI green + Vercel deployed), refactored all remaining 8 `/tools` calculators (`BscCalculator`, `CashValueCalculator`, `GajiCalculator`, `HibahCalculator`, `FamilySurvivalCalculator`, `EstateCostCalculator`, `TaxReliefCalculator`, `DameStrategyCalculator`) on branch `refactor/tools-engines-and-tests` to move domain constants, types, and pure formulas into `frontend/src/lib/tools/` (`bsc.ts`, `cashValue.ts`, `gaji.ts`, `hibah.ts`, `familySurvival.ts`, `estateCost.ts`, `taxRelief.ts`, `dame.ts`, barrel `index.ts`) and standardize the 7 card-based calculators onto `ToolCard.tsx` while keeping existing calculation math and DAME wizard layout unchanged.
