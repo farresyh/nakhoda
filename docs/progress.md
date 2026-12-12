@@ -1,14 +1,13 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-02** (`main` = `523f190`, PR #121 `/tools` modularization merged & live browser smoke-verified; `fix/life-first-anb-and-precision` ANB date-of-birth UX & 4-decimal rates verified locally). This file is **rewritten each session**, not
-appended: it answers "where are we, what is true, what is left". The history lives in
-[progress-log.md](progress-log.md); decisions live in [adr.md](adr.md); the document
-ownership and change rules live in [development-workflow.md](development-workflow.md).
+Last updated: **2026-12-12** (local/review scope; base main was `646ac28`).
 
 ## Where we are
 
-- `origin/main` = `523f190` (PR #121 squash-merged after PR #120 `dfaef53` Life First v2 / ADR-102 and PR #119 `ff2eda6`, all 5 CI checks green) and live-verified across all 9 `/tools` calculators on `https://account.appnakhoda.com/tools` with zero console/HTTP failures.
-- Current branch `fix/life-first-anb-and-precision` upgrades Life First (`rates.ts`, `engine.ts`, `LifeFirstCalculator.tsx`, `tools-life-first.test.cjs`) to compute Malaysian Takaful **Age Next Birthday (ANB)** directly from `Tarikh Lahir` (or `Umur Sekarang` + birthday-passed toggle) and refines rate precision to 4 decimals (`Base Plan` & `CI Waiver` exact `RM 0.00` across 264/264 rows, `Total <= RM 0.015`); passes `next typegen`, `tsc --noEmit`, `test:tools` (**14/14**), `test:recordings` (**28/28**), `test:chat` (**94/94**), `eslint . --max-warnings=0`, and `next build` (**58/58** static pages).
+- `main` was fast-forwarded locally to `646ac28` (PR #122, Life First ANB and rate precision). Production was not checked or changed in this session.
+- Branch `fix/web-search-privacy` implements ADR-087 #3/#6 without a schema, provider, or response-vocabulary change: optional web search requires the authenticated agency's explicit server-side enablement; one current general question is screened before optimization, and the optimizer's output is re-screened. Conversation history is not forwarded. Missing, rejected or failed preparation stops search, with guidance to ask a general question. The application-level rules catch recognizable identifiers and are not a universal PII detector.
+- Frontend verified in an isolated worktree using Node 24.15.0 and locked Next 16.3.8: chat 106/106, recordings 28/28, tools 14/14, zero-warning lint, typegen, tsc and 58/58 static-page build. Representative web search tests use mocked providers/settings and synthetic input. Backend source unchanged; no database, real provider or production verification performed. Merge and rollout are outside the local fix.
+
 - Prior hardening baseline (`#115`–`#118` at `ad2ef95`): all **five** post-merge CI check-runs (`Backend (Laravel)`, `Backup snapshot consistency (PostgreSQL)`, `Chat completion replay (PostgreSQL)`, `Recording concurrency (PostgreSQL + Redis)`, `Frontend (Next.js)`) passed on `ad2ef95`, Vercel status reported `Deployment has completed` (`HkXS8yo5znHvhnWyr3oVPYtQRSG4`), and owner confirmed Forge backend deployment completed.
 - Authenticated read-only browser smoke check on `https://account.appnakhoda.com` (Leader role, `GET /api/me` HTTP `200`, sign-in `/signin` also checked `200`) confirmed clean console/runtime rendering and zero `4xx`/`5xx` XHR responses across `/`, `/faraid/cases`, `/support`, `/roleplay-scenarios`, `/leader/knowledge-items`, and `/tools` (`calc=life_first`). `console.appnakhoda.com` (`platform_admin`), agent-role live sessions, write mutations, and paid `/llm/*` turns were not exercised.
 - Historical production anchor (#102–#110, #113): Forge deploy `82081218` at `7687cab` and earlier deployment table remain recorded in [progress-log.md](progress-log.md); content hashes and Forge deploy-log readback are not accessible from this host (no SSH path/Forge log scope).

@@ -38,6 +38,7 @@ function harness(options = {}) {
   const writes = [];
   const logs = [];
   const requests = [];
+  const webCalls = [];
   let nextId = 0;
 
   const model = new MockLanguageModelV4({
@@ -59,7 +60,7 @@ function harness(options = {}) {
       if (response) return response;
     }
     if (path === "/api/usage/check?pool=chat") return Response.json({ status: "ok" });
-    if (path === "/api/system-settings") return Response.json({ enabled_languages: ["ms"] });
+    if (path === "/api/system-settings") return Response.json({ enabled_languages: ["ms"], enable_web_search_fallback: true });
     if (path === "/api/conversations/1/messages") return Response.json({ message: { id: ++nextId }, chat_completion_version: 1 });
     if (path.includes("/messages/history?")) return Response.json({ pairs: [] });
     if (path === "/api/llm-credentials") return Response.json({ llm_mode: "platform" });
@@ -90,12 +91,19 @@ function harness(options = {}) {
     "@/lib/chat/fixedReplies": {
       disambiguationIntroReply: () => "Synthetic disambiguation intro",
       insufficientKnowledgeReply: () => "Synthetic insufficient knowledge reply",
+      webSearchPrivacyReply: () => "Synthetic privacy reply: rephrase the question.",
     },
     // The real memory module runs (not stubbed): its fail-open logging is part
     // of what these tests pin.
     "@/lib/chat/webSearch": {
-      sanitizeSearchQuery: async (q) => q,
-      performOpenAiWebSearch: async () => options.webSearchResult ?? { text: "Synthetic web answer", sanitizedQuery: "q", citations: [] },
+      sanitizeSearchQuery: async (q) => {
+        webCalls.push(["sanitize", q]);
+        return options.sanitizerUnavailable ? null : options.sanitizedQuery ?? q;
+      },
+      performOpenAiWebSearch: async (q) => {
+        webCalls.push(["search", q]);
+        return options.webSearchResult ?? { text: "Synthetic web answer", sanitizedQuery: q, citations: [] };
+      },
     },
     ...options.overrides,
   };
@@ -109,7 +117,7 @@ function harness(options = {}) {
   };
 
   return {
-    callbacks, writes, logs, requests,
+    callbacks, writes, logs, requests, webCalls,
     async run() {
       const response = await route.POST(request);
       const body = await response.text();
@@ -185,4 +193,69 @@ test("a failing history fetch still fails open, and now says so", async () => {
   const memoryLog = h.logs.find((l) => l.stage === "memory");
   assert.ok(memoryLog, "a broken history fetch must leave a log line");
   assert.match(String(memoryLog.error?.message ?? memoryLog.error), /403/);
+});
+
+const publicQuestion = "Cara membuat tuntutan hospital di Malaysia?";
+const webSearch = { originalMessageId: 2 };
+
+test("web search is blocked at the server when the organization disables it", async () => {
+  const h = harness({
+    body: { message: publicQuestion, webSearch },
+    backend: (path) => path === "/api/system-settings"
+      ? Response.json({ enable_web_search_fallback: false }) : null,
+  });
+  const { response } = await h.run();
+  assert.equal(response.status, 403);
+  assert.deepEqual(h.webCalls, []);
+  assert.deepEqual(h.requests, ["/api/system-settings"]);
+});
+
+for (const invalid of [
+  { label: "unavailable", make: () => new Response("", { status: 503 }) },
+  { label: "missing", make: () => Response.json({ enabled_languages: ["ms"] }) },
+  { label: "unauthenticated", make: () => new Response("", { status: 401 }) },
+]) {
+  test("web search avoids providers when settings are " + invalid.label, async () => {
+    const h = harness({ body: { message: publicQuestion, webSearch }, backend: () => invalid.make() });
+    const { response } = await h.run();
+    assert.equal(response.status, invalid.label === "unauthenticated" ? 401 : 503);
+    assert.deepEqual(h.webCalls, []);
+    assert.deepEqual(h.requests, ["/api/system-settings"]);
+  });
+}
+
+test("customer-specific web questions stop before writes or provider calls", async () => {
+  const h = harness({ body: { message: "Semak nombor polisi DEMO-XY", webSearch } });
+  const { response, body } = await h.run();
+  assert.equal(response.status, 422);
+  assert.match(body, /rephrase the question/);
+  assert.deepEqual(h.webCalls, []);
+  assert.deepEqual(h.requests, ["/api/system-settings"]);
+});
+
+test("empty or unavailable query preparation records an honest blocked response", async () => {
+  const h = harness({ body: { message: publicQuestion, webSearch }, sanitizerUnavailable: true });
+  const { response, body } = await h.run();
+  assert.equal(response.status, 200);
+  assert.equal(JSON.parse(body).message.response_status, "blocked");
+  assert.match(body, /rephrase the question/);
+  assert.deepEqual(h.webCalls, [["sanitize", publicQuestion]]);
+  assert.equal(h.requests.some((path) => path.includes("history") || path.endsWith("/web-draft")), false);
+});
+
+test("allowed general web search sends only the prepared question and preserves citations", async () => {
+  const prepared = "Proses tuntutan hospital Malaysia";
+  const citations = [{ title: "Synthetic source", url: "https://example.invalid/claim" }];
+  const h = harness({
+    body: { message: publicQuestion, webSearch },
+    sanitizedQuery: prepared,
+    webSearchResult: { text: "Synthetic answer", sanitizedQuery: prepared, citations },
+  });
+  const { response, body } = await h.run();
+  assert.equal(response.status, 200);
+  assert.equal(JSON.parse(body).message.response_status, "web_search_answered");
+  assert.deepEqual(JSON.parse(body).message.web_search_sources, citations);
+  assert.deepEqual(h.webCalls, [["sanitize", publicQuestion], ["search", prepared]]);
+  assert.equal(h.requests.some((path) => path.includes("history")), false);
+  assert.equal(h.requests.some((path) => path.endsWith("/web-draft")), true);
 });

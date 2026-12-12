@@ -40,3 +40,9 @@ export function insufficientKnowledgeReply(languageCode: string): string {
 export function disambiguationIntroReply(languageCode: string): string {
   return DISAMBIGUATION_INTRO_REPLIES[languageCode.trim().toLowerCase()] ?? DISAMBIGUATION_INTRO_REPLIES.en;
 }
+
+export function webSearchPrivacyReply(languageCode: string): string {
+  return languageCode.trim().toLowerCase() === "ms"
+    ? "Carian web tidak diteruskan. Cuba tulis semula soalan umum tanpa nama, nombor IC, telefon atau butiran polisi pelanggan."
+    : "Web search was not run. Try a general question without names, ID numbers, phone numbers or customer policy details.";
+}

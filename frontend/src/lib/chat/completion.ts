@@ -16,22 +16,57 @@ import { generateConversationTitle } from "@/lib/chat/titleGeneration";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
-import { disambiguationIntroReply, insufficientKnowledgeReply } from "@/lib/chat/fixedReplies";
+import { disambiguationIntroReply, insufficientKnowledgeReply, webSearchPrivacyReply } from "@/lib/chat/fixedReplies";
 import { condenseRetrievalQuery, fetchChatHistory, historyToModelMessages, HistoryPair } from "@/lib/chat/memory";
 import { sanitizeSearchQuery, performOpenAiWebSearch, WebSearchCitation } from "@/lib/chat/webSearch";
+import { preparePublicSearchText } from "@/lib/chat/webSearchPrivacy";
 
-// docs/adr.md ADR-081 — exported for src/lib/chat/followUps.ts's route, which
-// needs the same org-language lookup and shouldn't re-derive it.
+async function fetchChatSettings(request: NextRequest, signal?: AbortSignal) {
+  const response = await withChatSignal(signal, () => backendFetch(
+    request, "/api/system-settings", { method: "GET", cache: "no-store", signal },
+  ));
+  const settings = response.ok ? await withChatSignal(signal, () => response.json()) : null;
+  return { response, settings };
+}
+
+function configuredLanguage(settings: { enabled_languages?: unknown } | null): string {
+  const languages = settings?.enabled_languages;
+  return Array.isArray(languages) && typeof languages[0] === "string" ? languages[0] : "ms";
+}
+
+// ADR-081: normal chat/follow-ups keep the existing language fallback.
 export async function getOrgLanguage(request: NextRequest, signal?: AbortSignal): Promise<string> {
   try {
-    const res = await withChatSignal(signal, () => backendFetch(request, "/api/system-settings", { method: "GET", signal }));
-    if (res.ok) {
-      const data = await withChatSignal(signal, () => res.json());
-      const enabled = data?.enabled_languages ?? null;
-      return enabled?.[0] ?? "ms";
-    }
+    return configuredLanguage((await fetchChatSettings(request, signal)).settings);
   } catch { signal?.throwIfAborted(); }
   return "ms";
+}
+
+// The UI's toggle is a hint only. The authenticated organization's settings
+// must explicitly permit each opt-in turn before any provider call or write.
+async function getWebSearchContext(request: NextRequest, question: string, signal?: AbortSignal) {
+  let result: Awaited<ReturnType<typeof fetchChatSettings>>;
+  try {
+    result = await fetchChatSettings(request, signal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    logChatError("web_search", error);
+    throw new ChatError("Could not verify whether web search is enabled. Please try again.", 503);
+  }
+
+  const { response, settings } = result;
+  if (response.status === 401) throw new ChatError("Unauthenticated.", 401);
+  if (response.status === 403 || settings?.enable_web_search_fallback === false) {
+    throw new ChatError("Web search is not enabled for your team.", 403);
+  }
+  if (settings?.enable_web_search_fallback !== true) {
+    throw new ChatError("Could not verify whether web search is enabled. Please try again.", 503);
+  }
+
+  const language = configuredLanguage(settings);
+  const query = preparePublicSearchText(question);
+  if (!query) throw new ChatError(webSearchPrivacyReply(language), 422);
+  return { language, query };
 }
 
 /**
@@ -249,6 +284,9 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     throw new ChatError("message is required.", 422);
   }
 
+  const webSearchContext = body.webSearch
+    ? await getWebSearchContext(request, body.message, signal)
+    : null;
   const isNewConversation = !body.conversationId;
   const conversationId = await ensureConversation(request, body.conversationId, signal);
 
@@ -260,7 +298,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   }, signal);
 
   // Verify backend completion capability before scheduling even title work.
-  if (isNewConversation) {
+  if (isNewConversation && !webSearchContext) {
     after(async () => {
       try {
         const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
@@ -442,14 +480,11 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // library-insufficient turn. Consumes 1 unit quota for this turn (2 units
   // total with the initial turn), sanitizes query to strip PII, calls OpenAI
   // Responses API with web_search_preview, and records draft to unanswered_questions.
-  if (body.webSearch) {
-    const orgLanguage = await getOrgLanguage(request, signal);
-    const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
-    const history = await fetchChatHistory(request, conversationId, signal);
-
+  if (webSearchContext) {
+    const orgLanguage = webSearchContext.language;
+    const credentials = await getLlmCredentials(request, signal, { failurePolicy: "platform-fallback" });
     const sanitizedQuery = await sanitizeSearchQuery(
-      body.message,
-      history,
+      webSearchContext.query,
       credentials.deepseek_api_key ?? undefined,
       signal,
       (usage) => {
@@ -461,6 +496,9 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         ));
       },
     );
+    if (!sanitizedQuery) {
+      return respondInstantly(webSearchPrivacyReply(orgLanguage), "blocked", [], chatUsageStatus);
+    }
 
     try {
       const searchResult = await performOpenAiWebSearch(
@@ -470,12 +508,13 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
         signal
       );
 
-      if (body.webSearch.originalMessageId) {
+      const originalMessageId = body.webSearch?.originalMessageId;
+      if (originalMessageId) {
         after(async () => {
           try {
             const res = await backendFetch(
               request,
-              `/api/messages/${body.webSearch!.originalMessageId}/web-draft`,
+              `/api/messages/${originalMessageId}/web-draft`,
               {
                 method: "POST",
                 body: JSON.stringify({
