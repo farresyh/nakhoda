@@ -19,6 +19,20 @@ export type PlatformOrganization = {
   created_at: string;
 };
 
+// Date-only coverage computed from recorded periods in Malaysia time. It is not
+// the stored subscription status and never determines access.
+export type SubscriptionCoverage = {
+  status: "paid" | "due_soon" | "overdue" | "gap" | "upcoming" | "trial" | "trial_ended" | "no_payment";
+  paid_through: string | null;
+  next_period_start: string | null;
+  trial_ends_on: string | null;
+};
+
+export type PlatformOrganizationListRow = PlatformOrganization & {
+  // Optional during a rolling deploy with the older list API.
+  billing_coverage?: SubscriptionCoverage;
+};
+
 export type CreatePlatformOrganizationInput = {
   name: string;
   code: string;
@@ -64,8 +78,8 @@ export type RecordSubscriptionPaymentInput = {
   tier_at_payment: "1" | "2" | "3" | "custom";
 };
 
-export async function listPlatformOrganizations(): Promise<PlatformOrganization[]> {
-  const data = await leaderFetch<{ organizations: PlatformOrganization[] }>("/api/platform/organizations");
+export async function listPlatformOrganizations(): Promise<PlatformOrganizationListRow[]> {
+  const data = await leaderFetch<{ organizations: PlatformOrganizationListRow[] }>("/api/platform/organizations");
   return data.organizations;
 }
 

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
+import BillingCoverageBadge, { COVERAGE_BADGES } from "./BillingCoverageBadge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { useModal } from "@/hooks/useModal";
@@ -17,6 +18,7 @@ import {
   ApiError,
   CreatePlatformOrganizationInput,
   PlatformOrganization,
+  PlatformOrganizationListRow,
   createPlatformOrganization,
   listPlatformOrganizations,
 } from "@/lib/api";
@@ -33,7 +35,8 @@ const emptyForm: CreatePlatformOrganizationInput = {
 const TIER_LABELS: Record<string, string> = { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", custom: "Unlimited" };
 
 export default function PlatformOrganizationsManager() {
-  const [organizations, setOrganizations] = useState<PlatformOrganization[]>([]);
+  const [organizations, setOrganizations] = useState<PlatformOrganizationListRow[]>([]);
+  const [coverageFilter, setCoverageFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
@@ -92,6 +95,23 @@ export default function PlatformOrganizationsManager() {
     }
   }
 
+  const coverageCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const org of organizations) {
+      const status = org.billing_coverage?.status ?? "unavailable";
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+    return counts;
+  }, [organizations]);
+  const displayedOrganizations = coverageFilter === "all"
+    ? organizations
+    : organizations.filter((org) => (org.billing_coverage?.status ?? "unavailable") === coverageFilter);
+  const emptyMessage = listError
+    ? "The organization list could not be loaded."
+    : organizations.length === 0
+      ? "No organizations yet. Create the first one."
+      : "No organizations match this coverage filter.";
+
   const paid = form.billing_mode === "paid";
   const canSubmit =
     form.name.trim() &&
@@ -114,6 +134,36 @@ export default function PlatformOrganizationsManager() {
         </div>
       )}
 
+      {!isLoading && !listError && organizations.length > 0 && (
+        <section aria-label="Payment coverage overview" className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
+          <div>
+            <h2 className="text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">Payment coverage</h2>
+            <p className="mt-1 max-w-xl text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+              Based on recorded payment periods (Malaysia time). Due soon means coverage ends today or within 7 days. Billing status does not control access.
+            </p>
+          </div>
+          <div className="w-full sm:w-auto">
+            <Label htmlFor="coverage-filter">Filter by coverage</Label>
+            <select
+              id="coverage-filter"
+              value={coverageFilter}
+              onChange={(event) => setCoverageFilter(event.target.value)}
+              className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-brand-500 focus:outline-2 focus:outline-brand-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface sm:min-w-52"
+            >
+              <option value="all">All organizations ({organizations.length})</option>
+              {Object.entries(COVERAGE_BADGES).map(([status, badge]) => (
+                (status !== "unavailable" || coverageCounts.has(status) || coverageFilter === status) && (
+                  <option key={status} value={status}>{badge.label} ({coverageCounts.get(status) ?? 0})</option>
+                )
+              ))}
+            </select>
+            <p role="status" className="mt-1.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              Showing {displayedOrganizations.length} of {organizations.length}
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
@@ -133,13 +183,14 @@ export default function PlatformOrganizationsManager() {
             </div>
           ) : (
             <DataTable
-              value={organizations}
+              key={coverageFilter}
+              value={displayedOrganizations}
               paginator
               rows={10}
               rowsPerPageOptions={[10, 25, 50]}
               emptyMessage={
                 <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
-                  No organizations yet — create the first one.
+                  {emptyMessage}
                 </div>
               }
             >
@@ -168,13 +219,18 @@ export default function PlatformOrganizationsManager() {
               />
               <Column
                 field="subscription_status"
-                header="Subscription"
+                header="Recorded subscription"
                 sortable
                 body={(org) => <SubscriptionBadge status={org.subscription_status} />}
               />
               <Column
+                field="billing_coverage.status"
+                header="Payment coverage"
+                body={(org) => <BillingCoverageBadge coverage={org.billing_coverage} />}
+              />
+              <Column
                 field="status"
-                header="Status"
+                header="Access"
                 sortable
                 body={(org) => (
                   <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
@@ -203,12 +259,12 @@ export default function PlatformOrganizationsManager() {
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-20 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
           ))}
-        {!isLoading && organizations.length === 0 && (
+        {!isLoading && displayedOrganizations.length === 0 && (
           <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
-            No organizations yet — create the first one.
+            {emptyMessage}
           </p>
         )}
-        {organizations.map((org) => (
+        {!isLoading && displayedOrganizations.map((org) => (
           <Link
             key={org.id}
             href={`/platform/organizations/${org.id}`}
@@ -219,13 +275,21 @@ export default function PlatformOrganizationsManager() {
                 <span className="block truncate font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">{org.name}</span>
                 <span className="block text-theme-xs text-gray-400 dark:text-obsidian-outline">{org.code}</span>
               </div>
-              <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
-                {org.status === "active" ? "Active" : "Suspended"}
-              </Badge>
+              <div className="shrink-0 text-right">
+                <p className="mb-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">Access</p>
+                <Badge size="sm" color={org.status === "active" ? "success" : "light"}>
+                  {org.status === "active" ? "Active" : "Suspended"}
+                </Badge>
+              </div>
             </div>
-            <div className="mt-3 flex items-center gap-3 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
               <span>{TIER_LABELS[org.tier] ?? org.tier}</span>
+              <span>Recorded subscription:</span>
               <SubscriptionBadge status={org.subscription_status} />
+            </div>
+            <div className="mt-3 border-t border-gray-100 pt-3 dark:border-obsidian-outline-variant">
+              <p className="mb-1 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">Payment coverage</p>
+              <BillingCoverageBadge coverage={org.billing_coverage} />
             </div>
           </Link>
         ))}

@@ -324,6 +324,9 @@ jobs:
       - name: Chat reliability regression tests
         run: npm run test:chat
 
+      - name: Platform console regression tests
+        run: npm run test:console
+
       - name: Calculator engine tests
         run: npm run test:tools
 

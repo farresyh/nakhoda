@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
@@ -9,7 +9,6 @@ import { Modal } from "@/components/ui/modal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import FileInput from "@/components/form/input/FileInput";
-import Select from "@/components/form/Select";
 import {
   ApiError,
   FEATURE_MODULES,
@@ -17,14 +16,12 @@ import {
   PlatformOrganization,
   PlatformSharingGroup,
   RecordSubscriptionPaymentInput,
-  SubscriptionPayment,
   assignModules,
   assignSharingGroup,
   getPlatformOrganization,
   getReceiptDownloadUrl,
   listPlatformOrgUsers,
   listSharingGroups,
-  listSubscriptionPayments,
   presignReceiptUpload,
   reactivatePlatformOrganization,
   recordSubscriptionPayment,
@@ -32,9 +29,26 @@ import {
   suspendPlatformOrganization,
   uploadReceiptToR2,
 } from "@/lib/api";
+import {
+  isPaymentEditable,
+  listVersionedSubscriptionPayments,
+  type PaymentChangeResult,
+  type VersionedSubscriptionPayment,
+} from "@/lib/api/platformPayments";
 import { SubscriptionBadge } from "./PlatformOrganizationsManager";
+import SubscriptionPaymentCorrectionDialog, { type PaymentChangeMode } from "./SubscriptionPaymentCorrectionDialog";
+import { PaymentAuditHistoryDialog, PaymentHistoryActions, PaymentStatusBadge } from "./SubscriptionPaymentHistory";
+import { detailSelectClassName, PAYMENT_TIERS, paymentPeriodLabel } from "./subscriptionPaymentPresentation";
 
-const TIER_LABELS: Record<string, string> = { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", custom: "Unlimited" };
+type OrganizationOperation =
+  | { kind: "suspend" }
+  | { kind: "reactivate" }
+  | { kind: "resetPassword"; user: PlatformOrgUser }
+  | { kind: "assignGroup"; value: string; label: string }
+  | { kind: "toggleModule"; key: string; label: string; enabled: boolean }
+  | { kind: "recordPayment"; input: RecordSubscriptionPaymentInput; receipt: File | null };
+
+type OperationNotice = { message: string; warning?: boolean };
 
 const emptyPaymentForm = {
   period_start: "",
@@ -44,31 +58,39 @@ const emptyPaymentForm = {
 };
 
 export default function PlatformOrganizationDetailClient({ organizationId }: { organizationId: number }) {
+  return <OrganizationDetail key={organizationId} organizationId={organizationId} />;
+}
+
+function OrganizationDetail({ organizationId }: { organizationId: number }) {
   const [org, setOrg] = useState<PlatformOrganization | null>(null);
-  const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
+  const [payments, setPayments] = useState<VersionedSubscriptionPayment[]>([]);
   const [users, setUsers] = useState<PlatformOrgUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
-
-  // docs/adr.md ADR-065 #5/#7 — admin-mediated reset; the new temporary
-  // password is returned once and shown in its own modal (fail-safe, same
-  // pattern as TeamManager).
-  const [resetCredential, setResetCredential] = useState<{ title: string; email: string; password: string } | null>(null);
-  const [pendingResetId, setPendingResetId] = useState<number | null>(null);
-
   const [sharingGroups, setSharingGroups] = useState<PlatformSharingGroup[]>([]);
-  const [isAssigningGroup, setIsAssigningGroup] = useState(false);
-  const [assignGroupError, setAssignGroupError] = useState<string | null>(null);
+  const [operation, setOperation] = useState<OrganizationOperation | null>(null);
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const [operationNotice, setOperationNotice] = useState<OperationNotice | null>(null);
+  const [isWorking, setIsWorking] = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
+  const operationLock = useRef(false);
+  const operationHeadingId = useId();
+  const resetHeadingId = useId();
 
-  const [isAssigningModules, setIsAssigningModules] = useState(false);
-  const [assignModulesError, setAssignModulesError] = useState<string | null>(null);
+  // ADR-065 #7: keep the existing one-time safety fallback, only in memory
+  // while the confirmed reset's result is open.
+  const [resetCredential, setResetCredential] = useState<{ email: string; password: string } | null>(null);
 
   const [paymentForm, setPaymentForm] = useState(emptyPaymentForm);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [progressLabel, setProgressLabel] = useState<string | null>(null);
+  const [receiptInputKey, setReceiptInputKey] = useState(0);
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [billingNotice, setBillingNotice] = useState<OperationNotice | null>(null);
+  const [paymentEditor, setPaymentEditor] = useState<{ payment: VersionedSubscriptionPayment; mode: PaymentChangeMode } | null>(null);
+  const [auditPaymentId, setAuditPaymentId] = useState<number | null>(null);
+  const [isCheckingPayment, setIsCheckingPayment] = useState(false);
+  const paymentReadLock = useRef(false);
 
   async function refresh() {
     setIsLoading(true);
@@ -76,7 +98,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
     try {
       const [orgData, paymentsData, sharingGroupsData, usersData] = await Promise.all([
         getPlatformOrganization(organizationId),
-        listSubscriptionPayments(organizationId),
+        listVersionedSubscriptionPayments(organizationId),
         listSharingGroups(),
         listPlatformOrgUsers(organizationId),
       ]);
@@ -84,8 +106,8 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
       setPayments(paymentsData);
       setSharingGroups(sharingGroupsData);
       setUsers(usersData);
-    } catch (err) {
-      setLoadError(err instanceof ApiError ? err.message : "Unable to load this organization.");
+    } catch {
+      setLoadError("Unable to load this organization. Reload the page to try again.");
     } finally {
       setIsLoading(false);
     }
@@ -96,130 +118,235 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
 
-  async function handleToggleStatus() {
-    if (!org) return;
-    setIsTogglingStatus(true);
-    try {
-      const updated =
-        org.status === "active"
-          ? await suspendPlatformOrganization(org.id)
-          : await reactivatePlatformOrganization(org.id);
-      setOrg(updated);
-    } catch {
-      // list still shows the pre-toggle status; a retry is one click away.
-    } finally {
-      setIsTogglingStatus(false);
-    }
+  async function refreshBilling() {
+    const [updatedOrg, updatedPayments] = await Promise.all([
+      getPlatformOrganization(organizationId),
+      listVersionedSubscriptionPayments(organizationId),
+    ]);
+    setOrg(updatedOrg);
+    setPayments(updatedPayments);
   }
 
-  // docs/adr.md ADR-045 #1 — the one actual-assign call site; the Sharing
-  // Groups page only manages the group entity itself, never assigns here.
-  async function handleAssignGroup(value: string) {
-    if (!org) return;
-    setAssignGroupError(null);
-    setIsAssigningGroup(true);
-    try {
-      const updated = await assignSharingGroup(org.id, value === "none" ? null : Number(value));
-      setOrg(updated);
-    } catch (err) {
-      setAssignGroupError(err instanceof ApiError ? err.message : "Unable to update the sharing group.");
-    } finally {
-      setIsAssigningGroup(false);
-    }
-  }
+  const dialogBusy = isWorking || operation !== null || resetCredential !== null ||
+    isCheckingPayment || paymentEditor !== null || auditPaymentId !== null;
+  const operationsDisabled = dialogBusy || needsReview;
 
-  // docs/adr.md ADR-046 #7 — org-specific feature module toggle, same
-  // detail-page-checkbox pattern as the Sharing Group dropdown above.
-  async function handleToggleModule(key: string, checked: boolean) {
-    if (!org) return;
-    const current = org.enabled_modules ?? [];
-    const next = checked ? [...current, key] : current.filter((m) => m !== key);
-    setAssignModulesError(null);
-    setIsAssigningModules(true);
+  async function openPaymentEditor(paymentId: number, mode: PaymentChangeMode) {
+    if (operationsDisabled || operationLock.current || paymentReadLock.current) return;
+    paymentReadLock.current = true;
+    setIsCheckingPayment(true);
+    setBillingNotice(null);
     try {
-      const updated = await assignModules(org.id, next);
-      setOrg(updated);
-    } catch (err) {
-      setAssignModulesError(err instanceof ApiError ? err.message : "Unable to update feature modules.");
-    } finally {
-      setIsAssigningModules(false);
-    }
-  }
-
-  async function handleRecordPayment(e: React.FormEvent) {
-    e.preventDefault();
-    setRecordError(null);
-    setIsRecording(true);
-    try {
-      let receiptPath: string | null = null;
-
-      if (receiptFile) {
-        setProgressLabel("Uploading receipt…");
-        const extension = receiptFile.name.split(".").pop()?.toLowerCase() || "pdf";
-        const { upload_url, headers, receipt_path } = await presignReceiptUpload(organizationId, extension);
-        await uploadReceiptToR2(upload_url, headers, receiptFile);
-        receiptPath = receipt_path;
+      const latest = await listVersionedSubscriptionPayments(organizationId);
+      setPayments(latest);
+      const payment = latest.find((item) => item.id === paymentId);
+      if (!payment || !isPaymentEditable(payment)) {
+        setBillingNotice({
+          warning: true,
+          message: payment?.voided_at
+            ? "This payment has already been voided. Review its change history."
+            : "This payment is no longer editable. The latest Payment History is shown below.",
+        });
+        return;
       }
-
-      setProgressLabel("Recording payment…");
-      await recordSubscriptionPayment(organizationId, {
-        period_start: paymentForm.period_start,
-        period_end: paymentForm.period_end,
-        amount: paymentForm.amount ? Number(paymentForm.amount) : null,
-        receipt_path: receiptPath,
-        tier_at_payment: paymentForm.tier_at_payment,
-      });
-
-      setPaymentForm(emptyPaymentForm);
-      setReceiptFile(null);
-      await refresh();
-    } catch (err) {
-      setRecordError(err instanceof ApiError ? err.message : "Unable to record this payment.");
+      setPaymentEditor({ payment, mode });
+    } catch {
+      setBillingNotice({ warning: true, message: "Unable to load the latest payment. Wait and try opening it again." });
     } finally {
-      setIsRecording(false);
-      setProgressLabel(null);
+      setIsCheckingPayment(false);
+      paymentReadLock.current = false;
+    }
+  }
+
+  async function reconcilePaymentHistory() {
+    try {
+      await refreshBilling();
+    } catch {
+      setNeedsReview(true);
+      setBillingNotice({ warning: true, message: "The latest billing details could not be loaded. Reload before making any changes." });
+      throw new Error("Billing refresh failed.");
+    }
+  }
+
+  async function handlePaymentChange(result: PaymentChangeResult) {
+    // Render the committed server row even if the following reconciliation fails.
+    const updated = result.subscription_payment;
+    setPayments((current) => current.map((payment) => payment.id === updated.id ? updated : payment));
+    const outcome = updated.voided_at
+      ? "Payment voided. The original record and any receipt were retained."
+      : result.organization_entitlement_updated
+        ? "Payment corrected. The organization’s tier and limits were updated."
+        : "Payment corrected. The organization’s tier and limits were not changed.";
+    try {
+      await refreshBilling();
+      setBillingNotice({ message: outcome });
+    } catch {
+      setNeedsReview(true);
+      setBillingNotice({ warning: true, message: outcome + " Reload to see the latest billing summary." });
+    }
+    setPaymentEditor(null);
+  }
+
+  function requestOperation(next: OrganizationOperation) {
+    if (operationsDisabled || operationLock.current) return;
+    setOperationError(null);
+    setOperationNotice(null);
+    setOperation(next);
+  }
+
+  function closeOperation() {
+    if (operationLock.current) return;
+    setOperation(null);
+    setOperationError(null);
+  }
+
+  function preparePayment(event: React.FormEvent) {
+    event.preventDefault();
+    if (operationsDisabled || operationLock.current) return;
+    const { period_start, period_end, amount, tier_at_payment } = paymentForm;
+    setRecordError(null);
+    if (!period_start || !period_end || period_end < period_start) {
+      setRecordError("Enter a payment period with an end date on or after the start date.");
+      return;
+    }
+    const paymentAmount = amount === "" ? null : Number(amount);
+    if (paymentAmount !== null && (!Number.isFinite(paymentAmount) || paymentAmount < 0)) {
+      setRecordError("Enter a non-negative amount, or leave it blank.");
+      return;
+    }
+    requestOperation({
+      kind: "recordPayment",
+      input: { period_start, period_end, amount: paymentAmount, tier_at_payment },
+      receipt: receiptFile,
+    });
+  }
+
+  async function confirmOperation() {
+    if (!org || !operation || operationLock.current || needsReview) return;
+    operationLock.current = true;
+    setIsWorking(true);
+    setOperationError(null);
+    let submitted = false;
+
+    try {
+      switch (operation.kind) {
+        case "suspend":
+          setOrg(await suspendPlatformOrganization(org.id));
+          setOperationNotice({ message: "Organization suspended. Its users no longer have access." });
+          break;
+        case "reactivate":
+          setOrg(await reactivatePlatformOrganization(org.id));
+          setOperationNotice({ message: "Organization reactivated. Billing was not changed." });
+          break;
+        case "resetPassword": {
+          const { user, temporary_password } = await resetPlatformUserPassword(operation.user.id);
+          setUsers((current) => current.map((item) => item.id === user.id ? user : item));
+          setResetCredential({ email: operation.user.email, password: temporary_password });
+          setOperationNotice({ message: "Temporary password issued. The user must change it at their next sign-in." });
+          break;
+        }
+        case "assignGroup": {
+          const groupId = operation.value === "none" ? null : Number(operation.value);
+          setOrg(await assignSharingGroup(org.id, groupId));
+          setOperationNotice({ message: "Sharing group updated." });
+          break;
+        }
+        case "toggleModule": {
+          const current = org.enabled_modules ?? [];
+          const next = operation.enabled
+            ? Array.from(new Set([...current, operation.key]))
+            : current.filter((key) => key !== operation.key);
+          setOrg(await assignModules(org.id, next));
+          setOperationNotice({ message: `${operation.label} ${operation.enabled ? "enabled" : "disabled"}.` });
+          break;
+        }
+        case "recordPayment": {
+          let receiptPath: string | null = null;
+          if (operation.receipt) {
+            const extension = operation.receipt.name.split(".").pop()?.toLowerCase() || "pdf";
+            const { upload_url, headers, receipt_path } = await presignReceiptUpload(org.id, extension);
+            await uploadReceiptToR2(upload_url, headers, operation.receipt);
+            receiptPath = receipt_path;
+          }
+
+          submitted = true;
+          await recordSubscriptionPayment(org.id, { ...operation.input, receipt_path: receiptPath });
+          setPaymentForm(emptyPaymentForm);
+          setReceiptFile(null);
+          setReceiptInputKey((current) => current + 1);
+
+          try {
+            await refreshBilling();
+            setOperationNotice({ message: "Payment recorded." });
+          } catch {
+            setNeedsReview(true);
+            setOperationNotice({
+              warning: true,
+              message: "Payment was recorded, but the latest billing details could not be loaded. Reload and check Payment History. Do not record it again.",
+            });
+          }
+          break;
+        }
+      }
+      setOperation(null);
+    } catch (error) {
+      if (operation.kind === "recordPayment" && submitted && error instanceof ApiError && error.status === 409) {
+        try {
+          await refreshBilling();
+        } catch {
+          setNeedsReview(true);
+        }
+      }
+      const problem = operationFailure(operation, error, submitted);
+      setOperationError(problem.message);
+      if (problem.warning) {
+        setNeedsReview(true);
+        setOperationNotice(problem);
+      }
+    } finally {
+      operationLock.current = false;
+      setIsWorking(false);
     }
   }
 
   async function handleDownloadReceipt(paymentId: number) {
+    setReceiptError(null);
     try {
       const url = await getReceiptDownloadUrl(organizationId, paymentId);
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      // best-effort — the row's receipt link staying clickable is retry enough.
-    }
-  }
-
-  // docs/adr.md ADR-065 #5 — platform admin can reset any user (leader or
-  // agent) of this org, cross-org included.
-  async function handleResetPassword(user: PlatformOrgUser) {
-    setPendingResetId(user.id);
-    try {
-      const { temporary_password } = await resetPlatformUserPassword(user.id);
-      setResetCredential({ title: "Password Reset", email: user.email, password: temporary_password });
-    } catch {
-      // best-effort — retry is one click away.
-    } finally {
-      setPendingResetId(null);
+      setReceiptError("Unable to open this receipt. Try again or reload the payment history.");
     }
   }
 
   if (isLoading) {
-    return <div className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Loading…</div>;
+    return <div role="status" className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">Loading…</div>;
   }
 
   if (loadError || !org) {
     return (
-      <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-        {loadError ?? "Organization not found."}
-      </div>
+      <OperationFeedback warning message={loadError ?? "Organization not found."} />
     );
   }
 
   const canRecordPayment = paymentForm.period_start && paymentForm.period_end;
+  const confirmation = operation ? describeOperation(operation, org.name) : null;
+  const auditPayment = auditPaymentId === null ? null : payments.find((payment) => payment.id === auditPaymentId);
+
+  function paymentActions(payment: VersionedSubscriptionPayment) {
+    return <PaymentHistoryActions
+      payment={payment}
+      disabled={dialogBusy}
+      changeDisabled={operationsDisabled}
+      onChange={(mode) => openPaymentEditor(payment.id, mode)}
+      onReceipt={() => handleDownloadReceipt(payment.id)}
+      onHistory={() => setAuditPaymentId(payment.id)}
+    />;
+  }
 
   return (
     <div className="space-y-6">
+      {operationNotice && (!operation || !operationNotice.warning) && <OperationFeedback {...operationNotice} />}
       <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -228,12 +355,17 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
               {org.code} · {org.vertical}
             </p>
           </div>
-          <Button size="sm" variant="outline" onClick={handleToggleStatus} disabled={isTogglingStatus}>
-            {isTogglingStatus ? "Saving…" : org.status === "active" ? "Suspend Account" : "Reactivate Account"}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => requestOperation({ kind: org.status === "active" ? "suspend" : "reactivate" })}
+            disabled={operationsDisabled}
+          >
+            {org.status === "active" ? "Suspend Account" : "Reactivate Account"}
           </Button>
         </div>
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Field label="Tier" value={TIER_LABELS[org.tier] ?? org.tier} />
+          <Field label="Tier" value={PAYMENT_TIERS[org.tier] ?? org.tier} />
           <Field label="Subscription" value={<SubscriptionBadge status={org.subscription_status} />} />
           <Field
             label="Access"
@@ -250,16 +382,20 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
         </div>
         <div className="mt-5 max-w-xs">
           <Label htmlFor="sharing-group">Sharing Group</Label>
-          <Select
-            options={[
-              { value: "none", label: "Ungrouped" },
-              ...sharingGroups.map((group) => ({ value: String(group.id), label: group.name })),
-            ]}
-            defaultValue={org.knowledge_sharing_group_id ? String(org.knowledge_sharing_group_id) : "none"}
-            onChange={handleAssignGroup}
-          />
-          {isAssigningGroup && <p className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">Saving…</p>}
-          {assignGroupError && <p className="mt-1 text-theme-xs text-error-500">{assignGroupError}</p>}
+          <select
+            id="sharing-group"
+            className={detailSelectClassName}
+            value={org.knowledge_sharing_group_id ?? "none"}
+            disabled={operationsDisabled}
+            onChange={(event) => {
+              const value = event.target.value;
+              const label = value === "none" ? "Ungrouped" : sharingGroups.find((group) => String(group.id) === value)?.name;
+              if (label) requestOperation({ kind: "assignGroup", value, label });
+            }}
+          >
+            <option value="none">Ungrouped</option>
+            {sharingGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+          </select>
         </div>
         <div className="mt-5">
           <Label>Feature Modules</Label>
@@ -269,16 +405,19 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 <input
                   type="checkbox"
                   checked={(org.enabled_modules ?? []).includes(module.key)}
-                  onChange={(e) => handleToggleModule(module.key, e.target.checked)}
-                  disabled={isAssigningModules}
+                  onChange={(e) => requestOperation({
+                    kind: "toggleModule",
+                    key: module.key,
+                    label: module.label,
+                    enabled: e.target.checked,
+                  })}
+                  disabled={operationsDisabled}
                   className="h-4 w-4 rounded border-gray-300 text-brand-800 dark:text-brand-500 focus:ring-brand-500"
                 />
                 {module.label}
               </label>
             ))}
           </div>
-          {isAssigningModules && <p className="mt-1 text-theme-xs text-gray-400 dark:text-obsidian-outline">Saving…</p>}
-          {assignModulesError && <p className="mt-1 text-theme-xs text-error-500">{assignModulesError}</p>}
         </div>
       </div>
 
@@ -301,9 +440,10 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                   {user.role === "leader" ? "Leader" : "Agent"}
                 </Badge>
                 <button
-                  onClick={() => handleResetPassword(user)}
-                  disabled={pendingResetId === user.id}
-                  title="Reset password"
+                  type="button"
+                  onClick={() => requestOperation({ kind: "resetPassword", user })}
+                  disabled={operationsDisabled}
+                  aria-label={`Reset password for ${user.name}`}
                   className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
                 >
                   {user.must_change_password ? "Reset (temp password pending)" : "Reset password"}
@@ -316,12 +456,8 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
 
       <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
         <h4 className="mb-4 text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">Record Payment</h4>
-        <form onSubmit={handleRecordPayment} className="space-y-5">
-          {recordError && (
-            <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-              {recordError}
-            </div>
-          )}
+        <form onSubmit={preparePayment} className="space-y-5">
+          {recordError && <OperationFeedback warning message={recordError} />}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="period-start">
@@ -332,7 +468,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 type="date"
                 value={paymentForm.period_start}
                 onChange={(e) => setPaymentForm({ ...paymentForm, period_start: e.target.value })}
-                disabled={isRecording}
+                disabled={operationsDisabled}
               />
             </div>
             <div>
@@ -344,7 +480,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 type="date"
                 value={paymentForm.period_end}
                 onChange={(e) => setPaymentForm({ ...paymentForm, period_end: e.target.value })}
-                disabled={isRecording}
+                disabled={operationsDisabled}
               />
             </div>
             <div>
@@ -354,59 +490,46 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 type="number"
                 value={paymentForm.amount}
                 onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                disabled={isRecording}
+                disabled={operationsDisabled}
               />
             </div>
             <div>
               <Label htmlFor="tier-at-payment">Tier</Label>
-              <Select
-                options={[
-                  { value: "1", label: "Tier 1" },
-                  { value: "2", label: "Tier 2" },
-                  { value: "3", label: "Tier 3" },
-                  { value: "custom", label: "Unlimited" },
-                ]}
-                defaultValue={paymentForm.tier_at_payment}
-                onChange={(value) =>
-                  setPaymentForm({ ...paymentForm, tier_at_payment: value as RecordSubscriptionPaymentInput["tier_at_payment"] })
-                }
-              />
+              <select
+                id="tier-at-payment"
+                className={detailSelectClassName}
+                value={paymentForm.tier_at_payment}
+                onChange={(e) => setPaymentForm({ ...paymentForm, tier_at_payment: e.target.value as RecordSubscriptionPaymentInput["tier_at_payment"] })}
+                disabled={operationsDisabled}
+              >
+                {Object.entries(PAYMENT_TIERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
             </div>
           </div>
-          <div>
-            <Label htmlFor="receipt">Receipt (optional)</Label>
-            <FileInput
-              accept="application/pdf,image/*"
-              className={isRecording ? "pointer-events-none opacity-50" : ""}
-              onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
-            />
-          </div>
-          <Button size="sm" disabled={!canRecordPayment || isRecording}>
-            {isRecording ? (progressLabel ?? "Recording…") : "Record Payment"}
+          <fieldset disabled={operationsDisabled} className="disabled:opacity-60">
+            <label>
+              <span className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-400">Receipt (optional)</span>
+              <FileInput
+                key={receiptInputKey}
+                accept="application/pdf,image/*"
+                onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </fieldset>
+          <Button type="submit" size="sm" disabled={!canRecordPayment || operationsDisabled}>
+            Record Payment
           </Button>
         </form>
       </div>
 
       <div>
         <h4 className="mb-3 text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">Payment History</h4>
+        {isCheckingPayment && <OperationFeedback message="Checking the latest payment record…" />}
+        {billingNotice && !paymentEditor && <div className="mb-3"><OperationFeedback {...billingNotice} /></div>}
+        {receiptError && <div className="mb-3"><OperationFeedback warning message={receiptError} /></div>}
         {/* ADR-067: lg:1024px split-point, not md:768px. */}
         <div className="hidden lg:block">
-        <DataTableContainer>
-          {isLoading ? (
-            <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex gap-5 px-5 py-4">
-                  {Array.from({ length: 5 }).map((__, j) => (
-                    <div
-                      key={j}
-                      className="h-4 animate-pulse flex-1 rounded bg-gray-200 dark:bg-white/[0.06]"
-                      style={{ flexBasis: j === 0 ? "40%" : "15%" }}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-          ) : (
+          <DataTableContainer>
             <DataTable
               value={payments}
               paginator
@@ -424,9 +547,9 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 sortable
                 headerClassName={STICKY_FIRST_COL_CLASS}
                 bodyClassName={STICKY_FIRST_COL_CLASS}
-                body={(payment: SubscriptionPayment) => (
+                body={(payment: VersionedSubscriptionPayment) => (
                   <span className="whitespace-nowrap text-theme-sm text-gray-700 dark:text-obsidian-on-surface-variant">
-                    {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
+                    {paymentPeriodLabel(payment)}
                   </span>
                 )}
               />
@@ -434,7 +557,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 field="amount"
                 header="Amount"
                 sortable
-                body={(payment: SubscriptionPayment) => (
+                body={(payment: VersionedSubscriptionPayment) => (
                   <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                     {payment.amount ? `RM ${payment.amount}` : "—"}
                   </span>
@@ -444,9 +567,9 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 field="tier_at_payment"
                 header="Tier"
                 sortable
-                body={(payment: SubscriptionPayment) => (
+                body={(payment: VersionedSubscriptionPayment) => (
                   <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-                    {TIER_LABELS[payment.tier_at_payment] ?? payment.tier_at_payment}
+                    {PAYMENT_TIERS[payment.tier_at_payment] ?? payment.tier_at_payment}
                   </span>
                 )}
               />
@@ -454,41 +577,26 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
                 field="recorded_by_user.name"
                 header="Recorded By"
                 sortable
-                body={(payment: SubscriptionPayment) => (
+                body={(payment: VersionedSubscriptionPayment) => (
                   <span className="whitespace-nowrap text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
                     {payment.recorded_by_user?.name ?? "—"}
                   </span>
                 )}
               />
+              <Column header="Status" body={(payment: VersionedSubscriptionPayment) => <PaymentStatusBadge payment={payment} />} />
               <Column
-                header="Receipt"
+                header="Actions"
                 headerClassName={STICKY_LAST_COL_CLASS}
                 bodyClassName={STICKY_LAST_COL_CLASS}
-                body={(payment: SubscriptionPayment) =>
-                  payment.receipt_path ? (
-                    <button
-                      onClick={() => handleDownloadReceipt(payment.id)}
-                      className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline"
-                    >
-                      View
-                    </button>
-                  ) : (
-                    <span className="text-theme-xs text-gray-400 dark:text-obsidian-outline">—</span>
-                  )
-                }
+                body={paymentActions}
               />
             </DataTable>
-          )}
-        </DataTableContainer>
+          </DataTableContainer>
         </div>
 
         {/* Card view below lg:1024px (ADR-067), default pattern, see MASTER.md §11. */}
         <div className="space-y-3 lg:hidden">
-          {isLoading &&
-            Array.from({ length: 2 }).map((_, i) => (
-              <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 bg-white dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container" />
-            ))}
-          {!isLoading && payments.length === 0 && (
+          {payments.length === 0 && (
             <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
               No payments recorded yet.
             </p>
@@ -498,40 +606,69 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
               key={payment.id}
               className="rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container"
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="font-medium text-gray-800 text-theme-sm dark:text-obsidian-on-surface">
-                  {formatDate(payment.period_start)} – {formatDate(payment.period_end)}
+                  {paymentPeriodLabel(payment)}
                 </span>
-                <span className="shrink-0 text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">
+                <span className="text-theme-sm font-medium text-gray-800 dark:text-obsidian-on-surface">
                   {payment.amount ? `RM ${payment.amount}` : "—"}
                 </span>
               </div>
-              <div className="mt-2 flex items-center justify-between text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                 <span>
-                  {TIER_LABELS[payment.tier_at_payment] ?? payment.tier_at_payment} · {payment.recorded_by_user?.name ?? "—"}
+                  {PAYMENT_TIERS[payment.tier_at_payment] ?? payment.tier_at_payment} · {payment.recorded_by_user?.name ?? "—"}
                 </span>
-                {payment.receipt_path ? (
-                  <button
-                    onClick={() => handleDownloadReceipt(payment.id)}
-                    className="font-medium text-brand-800 dark:text-brand-500 hover:underline"
-                  >
-                    View receipt
-                  </button>
-                ) : (
-                  <span className="text-gray-400 dark:text-obsidian-outline">No receipt</span>
-                )}
+                <PaymentStatusBadge payment={payment} />
+              </div>
+              <div className="mt-2 border-t border-gray-100 pt-1.5 dark:border-obsidian-outline-variant">
+                {paymentActions(payment)}
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      <Modal isOpen={resetCredential !== null} onClose={() => setResetCredential(null)} size="md" className="p-6">
-        <h4 className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">{resetCredential?.title}</h4>
+      {paymentEditor && (
+        <SubscriptionPaymentCorrectionDialog
+          key={`${paymentEditor.mode}:${paymentEditor.payment.id}:${paymentEditor.payment.revision}`}
+          organizationId={organizationId}
+          organizationName={org.name}
+          mode={paymentEditor.mode}
+          payment={paymentEditor.payment}
+          onClose={() => setPaymentEditor(null)}
+          onRefresh={reconcilePaymentHistory}
+          onSaved={handlePaymentChange}
+        />
+      )}
+      {auditPayment && <PaymentAuditHistoryDialog payment={auditPayment} onClose={() => setAuditPaymentId(null)} />}
+
+      {confirmation && (
+        <Modal isOpen onClose={closeOperation} labelledBy={operationHeadingId} showCloseButton={false} size="sm" className="p-6">
+          <section aria-labelledby={operationHeadingId}>
+            <h4 id={operationHeadingId} className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">{confirmation.title}</h4>
+            <p className="mb-5 text-sm text-gray-600 dark:text-gray-400">{confirmation.message}</p>
+            {operationError && <OperationFeedback warning message={operationError} />}
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+              <Button type="button" size="sm" variant="outline" onClick={closeOperation} disabled={isWorking}>
+                {needsReview ? "Close" : "Cancel"}
+              </Button>
+              {!needsReview && (
+                <Button type="button" size="sm" onClick={confirmOperation} disabled={isWorking}>
+                  {isWorking ? "Working…" : confirmation.label}
+                </Button>
+              )}
+            </div>
+            {isWorking && <p role="status" className="sr-only">Waiting for confirmation from the server.</p>}
+          </section>
+        </Modal>
+      )}
+
+      <Modal isOpen={resetCredential !== null} onClose={() => setResetCredential(null)} labelledBy={resetHeadingId} showCloseButton={false} size="md" className="p-6">
+        <h4 id={resetHeadingId} className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">Password Reset</h4>
         <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Share this temporary password with {resetCredential?.email} — it will not be shown again.
+          If the user did not receive the reset email, share this temporary password with {resetCredential?.email} through a secure channel. It will not be shown again.
         </p>
-        <div className="mb-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
+        <div className="mb-5 break-all rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
           {resetCredential?.password}
         </div>
         <div className="flex justify-end">
@@ -544,8 +681,100 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
   );
 }
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString();
+function describeOperation(operation: OrganizationOperation, organization: string) {
+  switch (operation.kind) {
+    case "suspend":
+      return {
+        title: `Suspend ${organization}?`,
+        label: "Suspend Account",
+        message: "Suspending blocks access for all users in this organization. Open sessions will be signed out when they next contact Nakhoda. Billing and records are not changed.",
+      };
+    case "reactivate":
+      return {
+        title: `Reactivate ${organization}?`,
+        label: "Reactivate Account",
+        message: "This removes the organization suspension. It does not renew a subscription or reactivate individual disabled accounts.",
+      };
+    case "resetPassword":
+      return {
+        title: `Reset password for ${operation.user.name}?`,
+        label: "Reset password",
+        message: `The current password will stop working. Nakhoda will send a temporary password to ${operation.user.email}, and the user must change it at their next sign-in.`,
+      };
+    case "assignGroup":
+      return {
+        title: `Change sharing group for ${organization}?`,
+        label: "Change sharing group",
+        message: `New sharing group: ${operation.label}. This changes which organizations can access shared knowledge and role-play scenarios; it does not move or delete records.`,
+      };
+    case "toggleModule":
+      return {
+        title: `${operation.enabled ? "Enable" : "Disable"} ${operation.label}?`,
+        label: operation.enabled ? "Enable feature" : "Disable feature",
+        message: operation.enabled
+          ? `Users in ${organization} will be given access to this feature.`
+          : `Users in ${organization} will lose access to this feature. Saved records are not deleted.`,
+      };
+    case "recordPayment": {
+      const { period_start, period_end, tier_at_payment, amount } = operation.input;
+      return {
+        title: `Record payment for ${organization}?`,
+        label: "Record Payment",
+        message: `${period_start} to ${period_end}, ${PAYMENT_TIERS[tier_at_payment]}, ${amount == null ? "no amount entered" : `RM ${amount}`}. This creates a payment record and sets the organization's billing status and tier. Only confirm if the payment was received.`,
+      };
+    }
+  }
+}
+
+function operationFailure(operation: OrganizationOperation, failure: unknown, paymentSubmitted: boolean): OperationNotice {
+  const status = failure instanceof ApiError ? failure.status : null;
+
+  if (status === 401 || status === 403 || status === 419) {
+    return { warning: true, message: "Your session or permission could not be verified. Sign in again before making changes." };
+  }
+  if (operation.kind === "recordPayment" && !paymentSubmitted) {
+    return { message: "The receipt could not be uploaded. No payment was recorded. Try again, or cancel and check the file." };
+  }
+  if (operation.kind === "recordPayment" && status === 409) {
+    return {
+      message: "A payment for these dates already exists. Close this dialog and review Payment History. If the entry is wrong, correct it instead of recording another payment.",
+    };
+  }
+  if (status === 422) {
+    return {
+      message: operation.kind === "recordPayment"
+        ? "The payment details were not accepted. Cancel and check the dates, amount, and receipt."
+        : "The change was not accepted. Cancel and review the current settings before trying again.",
+    };
+  }
+  if (status === 429) return { message: "Too many requests. Wait a moment before trying again." };
+  if (status === 404) return { warning: true, message: "This record could not be found. Reload the page and review the latest information." };
+  if (operation.kind === "resetPassword") {
+    return {
+      warning: true,
+      message: "Nakhoda could not confirm the reset. The password may already have changed. Reload and verify the user's access before resetting again.",
+    };
+  }
+  if (operation.kind === "recordPayment") {
+    return {
+      warning: true,
+      message: "Nakhoda could not confirm whether the payment was recorded. Reload and check Payment History before trying again.",
+    };
+  }
+  return { warning: true, message: "Nakhoda could not confirm the change. Reload and review the current settings before trying again." };
+}
+
+function OperationFeedback({ message, warning }: OperationNotice) {
+  return (
+    <p
+      role={warning ? "alert" : "status"}
+      className={warning
+        ? "rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400"
+        : "rounded-lg border border-success-300 bg-success-50 px-4 py-3 text-sm text-success-800 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-400"}
+    >
+      {message}
+    </p>
+  );
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {

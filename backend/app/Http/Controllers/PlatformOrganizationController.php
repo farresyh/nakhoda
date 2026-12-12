@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\CredentialDeliveryService;
+use App\Services\SubscriptionCoverageReport;
 use App\Services\SubscriptionService;
 use App\Support\FeatureModules;
 use App\Support\SubscriptionTierDefaults;
@@ -31,14 +32,20 @@ class PlatformOrganizationController extends Controller
         private readonly SubscriptionService $subscriptions,
     ) {}
 
-    public function index()
+    public function index(SubscriptionCoverageReport $coverage)
     {
         $organizations = Organization::query()
             ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'knowledge_sharing_group_id', 'enabled_modules', 'created_at'])
             ->orderBy('name')
             ->get();
+        $coverageByOrganization = $coverage->forOrganizations($organizations);
 
-        return response()->json(['organizations' => $organizations]);
+        return response()->json([
+            'organizations' => $organizations->map(fn (Organization $organization) => [
+                ...$organization->toArray(),
+                'billing_coverage' => $coverageByOrganization[$organization->id],
+            ]),
+        ]);
     }
 
     // Frontend org-detail page (payment history + record-payment +

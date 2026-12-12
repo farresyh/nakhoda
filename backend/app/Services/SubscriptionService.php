@@ -5,16 +5,14 @@ namespace App\Services;
 use App\Models\Organization;
 use App\Models\SubscriptionPayment;
 use App\Support\SubscriptionTierDefaults;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * docs/adr.md ADR-065 #10 — the single source of truth for "record a paid
- * tier": create the SubscriptionPayment row AND set the org's tier + quota
- * + subscription_status='active' together, so the two never drift apart
- * (the ADR-044 #10/#11 rule SubscriptionTierDefaults upholds — same
- * no-two-sources-of-truth principle the codebase applies via ADR-021).
- * Both the standalone record-payment flow (SubscriptionPaymentController)
- * and the paid-at-org-creation branch (PlatformOrganizationController::store)
- * call this one service — not a re-implementation per call site.
+ * Record payment and apply its tier together (ADR-065 #10).
+ * All billing writes serialize on the organization row before touching a payment.
  */
 class SubscriptionService
 {
@@ -25,26 +23,239 @@ class SubscriptionService
             abort_unless(str_starts_with($data['receipt_path'], $expectedPrefix), 403, 'Invalid receipt reference.');
         }
 
-        $payment = SubscriptionPayment::create([
-            'organization_id' => $organization->id,
-            'period_start' => $data['period_start'],
-            'period_end' => $data['period_end'],
-            'amount' => $data['amount'] ?? null,
-            'receipt_path' => $data['receipt_path'] ?? null,
-            'tier_at_payment' => $data['tier_at_payment'],
-            'recorded_by' => $recordedBy,
-        ]);
+        return DB::transaction(function () use ($organization, $data, $recordedBy) {
+            $lockedOrganization = $this->lockOrganization($organization);
+            $start = Carbon::parse($data['period_start'])->toDateString();
+            $end = Carbon::parse($data['period_end'])->toDateString();
+            $this->rejectDuplicatePeriod($lockedOrganization, $start, $end);
 
-        // ADR-044 #10 — tier and its quota numbers are always set together,
-        // never drift apart. Still editable after the fact (a direct update
-        // to organizations.*_quota) — this just sets the default. `custom`
-        // resolves to null quota columns (ADR-065 #12), not a sentinel.
-        $organization->update([
-            'tier' => $data['tier_at_payment'],
-            'subscription_status' => 'active',
-            ...SubscriptionTierDefaults::quotaFor($data['tier_at_payment']),
-        ]);
+            $payment = SubscriptionPayment::create([
+                'organization_id' => $lockedOrganization->id,
+                'period_start' => $start,
+                'period_end' => $end,
+                'amount' => $data['amount'] ?? null,
+                'receipt_path' => $data['receipt_path'] ?? null,
+                'tier_at_payment' => $data['tier_at_payment'],
+                'recorded_by' => $recordedBy,
+            ]);
 
-        return $payment;
+            $lockedOrganization->update([
+                'tier' => $data['tier_at_payment'],
+                'subscription_status' => 'active',
+                ...SubscriptionTierDefaults::quotaFor($data['tier_at_payment']),
+            ]);
+
+            // Paid-at-creation returns the same Organization instance supplied by its caller.
+            $organization->setRawAttributes($lockedOrganization->getAttributes(), true);
+
+            return $payment;
+        }, 3);
+    }
+
+    /** @return array{SubscriptionPayment, bool} */
+    public function correctPayment(
+        Organization $organization,
+        SubscriptionPayment $payment,
+        array $data,
+        int $actor,
+    ): array {
+        return DB::transaction(function () use ($organization, $payment, $data, $actor) {
+            $lockedOrganization = $this->lockOrganization($organization);
+            $payment = $this->lockEditablePayment($lockedOrganization, $payment, (int) $data['expected_revision']);
+            $changes = [
+                'period_start' => $data['period_start'],
+                'period_end' => $data['period_end'],
+                'tier_at_payment' => (string) $data['tier_at_payment'],
+            ];
+            $before = $this->snapshot($payment);
+
+            $datesChanged = $changes['period_start'] !== $before['period_start']
+                || $changes['period_end'] !== $before['period_end'];
+            $tierChanged = $changes['tier_at_payment'] !== $before['tier_at_payment'];
+
+            if (! $datesChanged && ! $tierChanged) {
+                throw ValidationException::withMessages(['subscription_payment' => 'No payment fields changed.']);
+            }
+
+            if ($datesChanged) {
+                $this->rejectDuplicatePeriod(
+                    $lockedOrganization, $changes['period_start'], $changes['period_end'], $payment->id,
+                );
+            }
+
+            // Latest RECORDED payment, not the most recent service period.
+            // This follows recordPayment(): every new row reapplies its tier.
+            // A date correction must not grant a historical row entitlement ownership.
+            $entitlementUpdated = $tierChanged
+                && $lockedOrganization->tier !== $changes['tier_at_payment']
+                && $this->latestActivePayment($lockedOrganization)?->id === $payment->id;
+
+            if ($entitlementUpdated) {
+                $before['organization_entitlement'] = $this->entitlement($lockedOrganization);
+                if ($before['organization_entitlement'] !== [
+                    'tier' => $payment->tier_at_payment,
+                    ...SubscriptionTierDefaults::quotaFor($payment->tier_at_payment),
+                ]) {
+                    $this->conflict(
+                        'entitlement_conflict',
+                        'The organization tier or quotas were changed separately. Review those settings before correcting this tier.',
+                    );
+                }
+
+                // Do not reactivate access, alter its billing state, or reset fair-use overrides.
+                $lockedOrganization->update([
+                    'tier' => $changes['tier_at_payment'],
+                    ...SubscriptionTierDefaults::quotaFor($changes['tier_at_payment']),
+                ]);
+            }
+
+            $payment->fill($changes);
+            $payment->revision++;
+            $payment->save();
+
+            $after = $this->snapshot($payment);
+            if ($entitlementUpdated) {
+                $after['organization_entitlement'] = $this->entitlement($lockedOrganization);
+            }
+            $this->recordAudit($payment, $actor, 'corrected', $data['reason'], $before, $after);
+
+            return [$payment, $entitlementUpdated];
+        }, 3);
+    }
+
+    public function voidPayment(
+        Organization $organization,
+        SubscriptionPayment $payment,
+        array $data,
+        int $actor,
+    ): SubscriptionPayment {
+        return DB::transaction(function () use ($organization, $payment, $data, $actor) {
+            $lockedOrganization = $this->lockOrganization($organization);
+            $payment = $this->lockEditablePayment($lockedOrganization, $payment, (int) $data['expected_revision']);
+            $before = $this->snapshot($payment);
+
+            if ($this->latestActivePayment($lockedOrganization)?->id === $payment->id) {
+                $replacement = $this->latestActivePayment($lockedOrganization, $payment->id);
+
+                // An arbitrary prior payment could shorten coverage or imply a
+                // different tier. Only a like-for-like preceding record is safe.
+                if ($replacement === null
+                    || $replacement->period_start->toDateString() !== $before['period_start']
+                    || $replacement->period_end->toDateString() !== $before['period_end']
+                    || $replacement->tier_at_payment !== $payment->tier_at_payment
+                    || $replacement->amount !== $payment->amount
+                ) {
+                    $this->conflict(
+                        'unsafe_current_payment_void',
+                        'This is the latest recorded payment and has no identical active replacement. Correct the record instead; it was not voided.',
+                    );
+                }
+            }
+
+            $payment->voided_at = now();
+            $payment->voided_by = $actor;
+            $payment->revision++;
+            $payment->save();
+            $this->recordAudit($payment, $actor, 'voided', $data['reason'], $before, $this->snapshot($payment));
+
+            return $payment;
+        }, 3);
+    }
+
+    private function lockOrganization(Organization $organization): Organization
+    {
+        return Organization::query()->lockForUpdate()->findOrFail($organization->id);
+    }
+
+    private function lockEditablePayment(
+        Organization $organization,
+        SubscriptionPayment $payment,
+        int $expectedRevision,
+    ): SubscriptionPayment {
+        $locked = SubscriptionPayment::query()
+            ->whereBelongsTo($organization)->lockForUpdate()->findOrFail($payment->id);
+
+        if ($locked->revision !== $expectedRevision) {
+            $this->conflict('payment_revision_conflict', 'Another operator changed this payment. Refresh the payment history and try again.');
+        }
+        if ($locked->voided_at !== null) {
+            $this->conflict('payment_voided', 'This payment was already voided and cannot be changed.');
+        }
+
+        return $locked;
+    }
+
+    private function activePayments(Organization $organization): Builder
+    {
+        return SubscriptionPayment::query()->whereBelongsTo($organization)->whereNull('voided_at');
+    }
+
+    private function latestActivePayment(Organization $organization, ?int $exclude = null): ?SubscriptionPayment
+    {
+        $active = $this->activePayments($organization);
+        if ($exclude !== null) {
+            $active->whereKeyNot($exclude);
+        }
+
+        return $active->orderByDesc('id')->lockForUpdate()->first();
+    }
+
+    private function rejectDuplicatePeriod(Organization $organization, string $start, string $end, ?int $exclude = null): void
+    {
+        $active = $this->activePayments($organization)
+            ->whereDate('period_start', $start)->whereDate('period_end', $end);
+
+        if ($exclude !== null) {
+            $active->whereKeyNot($exclude);
+        }
+        if ($active->exists()) {
+            $this->conflict('payment_period_conflict', 'This organization already has a payment for these exact dates. Correct the existing payment instead.');
+        }
+    }
+
+    private function snapshot(SubscriptionPayment $payment): array
+    {
+        return [
+            'period_start' => $payment->period_start->toDateString(),
+            'period_end' => $payment->period_end->toDateString(),
+            'tier_at_payment' => $payment->tier_at_payment,
+            'revision' => $payment->revision,
+            'voided_at' => $payment->voided_at?->toISOString(),
+            'voided_by' => $payment->voided_by,
+        ];
+    }
+
+    private function entitlement(Organization $organization): array
+    {
+        $entitlement = ['tier' => $organization->tier];
+        foreach (array_keys(SubscriptionTierDefaults::quotaFor($organization->tier)) as $key) {
+            $value = $organization->getAttribute($key);
+            $entitlement[$key] = $value === null ? null : (int) $value;
+        }
+
+        return $entitlement;
+    }
+
+    private function recordAudit(
+        SubscriptionPayment $payment,
+        int $actor,
+        string $action,
+        string $reason,
+        array $before,
+        array $after,
+    ): void {
+        $payment->auditEvents()->create([
+            'payment_revision' => $payment->revision,
+            'actor_id' => $actor,
+            'action' => $action,
+            'reason' => $reason,
+            'before' => $before,
+            'after' => $after,
+        ]);
+    }
+
+    private function conflict(string $code, string $message): never
+    {
+        abort(response()->json(['code' => $code, 'message' => $message], 409));
     }
 }

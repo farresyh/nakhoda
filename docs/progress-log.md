@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Platform Console operations and manual-payment corrections (2026-12-12, local verified)
+
+- **Change:** Accessible five-destination mobile nav; protected admin operations; read-only billed coverage separated from access; revision-controlled tier/date correction and audited void with receipts preserved (ADR-103).
+- **Evidence:** Tier 1 → Unlimited updates the authoritative payment/quotas without another entry. Historical changes, stale revisions, void and duplicate-entry guards have regression coverage. Chrome verified the console shell and relevant UI with synthetic records only.
+- **Gates:** backend 1,264 tests / 5,049 assertions and scoped Pint; frontend 162 tests, zero-warning lint, typecheck, build (58/58 pages). Added `npm run test:console` to frontend CI.
+- **Release stage:** local `feat/console-ops-foundation` based on `9174f37`. Additive migration; no backfill, auto-suspension, refund, gateway, push or deployment.
+- **Not proved:** PostgreSQL concurrent replays, production data reconciliation, or live rollout. ADR-100 backup/checkpoint and separate release approval required.
+
 ## Optional web-search privacy guard (2026-12-12, local verified)
 
 - **Change:** Enforce ADR-087's agency switch on the server and fail closed if query preparation cannot produce a usable public question. Screen recognizable private text locally on both sides of optimization; send no conversation history through this web-search path. Normal RAG, stored answer vocabulary, providers and schema are unchanged.

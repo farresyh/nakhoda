@@ -7,6 +7,7 @@ interface ModalProps {
   onClose: () => void;
   className?: string;
   children: React.ReactNode;
+  labelledBy?: string;
   showCloseButton?: boolean; // New prop to control close button visibility
   isFullscreen?: boolean; // Default to false for backwards compatibility
   /** Semantic width: sm=400px (confirm dialogs), md=560px (forms), lg=720px (preview/content-heavy). Ignored if className sets its own max-w-. */
@@ -34,6 +35,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   children,
   className,
+  labelledBy,
   showCloseButton = true, // Default to true for backwards compatibility
   isFullscreen = false,
   size,
@@ -56,6 +58,7 @@ export const Modal: React.FC<ModalProps> = ({
       appendTo={typeof window !== "undefined" ? document.body : undefined}
       className={`${contentClasses} ${className ?? ""}`}
       pt={{
+        root: labelledBy ? { "aria-labelledby": labelledBy } : undefined,
         mask: {
           // Deliberately NOT `items-center justify-center`: flexbox centering
           // clips a dialog taller than the viewport — its top overflows above
