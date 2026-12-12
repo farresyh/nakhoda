@@ -116,6 +116,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-102 | JW Calculators — Life First v2 parametric rate engine (`src/lib/tools/lifeFirst/`) + `test:tools` CI gate (supersedes ADR-046 #4 verbatim static lookup for Life First) | accepted |
 
 | ADR-103 | Correct manual subscription payments with an append-only audit trail | accepted |
+| ADR-104 | Attach a missing receipt without another payment or mutable evidence | proposed for release |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3522,7 +3523,7 @@ Measured on one production-shaped recording (evidence:
 
 ## ADR-103: Correct manual subscription payments with an append-only audit trail
 
-**Status:** Accepted for local implementation (2026-12-12); not released.
+**Status:** Released in PR #124 on 2026-12-12; see [current progress](progress.md).
 
 ### Context
 
@@ -3538,3 +3539,15 @@ The Console only recorded new payments. A wrong tier or date range forced operat
 ### Rollout and recovery
 
 Use additive fields/table/index and no historical reconciliation or backfill. Apply ADR-100's verified pre-migration checkpoint and separately approve production release. Use a disposable PostgreSQL environment and the required CI for both contracts and migration behavior before an approved merge. Validate older API responses during rolling frontend deploy. If a rollback is needed after corrections exist, roll back the application under review and keep the additive schema/audit events; the migration refuses to drop an audit ledger containing events. Do not run old manual billing operations until their treatment of corrected/voided records has been reviewed.
+
+## ADR-104: Attach a missing receipt without another payment or mutable evidence
+
+**Status:** Implemented locally for review, not deployed (2026-12-12).
+
+ADR-065 §11 allows an operator to receive a receipt after recording a manual payment. ADR-103 forbids overwriting an existing receipt during correction. Restore the missing attach-once operation on the original, non-void payment, not a second payment, a replacement, or a tier/date change.
+
+- Use the existing private R2 disk and signed browser PUT/download pattern. New uploads use payment- and operator-scoped dated staging keys. Validate actual file size and format (PDF, JPEG, PNG; 5 MiB); seal accepted bytes to a fresh, private, server-only key, so reusing a still-valid PUT URL cannot alter an attached receipt. Existing receipt workflows and links stay unchanged.
+- Do storage I/O outside the billing lock. Lock organization then payment; verify the revision and absent receipt again, and commit the reference, next revision and one distinct `receipt_attached` event together. Record only receipt presence before/after, attributed to the operator; no object keys, URLs, filenames or contents in the ledger. A lost response requires refreshing history, not another automatic submit.
+- Clean a known losing attempt's unlinked copy. A database connection loss at commit can leave an unreferenced private copy: log `payment_receipt.commit_unconfirmed` with only the payment ID for manual reconciliation, never delete a potentially committed receipt. Successful staging is removed immediately. The hourly, bounded `receipts:prune-uploads` only visits expired UTC date partitions under `receipt-uploads/`; it cannot walk or delete finalized assets.
+- Extend only the existing audit action constraint. Existing entries remain intact; schema downgrade refuses to discard receipt history. A new UI hides Add unless its backend advertises capability, and an old client does not receive receipt events it would mislabel as voids. For rollback after a real attachment, preserve the schema and compatible reader; do not deploy an old UI plus an old API that mislabels these events.
+- No gateway integration, duplicate reconciliation, receipt removal, access/status, tier, quota or amount change. ADR-100's fail-closed pre-migration checkpoint and an explicit release decision remain required.

@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## 2026-12-12 — Console: add a missing receipt to an already recorded payment
+
+- ADR-065 §11 / ADR-103 / ADR-104: private, attach-only receipt flow on desktop/mobile; no new payment, no entitlement changes, no replacement or deletion.
+- Local PHP 8.4.23: 1,274 tests / 5,141 assertions on isolated SQLite with test-only settings; fake R2 covered staged/sealed bytes, stale/competing requests, actor/organization/payment binding, history, cleanup and migration rollback refusal.
+- Next 16.3.8 production build (58 pages), lint, 17 Console + 148 other frontend tests passed. Chrome/360 px on the built app with synthetic API/storage: attached a fixture PDF and verified View receipt and revision history with no horizontal overflow.
+- Feature branch based on released `37a22fc` (#124); PostgreSQL CI is configured to run the new suite. No production test, merge or deploy for late receipt attachment.
+
 ## Platform Console operations and manual-payment corrections (2026-12-12, local verified)
 
 - **Change:** Accessible five-destination mobile nav; protected admin operations; read-only billed coverage separated from access; revision-controlled tier/date correction and audited void with receipts preserved (ADR-103).

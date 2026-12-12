@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Models\SubscriptionPayment;
+use App\Services\PaymentReceiptFiles;
 use App\Services\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * docs/adr.md ADR-044 #4/#5/#6/#21 — behind /api/platform/* only
@@ -119,12 +121,48 @@ class SubscriptionPaymentController extends Controller
         ]);
     }
 
+    public function presignMissingReceipt(
+        Request $request, Organization $organization, SubscriptionPayment $subscriptionPayment,
+        PaymentReceiptFiles $files, SubscriptionService $subscriptions,
+    ) {
+        abort_unless($subscriptionPayment->organization_id === $organization->id, 404);
+        $data = $request->validate([
+            'expected_revision' => ['required', 'integer', 'min:1'],
+            'extension' => ['required', 'string', Rule::in(array_keys(PaymentReceiptFiles::FORMATS))],
+        ]);
+        $subscriptions->assertReceiptMissing($subscriptionPayment, (int) $data['expected_revision']);
+
+        return response()->json($files->presign($subscriptionPayment, $request->user()->id, $data['extension']));
+    }
+
+    public function attachReceipt(
+        Request $request, Organization $organization, SubscriptionPayment $subscriptionPayment,
+        SubscriptionService $subscriptions,
+    ) {
+        abort_unless($subscriptionPayment->organization_id === $organization->id, 404);
+        $data = $request->validate([
+            'expected_revision' => ['required', 'integer', 'min:1'],
+            'upload_key' => ['required', 'string', 'max:255'],
+        ]);
+        $payment = $subscriptions->attachReceipt($organization, $subscriptionPayment, (int) $data['expected_revision'],
+            $request->user()->id, $data['upload_key']);
+
+        return response()->json([
+            'subscription_payment' => $this->limitAuditToPaymentRevision($payment->load(self::HISTORY_RELATIONS)),
+            'organization_entitlement_updated' => false,
+        ]);
+    }
+
     private function limitAuditToPaymentRevision(SubscriptionPayment $payment): SubscriptionPayment
     {
         // Eager-loading is a separate query. A second operator may already
         // have appended an event after the payment snapshot was read.
         $payment->setRelation('auditEvents', $payment->auditEvents
-            ->where('payment_revision', '<=', $payment->revision)->values());
+            ->where('payment_revision', '<=', $payment->revision)
+            // Pre-attachment clients label every non-correction event as a void.
+            ->when(! request()->boolean('include_receipt_events'), fn ($events) => $events->where('action', '!=', 'receipt_attached'))
+            ->values());
+        $payment->setAttribute('can_attach_receipt', $payment->voided_at === null && $payment->receipt_path === null);
 
         return $payment;
     }

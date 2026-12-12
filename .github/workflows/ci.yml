@@ -286,7 +286,7 @@ jobs:
           touch "$clean/.env"
           cd "$clean"
           php vendor/phpunit/phpunit/phpunit -c phpunit.xml --do-not-cache-result --fail-on-risky --fail-on-warning \
-            --filter 'PlatformSubscription(PaymentCorrection|Coverage)Test'
+            --filter 'PlatformSubscription(PaymentCorrection|ReceiptAttachment|Coverage)Test'
 
   backup-integration:
     name: Backup snapshot consistency (PostgreSQL)

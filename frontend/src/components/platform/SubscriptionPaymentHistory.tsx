@@ -5,6 +5,7 @@ import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
+  canAttachReceipt,
   isPaymentEditable,
   type PaymentAuditSnapshot,
   type VersionedSubscriptionPayment,
@@ -19,12 +20,13 @@ export function PaymentStatusBadge({ payment }: { payment: VersionedSubscription
 }
 
 export function PaymentHistoryActions({
-  payment, disabled, changeDisabled, onReceipt, onChange, onHistory,
+  payment, disabled, changeDisabled, onReceipt, onAddReceipt, onChange, onHistory,
 }: {
   payment: VersionedSubscriptionPayment;
   disabled: boolean;
   changeDisabled: boolean;
   onReceipt: () => void;
+  onAddReceipt: () => void;
   onChange: (mode: PaymentChangeMode) => void;
   onHistory: () => void;
 }) {
@@ -35,6 +37,11 @@ export function PaymentHistoryActions({
       {payment.receipt_path && (
         <button type="button" onClick={onReceipt} aria-label={`View receipt for ${label}`} className={actionClass}>
           Receipt
+        </button>
+      )}
+      {canAttachReceipt(payment) && (
+        <button type="button" disabled={changeDisabled} onClick={onAddReceipt} aria-label={`Add receipt for ${label}`} className={actionClass}>
+          Add receipt
         </button>
       )}
       {isPaymentEditable(payment) && (
@@ -77,7 +84,7 @@ export function PaymentAuditHistoryDialog({
             {events.map((event) => (
               <li key={event.id} className="rounded-lg border border-gray-200 p-3 text-sm dark:border-obsidian-outline-variant">
                 <p className="font-semibold text-gray-800 dark:text-obsidian-on-surface">
-                  {event.action === "corrected" ? "Corrected" : "Voided"} · Revision {event.payment_revision}
+                  {{ corrected: "Corrected", voided: "Voided", receipt_attached: "Receipt added" }[event.action] ?? "Payment updated"} · Revision {event.payment_revision}
                 </p>
                 <p className="mt-1 text-xs text-gray-600 dark:text-obsidian-on-surface-variant">
                   {event.actor?.name ?? (event.actor_id == null ? "Operator unavailable" : `Operator #${event.actor_id}`)}
@@ -112,6 +119,7 @@ function AuditSnapshot({ title, snapshot }: { title: string; snapshot: PaymentAu
         <div>{paymentPeriodLabel(snapshot)}</div>
         <div>{PAYMENT_TIERS[snapshot.tier_at_payment]}</div>
         <div>{snapshot.voided_at ? "Voided" : "Recorded"}</div>
+        {snapshot.has_receipt !== undefined && <div>{snapshot.has_receipt ? "Receipt attached" : "No receipt"}</div>}
         {entitlement && (
           <ul className="mt-2 space-y-0.5">
             <li>Organization tier: {PAYMENT_TIERS[entitlement.tier]}</li>

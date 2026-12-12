@@ -6,9 +6,13 @@ use App\Models\Organization;
 use App\Models\SubscriptionPayment;
 use App\Support\SubscriptionTierDefaults;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Record payment and apply its tier together (ADR-065 #10).
@@ -16,6 +20,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SubscriptionService
 {
+    public function __construct(private PaymentReceiptFiles $receiptFiles) {}
+
     public function recordPayment(Organization $organization, array $data, int $recordedBy): SubscriptionPayment
     {
         if (! empty($data['receipt_path'])) {
@@ -162,6 +168,56 @@ class SubscriptionService
         }, 3);
     }
 
+    public function assertReceiptMissing(SubscriptionPayment $payment, int $expectedRevision): void
+    {
+        $this->assertEditable($payment, $expectedRevision);
+        $this->requireEmptyReceipt($payment);
+    }
+
+    private function requireEmptyReceipt(SubscriptionPayment $payment): void
+    {
+        if ($payment->receipt_path !== null) {
+            $this->conflict('receipt_already_attached', 'This payment already has a receipt. It cannot be replaced.');
+        }
+    }
+
+    public function attachReceipt(
+        Organization $organization, SubscriptionPayment $payment, int $expectedRevision, int $actor, string $uploadKey,
+    ): SubscriptionPayment {
+        $this->assertReceiptMissing($payment, $expectedRevision);
+        // All remote I/O is outside the billing lock. Recheck AFTER sealing.
+        $files = $this->receiptFiles;
+        $path = $files->seal($payment, $actor, $uploadKey);
+        try {
+            $result = DB::transaction(function () use ($organization, $payment, $expectedRevision, $actor, $path) {
+                $org = $this->lockOrganization($organization);
+                $locked = $this->lockEditablePayment($org, $payment, $expectedRevision);
+                $this->requireEmptyReceipt($locked);
+                $before = $this->snapshot($locked) + ['has_receipt' => false];
+                $locked->receipt_path = $path;
+                $locked->revision++;
+                $locked->save();
+                $this->recordAudit($locked, $actor, 'receipt_attached', 'Added a missing receipt.', $before,
+                    $this->snapshot($locked) + ['has_receipt' => true]);
+
+                return $locked;
+            }, 3);
+        } catch (HttpResponseException|ModelNotFoundException $e) {
+            // Only definite pre-commit conflicts. On unknown DB commit outcome,
+            // never delete a private copy that might already be referenced.
+            $files->discard($path);
+            throw $e;
+        } catch (Throwable $e) {
+            // An unavailable database cannot prove whether the transaction
+            // committed. Keep the copy for reconciliation; never delete evidence.
+            Log::error('payment_receipt.commit_unconfirmed', ['payment_id' => $payment->id]);
+            throw $e;
+        }
+        $files->discard($uploadKey);
+
+        return $result;
+    }
+
     private function lockOrganization(Organization $organization): Organization
     {
         return Organization::query()->lockForUpdate()->findOrFail($organization->id);
@@ -175,14 +231,19 @@ class SubscriptionService
         $locked = SubscriptionPayment::query()
             ->whereBelongsTo($organization)->lockForUpdate()->findOrFail($payment->id);
 
-        if ($locked->revision !== $expectedRevision) {
-            $this->conflict('payment_revision_conflict', 'Another operator changed this payment. Refresh the payment history and try again.');
-        }
-        if ($locked->voided_at !== null) {
-            $this->conflict('payment_voided', 'This payment was already voided and cannot be changed.');
-        }
+        $this->assertEditable($locked, $expectedRevision);
 
         return $locked;
+    }
+
+    private function assertEditable(SubscriptionPayment $payment, int $expectedRevision): void
+    {
+        if ($payment->revision !== $expectedRevision) {
+            $this->conflict('payment_revision_conflict', 'Another operator changed this payment. Refresh the payment history and try again.');
+        }
+        if ($payment->voided_at !== null) {
+            $this->conflict('payment_voided', 'This payment was already voided and cannot be changed.');
+        }
     }
 
     private function activePayments(Organization $organization): Builder

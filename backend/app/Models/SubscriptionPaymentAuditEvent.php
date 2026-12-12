@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
-/** Append-only record of a manual correction or void. */
+/** Append-only record of a manual payment change. */
 #[Fillable(['payment_revision', 'actor_id', 'action', 'reason', 'before', 'after'])]
 class SubscriptionPaymentAuditEvent extends Model
 {
