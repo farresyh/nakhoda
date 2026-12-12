@@ -17,11 +17,15 @@ use Illuminate\Support\Str;
  */
 class SubscriptionPaymentController extends Controller
 {
+    private const HISTORY_RELATIONS = ['recordedByUser:id,name', 'auditEvents.actor:id,name'];
+
     public function index(Organization $organization)
     {
-        return response()->json([
-            'subscription_payments' => $organization->subscriptionPayments()->with('recordedByUser:id,name')->get(),
-        ]);
+        $payments = $organization->subscriptionPayments()
+            ->orderByDesc('id')->with(self::HISTORY_RELATIONS)->get();
+        $payments->each($this->limitAuditToPaymentRevision(...));
+
+        return response()->json(['subscription_payments' => $payments]);
     }
 
     /**
@@ -67,7 +71,70 @@ class SubscriptionPaymentController extends Controller
 
         $payment = $subscriptions->recordPayment($organization, $data, $request->user()->id);
 
-        return response()->json(['subscription_payment' => $payment], 201);
+        return response()->json(['subscription_payment' => $this->limitAuditToPaymentRevision($payment->load(self::HISTORY_RELATIONS))], 201);
+    }
+
+    public function correct(
+        Request $request,
+        Organization $organization,
+        SubscriptionPayment $subscriptionPayment,
+        SubscriptionService $subscriptions,
+    ) {
+        abort_unless($subscriptionPayment->organization_id === $organization->id, 404);
+
+        $data = $request->validate([
+            ...$this->auditInputRules(),
+            'period_start' => ['required', 'date_format:Y-m-d'],
+            'period_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_start'],
+            'tier_at_payment' => ['required', 'in:1,2,3,custom'],
+        ]);
+
+        [$payment, $entitlementUpdated] = $subscriptions->correctPayment(
+            $organization, $subscriptionPayment, $data, $request->user()->id,
+        );
+
+        return response()->json([
+            'subscription_payment' => $this->limitAuditToPaymentRevision($payment->load(self::HISTORY_RELATIONS)),
+            'organization_entitlement_updated' => $entitlementUpdated,
+        ]);
+    }
+
+    public function voidPayment(
+        Request $request,
+        Organization $organization,
+        SubscriptionPayment $subscriptionPayment,
+        SubscriptionService $subscriptions,
+    ) {
+        abort_unless($subscriptionPayment->organization_id === $organization->id, 404);
+
+        $data = $request->validate($this->auditInputRules());
+
+        $payment = $subscriptions->voidPayment(
+            $organization, $subscriptionPayment, $data, $request->user()->id,
+        );
+
+        return response()->json([
+            'subscription_payment' => $this->limitAuditToPaymentRevision($payment->load(self::HISTORY_RELATIONS)),
+            'organization_entitlement_updated' => false,
+        ]);
+    }
+
+    private function limitAuditToPaymentRevision(SubscriptionPayment $payment): SubscriptionPayment
+    {
+        // Eager-loading is a separate query. A second operator may already
+        // have appended an event after the payment snapshot was read.
+        $payment->setRelation('auditEvents', $payment->auditEvents
+            ->where('payment_revision', '<=', $payment->revision)->values());
+
+        return $payment;
+    }
+
+    private function auditInputRules(): array
+    {
+        return [
+            'reason' => ['required', 'string', 'max:500'],
+            'expected_revision' => ['required', 'integer', 'min:1'],
+        ];
     }
 
     // Receipts persist (unlike recording audio, ADR-040 #9 — nothing here

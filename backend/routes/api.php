@@ -382,6 +382,8 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'index']);
         Route::post('/organizations/{organization}/subscription-payments/presign-receipt', [SubscriptionPaymentController::class, 'presignReceiptUpload']);
         Route::post('/organizations/{organization}/subscription-payments', [SubscriptionPaymentController::class, 'store']);
+        Route::patch('/organizations/{organization}/subscription-payments/{subscriptionPayment}', [SubscriptionPaymentController::class, 'correct']);
+        Route::post('/organizations/{organization}/subscription-payments/{subscriptionPayment}/void', [SubscriptionPaymentController::class, 'voidPayment']);
         Route::get('/organizations/{organization}/subscription-payments/{subscriptionPayment}/download-receipt', [SubscriptionPaymentController::class, 'downloadReceipt']);
 
         // docs/adr.md ADR-045 — the one actual-assign call site (#1).

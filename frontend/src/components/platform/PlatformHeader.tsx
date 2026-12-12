@@ -14,35 +14,26 @@ export default function PlatformHeader() {
   }
 
   return (
-    <>
-      {/* lg+ gets the sidebar's own branding, this header is sign-out only */}
-      <header className="hidden items-center justify-end border-b border-gray-200 bg-white px-6 py-4 lg:flex dark:border-obsidian-outline-variant dark:bg-obsidian-surface">
-        <HeaderActions user={user} onSignOut={handleSignOut} />
-      </header>
-      {/* below lg there's no sidebar (PlatformSidebar.tsx), so this is the only nav */}
-      <header className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-4 lg:hidden dark:border-obsidian-outline-variant dark:bg-obsidian-surface">
-        <Link href="/platform/organizations" className="text-theme-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">
-          Nakhoda Platform Console
-        </Link>
-        <HeaderActions user={user} onSignOut={handleSignOut} />
-      </header>
-    </>
-  );
-}
-
-function HeaderActions({
-  user,
-  onSignOut,
-}: {
-  user: { name: string } | null;
-  onSignOut: () => void;
-}) {
-  return (
-    <div className="flex items-center gap-3 text-theme-xs">
-      <span className="text-gray-500 dark:text-obsidian-on-surface-variant">{user?.name}</span>
-      <button onClick={onSignOut} className="font-medium text-brand-800 dark:text-brand-500 hover:underline">
-        Sign out
-      </button>
-    </div>
+    <header className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-2 lg:justify-end lg:px-6 lg:py-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface">
+      {/* The desktop sidebar already carries the platform wordmark. */}
+      <Link
+        href="/platform/organizations"
+        className="flex min-h-11 min-w-11 items-center rounded-md text-theme-sm font-semibold text-gray-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 lg:hidden dark:text-obsidian-on-surface dark:focus-visible:outline-brand-400"
+      >
+        Nakhoda Platform Console
+      </Link>
+      <div className="flex min-w-0 items-center gap-3 text-theme-xs">
+        <span className="hidden min-w-0 max-w-56 truncate text-gray-500 sm:block dark:text-obsidian-on-surface-variant">
+          {user?.name}
+        </span>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 font-medium whitespace-nowrap text-brand-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 dark:text-brand-500 dark:focus-visible:outline-brand-400"
+        >
+          Sign out
+        </button>
+      </div>
+    </header>
   );
 }

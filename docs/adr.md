@@ -115,6 +115,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-101 | One transcription request per recording; speaker roles come from the provider, not from speaker order | released |
 | ADR-102 | JW Calculators — Life First v2 parametric rate engine (`src/lib/tools/lifeFirst/`) + `test:tools` CI gate (supersedes ADR-046 #4 verbatim static lookup for Life First) | accepted |
 
+| ADR-103 | Correct manual subscription payments with an append-only audit trail | accepted |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3516,3 +3517,24 @@ Measured on one production-shaped recording (evidence:
 
 - Establishes `frontend/src/lib/tools/` + `ToolCard.tsx` + `npm run test:tools` as the shared foundation for modularizing the remaining 8 `/tools` calculators in the follow-up PR.
 - Zero backend changes required (`jw_calculators` remains pure client-side per `ADR-046 #3`).
+
+---
+
+## ADR-103: Correct manual subscription payments with an append-only audit trail
+
+**Status:** Accepted for local implementation (2026-12-12); not released.
+
+### Context
+
+The Console only recorded new payments. A wrong tier or date range forced operators to add another row, sometimes for the exact same period. This obscured which record reflected the payment and made live limits easy to misread. ADR-044's separation of access from billing and ADR-065's existing tier application remain in force.
+
+### Decision
+
+- A platform administrator corrects tier or dates on the original payment. Each correction or void requires an explicit reason and the last read revision. The old values, new values, operator and time are recorded separately in an append-only audit event. Do not overwrite the amount or receipt, hard-delete a payment, issue a refund or repair legacy rows automatically.
+- Record, correct and void use one transactional billing module and lock the organization first. Reject stale changes and prevent creating another active payment for the exact same period. Existing duplicate rows are not changed by this release. A date correction may not create an exact duplicate.
+- Preserve entitlement ownership under the existing workflow: the latest recorded active payment (by insertion identity, not editable dates) is authoritative only when the stored tier and default limits still match it. Historical corrections do not change current limits. Reject ambiguous overrides rather than overwriting them. Voiding the latest active payment is allowed only when its next active replacement matches period, tier and amount; never infer a fallback. Access state and manual suspension remain separate.
+- Display coverage as a read-only projection of non-void payment periods in Malaysia time. Only overlapping/adjacent periods extend current coverage. Separately identify upcoming periods, gaps, ended trials and no-payment records. Due soon means today through day seven inclusive. Reporting does not affect entitlements, storage retention or the existing trial job.
+
+### Rollout and recovery
+
+Use additive fields/table/index and no historical reconciliation or backfill. Apply ADR-100's verified pre-migration checkpoint and separately approve production release. Use a disposable PostgreSQL environment and the required CI for both contracts and migration behavior before an approved merge. Validate older API responses during rolling frontend deploy. If a rollback is needed after corrections exist, roll back the application under review and keep the additive schema/audit events; the migration refuses to drop an audit ledger containing events. Do not run old manual billing operations until their treatment of corrected/voided records has been reviewed.

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import PlatformSidebar from "@/components/platform/PlatformSidebar";
 import PlatformHeader from "@/components/platform/PlatformHeader";
-import PlatformBottomTabBar from "@/components/platform/PlatformBottomTabBar";
+import PlatformNavigation from "@/components/platform/PlatformNavigation";
 
 /**
  * docs/adr.md ADR-044 #3/#5. Route group only — doesn't affect the URL
@@ -55,13 +55,13 @@ export default function PlatformGuardedLayout({ children }: { children: React.Re
   }
 
   return (
-    <div className="min-h-screen lg:flex">
+    <div className="flex min-h-dvh flex-col lg:flex-row">
       <PlatformSidebar />
-      <div className="flex-1 lg:ml-[var(--sidebar-width-expanded)]">
+      <div className="min-w-0 flex-1 lg:ml-[var(--sidebar-width-expanded)]">
         <PlatformHeader />
-        <div className="mx-auto max-w-(--breakpoint-2xl) p-4 pb-[calc(4rem+var(--safe-bottom))] md:p-6 lg:pb-6">{children}</div>
+        <main className="mx-auto max-w-(--breakpoint-2xl) p-4 md:p-6">{children}</main>
       </div>
-      <PlatformBottomTabBar />
+      <PlatformNavigation placement="bottom" />
     </div>
   );
 }

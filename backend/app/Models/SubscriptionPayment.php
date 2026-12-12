@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * docs/adr.md ADR-044 #4. Deliberately does NOT use BelongsToOrganization —
@@ -20,18 +21,31 @@ class SubscriptionPayment extends Model
 {
     use HasFactory;
 
+    protected $attributes = [
+        'revision' => 1,
+        'voided_at' => null,
+        'voided_by' => null,
+    ];
+
     protected function casts(): array
     {
         return [
             'period_start' => 'date',
             'period_end' => 'date',
             'amount' => 'decimal:2',
+            'revision' => 'integer',
+            'voided_at' => 'datetime',
         ];
     }
 
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function auditEvents(): HasMany
+    {
+        return $this->hasMany(SubscriptionPaymentAuditEvent::class)->orderBy('payment_revision');
     }
 
     // Named recordedByUser(), not recordedBy() — Eloquent's array/JSON
