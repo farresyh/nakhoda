@@ -8,6 +8,7 @@ use App\Models\SubscriptionPaymentAuditEvent;
 use App\Models\User;
 use App\Services\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use LogicException;
 use Tests\TestCase;
@@ -21,6 +22,45 @@ class PlatformSubscriptionPaymentCorrectionTest extends TestCase
         parent::setUp();
 
         Http::preventStrayRequests();
+    }
+
+    public function test_migration_preserves_existing_duplicate_period_rows_and_their_receipts(): void
+    {
+        $migration = require database_path('migrations/2026_12_12_000001_add_subscription_payment_corrections.php');
+        $migration->down();
+        $org = Organization::factory()->create();
+        $base = [
+            'organization_id' => $org->id,
+            'period_start' => '2026-12-01',
+            'period_end' => '2026-12-31',
+            'amount' => '349.00',
+            'recorded_by' => $this->platformAdmin()->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        foreach (['1', 'custom'] as $tier) {
+            DB::table('subscription_payments')->insert($base + [
+                'tier_at_payment' => $tier,
+                'receipt_path' => "receipts/{$org->id}/fixture-{$tier}.pdf",
+            ]);
+        }
+
+        $readLegacyRows = fn () => DB::table('subscription_payments')
+            ->where('organization_id', $org->id)
+            ->orderBy('id')
+            ->get(['id', 'organization_id', 'period_start', 'period_end', 'amount', 'recorded_by',
+                'tier_at_payment', 'receipt_path', 'created_at', 'updated_at'])
+            ->all();
+        $before = $readLegacyRows();
+        $migration->up();
+
+        $this->assertEquals($before, $readLegacyRows());
+        $this->assertSame([1, 1], DB::table('subscription_payments')
+            ->where('organization_id', $org->id)->orderBy('id')->pluck('revision')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame(2, DB::table('subscription_payments')
+            ->where('organization_id', $org->id)->whereNull('voided_at')->count());
+        $this->assertDatabaseCount('subscription_payment_audit_events', 0);
     }
 
     public function test_correcting_the_applied_payment_restores_unlimited_without_creating_a_new_payment_or_changing_access(): void
