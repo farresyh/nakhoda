@@ -1,9 +1,12 @@
 import { generateText } from "ai";
 import { completionModel, WEB_SEARCH_MODEL_ID } from "@/lib/ai/provider";
 import { type AiSdkTokenUsage } from "@/lib/ai/usageReporter";
-import { HistoryPair } from "@/lib/chat/memory";
+import { preparePublicSearchText, type PublicSearchText } from "@/lib/chat/webSearchPrivacy";
 import { logChatError } from "@/lib/chat/diagnostics";
 import { withChatSignal } from "@/lib/chat/requestBudget";
+
+declare const preparedWebSearchQuery: unique symbol;
+type PreparedWebSearchQuery = PublicSearchText & { readonly [preparedWebSearchQuery]: true };
 
 export type WebSearchCitation = {
   title: string;
@@ -22,57 +25,41 @@ export type WebSearchResult = {
 };
 
 /**
- * docs/adr.md ADR-087 #3 — Strips PII (names, IC, phone numbers, confidential
- * client details) and condenses multi-turn context into a clean, standalone
- * search query before sending to OpenAI Web Search. Fails open to the raw
- * question on any error.
+ * ADR-087: only a standalone question that passed the local privacy check
+ * goes to the query optimizer. It never receives conversation history. An
+ * unavailable optimizer or unusable result must not trigger a web search.
  */
 export async function sanitizeSearchQuery(
-  rawQuery: string,
-  history: HistoryPair[],
+  query: PublicSearchText,
   apiKey?: string,
   signal?: AbortSignal,
   onUsage?: (usage: AiSdkTokenUsage) => void | Promise<void>,
-): Promise<string> {
+): Promise<PreparedWebSearchQuery | null> {
   signal?.throwIfAborted();
-  const trimmed = rawQuery.trim();
-  if (!trimmed) return "";
-
+  const candidate = preparePublicSearchText(query);
+  if (!candidate) return null;
   const systemPrompt = [
-    "You are a search query optimizer for Nakhoda (a Malaysian agent knowledge assistant).",
-    "Your job is to convert the user's question into a clean, concise, standalone web search query.",
-    "STRICT PRIVACY RULES:",
-    "1. Remove ALL Personally Identifiable Information (PII) such as customer names (e.g. 'Ali', 'Puan Siti'), IC numbers, phone numbers, policy numbers, or specific client details.",
-    "2. Generalize scenario details into standard search topics (e.g. 'Pelepasan cukai gaya hidup LHDN 2026', 'Syarat kelayakan Skim Rumah Pertamaku', 'Kadar OPR Bank Negara Malaysia terkini').",
-    "3. Output ONLY the standalone search query text in Bahasa Melayu or English. Do not add quotes, explanations, or prefixes.",
+    "Rewrite a Malaysian insurance agent's general question into a short public web search query in Malay or English.",
+    "Omit all names, contact details, customer-specific information and private identifiers.",
+    "If the question needs private context or you cannot make a useful public query, output exactly NO_SAFE_QUERY.",
+    "Otherwise output only the standalone search query on one line.",
   ].join("\n");
 
-  const historyContext =
-    history.length > 0
-      ? history.map((h, i) => `Turn ${i + 1} Question: ${h.question}\nTurn ${i + 1} Answer: ${h.answer}`).join("\n\n")
-      : "";
-
-  const userPrompt = historyContext
-    ? `Conversation context:\n${historyContext}\n\nCurrent Question: ${trimmed}\n\nSanitized Search Query:`
-    : `Current Question: ${trimmed}\n\nSanitized Search Query:`;
-
   try {
-    const res = await withChatSignal(signal, () => generateText({
+    const result = await withChatSignal(signal, () => generateText({
       model: completionModel(apiKey),
       abortSignal: signal,
       system: systemPrompt,
-      prompt: userPrompt,
+      prompt: candidate,
       temperature: 0,
     }));
-    if (res.usage && onUsage) {
-      await onUsage(res.usage);
-    }
-    const sanitized = res.text.trim().replace(/^["']|["']$/g, "");
-    return sanitized || trimmed;
+    if (result.usage && onUsage) await onUsage(result.usage);
+    const resultQuery = preparePublicSearchText(result.text.trim().replace(/^["']|["']$/g, ""));
+    return resultQuery === null ? null : resultQuery as PreparedWebSearchQuery;
   } catch (error) {
     signal?.throwIfAborted();
     logChatError("web_search", error);
-    return trimmed;
+    return null;
   }
 }
 
@@ -82,12 +69,14 @@ export async function sanitizeSearchQuery(
  * cited answer.
  */
 export async function performOpenAiWebSearch(
-  sanitizedQuery: string,
+  sanitizedQuery: PreparedWebSearchQuery,
   orgLanguage: string = "ms",
   openaiApiKey?: string,
   signal?: AbortSignal
 ): Promise<WebSearchResult> {
   signal?.throwIfAborted();
+  const query = preparePublicSearchText(sanitizedQuery);
+  if (!query) throw new Error("Web search requires a safe public query.");
   const apiKey = openaiApiKey || process.env.OPENAI_ROLEPLAY_API_KEY || process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("OpenAI API key is not configured for Web Search.");
@@ -119,7 +108,7 @@ export async function performOpenAiWebSearch(
         },
         {
           role: "user",
-          content: sanitizedQuery,
+          content: query,
         },
       ],
       tools: [{ type: "web_search_preview" }],
@@ -153,7 +142,7 @@ export async function performOpenAiWebSearch(
 
   return {
     text,
-    sanitizedQuery,
+    sanitizedQuery: query,
     citations,
     usage: {
       promptTokens: data.usage?.input_tokens ?? 0,

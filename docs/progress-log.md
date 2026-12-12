@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Optional web-search privacy guard (2026-12-12, local verified)
+
+- **Change:** Enforce ADR-087's agency switch on the server and fail closed if query preparation cannot produce a usable public question. Screen recognizable private text locally on both sides of optimization; send no conversation history through this web-search path. Normal RAG, stored answer vocabulary, providers and schema are unchanged.
+- **Evidence:** Synthetic route tests cover disabled/missing/error settings, user guidance for potentially identifying text, no search after unsuccessful sanitization, and enabled public search with citations and no history fetch. A separate policy test covers query shape, cancellation and recognizable identifiers.
+- **Gates:** Locked Next 16.3.8 / Node 24.15.0, chat 106/106, recordings 28/28, tools 14/14, zero-warning lint, typegen, tsc and build (58/58 static pages), with no production credentials.
+- **Release stage:** local branch `fix/web-search-privacy` from `646ac28`; separate review/required CI before any release. No backend or migration change.
+- **Not proved:** No production or paid-provider call. The local rules are conservative heuristics, not comprehensive detection of arbitrary private details; agents must still ask general public questions.
+
 ## Life First v2 ANB birth-date UX & 4-decimal rate precision (2026-12-02, local verified)
 
 - **What changed:** Reconciled live FWD App quote comparisons (`Mizi`, born 1980 -> FWD **Age Next Birthday / ANB 47** `RM 296.10` vs Nakhoda's previous `2026 - 1980 = 46` `RM 287.08`) on branch `fix/life-first-anb-and-precision`: replaced birth-year-only input in `LifeFirstCalculator.tsx` with default `Tarikh Lahir` (`YYYY-MM-DD` date picker auto-computing Malaysian Takaful ANB via `resolveLifeFirstBirthDate()`) plus plain `Umur Sekarang` mode with `[ Belum lepas | Sudah lepas (+1) ]` toggle and live `Kiraan FWD (ANB)` badge, and refined `rates.ts` annual parameters to 4 decimals.

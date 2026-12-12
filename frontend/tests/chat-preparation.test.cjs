@@ -19,7 +19,7 @@ function harness(options = {}) {
   const budgets = [];
   const callbacks = [], writes = [], requests = [], modelKeys = [];
   const model = new MockLanguageModelV4({
-    doGenerate: { content: [{ type: 'text', text: JSON.stringify(verdict) }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] },
+    doGenerate: { content: [{ type: 'text', text: options.body?.webSearch ? 'General takaful claim process' : JSON.stringify(verdict) }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] },
     doStream: { stream: convertArrayToReadableStream([
       { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: 'Synthetic answer' }, { type: 'text-end', id: 't' },
       { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage },
@@ -36,7 +36,7 @@ function harness(options = {}) {
     if (path === '/api/conversations/1/messages') return Response.json({ message: { id: ++nextId }, chat_completion_version: 1 });
     if (path === '/api/usage/check?pool=chat') return Response.json({ status: 'ok' });
     if (path === '/api/llm-credentials') return Response.json({ llm_mode: 'byok', deepseek_api_key: 'synthetic-byok', openai_api_key: 'synthetic-openai' });
-    if (path === '/api/system-settings') return Response.json({ enabled_languages: ['ms'] });
+    if (path === '/api/system-settings') return Response.json({ enabled_languages: ['ms'], enable_web_search_fallback: true });
     if (path.includes('/messages/history?')) return Response.json({ pairs: options.history ?? [] });
     if (path === '/api/retrieve') {
       if (options.abortAtRetrieval) controller.abort();
@@ -160,7 +160,7 @@ test('selected-chunk preparation body remains within the same request budget', a
 
 test('cancelled web-search turn starts zero OpenAI web-search work', async () => {
   const h = harness({ body: { webSearch: { originalMessageId: 5 } }, backend: async (path, init, controller) => {
-    if (path.includes('/messages/history?')) { controller.abort(); return Response.json({ pairs: [] }); }
+    if (path === '/api/llm-credentials') { controller.abort(); return Response.json({}); }
   } });
   const result = await h.run();
   assert.equal(h.model.doGenerateCalls.length, 0, 'no sanitize provider call after cancellation');
