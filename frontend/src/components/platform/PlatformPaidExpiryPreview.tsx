@@ -25,20 +25,22 @@ const STATUS_BADGES = {
 } as const satisfies Record<ExpiryStatus, { label: string; color: string }>;
 
 const REASON_LABELS: Record<string, string> = {
-  paid_coverage_ended: "Recorded paid coverage ended beyond the selected grace period.",
+  paid_coverage_ended: "Recorded paid coverage has ended and no renewal covers this date.",
   conflicting_payment_tiers: "Recorded payments list conflicting tiers.",
-  coverage_gap: "There is a gap before the next recorded paid period.",
+  coverage_gap: "This date is not covered. A later paid period is already recorded.",
   future_coverage_only: "Recorded paid coverage starts later.",
   missing_payment_history: "No usable paid-period history was found.",
   billing_state_unconfirmed: "The recorded billing status needs verification.",
   access_inactive: "Access is already inactive. This preview doesn’t show why.",
+  manual_access_override: "Access was deliberately restored for this expired coverage period. Review before changing access.",
   within_grace_period: "Recorded paid coverage ended within the selected grace period.",
   coverage_current: "A recorded payment period covers this date.",
   unpaid_trial: "The organization is a trial with no paid history.",
   no_paid_subscription: "No paid subscription is recorded.",
 };
 
-const GRACE_OPTIONS = [0, 3, 7, 14, 30];
+// Retain the full response vocabulary for compatibility, but this preview offers no alternate grace scenario.
+const FILTER_STATUSES = EXPIRY_STATUSES.filter((status) => status !== "in_grace");
 const PANEL = "rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container";
 const MUTED = "text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant";
 const FIELD = "h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-brand-500 focus:outline-2 focus:outline-brand-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface";
@@ -117,40 +119,29 @@ function PreviewPagination({ result, loading, setPage }: {
 }
 
 export default function PlatformPaidExpiryPreview() {
-  const { query, overview, result, error, loading, setGraceDays, setFilter, setPage, retry } = usePaidExpiryPreview();
+  const { query, overview, result, error, loading, setFilter, setPage, retry } = usePaidExpiryPreview();
 
   return (
     <div className="space-y-4">
-      <section aria-label="Preview limitations" className={`${PANEL} border-l-4 border-l-warning-500 space-y-1`}>
-        <p className="font-semibold text-gray-800 dark:text-obsidian-on-surface">Read-only simulation</p>
+      <section aria-label="Preview limitations" className={`${PANEL} border-l-4 border-l-warning-500 space-y-2`}>
+        <p className="font-semibold text-gray-800 dark:text-obsidian-on-surface">Read-only preview · No grace period</p>
         <p className={MUTED}>
-          This preview uses recorded payments only. Confirm any pending or off-platform payments and renewals
-          before deciding what to do. The preview does not suspend accounts or change subscriptions.
+          Paid coverage includes the recorded end date. Coverage through 12 December still counts on the 12th;
+          13 December is the first possible expiry day in Malaysia if no renewal covers it.
+        </p>
+        <p className={MUTED}>
+          Confirm any pending or off-platform payments and renewals, which this preview cannot see.
+          Opening the preview does not suspend or reactivate accounts or change subscriptions.
         </p>
       </section>
 
-      <section aria-label="Simulation settings" className={`${PANEL} grid gap-4 sm:grid-cols-2`}>
-        <div className="min-w-0">
-          <Label htmlFor="expiry-grace-days">Simulated grace period</Label>
-          <select
-            id="expiry-grace-days"
-            value={query.graceDays}
-            aria-describedby="expiry-grace-description"
-            className={FIELD}
-            onChange={(event) => setGraceDays(Number(event.target.value))}
-          >
-            {GRACE_OPTIONS.map((days) => (
-              <option key={days} value={days}>{days === 0 ? "No grace (0 days)" : `${days} days`}</option>
-            ))}
-          </select>
-          <p id="expiry-grace-description" className={`${MUTED} mt-1`}>7 days is the preview default, not an adopted billing policy.</p>
-        </div>
+      <section aria-label="Preview settings" className={`${PANEL} grid gap-4 sm:grid-cols-2 sm:items-end`}>
         <div className="min-w-0">
           <Label htmlFor="expiry-filter">Show results</Label>
           <select id="expiry-filter" value={query.filter} className={FIELD}
             onChange={(event) => setFilter(event.target.value as ExpiryFilter)}>
             <option value="all">All statuses</option>
-            {EXPIRY_STATUSES.map((value) => (
+            {FILTER_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {STATUS_BADGES[value].label}{overview ? ` (${overview.counts[value]})` : ""}
               </option>
@@ -158,7 +149,7 @@ export default function PlatformPaidExpiryPreview() {
           </select>
         </div>
         {overview && (
-          <p className={`${MUTED} sm:col-span-2`}>As of <BillingDate date={overview.as_of} /> (Malaysia time)</p>
+          <p className={MUTED}>As of <BillingDate date={overview.as_of} /> (Malaysia time)</p>
         )}
       </section>
 
@@ -204,7 +195,7 @@ export default function PlatformPaidExpiryPreview() {
             <p className={`${PANEL} ${MUTED}`}>
               {result.total > 0
                 ? "This page no longer has results. Return to the previous page."
-                : "No organizations match this filter and simulated grace period."}
+                : "No organizations match this preview filter."}
             </p>
           )}
         </section>

@@ -44,7 +44,13 @@ export async function getPaidExpiryPreview(query: ExpiryPreviewQuery, signal?: A
     { method: "GET", cache: "no-store", signal },
   ));
   // An invalid/mixed response is not evidence that zero organizations need review.
-  if (!result.success || result.data.grace_days !== query.graceDays) {
+  if (
+    !result.success ||
+    result.data.grace_days !== query.graceDays ||
+    (query.graceDays === 0 && (
+      result.data.counts.in_grace !== 0 || result.data.items.some((item) => item.status === "in_grace")
+    ))
+  ) {
     throw new Error("Invalid expiry preview response.");
   }
   return result.data;

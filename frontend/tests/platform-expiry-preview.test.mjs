@@ -14,10 +14,10 @@ class ApiError extends Error {
 
 const row = {
   id: 25, name: "Fixture Agency", code: "FX-25", status: "candidate", reason: "paid_coverage_ended",
-  paid_through: "2026-12-01", next_period_start: null,
+  paid_through: "2026-12-12", next_period_start: null,
 };
-const counts = { candidate: 26, review: 2, already_suspended: 1, in_grace: 1, covered: 1, not_applicable: 1 };
-const result = { as_of: "2026-12-13", grace_days: 7, counts, page: 2, last_page: 2, total: 26, items: [row] };
+const counts = { candidate: 26, review: 2, already_suspended: 1, in_grace: 0, covered: 1, not_applicable: 1 };
+const result = { as_of: "2026-12-13", grace_days: 0, counts, page: 2, last_page: 2, total: 26, items: [row] };
 
 function apiWith(response) {
   const calls = [];
@@ -30,9 +30,9 @@ function apiWith(response) {
 test("expiry preview only performs an uncached same-origin GET and forwards cancellation", async () => {
   const api = apiWith({ ...result, items: [{ ...row, receipt_path: "synthetic-should-not-pass" }] });
   const { signal } = new AbortController();
-  const read = await api.getPaidExpiryPreview({ graceDays: 7, page: 2, filter: "candidate" }, signal);
+  const read = await api.getPaidExpiryPreview({ graceDays: 0, page: 2, filter: "candidate" }, signal);
   assert.deepEqual(api.calls, [{
-    url: "/api/platform/subscription-expiry-preview?grace_days=7&page=2&filter=candidate",
+    url: "/api/platform/subscription-expiry-preview?grace_days=0&page=2&filter=candidate",
     options: { method: "GET", cache: "no-store", signal },
   }]);
   assert.equal(read.counts.review, 2);
@@ -40,10 +40,16 @@ test("expiry preview only performs an uncached same-origin GET and forwards canc
   assert.equal("receipt_path" in read.items[0], false);
 });
 
-test("missing counts, wrong grace or invalid dates cannot render as zero candidates", async () => {
-  for (const incomplete of [{ ...result, counts: { candidate: 0 } }, { ...result, grace_days: 3 }, { ...result, as_of: "12/13/2026" }]) {
+test("wrong grace, missing counts, invalid dates or implied grace fail closed", async () => {
+  for (const incomplete of [
+    { ...result, counts: { candidate: 0 } },
+    { ...result, grace_days: 7 },
+    { ...result, as_of: "12/13/2026" },
+    { ...result, counts: { ...counts, in_grace: 1 } },
+    { ...result, items: [{ ...row, status: "in_grace" }] },
+  ]) {
     const api = apiWith(incomplete);
-    await assert.rejects(api.getPaidExpiryPreview({ graceDays: 7, page: 2, filter: "candidate" }), /Invalid expiry preview/);
+    await assert.rejects(api.getPaidExpiryPreview({ graceDays: 0, page: 2, filter: "candidate" }), /Invalid expiry preview/);
   }
 });
 
@@ -76,27 +82,26 @@ function mountPreview() {
   return { requests, render: () => { next = 0; return hook(); } };
 }
 
-test("filter and grace reset to page one; outdated requests and their failures cannot overwrite the active simulation", async () => {
+test("the first request uses zero grace, filters reset the page, and old responses never overwrite current results", async () => {
   const { requests, render } = mountPreview();
   assert.equal(render().loading, true);
-  assert.deepEqual({ ...requests[0].query }, { graceDays: 7, page: 1, filter: "all" });
+  assert.deepEqual({ ...requests[0].query }, { graceDays: 0, page: 1, filter: "all" });
   render().setPage(2);
   render().setFilter("review");
-  render().setGraceDays(14);
-  assert.deepEqual({ ...render().query }, { graceDays: 14, page: 1, filter: "review" });
+  render().setFilter("candidate");
+  assert.deepEqual({ ...render().query }, { graceDays: 0, page: 1, filter: "candidate" });
   assert.deepEqual(requests.map(({ signal }) => signal.aborted), [true, true, true, false]);
 
-  requests[3].resolve({ ...result, grace_days: 14 });
+  requests[3].resolve({ ...result, page: 1 });
   await new Promise(setImmediate);
   requests[2].reject(new ApiError(404));
-  requests[1].resolve({ ...result, grace_days: 7 });
+  requests[1].resolve({ ...result, page: 2 });
   await new Promise(setImmediate);
-  assert.equal(render().result.grace_days, 14);
+  assert.equal(render().result.page, 1);
   assert.equal(render().error, undefined);
   render().setPage(2);
-  assert.equal(render().overview.grace_days, 14, "counts for the same grace remain visible while paging");
-  render().setGraceDays(0);
-  assert.equal(render().overview, undefined, "counts cannot carry over to a different simulation");
+  assert.equal(render().overview.counts.candidate, 26, "whole-cohort counts remain visible while paging");
+  assert.equal(render().loading, true);
 });
 
 test("legacy 404 is distinct and retry requests only the same active simulation", async () => {
@@ -108,7 +113,7 @@ test("legacy 404 is distinct and retry requests only the same active simulation"
   assert.equal(render().overview, undefined);
   render().retry();
   assert.equal(render().loading, true);
-  assert.deepEqual({ ...requests[1].query }, { graceDays: 7, page: 1, filter: "all" });
+  assert.deepEqual({ ...requests[1].query }, { graceDays: 0, page: 1, filter: "all" });
   requests[1].reject(new ApiError(503));
   await new Promise(setImmediate);
   assert.equal(render().error, "failed");
@@ -128,8 +133,8 @@ function markup(state) {
     "@/lib/api/platformExpiryPreview": api,
     "./BillingCoverageBadge": { BillingDate },
     "./usePaidExpiryPreview": { usePaidExpiryPreview: () => ({
-      query: { graceDays: 7, page: 2, filter: "candidate" },
-      setGraceDays() {}, setFilter() {}, setPage() {}, retry() {}, ...state,
+      query: { graceDays: 0, page: 2, filter: "candidate" },
+      setFilter() {}, setPage() {}, retry() {}, ...state,
     }) },
   }).default;
   return renderToStaticMarkup(createElement(Component));
@@ -137,16 +142,18 @@ function markup(state) {
 
 test("results explain their source, show priority counts and link to the existing organization", () => {
   const html = markup({ overview: result, result });
-  assert.match(html, /Read-only simulation/);
+  assert.match(html, /Read-only preview · No grace period/);
+  assert.match(html, /coverage includes the recorded end date/i);
+  assert.match(html, /13 December is the first possible expiry day in Malaysia/);
   assert.match(html, /pending or off-platform payments and renewals/);
-  assert.match(html, /does not suspend accounts or change subscriptions/);
-  assert.match(html, /not an adopted billing policy/);
+  assert.match(html, /does not suspend or reactivate accounts or change subscriptions/);
+  assert.doesNotMatch(html, /Simulated grace period|Within grace/);
   assert.match(html, /<time dateTime="2026-12-13">13 Dec 2026<\/time> \(Malaysia time\)/i);
   assert.match(html, /Possible expiry \(26\)/);
   assert.match(html, /Needs review \(2\)/);
   assert.match(html, /showing 26–26 of 26/i);
   assert.match(html, /href="\/platform\/organizations\/25"[^>]+>Fixture Agency/);
-  assert.match(html, /Recorded paid coverage ended beyond the selected grace period/);
+  assert.match(html, /Recorded paid coverage has ended and no renewal covers this date/);
   assert.match(html, /Not recorded/);
   assert.doesNotMatch(html, /Void payment|Suspend now|Send reminder|Download CSV/i);
 });
@@ -157,7 +164,7 @@ test("loading, empty and old-API states are clear and never invent results", () 
   assert.match(missing, /current server doesn’t have this preview yet/);
   assert.match(missing, /Retry/);
   assert.doesNotMatch(missing, /\(0\)|Fixture Agency/);
-  assert.match(markup({ result: { ...result, items: [], total: 0 } }), /No organizations match this filter/);
+  assert.match(markup({ result: { ...result, items: [], total: 0 } }), /No organizations match this preview filter/);
 });
 
 test("already-suspended status does not assert that an operator suspended access", () => {
@@ -167,4 +174,13 @@ test("already-suspended status does not assert that an operator suspended access
   assert.doesNotMatch(html, /manually suspended/i);
   const futureReason = markup({ result: { ...result, items: [{ ...row, reason: "new_reason" }] } });
   assert.match(futureReason, /Review the recorded payments to confirm this result/);
+});
+
+test("recorded future coverage gaps display their start date, and deliberate access overrides remain review", () => {
+  const gap = { ...row, reason: "coverage_gap", next_period_start: "2026-12-15" };
+  const override = { ...row, id: 26, status: "review", reason: "manual_access_override" };
+  const html = markup({ result: { ...result, items: [gap, override] } });
+  assert.match(html, /This date is not covered\. A later paid period is already recorded/);
+  assert.match(html, /<time dateTime="2026-12-15">15 Dec 2026<\/time>/i);
+  assert.match(html, /Access was deliberately restored for this expired coverage period\. Review before changing access/);
 });

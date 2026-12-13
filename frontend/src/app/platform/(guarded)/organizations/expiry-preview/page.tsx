@@ -16,7 +16,7 @@ export default function PaidExpiryPreviewPage() {
         </Link>
         <h1 className="text-xl font-semibold text-gray-800 dark:text-obsidian-on-surface">Paid subscription expiry preview</h1>
         <p className="text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-          See which organizations may need a payment check before you make any decision about access.
+          See which organizations may be waiting for renewal or need their payment records checked.
         </p>
       </header>
       <PlatformPaidExpiryPreview />

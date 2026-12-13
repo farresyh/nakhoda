@@ -15,7 +15,10 @@ type Outcome = { query: ExpiryPreviewQuery; version: number } & (
 );
 
 export function usePaidExpiryPreview() {
-  const [query, setQuery] = useState<ExpiryPreviewQuery>({ graceDays: 7, page: 1, filter: "all" });
+  const [query, setQuery] = useState<ExpiryPreviewQuery>({
+    // Keep the request explicit: older backends default to seven days when omitted.
+    graceDays: 0, page: 1, filter: "all",
+  });
   const [version, setVersion] = useState(0);
   const [outcome, setOutcome] = useState<Outcome>();
 
@@ -36,18 +39,15 @@ export function usePaidExpiryPreview() {
   }, [query, version]);
 
   const current = outcome?.query === query && outcome.version === version ? outcome : undefined;
-  // Counts are independent of filter and page, but cannot be carried over to
-  // a different grace period or shown as current after a failed request.
-  const overview = !current?.error && outcome?.query.graceDays === query.graceDays ? outcome.result : undefined;
+  // In this zero-grace view only the filter and page change. Both requests
+  // return whole-cohort counts; a failed request must not show stale results.
+  const overview = current?.error ? undefined : outcome?.result;
   return {
     query,
     overview,
     result: current?.result,
     error: current?.error,
     loading: current === undefined,
-    setGraceDays: (graceDays: number) => setQuery((prev) =>
-      prev.graceDays === graceDays && prev.page === 1 ? prev : { ...prev, graceDays, page: 1 },
-    ),
     setFilter: (filter: ExpiryFilter) => setQuery((prev) =>
       prev.filter === filter && prev.page === 1 ? prev : { ...prev, filter, page: 1 },
     ),
