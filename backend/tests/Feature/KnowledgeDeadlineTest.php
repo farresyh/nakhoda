@@ -57,10 +57,16 @@ final class KnowledgeDeadlineTest extends TestCase
         $facts = ['version_id' => $version->id, 'policy_expires_on' => '2027-01-10'];
         $this->getJson('/api/knowledge-deadlines')->assertOk()->assertJsonPath('items.0.minimum_days', 14);
         $this->postJson($check, $facts + ['agent_sent_on' => '2026-12-23'])->assertOk()
-            ->assertJsonPath('status', 'missing_dates')->assertJsonPath('missing.0', 'provider_received_on');
+            ->assertJsonPath('status', 'missing_dates')->assertJsonPath('missing.0', 'provider_received_on')
+            ->assertJsonPath('latest_receipt_on', '2026-12-27');
         $this->postJson($check, $facts + ['provider_received_on' => '2026-12-27'])->assertOk()
-            ->assertJsonPath('status', 'timing_met')->assertJsonPath('actual_days', 14)->assertJsonPath('source.version_id', $version->id);
+            ->assertJsonPath('status', 'timing_met')->assertJsonPath('actual_days', 14)->assertJsonPath('source.version_id', $version->id)
+            ->assertJsonPath('latest_receipt_on', '2026-12-27');
         $this->postJson($check, $facts + ['provider_received_on' => '2026-12-28'])->assertOk()->assertJsonPath('status', 'timing_not_met');
+        $this->postJson($check, ['version_id' => $version->id, 'policy_expires_on' => '2028-03-14'])
+            ->assertOk()->assertJsonPath('status', 'missing_dates')->assertJsonPath('latest_receipt_on', '2028-02-29');
+        $this->postJson($check, ['version_id' => $version->id, 'provider_received_on' => '2028-02-29'])
+            ->assertOk()->assertJsonPath('latest_receipt_on', null)->assertJsonPath('missing.0', 'policy_expires_on');
         $this->postJson($check, $facts + ['provider_received_on' => '2026-02-29'])->assertUnprocessable()->assertJsonValidationErrors('provider_received_on');
         $this->postJson($check, $facts + ['provider_received_on' => ['2026-12-27']])->assertUnprocessable()->assertJsonValidationErrors('provider_received_on');
 
@@ -73,7 +79,7 @@ final class KnowledgeDeadlineTest extends TestCase
         $this->actingAs($agent)->postJson($check, $facts)->assertConflict();
         $this->getJson('/api/knowledge-deadlines')->assertOk()->assertJsonPath('items.0.minimum_days', 15);
         $this->postJson($check, ['version_id' => $item->fresh()->current_version_id, 'provider_received_on' => '2026-12-27', 'policy_expires_on' => '2027-01-10'])
-            ->assertOk()->assertJsonPath('status', 'timing_not_met');
+            ->assertOk()->assertJsonPath('status', 'timing_not_met')->assertJsonPath('latest_receipt_on', '2026-12-26');
         $this->actingAs($leader)->postJson("/api/leader/knowledge-items/{$id}/unpublish")->assertOk();
         $this->actingAs($agent)->postJson($check, $facts)->assertNotFound();
         $this->getJson('/api/knowledge-deadlines')->assertOk()->assertJsonCount(0, 'items');
@@ -95,7 +101,7 @@ final class KnowledgeDeadlineTest extends TestCase
         $versionId = KnowledgeItem::findOrFail($id)->current_version_id;
         $payload = ['version_id' => $versionId, 'policy_expires_on' => '2027-01-10', 'provider_received_on' => '2027-01-10'];
         $this->actingAs($this->member($sibling, 'leader'))->getJson('/api/knowledge-deadlines')->assertOk()->assertJsonPath('items.0.id', $id);
-        $this->postJson("/api/knowledge-deadlines/{$id}/check", $payload)->assertOk()->assertJsonPath('status', 'timing_met');
+        $this->postJson("/api/knowledge-deadlines/{$id}/check", $payload)->assertOk()->assertJsonPath('status', 'timing_met')->assertJsonPath('latest_receipt_on', '2027-01-10');
         $this->putJson("/api/leader/knowledge-items/{$id}", ['renewal_receipt_days' => 19])->assertNotFound();
         $this->actingAs($this->member($outside, 'agent'))->getJson('/api/knowledge-deadlines')->assertOk()->assertJsonCount(0, 'items');
         $this->postJson("/api/knowledge-deadlines/{$id}/check", $payload)->assertNotFound();
