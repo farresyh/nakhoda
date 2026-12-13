@@ -78,7 +78,7 @@ test("a slower superseded search cannot replace current results; errors can be r
       }
     },
   };
-  const { useOrganizationDirectory } = load("src/components/platform/useOrganizationDirectory.ts", {
+  const { useOrganizationDirectory: renderDirectoryHook } = load("src/components/platform/useOrganizationDirectory.ts", {
     react: hooks,
     "@/lib/api/client": { ApiError: class extends Error {} },
     "@/lib/api/platformDirectory": {
@@ -87,7 +87,7 @@ test("a slower superseded search cannot replace current results; errors can be r
       },
     },
   });
-  const render = () => { cursor = 0; return useOrganizationDirectory(); };
+  const render = () => { cursor = 0; return renderDirectoryHook(); };
   const current = render();
   assert.equal(current.loading, true);
   current.changePage(2);
