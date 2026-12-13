@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } from "@/components/common/DataTableContainer";
 import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
-import BillingCoverageBadge, { COVERAGE_BADGES } from "./BillingCoverageBadge";
+import BillingCoverageBadge from "./BillingCoverageBadge";
+import { DirectoryControls, DirectoryPagination } from "./PlatformOrganizationDirectoryControls";
+import { useOrganizationDirectory } from "./useOrganizationDirectory";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { useModal } from "@/hooks/useModal";
@@ -18,9 +20,7 @@ import {
   ApiError,
   CreatePlatformOrganizationInput,
   PlatformOrganization,
-  PlatformOrganizationListRow,
   createPlatformOrganization,
-  listPlatformOrganizations,
 } from "@/lib/api";
 
 const emptyForm: CreatePlatformOrganizationInput = {
@@ -35,10 +35,8 @@ const emptyForm: CreatePlatformOrganizationInput = {
 const TIER_LABELS: Record<string, string> = { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3", custom: "Unlimited" };
 
 export default function PlatformOrganizationsManager() {
-  const [organizations, setOrganizations] = useState<PlatformOrganizationListRow[]>([]);
-  const [coverageFilter, setCoverageFilter] = useState("all");
-  const [isLoading, setIsLoading] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
+  const { query, result, facets, loading: isLoading, error: listError, changeCriteria, changePage, refresh } = useOrganizationDirectory();
+  const displayedOrganizations = result?.organizations ?? [];
 
   const { isOpen, openModal, closeModal } = useModal();
   const [form, setForm] = useState<CreatePlatformOrganizationInput>(emptyForm);
@@ -53,22 +51,6 @@ export default function PlatformOrganizationsManager() {
     email: string;
     password: string;
   } | null>(null);
-
-  async function refresh() {
-    setIsLoading(true);
-    setListError(null);
-    try {
-      setOrganizations(await listPlatformOrganizations());
-    } catch (err) {
-      setListError(err instanceof ApiError ? err.message : "Unable to load organizations.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    refresh();
-  }, []);
 
   function openCreateModal() {
     setForm(emptyForm);
@@ -87,7 +69,7 @@ export default function PlatformOrganizationsManager() {
         email: result.leader.email,
         password: result.temporary_password,
       });
-      await refresh();
+      refresh();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Unable to create organization.");
     } finally {
@@ -95,22 +77,15 @@ export default function PlatformOrganizationsManager() {
     }
   }
 
-  const coverageCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const org of organizations) {
-      const status = org.billing_coverage?.status ?? "unavailable";
-      counts.set(status, (counts.get(status) ?? 0) + 1);
-    }
-    return counts;
-  }, [organizations]);
-  const displayedOrganizations = coverageFilter === "all"
-    ? organizations
-    : organizations.filter((org) => (org.billing_coverage?.status ?? "unavailable") === coverageFilter);
   const emptyMessage = listError
     ? "The organization list could not be loaded."
-    : organizations.length === 0
-      ? "No organizations yet. Create the first one."
-      : "No organizations match this coverage filter.";
+    : (result?.directory.total ?? 0) > 0
+      ? "This page no longer has organizations. Go back to the previous page."
+      : query.coverage !== "all" && (result?.directory.search_total ?? 0) > 0
+        ? "No organizations match this coverage filter."
+        : query.search
+          ? "No organizations match this search."
+          : "No organizations yet. Create the first one.";
 
   const paid = form.billing_mode === "paid";
   const canSubmit =
@@ -128,40 +103,13 @@ export default function PlatformOrganizationsManager() {
         </Button>
       </div>
 
-      {listError && (
-        <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-          {listError}
-        </div>
-      )}
+      <DirectoryControls query={query} facets={facets} onChange={changeCriteria} />
 
-      {!isLoading && !listError && organizations.length > 0 && (
-        <section aria-label="Payment coverage overview" className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container">
-          <div>
-            <h2 className="text-base font-semibold text-gray-800 dark:text-obsidian-on-surface">Payment coverage</h2>
-            <p className="mt-1 max-w-xl text-theme-sm text-gray-500 dark:text-obsidian-on-surface-variant">
-              Based on recorded payment periods (Malaysia time). Due soon means coverage ends today or within 7 days. Billing status does not control access.
-            </p>
-          </div>
-          <div className="w-full sm:w-auto">
-            <Label htmlFor="coverage-filter">Filter by coverage</Label>
-            <select
-              id="coverage-filter"
-              value={coverageFilter}
-              onChange={(event) => setCoverageFilter(event.target.value)}
-              className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:border-brand-500 focus:outline-2 focus:outline-brand-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface sm:min-w-52"
-            >
-              <option value="all">All organizations ({organizations.length})</option>
-              {Object.entries(COVERAGE_BADGES).map(([status, badge]) => (
-                (status !== "unavailable" || coverageCounts.has(status) || coverageFilter === status) && (
-                  <option key={status} value={status}>{badge.label} ({coverageCounts.get(status) ?? 0})</option>
-                )
-              ))}
-            </select>
-            <p role="status" className="mt-1.5 text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
-              Showing {displayedOrganizations.length} of {organizations.length}
-            </p>
-          </div>
-        </section>
+      {listError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+          <p role="alert">{listError}</p>
+          <Button size="sm" variant="outline" onClick={refresh}>Retry</Button>
+        </div>
       )}
 
       {/* ADR-067: lg:1024px split-point, not md:768px. */}
@@ -183,11 +131,16 @@ export default function PlatformOrganizationsManager() {
             </div>
           ) : (
             <DataTable
-              key={coverageFilter}
               value={displayedOrganizations}
-              paginator
-              rows={10}
-              rowsPerPageOptions={[10, 25, 50]}
+              lazy
+              sortField={query.sort}
+              sortOrder={query.direction === "asc" ? 1 : -1}
+              onSort={(event) => {
+                const field = event.sortField;
+                if (field === "name" || field === "tier" || field === "subscription_status" || field === "status") {
+                  changeCriteria({ sort: field, direction: event.sortOrder === -1 ? "desc" : "asc" });
+                }
+              }}
               emptyMessage={
                 <div className="px-5 py-6 text-center text-gray-500 text-theme-sm dark:text-obsidian-on-surface-variant">
                   {emptyMessage}
@@ -294,6 +247,8 @@ export default function PlatformOrganizationsManager() {
           </Link>
         ))}
       </div>
+
+      <DirectoryPagination result={result} loading={isLoading} onPage={changePage} />
 
       <Modal isOpen={isOpen} onClose={closeModal} size="md" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">New Organization</h4>

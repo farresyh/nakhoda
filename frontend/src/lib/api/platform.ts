@@ -78,11 +78,6 @@ export type RecordSubscriptionPaymentInput = {
   tier_at_payment: "1" | "2" | "3" | "custom";
 };
 
-export async function listPlatformOrganizations(): Promise<PlatformOrganizationListRow[]> {
-  const data = await leaderFetch<{ organizations: PlatformOrganizationListRow[] }>("/api/platform/organizations");
-  return data.organizations;
-}
-
 export async function createPlatformOrganization(
   input: CreatePlatformOrganizationInput
 ): Promise<{ organization: PlatformOrganization; leader: { id: number; name: string; email: string }; temporary_password: string }> {
@@ -239,7 +234,7 @@ export async function assignModules(
 }
 
 // docs/adr.md ADR-069 #2 — cross-org date-range usage report. Deliberately
-// separate from listPlatformOrganizations()'s Organization detail data —
+// separate from the organization directory —
 // this is a reporting page (date-range), not org management.
 export type UsageAnalyticsRow = {
   organization_id: number;

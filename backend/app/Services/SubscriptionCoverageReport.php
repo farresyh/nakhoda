@@ -3,113 +3,116 @@
 namespace App\Services;
 
 use App\Models\Organization;
-use App\Models\SubscriptionPayment;
-use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
 
-/** Read-only coverage on the platform list. Never used for billing or account access. */
-class SubscriptionCoverageReport
+/** Read-only MY-date coverage, shared by the legacy list and the paged directory. */
+final class SubscriptionCoverageReport
 {
+    public const STATUSES = ['paid', 'due_soon', 'overdue', 'gap', 'upcoming', 'trial', 'trial_ended', 'no_payment'];
+
     private const TIMEZONE = 'Asia/Kuala_Lumpur';
 
-    private const DUE_SOON_DAYS = 7;
-
     /**
-     * @param  Collection<int, Organization>  $organizations
-     * @return array<int, array{status: string, paid_through: ?string, next_period_start: ?string, trial_ends_on: ?string}>
+     * Return the CTE prefix and bindings for the platform-visible organization cohort.
+     * Coverage and its facet/count queries use one statement snapshot and date.
+     *
+     * @return array{string, array}
      */
-    public function forOrganizations(Collection $organizations): array
+    public function projection(Connection $db, Builder $cohort): array
     {
-        if ($organizations->isEmpty()) {
-            return [];
-        }
-
         $asOf = Date::now(self::TIMEZONE)->toImmutable();
-        $today = $asOf->toDateString();
-        $dueSoonThrough = $asOf->addDays(self::DUE_SOON_DAYS)->toDateString();
+        $pgsql = $db->getDriverName() === 'pgsql';
+        // Only SQLite stores Eloquent's date casts with a trailing 00:00:00.
+        $start = $pgsql ? 'p.period_start' : 'date(p.period_start)';
+        $end = $pgsql ? 'p.period_end' : 'date(p.period_end)';
+        $priorEndPlusDay = $pgsql ? 'prior_end + 1' : "date(prior_end, '+1 day')";
+        $pastEnd = $pgsql ? 'max(p.period_end)' : 'date(max(p.period_end))';
+        $clock = $pgsql
+            ? 'cast(? as date), cast(? as date), cast(? as timestamp)'
+            : 'date(?), date(?), ?';
+        $trialEnded = $pgsql
+            ? 'trial_ends_at < clock.as_of'
+            : 'julianday(trial_ends_at) < julianday(clock.as_of)';
 
-        // ADR-044: the platform-only list has already selected the visible organizations.
-        // No amounts, receipts, or records outside that set enter this projection.
-        $periods = SubscriptionPayment::query()->toBase()
-            ->whereIntegerInRaw('organization_id', $organizations->modelKeys())
-            ->whereNull('voided_at');
+        // Merge adjacent/overlapping inclusive periods using the running MAX
+        // of previous ends, not the previous row's end (a nested row may be
+        // shorter). Expired periods cannot bridge a gap on or after today;
+        // use the existing coverage index for the most recent past end there.
+        $sql = <<<SQL
+            WITH
+            clock(today, due_soon_through, as_of) AS (VALUES ({$clock})),
+            cohort AS ({$cohort->toSql()}),
+            periods AS (
+                SELECT p.id, p.organization_id, {$start} AS period_start, {$end} AS period_end
+                FROM subscription_payments p JOIN cohort c ON c.id = p.organization_id CROSS JOIN clock
+                WHERE p.voided_at IS NULL AND p.period_end >= clock.today
+            ),
+            preceding AS (
+                SELECT periods.*, max(period_end) OVER (
+                    PARTITION BY organization_id ORDER BY period_start, period_end, id
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                ) AS prior_end
+                FROM periods
+            ),
+            numbered AS (
+                SELECT preceding.*, sum(CASE WHEN prior_end IS NULL OR period_start > {$priorEndPlusDay}
+                    THEN 1 ELSE 0 END) OVER (
+                    PARTITION BY organization_id ORDER BY period_start, period_end, id
+                    ROWS UNBOUNDED PRECEDING
+                ) AS island
+                FROM preceding
+            ),
+            islands AS (
+                SELECT organization_id, min(period_start) AS starts_on, max(period_end) AS ends_on
+                FROM numbered GROUP BY organization_id, island
+            ),
+            open_periods AS (
+                SELECT organization_id,
+                    max(CASE WHEN starts_on <= clock.today THEN ends_on END) AS current_end,
+                    min(CASE WHEN starts_on > clock.today THEN starts_on END) AS next_start
+                FROM islands CROSS JOIN clock GROUP BY organization_id
+            ),
+            facts AS (
+                SELECT cohort.*, open_periods.current_end, open_periods.next_start,
+                    CASE WHEN open_periods.current_end IS NULL THEN (
+                        SELECT {$pastEnd} FROM subscription_payments p
+                        WHERE p.organization_id = cohort.id AND p.voided_at IS NULL AND p.period_end < clock.today
+                    ) END AS past_end
+                FROM cohort LEFT JOIN open_periods ON open_periods.organization_id = cohort.id CROSS JOIN clock
+            ),
+            covered AS (
+                SELECT facts.*, CASE
+                    WHEN current_end IS NOT NULL THEN CASE WHEN current_end <= clock.due_soon_through THEN 'due_soon' ELSE 'paid' END
+                    WHEN next_start IS NOT NULL THEN CASE WHEN past_end IS NULL THEN 'upcoming' ELSE 'gap' END
+                    WHEN past_end IS NOT NULL THEN 'overdue'
+                    WHEN ({$trialEnded}) AND subscription_status IN ('trial', 'overdue') THEN 'trial_ended'
+                    WHEN trial_ends_at IS NOT NULL AND subscription_status = 'trial' THEN 'trial'
+                    ELSE 'no_payment'
+                END AS coverage_status
+                FROM facts CROSS JOIN clock
+            )
+            SQL;
 
-        $pastEnds = (clone $periods)->where('period_end', '<', $today)
-            ->selectRaw('organization_id, max(period_end) as paid_through')
-            ->groupBy('organization_id')
-            ->pluck('paid_through', 'organization_id');
-
-        $openPeriods = $periods->where('period_end', '>=', $today)
-            ->select(['organization_id', 'period_start', 'period_end'])
-            ->orderBy('organization_id')->orderBy('period_start')->cursor();
-
-        $currentEnds = [];
-        $nextStarts = [];
-        foreach ($openPeriods as $period) {
-            $orgId = $period->organization_id;
-            if (isset($nextStarts[$orgId])) {
-                continue;
-            }
-
-            $start = $this->dateOnly($period->period_start);
-            $end = $this->dateOnly($period->period_end);
-            $currentEnd = $currentEnds[$orgId] ?? null;
-            // The open periods include today or start after it. Adjacent inclusive
-            // periods extend coverage; a future record must not fill an earlier gap.
-            $nextCoveredDay = $currentEnd !== null
-                ? CarbonImmutable::parse($currentEnd, self::TIMEZONE)->addDay()->toDateString()
-                : $today;
-
-            if ($start > $nextCoveredDay) {
-                $nextStarts[$orgId] = $start;
-            } elseif ($currentEnd === null || $end > $currentEnd) {
-                $currentEnds[$orgId] = $end;
-            }
-        }
-
-        $report = [];
-        foreach ($organizations as $organization) {
-            $currentEnd = $currentEnds[$organization->id] ?? null;
-            $pastEnd = $this->dateOnly($pastEnds->get($organization->id));
-            $nextStart = $nextStarts[$organization->id] ?? null;
-            $coverage = [
-                'status' => 'no_payment',
-                'paid_through' => $currentEnd ?? $pastEnd,
-                'next_period_start' => $nextStart,
-                'trial_ends_on' => null,
-            ];
-
-            if ($currentEnd !== null) {
-                $coverage['status'] = $currentEnd <= $dueSoonThrough ? 'due_soon' : 'paid';
-            } elseif ($nextStart !== null) {
-                $coverage['status'] = $pastEnd === null ? 'upcoming' : 'gap';
-            } elseif ($pastEnd !== null) {
-                $coverage['status'] = 'overdue';
-            } elseif ($organization->trial_ends_at !== null) {
-                $trialEnd = $organization->trial_ends_at->toImmutable()->setTimezone(self::TIMEZONE);
-                // Keep expired trials distinct even after the existing trial job
-                // has updated their recorded subscription status to overdue.
-                if ($trialEnd->lt($asOf) && in_array($organization->subscription_status, ['trial', 'overdue'], true)) {
-                    $coverage['status'] = 'trial_ended';
-                } elseif ($organization->subscription_status === 'trial') {
-                    $coverage['status'] = 'trial';
-                }
-
-                if (in_array($coverage['status'], ['trial', 'trial_ended'], true)) {
-                    $coverage['trial_ends_on'] = $trialEnd->toDateString();
-                }
-            }
-
-            $report[$organization->id] = $coverage;
-        }
-
-        return $report;
+        return [$sql, [
+            $asOf->toDateString(),
+            $asOf->addDays(7)->toDateString(),
+            $asOf->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s.u'),
+            ...$cohort->getBindings(),
+        ]];
     }
 
-    private function dateOnly(?string $value): ?string
+    /** @return array{status: string, paid_through: ?string, next_period_start: ?string, trial_ends_on: ?string} */
+    public function describe(Organization $organization, object $row): array
     {
-        // PostgreSQL DATE is YYYY-MM-DD; SQLite test fixtures can also retain a time suffix.
-        return $value === null ? null : substr($value, 0, 10);
+        return [
+            'status' => $row->coverage_status,
+            'paid_through' => $row->current_end ?? $row->past_end,
+            'next_period_start' => $row->next_start,
+            'trial_ends_on' => in_array($row->coverage_status, ['trial', 'trial_ended'], true)
+                ? $organization->trial_ends_at->toImmutable()->setTimezone(self::TIMEZONE)->toDateString()
+                : null,
+        ];
     }
 }
