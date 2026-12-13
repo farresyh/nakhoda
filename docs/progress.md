@@ -1,9 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-13** (first stability release deployed at `79d2051`; roleplay recovery verified locally).
+Last updated: **2026-12-13** (paid subscription expiry preview and disabled automation verified locally).
 
 ## Where we are
 
+- **Paid expiry (ADR-108/109), verified locally:** the platform console previews recorded coverage as of today in Malaysia. The last recorded day is inclusive and grace is zero. Automatic suspension and renewal-based reactivation are off by default; release approval does not activate them. The migration adds an empty audit table and does not backfill billing data. See the [build log](progress-log.md) for local tests.
 - **Roleplay turn recovery (ADR-106), local only:** a retry or refresh can recover the same send and its staged reply; the transcript never publishes only one half of a new turn. Verified on actual Next.js/Laravel/loopback PostgreSQL with a fake provider and a first-turn save failure. A new send still gets its own identity. No real provider charge proof, production migration or deploy.
 - Web-search privacy PR #123 merged at `9174f37`; post-merge CI passed 5/5 and Vercel reported deployment successful. Public sign-in returned HTTP 200; no actual provider call or customer workflow was exercised.
 - Released Console Ops ([#124](https://github.com/farresyh/nakhoda/pull/124), `37a22fc`) retains all five mobile destinations and adds explicit confirmation and useful failure feedback to high-impact organization actions. A read-only MY-time coverage view shows paid-through dates, due soon, overdue, gaps and genuine upcoming coverage independently of access.

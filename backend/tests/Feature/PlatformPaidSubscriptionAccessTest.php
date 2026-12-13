@@ -77,6 +77,28 @@ class PlatformPaidSubscriptionAccessTest extends TestCase
         $this->assertSame([], $this->events($org));
     }
 
+    public function test_default_off_preserves_manual_controls_and_existing_unpaid_trial_expiry(): void
+    {
+        $paid = $this->organization();
+        $trial = $this->organization(['subscription_status' => 'trial', 'trial_ends_at' => now()->subSecond()]);
+        $this->payment($paid);
+        $this->assertFalse(config('billing.paid_subscription_expiry_enabled'));
+
+        $this->actingAs($this->admin())->postJson("/api/platform/organizations/{$paid->id}/suspend")->assertOk()
+            ->assertJsonPath('organization.status', 'inactive');
+        $this->postJson("/api/platform/organizations/{$paid->id}/subscription-payments", [
+            'period_start' => '2026-12-13', 'period_end' => '2027-01-12', 'tier_at_payment' => '2',
+        ])->assertCreated();
+        $this->assertSame('inactive', $paid->fresh()->status);
+        $this->postJson("/api/platform/organizations/{$paid->id}/reactivate")->assertOk()
+            ->assertJsonPath('organization.status', 'active');
+
+        $this->artisan('platform:expire-trials')->assertSuccessful();
+        $this->assertSame('inactive', $trial->fresh()->status);
+        $this->assertSame('active', $paid->fresh()->status);
+        $this->assertDatabaseCount('paid_subscription_access_events', 0);
+    }
+
     public function test_last_malaysia_day_is_inclusive_and_only_trustworthy_past_coverage_suspends(): void
     {
         $this->enable();

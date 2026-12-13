@@ -9,6 +9,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // The new foreign keys briefly lock their parent tables. Do not
+        // queue writes behind a deployment waiting indefinitely for them.
+        $this->limitPostgresLockWait();
+
         Schema::create('paid_subscription_access_events', function (Blueprint $table) {
             $table->id();
             $table->foreignId('organization_id')->constrained()->restrictOnDelete();
@@ -23,10 +27,26 @@ return new class extends Migration
 
     public function down(): void
     {
+        $this->limitPostgresLockWait();
+        if (! Schema::hasTable('paid_subscription_access_events')) {
+            return;
+        }
+        if (DB::getDriverName() === 'pgsql') {
+            // Laravel runs this migration in a PostgreSQL transaction.
+            // Do not allow an append between the check and the drop.
+            DB::statement('LOCK TABLE paid_subscription_access_events IN ACCESS EXCLUSIVE MODE');
+        }
         if (DB::table('paid_subscription_access_events')->exists()) {
             throw new LogicException('Cannot drop paid subscription access provenance.');
         }
 
         Schema::dropIfExists('paid_subscription_access_events');
+    }
+
+    private function limitPostgresLockWait(): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("SET LOCAL lock_timeout = '5s'");
+        }
     }
 };

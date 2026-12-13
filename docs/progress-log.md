@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Preview paid coverage with automation off (2026-12-13, local verified)
+
+- **Changes:** ADR-108/109 add a read-only expiry preview with inclusive Malaysia dates and zero grace, and a separate opt-in reconciler. Existing unpaid trials and manual controls keep working with the new flag off.
+- **Evidence:** Actual local Next.js and Laravel used disposable PostgreSQL to preview synthetic records. The frontend accepted the real API response and the preview left the ledger and access unchanged. Two PostgreSQL sessions confirmed renewal and manual decisions win after a sweep selects a candidate.
+- **Gates:** 1,317 SQLite tests, 79 PostgreSQL feature tests and four PostgreSQL integration tests. The additive migration aborted atomically with a busy parent table, retried successfully and left existing records unchanged. An empty table can be rolled back; recorded access history must be kept.
+- **Release stage:** Verified locally. Production activation and customer billing reconciliation are outside this release. No off-system renewal or payment is inferred.
+
 ## Recover a roleplay turn without duplicates (2026-12-13, local verified)
 
 - **What changed:** ADR-106 stages one generated reply and publishes its transcript pair atomically. The same ID is reused after a dropped response or retry; unfinished sends can be restored on reload.

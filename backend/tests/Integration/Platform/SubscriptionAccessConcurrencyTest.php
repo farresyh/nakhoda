@@ -11,6 +11,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -214,6 +215,57 @@ final class SubscriptionAccessConcurrencyTest extends TestCase
                 $writer->rollBack();
             }
             DB::table('paid_subscription_access_events')->where('organization_id', $org->id)->delete();
+            $org->delete();
+            DB::purge(self::SESSION);
+        }
+    }
+
+    public function test_additive_paid_access_migration_fails_closed_when_parent_is_busy_and_retries_cleanly(): void
+    {
+        $reader = DB::connection();
+        config(['database.connections.'.self::SESSION => [...$reader->getConfig(), 'name' => self::SESSION]]);
+        $writer = DB::connection(self::SESSION);
+        $this->assertSame('nakhoda_console_test', $writer->selectOne('select current_database() as name')->name);
+        $org = Organization::factory()->create(['status' => 'active', 'subscription_status' => 'active']);
+        $payment = $org->subscriptionPayments()->create([
+            'period_start' => '2026-12-01', 'period_end' => '2026-12-12', 'tier_at_payment' => '1',
+        ]);
+        $organizationBefore = $org->fresh()->getRawOriginal();
+        $paymentBefore = $payment->fresh()->getRawOriginal();
+        $table = 'paid_subscription_access_events';
+        $migration = require database_path('migrations/2026_12_13_000002_create_paid_subscription_access_events.php');
+
+        try {
+            // Match the transaction Laravel's PostgreSQL migrator supplies.
+            $reader->transaction(fn () => $migration->down());
+            $this->assertFalse(Schema::hasTable($table));
+            $writer->beginTransaction();
+            // An ordinary concurrent update takes this parent-table lock.
+            $writer->statement('LOCK TABLE organizations IN ROW EXCLUSIVE MODE');
+            $reader->statement("SET statement_timeout = '8s'");
+            try {
+                $reader->transaction(fn () => $migration->up());
+                $this->fail('A busy parent must stop the migration at the lock timeout.');
+            } catch (QueryException $e) {
+                $this->assertSame('55P03', $e->errorInfo[0] ?? null);
+            }
+
+            $this->assertFalse(Schema::hasTable($table), 'A failed migration must not leave a partial schema.');
+            $writer->commit();
+            $reader->transaction(fn () => $migration->up());
+            $this->assertTrue(Schema::hasTable($table));
+            $this->assertDatabaseCount($table, 0);
+            $this->assertSame($organizationBefore, $org->fresh()->getRawOriginal());
+            $this->assertSame($paymentBefore, $payment->fresh()->getRawOriginal());
+        } finally {
+            if ($writer->transactionLevel() > 0) {
+                $writer->rollBack();
+            }
+            $reader->statement('RESET statement_timeout');
+            if (! Schema::hasTable($table)) {
+                $reader->transaction(fn () => $migration->up());
+            }
+            $payment->delete();
             $org->delete();
             DB::purge(self::SESSION);
         }
