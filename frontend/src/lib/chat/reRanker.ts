@@ -17,7 +17,7 @@ import { resolveLanguageName } from "@/lib/roleplay/language";
  */
 
 const reRankerSchema = z.object({
-  sufficient: z.boolean(),
+  decision: z.enum(["answer", "clarify_product", "insufficient"]),
   relevant_chunk_indices: z.array(z.number()),
   reasoning: z.string(),
   // docs/adr.md ADR-080 #1 — a short paraphrase of each chunk, generated in
@@ -44,11 +44,13 @@ export class InvalidReRankerResultError extends Error {
 
 export type ReRankerResult = {
   sufficient: boolean;
+  /** A product-specific answer depends on knowing which plan the agent means. */
+  missing_product_name: boolean;
   /** Indices into the chunks array that the re-ranker found relevant */
   relevant_chunk_indices: number[];
   /** Human-readable explanation of why these chunks are/aren't relevant */
   reasoning: string;
-  /** docs/adr.md ADR-080 #1 — chunk_labels[i] describes the chunk at chunks[i] */
+  /** Optional ADR-080 choices: each label maps to a chunk at the same index. */
   chunk_labels: string[];
 };
 
@@ -62,14 +64,16 @@ const reRankerSystemPrompt = `You are judging whether the Approved Knowledge chu
 
 Be strict:
 - Exclude chunks that mention the wrong product — a chunk about Medical Care+ is NOT relevant to a question about Protect Direct, even if both are insurance products.
+- For plan-specific coverage, limits, eligibility or deadlines, require the question to identify the intended plan unambiguously (the question may already have been resolved using conversation context). A match on an amount, generic benefit or a single highly ranked chunk does not identify the plan. If the intended plan is not identified, return decision = "clarify_product" and relevant_chunk_indices = []. Do not choose the plan for the agent.
+- For a genuinely general question with applicable general guidance, or questions that already identify the relevant plan(s), do not use "clarify_product". An absent clause in an identified plan is insufficient evidence, not a missing plan name.
 - Exclude chunks that are only tangentially related — the chunk must actually contain the answer, not just share a keyword.
 - If you're unsure whether a chunk is relevant, exclude it — better to say "insufficient" than to give a wrong answer.
 
 For each chunk, determine if it truly helps answer the question. Return:
-- sufficient = true if at least one chunk is relevant; false otherwise
-- relevant_chunk_indices = array of indices (0-4) of the relevant chunks
-- reasoning = short explanation (1-2 sentences) — if sufficient, say which chunks are useful; if insufficient, say what specific information is missing
-- chunk_labels = a flat array of strings, exactly one per chunk given, IN THE SAME ORDER as the chunks (the string at position 0 describes chunk [0], position 1 describes chunk [1], and so on) — each a short (under 10 words) paraphrase of what THAT chunk covers, phrased relative to the agent's question — e.g. "Minimum entry age for this product", not the chunk's raw text. Strictly paraphrase that chunk's own content only — never introduce a fact the chunk doesn't contain. Produce one for every chunk regardless of whether you judged it relevant, so the agent can pick from all of them if none was a confident enough match.`;
+- decision = "answer" only if at least one chunk contains the answer for the identified scope; "clarify_product" only when the plan is not identified; otherwise "insufficient"
+- relevant_chunk_indices = unique in-range indices for "answer"; otherwise []
+- reasoning = short explanation (1-2 sentences) — for "answer", say which chunks are useful; otherwise say what specific information is missing
+- chunk_labels = a flat array of strings, exactly one per chunk given, IN THE SAME ORDER as the chunks (the string at position 0 describes chunk [0], position 1 describes chunk [1], and so on) — each a short (under 10 words) paraphrase of what THAT chunk covers, phrased relative to the agent's question — e.g. "Minimum entry age for this product", not the chunk's raw text. Strictly paraphrase that chunk's own content only — never introduce a fact the chunk doesn't contain. For "insufficient", optionally provide labels for all chunks if they genuinely help the agent clarify; use [] if these would distract. For "answer" or "clarify_product", return [].`;
 
 export async function reRankChunks(
   query: string,
@@ -87,6 +91,7 @@ export async function reRankChunks(
   if (chunks.length === 0) {
     return {
       sufficient: false,
+      missing_product_name: false,
       relevant_chunk_indices: [],
       reasoning: "No knowledge chunks were retrieved — the knowledge base may be empty.",
       chunk_labels: [],
@@ -114,18 +119,29 @@ export async function reRankChunks(
     abortSignal: signal,
   }));
 
-  // ADR-092: SDK schema validation checks shape, not grounding consistency.
-  // Reject the whole verdict; never repair it into an insufficient result.
-  if (
-    object.relevant_chunk_indices.some(
-      (index) => !Number.isInteger(index) || index < 0 || index >= chunks.length,
-    ) ||
-    new Set(object.relevant_chunk_indices).size !== object.relevant_chunk_indices.length ||
-    object.sufficient !== (object.relevant_chunk_indices.length > 0) ||
-    object.chunk_labels.length !== chunks.length
-  ) {
-    throw new InvalidReRankerResultError();
+  const { decision, relevant_chunk_indices, reasoning, chunk_labels } = object;
+  if (decision === "answer") {
+    // An invalid endorsement must never become a grounded answer.
+    if (
+      relevant_chunk_indices.length === 0 ||
+      relevant_chunk_indices.some(index => !Number.isInteger(index) || index < 0 || index >= chunks.length) ||
+      new Set(relevant_chunk_indices).size !== relevant_chunk_indices.length
+    ) {
+      throw new InvalidReRankerResultError();
+    }
+    return { sufficient: true, missing_product_name: false, relevant_chunk_indices, reasoning, chunk_labels: [] };
   }
 
-  return object;
+  // For a safe non-answer, metadata cannot elevate a chunk into evidence.
+  // Drop incomplete/blank choice labels as a unit rather than mislabel a
+  // chunk or turn a legitimate abstention into an infrastructure error.
+  const useOptions = decision === "insufficient" &&
+    chunk_labels.length === chunks.length && chunk_labels.every(label => label.trim() !== "");
+  return {
+    sufficient: false,
+    missing_product_name: decision === "clarify_product",
+    relevant_chunk_indices: [],
+    reasoning,
+    chunk_labels: useOptions ? chunk_labels : [],
+  };
 }

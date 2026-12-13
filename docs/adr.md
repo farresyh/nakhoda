@@ -124,6 +124,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-109 | Enforce recorded paid expiry with opt-in access ownership | approved for local implementation |
 | ADR-110 | Current, approved answer evidence and serialized index lifecycle | approved to build |
 | ADR-111 | Issue account setup links and enforce first-login state on the server | accepted |
+| ADR-112 | Clarify unspecified plans before using plan-specific facts | accepted |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3811,3 +3812,26 @@ clear the query after reading it, prevent caching and set a no-referrer policy.
 Infrastructure should not log credential query strings. Refreshing the form after
 its URL has been cleared may require reopening the email. See the deploy runbook
 for migration order, mixed-version behavior and rollback limits.
+
+## ADR-112: Clarify unspecified plan before using plan-specific facts
+
+**Status:** Accepted for the Knowledge Assistant only.
+
+The synthetic provider benchmark found that retrieval could return the right clause for a
+named plan yet still invite an incorrect assumption on unnamed plans. The ranker owns
+one structured decision: answer, clarify product, or insufficient evidence. Only a valid
+answer decision can endorse retrieved indices; a safe non-answer can never endorse a
+chunk. Non-answer labels are optional, and a complete nonblank set is needed before
+showing choices. Missing-plan clarification reuses the existing insufficient response and
+leader review flow. It asks for the question again with the plan name, so it does not assume
+an insufficient response was saved as usable conversation memory.
+
+This is a frontend-only change: no migration, provider swap, embedding model change,
+new product picker or extra model pass. On 30 fictional questions with the configured
+embedding and completion models, the clause was first for 18/18 answerable questions
+and 17/18 passed strict grading both before and after. Unsupported plan assumptions fell
+from 5/12 to 0/12, with zero failed turns on the final candidate. Seven additional held-out
+questions verified general guidance, single/multi-plan requests and safe clarification with
+pre-supplied evidence. Sending a form is not proof it was received, and this subtle
+distinction still needs attention in model-generated answers. No customer data, live
+knowledge edits, or production inference were used for the benchmark.
