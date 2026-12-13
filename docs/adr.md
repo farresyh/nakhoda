@@ -118,6 +118,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-103 | Correct manual subscription payments with an append-only audit trail | accepted |
 | ADR-104 | Attach a missing receipt without another payment or mutable evidence | proposed for release |
 | ADR-105 | Page the platform organization directory without dropping exact payment coverage | proposed for release |
+| ADR-106 | Roleplay turn staging, paired persistence and replay | approved build |
 | ADR-107 | Bound Client Tracker reads without making import depend on a page | approved to build |
 ---
 
@@ -3612,3 +3613,46 @@ never a fallback for ordinary errors.
 New manual client records default to today's date in Malaysia each time Add
 Client opens; stored dates, edit behavior and imported dates stay untouched.
 No migration or production-data operation is required.
+
+---
+
+## ADR-106 — Recover one roleplay turn without duplicating either message
+
+**Status:** Build approved 2026-12-13; production release not authorized by this build.
+**Context:** A transient failure saving the generated reply left the agent text
+committed. An ordinary retry ran generation again and appended a second copy
+of the agent text. This was observed against local Laravel/PostgreSQL with a
+simulated provider. ADR-026's separate writes per turn caused that ambiguity.
+
+**Decision:** For a normal roleplay turn, the browser assigns a UUID and reuses
+it for that same logical send. Laravel scopes it to the agent's session, admits
+one leased attempt before any generation, durably stages a successful reply,
+and atomically publishes the message pair. A stored result is recoverable by
+the same UUID without generation, including after the HTTP response is lost.
+A local refresh can recover the pending send from the session API rather than
+putting message text into browser storage. Session end/restart fence late writes.
+The existing session-based monthly allowance, On-the-Spot committed-turn limit
+and phase/provider choice do not change. The per-agent burst limit admits
+generation attempts, not storage retries or replays.
+
+**Trade-off:** Synchronous generation and its time budget remain. The database
+lock is never held during an external call. An upstream result lost before
+durable staging may require a new attempt after lease expiry; exactly-once
+external charging is not claimed. A staged result is never silently regenerated
+with the same identity. No background paid retry, queue or provider change.
+The opening line and standalone coaching report are separate flows.
+
+**Rollout:** The added table and server-only operations require no backfill.
+Old browser bundles may continue on the legacy route; the same new backend
+protects newer turns and preserves the response shape. Deploy backend first
+where possible. An updated route facing an older API fails before provider work;
+new bundles use a distinct versioned path, never an unsafe older handler.
+Retain the ledger for rollback; do not migrate it down after use. The PostgreSQL
+DDL limits time spent waiting for locks on referenced tables. After traffic
+starts on the new protocol, prefer a forward code fix that leaves its API
+available so pending sends remain recoverable. Old bundles on the new backend
+cannot displace a recoverable v1 turn; refresh onto the new bundle to retry it.
+A full rollback of both applications keeps the completed transcript rows and
+the inactive ledger, and must not be interpreted as re-enabling automatic
+recovery in the old app. On roll-forward, a pending reply is resumed only if
+the session is active and its saved history boundary still matches.

@@ -4,10 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\RoleplayScenario;
 use App\Models\RoleplaySession;
-use App\Models\User;
+use App\Services\RoleplayTurnService;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 
 /**
@@ -23,16 +22,12 @@ use Illuminate\Validation\Rule;
  * a customer). Quick Drill is gone. on_the_spot sessions have null snapshot
  * columns and are rate-limited/turn-capped per agent.
  *
- * Turn-by-turn message persistence (storeMessage) is deliberately a plain
- * generic create — the actual grounding + LLM completion call lives in
- * Next.js (/llm/roleplay-turn, ADR-026 #3), which calls this endpoint twice
- * per turn (once for the agent's message, once for the simulated
- * customer's/coach's reply), mirroring MessageController::store()'s shape
- * from Phase 4.
+ * The opening line and older bundles still use the compatibility message
+ * endpoint. Normal generated turns use the separate paired write (ADR-106).
  */
 class RoleplaySessionController extends Controller
 {
-    public const ON_THE_SPOT_MAX_AGENT_TURNS = 15;
+    public function __construct(private readonly RoleplayTurnService $turns) {}
 
     public function index(Request $request)
     {
@@ -115,75 +110,49 @@ class RoleplaySessionController extends Controller
      */
     public function restart(Request $request, RoleplaySession $roleplaySession, UsageService $usage)
     {
-        abort_if($roleplaySession->agent_id !== $request->user()->id, 403, 'Not your session.');
-        abort_if($roleplaySession->status !== 'active', 422, 'Only an active session can be restarted.');
+        $newSession = $this->turns->withLockedSession($roleplaySession, $request->user(), function (RoleplaySession $locked) use ($request, $usage) {
+            abort_if($locked->status !== 'active', 422, 'Only an active session can be restarted.');
 
-        // ADR-032 slice 2 — restart() creates a brand-new roleplay_sessions
-        // row exactly like store() does; without this check it would be an
-        // unmetered way around the roleplay pool.
-        $usage->enforceRoleplayQuota($request->user());
+            // ADR-032 slice 2 — restart() creates a brand-new roleplay_sessions
+            // row exactly like store() does; without this check it would be an
+            // unmetered way around the roleplay pool.
+            $usage->enforceRoleplayQuota($request->user());
 
-        $roleplaySession->update(['status' => 'abandoned']);
+            $locked->update(['status' => 'abandoned']);
+            $this->turns->discardPending($locked);
 
-        $newSession = RoleplaySession::create([
-            'agent_id' => $roleplaySession->agent_id,
-            'roleplay_scenario_id' => $roleplaySession->roleplay_scenario_id,
-            'mode' => $roleplaySession->mode,
-            'scenario_title' => $roleplaySession->scenario_title,
-            'training_type_name' => $roleplaySession->training_type_name,
-            'product_id' => $roleplaySession->product_id,
-            'customer_personality' => $roleplaySession->customer_personality,
-            'difficulty' => $roleplaySession->difficulty,
-            'situation_brief' => $roleplaySession->situation_brief,
-            'status' => 'active',
-        ]);
+            return RoleplaySession::create([
+                'agent_id' => $locked->agent_id,
+                'roleplay_scenario_id' => $locked->roleplay_scenario_id,
+                'mode' => $locked->mode,
+                'scenario_title' => $locked->scenario_title,
+                'training_type_name' => $locked->training_type_name,
+                'product_id' => $locked->product_id,
+                'customer_personality' => $locked->customer_personality,
+                'difficulty' => $locked->difficulty,
+                'situation_brief' => $locked->situation_brief,
+                'status' => 'active',
+            ]);
+        });
 
         return response()->json(['roleplay_session' => $newSession], 201);
     }
 
     public function show(Request $request, RoleplaySession $roleplaySession)
     {
-        abort_if($roleplaySession->agent_id !== $request->user()->id, 403, 'Not your session.');
-
         return response()->json([
-            'roleplay_session' => $roleplaySession->load('messages'),
-        ]);
+            'roleplay_session' => $this->turns->sessionView($roleplaySession, $request->user()),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function storeMessage(Request $request, RoleplaySession $roleplaySession)
     {
-        abort_if($roleplaySession->agent_id !== $request->user()->id, 403, 'Not your session.');
-
         $data = $request->validate([
             'role' => ['required', Rule::in(['agent', 'simulated_customer', 'coach'])],
             'content' => ['required', 'string'],
         ]);
-
-        // ADR-039 #10 — both burst protections apply to agent-authored
-        // messages only (the user's own typing), never to the backend's
-        // coach/simulated-customer replies that ride along each turn.
-        if ($data['role'] === 'agent') {
-            // Rate limit per agent — server-side only, no UI friction:
-            // protects the single shared GPT-4o key from a burst by one
-            // agent. 10 turns/minute is far above normal on-the-spot usage
-            // (an agent typing situation + reading suggestions is 2-4/min).
-            $rateKey = 'roleplay-turn:'.$request->user()->id;
-            if (RateLimiter::tooManyAttempts($rateKey, 10)) {
-                abort(429, 'Too many turns. Please wait a moment and try again.');
-            }
-            RateLimiter::hit($rateKey, 60);
-
-            // Turn cap (derived COUNT(), backend-enforced, same mechanism
-            // as the removed Quick-Drill 5-round cap). The 15th agent
-            // message is allowed through; the 16th is rejected. The agent
-            // ends the session manually when satisfied — no auto-end.
-            if ($roleplaySession->mode === 'on_the_spot') {
-                $agentTurnsSoFar = $roleplaySession->messages()->where('role', 'agent')->count();
-                abort_if($agentTurnsSoFar >= self::ON_THE_SPOT_MAX_AGENT_TURNS, 422, 'This On-the-Spot session has reached its turn limit.');
-            }
-        }
-
-        $message = $roleplaySession->messages()->create($data);
+        $agent = $request->user();
+        $message = $this->turns->withLockedSession($roleplaySession, $agent, fn (RoleplaySession $locked) => $this->turns->storeLegacyMessage($locked, $agent, $data));
 
         return response()->json(['roleplay_message' => $message], 201);
     }
@@ -199,14 +168,15 @@ class RoleplaySessionController extends Controller
      */
     public function end(Request $request, RoleplaySession $roleplaySession)
     {
-        abort_if($roleplaySession->agent_id !== $request->user()->id, 403, 'Not your session.');
-        abort_if($roleplaySession->status !== 'active', 422, 'This session is not active.');
+        $ended = $this->turns->withLockedSession($roleplaySession, $request->user(), function (RoleplaySession $locked) {
+            abort_if($locked->status !== 'active', 422, 'This session is not active.');
+            $locked->update(['status' => 'ended', 'ended_at' => now()]);
+            $this->turns->discardPending($locked);
 
-        $roleplaySession->update(['status' => 'ended', 'ended_at' => now()]);
+            return $locked->load('messages');
+        });
 
-        return response()->json([
-            'roleplay_session' => $roleplaySession->fresh()->load('messages'),
-        ]);
+        return response()->json(['roleplay_session' => $ended]);
     }
 
     /**

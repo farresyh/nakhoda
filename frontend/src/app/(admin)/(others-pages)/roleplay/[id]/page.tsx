@@ -14,7 +14,7 @@ export default async function RoleplaySessionPage({ params }: { params: Promise<
   return (
     <div>
       <PageBreadcrumb pageTitle="Role-play Session" />
-      <RoleplaySessionChat sessionId={Number(id)} />
+      <RoleplaySessionChat key={id} sessionId={Number(id)} />
     </div>
   );
 }

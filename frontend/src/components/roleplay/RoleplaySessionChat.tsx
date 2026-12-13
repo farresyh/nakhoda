@@ -3,6 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  reconcileRoleplayMessages, roleplaySendIdentity, ROLEPLAY_MESSAGE_MAX_LENGTH,
+  type PendingRoleplayTurn,
+} from "@/lib/roleplay/turnIdentity";
 import Button from "@/components/ui/button/Button";
 import Badge from "@/components/ui/badge/Badge";
 import { Drama, List, PhoneOff, RotateCcw, UserRound } from "lucide-react";
@@ -55,6 +59,8 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const sendingRef = useRef(false);
+  const [pendingTurn, setPendingTurn] = useState<PendingRoleplayTurn | null>(null);
   const [isEnding, setIsEnding] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
@@ -74,6 +80,8 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
         if (cancelled) return;
         setSession(s);
         setMessages(s.messages ?? []);
+        setPendingTurn(s.pending_turn ?? null);
+        setInput(s.pending_turn?.message ?? "");
       })
       .catch((err) => !cancelled && setError(err instanceof ApiError ? err.message : "Unable to load this session."))
       .finally(() => !cancelled && setIsLoading(false));
@@ -96,7 +104,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
   }
 
   useEffect(() => {
-    if (isLoading || !session || session.status !== "active" || messages.length > 0) return;
+    if (isLoading || !session || session.status !== "active" || session.pending_turn || messages.length > 0) return;
     if (openingRequestedRef.current) return;
     openingRequestedRef.current = true;
     requestOpening();
@@ -109,7 +117,10 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
 
   async function handleSend() {
     const text = input.trim();
-    if (!text || isSending) return;
+    if (!text || text.length > ROLEPLAY_MESSAGE_MAX_LENGTH || sendingRef.current ||
+      isOpeningTurn || isEnding || isRestarting) return;
+    sendingRef.current = true;
+    const attempt = roleplaySendIdentity(pendingTurn, text);
 
     setInput("");
     setError(null);
@@ -126,13 +137,18 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
     setMessages((prev) => [...prev, optimisticAgentMessage]);
 
     try {
-      const { agent_message, customer_message } = await sendRoleplayTurn(sessionId, text);
-      setMessages((prev) => [...prev.filter((m) => m.id !== optimisticAgentMessage.id), agent_message, customer_message]);
+      const { agent_message, customer_message } = await sendRoleplayTurn(sessionId, attempt.message, attempt.id);
+      setMessages((prev) => reconcileRoleplayMessages(
+        prev.filter((m) => m.id !== optimisticAgentMessage.id), [agent_message, customer_message],
+      ));
+      setPendingTurn(null);
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== optimisticAgentMessage.id));
       setError(err instanceof ApiError ? err.message : "The customer couldn't respond right now. Please try again.");
-      setInput(text);
+      setInput(attempt.message);
+      setPendingTurn(attempt);
     } finally {
+      sendingRef.current = false;
       setIsSending(false);
     }
   }
@@ -151,7 +167,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
   }
 
   async function handleEnd() {
-    if (isEnding || isSending) return;
+    if (isEnding || sendingRef.current) return;
     setIsEnding(true);
     setError(null);
     try {
@@ -170,7 +186,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
   }
 
   async function handleRestart() {
-    if (isRestarting || isSending) return;
+    if (isRestarting || sendingRef.current) return;
     setIsRestarting(true);
     setError(null);
     try {
@@ -201,6 +217,7 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
   const isEnded = session.status !== "active";
   const hasReport = session.coaching_score !== null;
   const isOnTheSpot = session.mode === "on_the_spot";
+  const retryingDraft = !!pendingTurn && pendingTurn.message === input.trim();
 
   return (
     <div className="space-y-6">
@@ -248,10 +265,10 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
           </Link>
           {!isEnded && (
             <>
-              <Button size="sm" variant="outline" startIcon={<RotateCcw className="h-4 w-4" />} onClick={handleRestart} disabled={isRestarting || isEnding}>
+              <Button size="sm" variant="outline" startIcon={<RotateCcw className="h-4 w-4" />} onClick={handleRestart} disabled={isRestarting || isEnding || isSending}>
                 {isRestarting ? "Restarting…" : "Restart"}
               </Button>
-              <Button size="sm" variant="outline" startIcon={<PhoneOff className="h-4 w-4" />} onClick={handleEnd} disabled={isEnding || isRestarting || messages.length === 0}>
+              <Button size="sm" variant="outline" startIcon={<PhoneOff className="h-4 w-4" />} onClick={handleEnd} disabled={isEnding || isRestarting || isSending || messages.length === 0}>
                 {isEnding ? "Ending…" : "End Session"}
               </Button>
             </>
@@ -306,7 +323,12 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
             </div>
           </div>
         )}
-        {error && <p className="text-sm text-error-500 dark:text-error-400">{error}</p>}
+        {error && <p role="alert" className="text-sm text-error-500 dark:text-error-400">{error}</p>}
+        {!error && !isEnded && !isSending && retryingDraft && (
+          <p role="status" className="text-sm text-gray-500 dark:text-obsidian-on-surface-variant">
+            Your last send is still pending. Retry the message to continue.
+          </p>
+        )}
       </div>
 
       <div className="border-t border-gray-200 p-4 dark:border-obsidian-outline-variant">
@@ -329,18 +351,19 @@ export default function RoleplaySessionChat({ sessionId }: { sessionId: number }
               }}
               placeholder={isOpeningTurn ? "Waiting for the customer to speak first…" : isOnTheSpot ? "Type what you'd say to the customer…" : "Type what you'd say to the customer…"}
               rows={2}
-              disabled={isSending || isOpeningTurn}
+              maxLength={ROLEPLAY_MESSAGE_MAX_LENGTH}
+              disabled={isSending || isOpeningTurn || isEnding || isRestarting}
               className="min-w-0 flex-1 resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:opacity-50 dark:border-obsidian-outline-variant dark:text-obsidian-on-surface dark:placeholder:text-obsidian-on-surface-variant/50 dark:focus:border-brand-500"
             />
             <VoiceRecordButton
-              disabled={isSending || isOpeningTurn}
+              disabled={isSending || isOpeningTurn || isEnding || isRestarting}
               onTranscribed={(text) => text && setInput((prev) => (prev ? `${prev} ${text}` : text))}
             />
             <Button
               size="icon-md"
-              aria-label="Send"
+              aria-label={retryingDraft ? "Retry message" : "Send"}
               onClick={handleSend}
-              disabled={isSending || isOpeningTurn || !input.trim()}
+              disabled={isSending || isOpeningTurn || isEnding || isRestarting || !input.trim() || input.trim().length > ROLEPLAY_MESSAGE_MAX_LENGTH}
               startIcon={<PaperPlaneIcon className="h-4 w-4" />}
             >
               {null}

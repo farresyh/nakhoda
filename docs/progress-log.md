@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Recover a roleplay turn without duplicates (2026-12-13, local verified)
+
+- **What changed:** ADR-106 stages one generated reply and publishes its transcript pair atomically. The same ID is reused after a dropped response or retry; unfinished sends can be restored on reload.
+- **Entry-point evidence:** Chrome + compiled Next + actual Laravel/PostgreSQL, with three forced failed inserts. Reload restored the draft; retry created one agent row and one coach row with one simulated model invocation. Two competing local requests received 200/409 with one generation; replays returned the same message IDs.
+- **Gates:** Combined with the first stability release: Laravel SQLite 1,301 tests / 5,439 assertions and Pint; PostgreSQL replay 17 / 159, Console/CRM 63 / 538 and trial concurrency 1 / 18. All 193 frontend tests, lint, TypeScript and the Next 16.3.8 build passed. The migration stopped safely under a simulated lock.
+- **Release stage:** Locally verified on the exact tree based on `79d2051`. Actual loopback Next with the earlier Laravel API stopped before generation. After the additive migration on the same test database, the original transcript and legacy request shape still worked. No production schema execution.
+- **Not proved:** External exactly-once charging, live AI quality or production deploy. If a result is lost before durable staging, the same turn can require another generation after the attempt is released or its lease expires.
+
 ## First stability release: trial expiry, Client Tracker and mobile navigation (2026-12-13, local verified)
 
 - **Changes:** The daily unpaid-trial sweep rechecks after taking the billing lock, without extending automatic suspension to paid coverage. Client Tracker adds shared desktop/mobile directory paging, search and a Malaysia-date default, while import matches independently of the current page. Mobile tabs fit narrow screens and More uses the shared focus-trapped dialog.

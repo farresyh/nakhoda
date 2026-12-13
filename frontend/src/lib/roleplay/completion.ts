@@ -3,23 +3,26 @@ import { NextRequest } from "next/server";
 import { ROLEPLAY_MODEL_ID, roleplayCompletionModel } from "@/lib/ai/provider";
 import { getLlmCredentials } from "@/lib/ai/credentials";
 import { createRouteAbortSignal } from "@/lib/ai/routeError";
+import type { RoleplaySession } from "@/lib/api/roleplay";
+import { withChatSignal } from "@/lib/chat/requestBudget";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
 import { DEFAULT_SALES_METHODOLOGY } from "@/lib/roleplay/methodology";
 
-async function getOrgLanguage(request: NextRequest): Promise<string> {
+async function getOrgLanguage(request: NextRequest, signal?: AbortSignal): Promise<string> {
   try {
-    const res = await backendFetch(request, "/api/system-settings", { method: "GET" });
+    const res = await withChatSignal(signal, () => backendFetch(request, "/api/system-settings", { signal }));
     if (res.ok) {
-      const data = await res.json();
+      const data = await withChatSignal(signal, () => res.json());
       const enabled = data?.enabled_languages ?? null;
       // docs/adr.md ADR-037 Slice 1 — when the leader hasn't set a language
       // yet (null), default to Bahasa Malaysia per the founder's decision.
       return enabled?.[0] ?? "ms";
     }
   } catch {
-    // Fail open — on a network/backend error, don't break the turn.
+    // Fail open on a service error, not when the route budget was cancelled.
+    signal?.throwIfAborted();
   }
   return "ms";
 }
@@ -41,20 +44,14 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
  * - No sufficiency gate / insufficient-refusal — a simulated customer (or
  *   coach) with no grounding facts to hand just improvises in character;
  *   there's no "insufficient" outcome for a roleplay turn.
- * - Non-streaming (generateText, not streamText) and fully synchronous, no
- *   write-ahead/background persistence — ADR-026 didn't lock in Phase 4's
- *   reliability machinery for this flow, and a roleplay turn's latency
- *   profile doesn't need it.
+ * - Non-streaming (generateText, not streamText). The separate turn protocol
+ *   owns admission, bounded generation and atomic publication (ADR-106).
  *
  * ROLE-6's grounding still reuses /api/retrieve's core pgvector search
  * (scoped to the session's snapshotted product_id), same endpoint Phase 4
  * uses — just without gating on its `sufficient` flag.
  */
 
-type RoleplayTurnBody = {
-  sessionId: number;
-  message: string;
-};
 
 type RetrievedChunk = {
   content: string;
@@ -92,23 +89,24 @@ async function createMessage(
   return roleplay_message;
 }
 
-async function fetchGroundingChunks(request: NextRequest, query: string, productId: number | null): Promise<RetrievedChunk[]> {
+async function fetchGroundingChunks(request: NextRequest, query: string, productId: number | null, signal?: AbortSignal): Promise<RetrievedChunk[]> {
   try {
-    const res = await backendFetch(request, "/api/retrieve", {
-      method: "POST",
+    const res = await withChatSignal(signal, () => backendFetch(request, "/api/retrieve", {
+      method: "POST", signal,
       body: JSON.stringify({
         query,
         scope: productId ? "product" : "all",
         product_id: productId ?? undefined,
       }),
-    });
+    }));
     if (!res.ok) return [];
-    const data = await res.json();
+    const data = await withChatSignal(signal, () => res.json());
     return data.chunks ?? [];
-  } catch (error) {
+  } catch {
+    signal?.throwIfAborted();
     // Best-effort grounding (ADR-026 #3) — a failed retrieval call must not
     // block the turn, the simulated customer/coach just improvises instead.
-    console.error("[llm/roleplay-turn] grounding retrieval failed", error);
+    console.error("[llm/roleplay-turn] grounding retrieval unavailable");
     return [];
   }
 }
@@ -231,7 +229,7 @@ function buildOnTheSpotCoachPrompt(chunks: RetrievedChunk[], orgLanguage: string
 // synchronous" style (docblock above) rather than reaching for after() —
 // awaited in sequence like the createMessage() calls right beside it, never
 // allowed to throw back to the caller.
-async function logRoleplayUsage(request: NextRequest, usage: { inputTokens?: number; inputTokenDetails: { cacheReadTokens?: number }; outputTokens?: number }) {
+export async function logRoleplayUsage(request: NextRequest, usage: { inputTokens?: number; inputTokenDetails: { cacheReadTokens?: number }; outputTokens?: number }, signal?: AbortSignal) {
   try {
     await recordLlmUsage(request, {
       provider: "openai",
@@ -240,9 +238,9 @@ async function logRoleplayUsage(request: NextRequest, usage: { inputTokens?: num
       prompt_tokens: usage.inputTokens,
       cached_tokens: usage.inputTokenDetails.cacheReadTokens,
       completion_tokens: usage.outputTokens,
-    });
-  } catch (error) {
-    console.error("[roleplay] failed to record llm usage", error);
+    }, signal);
+  } catch {
+    console.error("[roleplay] failed to record llm usage");
   }
 }
 
@@ -251,7 +249,7 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
   if (session.status !== "active") {
     throw new RoleplayTurnError("This role-play session is no longer active.", 422);
   }
-  if ((session.messages ?? []).length > 0) {
+  if ((session.messages ?? []).length > 0 || session.pending_turn) {
     throw new RoleplayTurnError("This session already has messages.", 422);
   }
 
@@ -289,50 +287,28 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
   return openingMessage;
 }
 
-export async function handleRoleplayTurn(request: NextRequest, body: RoleplayTurnBody) {
-  if (!body.sessionId || !body.message?.trim()) {
-    throw new RoleplayTurnError("sessionId and message are required.", 422);
-  }
-
-  const session = await getSession(request, body.sessionId);
-  if (session.status !== "active") {
-    throw new RoleplayTurnError("This role-play session is no longer active.", 422);
-  }
-
-  const priorMessages: Array<{ role: "agent" | "simulated_customer" | "coach"; content: string }> = session.messages ?? [];
-
-  const orgLanguage = await getOrgLanguage(request);
-  const chunks = await fetchGroundingChunks(request, body.message, session.product_id);
-  const isOnTheSpot = session.mode === "on_the_spot";
-  const system = isOnTheSpot
+export async function generateRoleplayReply(
+  request: NextRequest, session: RoleplaySession, message: string, signal: AbortSignal,
+) {
+  const [orgLanguage, chunks, credentials] = await Promise.all([
+    getOrgLanguage(request, signal),
+    fetchGroundingChunks(request, message, session.product_id, signal),
+    getLlmCredentials(request, signal),
+  ]);
+  const system = session.mode === "on_the_spot"
     ? buildOnTheSpotCoachPrompt(chunks, orgLanguage)
     : buildSystemPrompt(session, chunks, orgLanguage);
-
-  const history: ModelMessage[] = priorMessages.map((m) => ({
+  const history: ModelMessage[] = (session.messages ?? []).map((m) => ({
     role: m.role === "agent" ? "user" : "assistant",
     content: m.content,
   }));
-  history.push({ role: "user", content: body.message });
+  history.push({ role: "user", content: message });
 
-  const credentials = await getLlmCredentials(request);
-  const { text: replyText, usage } = await generateText({
+  return withChatSignal(signal, () => generateText({
     model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
-    abortSignal: createRouteAbortSignal(request.signal),
+    abortSignal: signal,
+    maxRetries: 0,
     system,
     messages: history,
-  });
-  await logRoleplayUsage(request, usage);
-
-  const agentMessage = await createMessage(request, body.sessionId, "agent", body.message);
-  const replyMessage = await createMessage(
-    request,
-    body.sessionId,
-    isOnTheSpot ? "coach" : "simulated_customer",
-    replyText
-  );
-
-  return {
-    agent_message: agentMessage,
-    customer_message: replyMessage,
-  };
+  }));
 }
