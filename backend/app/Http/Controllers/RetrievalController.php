@@ -8,6 +8,7 @@ use App\Models\Organization;
 use App\Models\Scopes\OrganizationScope;
 use App\Services\OpenAiEmbeddingService;
 use App\Support\RetrievableKnowledge;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -24,9 +25,8 @@ use Pgvector\Laravel\Vector;
  * ADR-038 — this endpoint no longer computes `sufficient`. The sufficiency
  * decision moved to Next.js's LLM re-ranker (reRanker.ts), which reads the
  * top-5 chunks returned here and semantically judges relevance. Chunks are
- * always returned when retrieval succeeds — callers decide what to do with
- * them. Gatekeeper layer 3 (exact-match on question_variations) is
- * unchanged and still short-circuits before any embedding cost is incurred.
+ * returned when approved evidence exists. A FAQ can short-circuit without
+ * an embedding only when its approved example is nonblank and in scope.
  */
 class RetrievalController extends Controller
 {
@@ -59,9 +59,10 @@ class RetrievalController extends Controller
         ]);
 
         $query = trim($data['query']);
-        $scope = $data['scope'] ?? 'all';
-
-        if ($match = $this->matchQuestionVariation($query)) {
+        $organization = $request->user()->organization;
+        // ADR-030: preserve automatic sharing-group scope in both read paths.
+        $visibleOrganizationIds = [$organization->id, ...Organization::sharingGroupSiblingIds($organization->id)];
+        if ($match = $this->matchQuestionVariation($query, $visibleOrganizationIds, $data)) {
             return response()->json([
                 'gatekeeper_match' => true,
                 'knowledge_version_id' => $match->id,
@@ -70,40 +71,11 @@ class RetrievalController extends Controller
             ]);
         }
 
-        $vector = new Vector($this->embeddings->embed($query, auth()->user()->organization));
-
-        // docs/adr.md ADR-030 #7 — chat retrieval spans the whole
-        // knowledge_sharing_group automatically, no scope-selector change.
-        // The "a chunk only exists for a published+current version" invariant
-        // (ADR-023 #5) is asserted here through one shared predicate instead
-        // of being inferred from chunk-row presence: chunk deletion is an
-        // immediate controller action, chunk creation is a queued job, and a
-        // publish→unpublish race can leave rows behind. ADR-094 adds the
-        // soft-deleted item to the same predicate, so retrieval and citation
-        // visibility cannot disagree about content a sibling withdrew.
-        $visibleOrganizationIds = [
-            auth()->user()->organization_id,
-            ...Organization::sharingGroupSiblingIds(auth()->user()->organization_id),
-        ];
-
-        $chunksQuery = KnowledgeChunk::query()
-            ->withoutGlobalScope(OrganizationScope::class)
-            ->select('knowledge_chunks.*')
-            ->join('knowledge_versions', 'knowledge_versions.id', '=', 'knowledge_chunks.knowledge_version_id')
-            ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-            ->whereIn('knowledge_chunks.organization_id', $visibleOrganizationIds);
-
-        RetrievableKnowledge::applyTo($chunksQuery);
-
-        if ($scope === 'product') {
-            $chunksQuery->where('knowledge_items.product_id', $data['product_id']);
-        } elseif ($scope === 'general') {
-            $chunksQuery->whereNull('knowledge_items.product_id');
+        $chunksQuery = $this->applyRequestScope(RetrievableKnowledge::chunksFor($visibleOrganizationIds), $data);
+        if (! $chunksQuery->exists()) {
+            return response()->json(['gatekeeper_match' => false, 'chunks' => []]);
         }
-
-        if (! empty($data['category_id'])) {
-            $chunksQuery->where('knowledge_items.category_id', $data['category_id']);
-        }
+        $vector = new Vector($this->embeddings->embed($query, $organization));
 
         // pgvector's `<=>` cosine-distance operator is pgsql-only SQL syntax
         // — unlike pg_trgm's similarity() (a missing function sqlite simply
@@ -132,10 +104,6 @@ class RetrievalController extends Controller
                 ->each(fn (KnowledgeChunk $chunk) => $chunk->distance = 0.1);
         }
 
-        if ($chunks->isEmpty()) {
-            return response()->json(['gatekeeper_match' => false, 'chunks' => []]);
-        }
-
         // ADR-038 — sufficiency is no longer computed here; callers (Next.js
         // re-ranker for chat, or roleplay grounding) decide what to do with
         // the chunks. Chunks are always returned when retrieval succeeds.
@@ -157,36 +125,35 @@ class RetrievalController extends Controller
         ]);
     }
 
-    /**
-     * Gatekeeper layer 3 (docs/adr.md ADR-012 point 3, CHAT-15) —
-     * question_variations is free text, one variation per line (KNOW-8), so
-     * matching is done per-line rather than against the whole blob, which
-     * would dilute the score when a version lists several unrelated
-     * variations. sqlite (tests) has no pg_trgm — same guard pattern as
-     * KnowledgeItemController::similar() — falls back to a crude substring
-     * check there; real matching only ever runs on pgsql (ADR-005).
-     */
-    private function matchQuestionVariation(string $query): ?KnowledgeVersion
+    private function applyRequestScope(Builder $query, array $data): Builder
     {
-        // docs/adr.md ADR-030 #7 — same group-wide widening as the main
-        // chunk search below; gatekeeper layer 3 is still part of retrieval.
-        $visibleOrganizationIds = [
-            auth()->user()->organization_id,
-            ...Organization::sharingGroupSiblingIds(auth()->user()->organization_id),
-        ];
+        $scope = $data['scope'] ?? 'all';
+        if ($scope === 'product') {
+            $query->where('knowledge_items.product_id', $data['product_id']);
+        } elseif ($scope === 'general') {
+            $query->whereNull('knowledge_items.product_id');
+        }
+        if (isset($data['category_id'])) {
+            $query->where('knowledge_items.category_id', $data['category_id']);
+        }
+
+        return $query;
+    }
+
+    /** Match only an in-scope current version with an approved, nonblank answer. */
+    private function matchQuestionVariation(string $query, array $organizationIds, array $data): ?KnowledgeVersion
+    {
+        $versionsQuery = $this->applyRequestScope(RetrievableKnowledge::applyTo(KnowledgeVersion::query()
+            ->withoutGlobalScope(OrganizationScope::class)
+            ->select('knowledge_versions.id', 'knowledge_versions.question_variations', 'knowledge_versions.customer_response_example')
+            ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
+            ->whereIn('knowledge_versions.organization_id', $organizationIds)
+            ->whereNotNull('knowledge_versions.question_variations')), $data);
+        RetrievableKnowledge::whereHasText($versionsQuery, 'knowledge_versions.customer_response_example');
 
         if (DB::connection()->getDriverName() !== 'pgsql') {
-            $versionsQuery = KnowledgeVersion::query()
-                ->withoutGlobalScope(OrganizationScope::class)
-                ->select('knowledge_versions.*')
-                ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-                ->whereIn('knowledge_versions.organization_id', $visibleOrganizationIds)
-                ->whereNotNull('knowledge_versions.question_variations');
-            RetrievableKnowledge::applyTo($versionsQuery);
-
-            return $versionsQuery
-                ->get()
-                ->first(function (KnowledgeVersion $version) use ($query) {
+            return $versionsQuery->orderBy('knowledge_versions.id')->cursor()->first(
+                function (KnowledgeVersion $version) use ($query): bool {
                     foreach (preg_split('/\r?\n/', $version->question_variations) as $line) {
                         $line = trim($line);
                         if ($line !== '' && str_contains(strtolower($query), strtolower($line))) {
@@ -195,22 +162,17 @@ class RetrievalController extends Controller
                     }
 
                     return false;
-                });
+                }
+            );
         }
 
+        // pg_trgm: compare each variation separately, not the whole blob.
         $perLineSimilarity = "(select max(similarity(line, ?)) from regexp_split_to_table(knowledge_versions.question_variations, E'\\n') as line)";
-
-        $versionsQuery = KnowledgeVersion::query()
-            ->withoutGlobalScope(OrganizationScope::class)
-            ->select('knowledge_versions.*')
-            ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-            ->whereIn('knowledge_versions.organization_id', $visibleOrganizationIds)
-            ->whereNotNull('knowledge_versions.question_variations');
-        RetrievableKnowledge::applyTo($versionsQuery);
 
         return $versionsQuery
             ->whereRaw("{$perLineSimilarity} > ?", [$query, self::GATEKEEPER_MATCH_THRESHOLD])
             ->orderByRaw("{$perLineSimilarity} desc", [$query])
+            ->orderBy('knowledge_versions.id')
             ->first();
     }
 }

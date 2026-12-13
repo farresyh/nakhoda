@@ -115,7 +115,7 @@ class SeedFwdKnowledge extends Command
             ]);
 
             $item->update(['current_version_id' => $version->id]);
-            $this->chunking->chunkAndEmbed($version);
+            $this->chunking->rebuildIfServing($version);
 
             $bar->advance();
         }

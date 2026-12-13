@@ -1,9 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-13** (paid subscription expiry preview and disabled automation verified locally).
+Last updated: **2026-12-13** (approved answer evidence verified locally).
 
 ## Where we are
 
+- **Approved answer evidence (ADR-110), verified locally:** publishing, withdrawing and updating the index share one lock. A matching FAQ with no answer uses approved content or the existing insufficient-evidence reply. No migration, re-index of existing data or release in this build. See the [build log](progress-log.md) for tests.
 - **Paid expiry (ADR-108/109), verified locally:** the platform console previews recorded coverage as of today in Malaysia. The last recorded day is inclusive and grace is zero. Automatic suspension and renewal-based reactivation are off by default; release approval does not activate them. The migration adds an empty audit table and does not backfill billing data. See the [build log](progress-log.md) for local tests.
 - **Roleplay turn recovery (ADR-106), local only:** a retry or refresh can recover the same send and its staged reply; the transcript never publishes only one half of a new turn. Verified on actual Next.js/Laravel/loopback PostgreSQL with a fake provider and a first-turn save failure. A new send still gets its own identity. No real provider charge proof, production migration or deploy.
 - Web-search privacy PR #123 merged at `9174f37`; post-merge CI passed 5/5 and Vercel reported deployment successful. Public sign-in returned HTTP 200; no actual provider call or customer workflow was exercised.

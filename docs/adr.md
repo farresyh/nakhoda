@@ -122,6 +122,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-107 | Bound Client Tracker reads without making import depend on a page | approved to build |
 | ADR-108 | Preview paid subscription expiry without changing access | approved to build |
 | ADR-109 | Enforce recorded paid expiry with opt-in access ownership | approved for local implementation |
+| ADR-110 | Current, approved answer evidence and serialized index lifecycle | approved to build |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3736,3 +3737,36 @@ The migration is additive; no original records are backfilled or changed.
 Disabling pauses both automatic outcomes, not existing account status.
 Manual controls remain available. Do not remove the provenance table after
 it has recorded an event: schema rollback is intentionally refused then.
+
+---
+
+## ADR-110 — Serve only current, approved answer evidence
+
+**Status:** Approved to build 2026-12-13; release pending.
+
+A single item's approval, edits, withdrawal, and index finalization serialize
+on the item row. Previously approved version content remains immutable even
+after withdrawal or restore; a later edited draft requires explicit approval.
+Embeddings are prepared outside the lock and the job compares the current
+approved inputs before an atomic swap and retired-chunk cleanup. Previously
+queued jobs use the same service; their old superseded-version payload is
+not an instruction to delete a version. A preparation failure or an
+interrupted replacement transaction does not replace the existing index.
+Include the queue-worker recycle in the normal release. No global rebuild
+or data backfill is part of a release.
+
+The existing organization/sharing-group, product, and category scope applies
+to FAQ and vector retrieval. Exact or near FAQ matching only short-circuits
+with a nonblank approved example. Phrasing variants are search hints, not
+evidence on which to generate an answer; indexed history is not backfilled
+or rewritten just to change that rule. Normal chunk reads, including a pick
+from an earlier disambiguation list, share current-published eligibility.
+
+The replacement remains invisible until explicitly published. If that
+version is not indexed yet, do not answer from its superseded chunks; use
+the existing clarification or insufficient-evidence outcome. A failed
+publication job is recoverable with the existing queue retry or one-version
+rebuild; do not fall back to the retired source. Historical answers and
+the citation rules for already-started turns are unchanged.
+This tightens ADR-021, ADR-023, ADR-030, ADR-080, and ADR-096 without
+introducing new selectors, permissions, provider settings, or a migration.

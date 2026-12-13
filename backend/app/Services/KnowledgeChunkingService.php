@@ -20,10 +20,9 @@ use InvalidArgumentException;
  * production measured 39 of 44 versions above that cap, so multi-chunk was
  * already the majority and the claimed UI soft-cap was never implemented.
  *
- * ADR-023 #5's lifecycle invariant still holds: a chunk only exists while its
- * version is published and current. `rebuildIfServing()` re-checks that inside
- * the replacing transaction, under a row lock on the parent item, so a rebuild
- * racing a publish cannot resurrect chunks for a version that stopped serving.
+ * A chunk is only served while its version is published and current.
+ * `rebuildIfServing()` rechecks under the parent lock before writing, so
+ * delayed staging never makes a retired source eligible again (ADR-110).
  */
 class KnowledgeChunkingService
 {
@@ -62,41 +61,16 @@ class KnowledgeChunkingService
     }
 
     /**
-     * Chunk and embed whatever version it is handed. Kept for the seeders and
-     * for tests that intentionally build chunks without a publishing lifecycle;
-     * the publish job and the operator rebuild use rebuildIfServing().
-     */
-    public function chunkAndEmbed(KnowledgeVersion $version): void
-    {
-        $this->replaceChunks($version, requireServing: false);
-    }
-
-    /**
-     * ADR-096 decision 3 — the one write path for a serving version: compute all
-     * embeddings first (no transaction held across provider calls), then replace
-     * the rows atomically under a lock on the parent item.
-     *
-     * @return bool false when the version is not published+current at write time
+     * Prepare the replacement away from the live index. The single write
+     * transaction rechecks eligibility and the exact indexed input under
+     * the same parent lock used by lifecycle operations.
      */
     public function rebuildIfServing(KnowledgeVersion $version): bool
     {
-        return $this->replaceChunks($version, requireServing: true);
-    }
+        if (! RetrievableKnowledge::servesVersion($version)) {
+            return false;
+        }
 
-    /**
-     * How many chunks this version would produce under the current policy — the
-     * command's dry-run uses this instead of re-implementing the formula.
-     */
-    public function plannedChunkCount(KnowledgeVersion $version): int
-    {
-        return count($this->buildChunkSpecs($version));
-    }
-
-    private function replaceChunks(KnowledgeVersion $version, bool $requireServing): bool
-    {
-        self::assertPolicyIsRepresentable(self::CHUNK_TARGET_CHARS, self::CHUNK_OVERLAP_CHARS);
-
-        // 1. Everything that talks to a provider happens before the transaction.
         $rows = [];
         foreach ($this->buildChunkSpecs($version) as $spec) {
             $rows[] = $spec + [
@@ -104,27 +78,30 @@ class KnowledgeChunkingService
             ];
         }
 
-        // 2. The swap: lock the parent row, re-check servability, replace rows.
-        return DB::transaction(function () use ($version, $rows, $requireServing): bool {
-            if ($requireServing) {
-                KnowledgeItem::query()
-                    ->withoutGlobalScope(OrganizationScope::class)
-                    ->whereKey($version->knowledge_item_id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! RetrievableKnowledge::servesVersion($version)) {
-                    return false;
-                }
+        return DB::transaction(function () use ($version, $rows): bool {
+            $item = KnowledgeItem::query()
+                ->withoutGlobalScope(OrganizationScope::class)
+                ->where('organization_id', $version->organization_id)
+                ->whereKey($version->knowledge_item_id)
+                ->lockForUpdate()
+                ->first();
+            if (! RetrievableKnowledge::serves($item, $version)) {
+                return false;
             }
 
-            $version->chunks()->delete();
+            $current = $item->currentVersion()->first();
+            if (! $current || $this->indexInputs($current) !== $this->indexInputs($version)) {
+                // An earlier release or an in-flight edit may have changed the
+                // input for this very id. Never install those older bytes.
+                return false;
+            }
 
+            $this->deleteChunksForItem($item);
             foreach ($rows as $row) {
                 KnowledgeChunk::create([
-                    'organization_id' => $version->organization_id,
-                    'knowledge_version_id' => $version->id,
-                    'is_official_fact' => $version->is_official_fact,
+                    'organization_id' => $current->organization_id,
+                    'knowledge_version_id' => $current->id,
+                    'is_official_fact' => $current->is_official_fact,
                     'chunk_source_field' => $row['field'],
                     'chunk_index' => $row['index'],
                     'content' => $row['content'],
@@ -136,6 +113,33 @@ class KnowledgeChunkingService
         });
     }
 
+    /** The caller already holds the item's lifecycle lock. Other items are untouched. */
+    public function deleteChunksForItem(KnowledgeItem $lockedItem): void
+    {
+        KnowledgeChunk::query()
+            ->withoutGlobalScope(OrganizationScope::class)
+            ->where('organization_id', $lockedItem->organization_id)
+            ->whereIn('knowledge_version_id', $lockedItem->versions()->select('knowledge_versions.id')->getQuery())
+            ->delete();
+    }
+
+    private function indexInputs(KnowledgeVersion $version): array
+    {
+        return [
+            $version->approved_content, $version->question_variations,
+            $version->customer_response_example, $version->is_official_fact,
+        ];
+    }
+
+    /**
+     * How many chunks this version would produce under the current policy — the
+     * command's dry-run uses this instead of re-implementing the formula.
+     */
+    public function plannedChunkCount(KnowledgeVersion $version): int
+    {
+        return count($this->buildChunkSpecs($version));
+    }
+
     /**
      * @return list<array{field: string, index: int, content: string}>
      */
@@ -143,17 +147,21 @@ class KnowledgeChunkingService
     {
         $specs = [];
 
-        foreach ($this->splitIntoChunks((string) $version->approved_content) as $index => $content) {
-            $specs[] = ['field' => 'approved_content', 'index' => $index, 'content' => $content];
+        if (RetrievableKnowledge::hasText($version->approved_content)) {
+            foreach ($this->splitIntoChunks($version->approved_content) as $index => $content) {
+                if (RetrievableKnowledge::hasText($content)) {
+                    $specs[] = ['field' => 'approved_content', 'index' => $index, 'content' => $content];
+                }
+            }
         }
 
-        // ADR-023 #3/#4, kept: these two fields are short by convention and are
-        // always exactly one chunk, never split — even when they exceed the target.
-        if (filled($version->question_variations)) {
+        // Keep the existing stored shape (ADR-023 #3/#4). The wording vector
+        // is not eligible as answer evidence (ADR-110).
+        if (RetrievableKnowledge::hasText($version->question_variations)) {
             $specs[] = ['field' => 'question_variations', 'index' => 0, 'content' => $version->question_variations];
         }
 
-        if (filled($version->customer_response_example)) {
+        if (RetrievableKnowledge::hasText($version->customer_response_example)) {
             $specs[] = ['field' => 'customer_response_example', 'index' => 0, 'content' => $version->customer_response_example];
         }
 

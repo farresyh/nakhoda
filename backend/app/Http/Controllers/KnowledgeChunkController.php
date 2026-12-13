@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\KnowledgeChunk;
 use App\Models\Organization;
-use App\Models\Scopes\OrganizationScope;
+use App\Support\RetrievableKnowledge;
 
 /**
  * docs/adr.md ADR-080 #3 — backs the disambiguation "agent picked a chunk"
@@ -27,9 +26,7 @@ class KnowledgeChunkController extends Controller
             ...Organization::sharingGroupSiblingIds(auth()->user()->organization_id),
         ];
 
-        $chunk = KnowledgeChunk::withoutGlobalScope(OrganizationScope::class)->findOrFail($id);
-
-        abort_unless(in_array($chunk->organization_id, $visibleOrganizationIds, true), 404);
+        $chunk = RetrievableKnowledge::chunksFor($visibleOrganizationIds)->findOrFail($id);
 
         return response()->json(['chunk' => [
             'id' => $chunk->id,

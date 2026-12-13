@@ -289,7 +289,7 @@ class SeedDemoPresentation extends Command
             'created_by' => $creator->id, 'approved_by' => $creator->id, 'approved_at' => now(),
         ]);
         $item->update(['current_version_id' => $version->id]);
-        $this->chunking->chunkAndEmbed($version);
+        $this->chunking->rebuildIfServing($version);
 
         return $item->fresh();
     }
