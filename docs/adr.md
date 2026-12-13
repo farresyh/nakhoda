@@ -3647,4 +3647,12 @@ Old browser bundles may continue on the legacy route; the same new backend
 protects newer turns and preserves the response shape. Deploy backend first
 where possible. An updated route facing an older API fails before provider work;
 new bundles use a distinct versioned path, never an unsafe older handler.
-Retain the ledger for rollback; do not migrate it down after use.
+Retain the ledger for rollback; do not migrate it down after use. The PostgreSQL
+DDL limits time spent waiting for locks on referenced tables. After traffic
+starts on the new protocol, prefer a forward code fix that leaves its API
+available so pending sends remain recoverable. Old bundles on the new backend
+cannot displace a recoverable v1 turn; refresh onto the new bundle to retry it.
+A full rollback of both applications keeps the completed transcript rows and
+the inactive ledger, and must not be interpreted as re-enabling automatic
+recovery in the old app. On roll-forward, a pending reply is resumed only if
+the session is active and its saved history boundary still matches.

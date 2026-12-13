@@ -11,6 +11,7 @@ use App\Services\UsageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -217,5 +218,63 @@ class RoleplayTurnReplayTest extends TestCase
         $id = (string) Str::uuid();
         $this->postJson($this->turnPath($id).'/claim', ['message' => 'One more.'])->assertUnprocessable();
         $this->assertDatabaseMissing('roleplay_turns', ['client_turn_id' => $id]);
+    }
+
+    public function test_additive_migration_leaves_the_legacy_transcript_untouched_and_only_rolls_back_empty(): void
+    {
+        $this->postJson($this->sessionPath().'/messages', ['role' => 'coach', 'content' => 'A legacy opening.'])->assertCreated();
+        $originalSession = $this->session->fresh()->getAttributes();
+        $originalMessages = $this->session->messages()->get()->map(fn ($message) => $message->getAttributes())->all();
+        $migration = require database_path('migrations/2026_12_13_000001_create_roleplay_turns_table.php');
+
+        $migration->down();
+        $this->assertFalse(Schema::hasTable('roleplay_turns'));
+        $migration->up();
+        $this->assertTrue(Schema::hasTable('roleplay_turns'));
+        $this->assertSame($originalSession, $this->session->fresh()->getAttributes());
+        $this->assertSame($originalMessages, $this->session->messages()->get()->map(fn ($message) => $message->getAttributes())->all());
+
+        $id = (string) Str::uuid();
+        $this->claim($id);
+        try {
+            $migration->down();
+            $this->fail('Rollback must not remove an admitted send.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('Retain the nonempty roleplay turn ledger; roll back code only.', $failure->getMessage());
+        }
+        $this->assertDatabaseHas('roleplay_turns', ['client_turn_id' => $id]);
+    }
+
+    public function test_a_staged_reply_is_not_published_over_history_changed_by_a_legacy_rollback(): void
+    {
+        $id = (string) Str::uuid();
+        $lease = $this->claim($id, 'Original staged send.');
+        $fail = true;
+        RoleplayMessage::creating(function (RoleplayMessage $message) use (&$fail) {
+            if ($fail && $message->role === 'coach') {
+                $fail = false;
+                throw new \RuntimeException('A synthetic transient publication failure.');
+            }
+        });
+        $path = $this->turnPath($id);
+        $this->putJson($path, ['lease_token' => $lease, 'reply' => 'Original staged reply.'])->assertServerError();
+
+        // A compatible backend refuses to write an old-format message over a
+        // recoverable pair. Model the prior backend separately, as it neither
+        // reads nor writes the ledger during a full code rollback.
+        $this->postJson($this->sessionPath().'/messages', ['role' => 'agent', 'content' => 'Old client while staged.'])
+            ->assertConflict();
+        $this->session->messages()->create(['role' => 'agent', 'content' => 'A later send on the old backend.']);
+        $this->getJson($this->sessionPath())->assertOk()->assertJsonPath('roleplay_session.pending_turn', null);
+        $this->putJson($path)->assertConflict();
+        $this->postJson($path.'/claim', ['message' => 'Original staged send.'])->assertConflict();
+
+        $next = (string) Str::uuid();
+        $replacement = $this->claim($next, 'New active send.');
+        $this->putJson($this->turnPath($next), ['lease_token' => $replacement, 'reply' => 'New active reply.'])->assertOk();
+        $this->assertSame(['A later send on the old backend.', 'New active send.', 'New active reply.'],
+            $this->session->messages()->pluck('content')->all());
+        $this->assertDatabaseHas('roleplay_turns', ['client_turn_id' => $id, 'state' => RoleplayTurn::DISCARDED,
+            'agent_text' => null, 'staged_reply' => null]);
     }
 }

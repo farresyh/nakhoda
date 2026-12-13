@@ -9,6 +9,13 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // The additive foreign keys briefly lock their referenced tables.
+        // On PostgreSQL, fail the deployment instead of queueing writes
+        // behind a migration that is waiting on a busy parent table.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("SET LOCAL lock_timeout = '5s'");
+        }
+
         Schema::create('roleplay_turns', function (Blueprint $table) {
             $table->id();
             $table->foreignId('organization_id')->constrained()->cascadeOnDelete();

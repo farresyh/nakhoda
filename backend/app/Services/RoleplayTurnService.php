@@ -19,10 +19,13 @@ final class RoleplayTurnService
     // Longer than the entire Next route budget. Takeover is explicit on retry.
     private const LEASE_SECONDS = 150;
 
-    public function withLockedSession(RoleplaySession $session, User $agent, Closure $work): mixed
+    public function withLockedSession(RoleplaySession $session, User $agent, Closure $work, bool $forUpdate = true): mixed
     {
-        return DB::transaction(function () use ($session, $agent, $work) {
-            $locked = RoleplaySession::query()->lockForUpdate()->findOrFail($session->id);
+        return DB::transaction(function () use ($session, $agent, $work, $forUpdate) {
+            $query = RoleplaySession::query();
+            // Readers need a coherent transcript and pending send, but do not
+            // need to serialize with other readers of the same session.
+            $locked = ($forUpdate ? $query->lockForUpdate() : $query->sharedLock())->findOrFail($session->id);
             abort_if($locked->agent_id !== $agent->id, 403, 'Not your session.');
 
             return $work($locked);
@@ -155,7 +158,7 @@ final class RoleplayTurnService
                 ...$locked->toArray(),
                 'pending_turn' => $pending ? ['id' => $pending->client_turn_id, 'message' => $pending->agent_text] : null,
             ];
-        });
+        }, forUpdate: false);
     }
 
     /** The older frontend and the opening line still use this compatibility action. */
