@@ -117,6 +117,7 @@ headings carry punctuation, so no anchor links are generated here.
 
 | ADR-103 | Correct manual subscription payments with an append-only audit trail | accepted |
 | ADR-104 | Attach a missing receipt without another payment or mutable evidence | proposed for release |
+| ADR-105 | Page the platform organization directory without dropping exact payment coverage | proposed for release |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3551,3 +3552,35 @@ ADR-065 §11 allows an operator to receive a receipt after recording a manual pa
 - Clean a known losing attempt's unlinked copy. A database connection loss at commit can leave an unreferenced private copy: log `payment_receipt.commit_unconfirmed` with only the payment ID for manual reconciliation, never delete a potentially committed receipt. Successful staging is removed immediately. The hourly, bounded `receipts:prune-uploads` only visits expired UTC date partitions under `receipt-uploads/`; it cannot walk or delete finalized assets.
 - Extend only the existing audit action constraint. Existing entries remain intact; schema downgrade refuses to discard receipt history. A new UI hides Add unless its backend advertises capability, and an old client does not receive receipt events it would mislabel as voids. For rollback after a real attachment, preserve the schema and compatible reader; do not deploy an old UI plus an old API that mislabels these events.
 - No gateway integration, duplicate reconciliation, receipt removal, access/status, tier, quota or amount change. ADR-100's fail-closed pre-migration checkpoint and an explicit release decision remain required.
+
+## ADR-105: Page the platform organization directory without dropping exact payment coverage
+
+**Status:** Proposed for release; approved to build and verified locally on 2026-12-13. Release requires separate owner approval.
+
+**Decision:** Keep ADR-044's platform-admin-only, read-only organization list. Requests with
+`directory=1` opt into bounded server pages (10, 25, 50), literal case-insensitive
+`search` by name or code, allowlisted `sort`/`direction` with ID tie-break, and
+`coverage` from the existing display vocabulary. The new `directory` response
+metadata carries `total` after that filter, and `search_total`/`coverage_counts` **before**
+it across the complete search cohort. No access or payment records are changed.
+
+Use one shared read projection for legacy and paginated lists. The database groups
+adjacent/overlapping non-voided payment intervals and retrieves the most recent
+past end through the existing index. Date and trial decisions use the same
+Malaysia clock for all rows and exact counts. Compute the page and facets in one
+SQL statement; counting only current-page rows hides organizations that need
+attention. No new index, materialized state, migration or scheduler.
+
+**Deployment compatibility:** Requests without the opt-in flag still receive the
+complete previous `organizations` payload. When a newer frontend receives that
+legacy payload from an older Forge API, it applies the same controls to the legacy
+rows in the browser. The fallback is used only when `directory` metadata is absent,
+not for a failed request. The permanent path never transfers all organizations to
+the browser. This enables either deployment or code rollback order with no data
+migration.
+
+**Trade-off:** Exact facets must still evaluate the searched cohort; response size
+is bounded but database work is not independent of the number of matches. Search
+is explicitly submitted so that work does not run at every keystroke. Benchmark
+synthetic workloads and inspect real read latency before adding indices or a
+persisted coverage projection.

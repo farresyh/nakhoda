@@ -113,8 +113,8 @@ class PlatformSubscriptionCoverageTest extends TestCase
         }
 
         $this->assertCount(5, $rows);
-        $this->assertCount(2, $queries->filter(fn (string $query) => str_contains($query, 'subscription_payments')));
-        $this->assertTrue($queries->every(fn (string $query) => str_starts_with(strtolower($query), 'select ')));
+        $this->assertCount(1, $queries->filter(fn (string $query) => str_contains($query, 'subscription_payments')));
+        $this->assertTrue($queries->every(fn (string $query) => preg_match('/^\s*(SELECT|WITH)\b/i', $query) === 1));
         $this->assertSame('inactive', $rows[$organization->id]['status']);
         $this->assertSame('active', $rows[$organization->id]['subscription_status']);
         $this->assertSame('paid', $rows[$organization->id]['billing_coverage']['status']);

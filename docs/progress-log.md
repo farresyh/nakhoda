@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Platform organization directory search and pagination (2026-12-13, local verified)
+
+- **Change:** Read-only name/code search, bounded server-side pagination and global sorting on desktop and mobile. Exact payment coverage counts cover the searched cohort, not the current page. Either frontend/backend rollout order works (ADR-105).
+- **Evidence:** Full SQLite 1,281 tests / 5,221 assertions + Pint; isolated PostgreSQL 16.14 Console 35 tests / 330 assertions. Next 16.3.8: 169 frontend tests, lint and build including TypeScript (58/58).
+- **Browser and scale:** Actual loopback Next + Laravel + PostgreSQL with 23 synthetic organizations: keyboard search, three pages, overdue result off-page, clear/reset, sort, 25-row option and create-dialog smoke at 360 px and desktop; no horizontal overflow at 320/360 px. Separate 10k-org / 246,667-payment synthetic PG run: 25 rows about 9.1 KB and 339 ms median of five warm service calls; the unbounded response on the same query model was 3.56 MB and 596 ms. Not a production SLA.
+- **Release stage:** locally verified, branch based on merged receipt release `98480c4` (#125); CI/merge/deploy still pending for this directory feature. No migration, data update, auto-suspend or live tenant tests.
+
 ## 2026-12-12 — Console: add a missing receipt to an already recorded payment
 
 - ADR-065 §11 / ADR-103 / ADR-104: private, attach-only receipt flow on desktop/mobile; no new payment, no entitlement changes, no replacement or deletion.

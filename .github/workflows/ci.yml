@@ -243,7 +243,7 @@ jobs:
           coverage: none
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
-      - name: Run isolated subscription correction and migration tests
+      - name: Run isolated console subscription and directory tests
         env:
           APP_ENV: testing
           APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
@@ -286,7 +286,7 @@ jobs:
           touch "$clean/.env"
           cd "$clean"
           php vendor/phpunit/phpunit/phpunit -c phpunit.xml --do-not-cache-result --fail-on-risky --fail-on-warning \
-            --filter 'PlatformSubscription(PaymentCorrection|ReceiptAttachment|Coverage)Test'
+            --filter 'Platform(Subscription(PaymentCorrection|ReceiptAttachment|Coverage)|OrganizationDirectory)Test'
 
   backup-integration:
     name: Backup snapshot consistency (PostgreSQL)

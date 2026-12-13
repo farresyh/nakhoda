@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\CredentialDeliveryService;
+use App\Services\PlatformOrganizationDirectory;
 use App\Services\SubscriptionCoverageReport;
 use App\Services\SubscriptionService;
 use App\Support\FeatureModules;
@@ -12,6 +13,7 @@ use App\Support\SubscriptionTierDefaults;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * docs/adr.md ADR-044 #2. Every method here runs behind /api/platform/*'s
@@ -32,20 +34,31 @@ class PlatformOrganizationController extends Controller
         private readonly SubscriptionService $subscriptions,
     ) {}
 
-    public function index(SubscriptionCoverageReport $coverage)
+    public function index(Request $request, PlatformOrganizationDirectory $directory)
     {
-        $organizations = Organization::query()
-            ->select(['id', 'name', 'code', 'vertical', 'status', 'tier', 'subscription_status', 'trial_ends_at', 'knowledge_sharing_group_id', 'enabled_modules', 'created_at'])
-            ->orderBy('name')
-            ->get();
-        $coverageByOrganization = $coverage->forOrganizations($organizations);
+        // An older frontend has no directory flag; an older backend ignores it.
+        if (! $request->has('directory')) {
+            return response()->json($directory->legacy());
+        }
 
-        return response()->json([
-            'organizations' => $organizations->map(fn (Organization $organization) => [
-                ...$organization->toArray(),
-                'billing_coverage' => $coverageByOrganization[$organization->id],
-            ]),
+        $input = $request->validate([
+            'directory' => ['required', 'in:1'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'coverage' => ['nullable', Rule::in([...SubscriptionCoverageReport::STATUSES, 'unavailable'])],
+            'sort' => ['nullable', Rule::in(PlatformOrganizationDirectory::SORT_FIELDS)],
+            'direction' => ['nullable', 'in:asc,desc'],
+            'page' => ['nullable', 'integer', 'between:1,1000000'],
+            'per_page' => ['nullable', 'integer', Rule::in(PlatformOrganizationDirectory::PAGE_SIZES)],
         ]);
+
+        return response()->json($directory->page(
+            trim($input['search'] ?? ''),
+            $input['coverage'] ?? null,
+            $input['sort'] ?? 'name',
+            $input['direction'] ?? 'asc',
+            (int) ($input['page'] ?? 1),
+            (int) ($input['per_page'] ?? 10),
+        ));
     }
 
     // Frontend org-detail page (payment history + record-payment +
