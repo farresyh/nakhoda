@@ -29,6 +29,7 @@ use App\Http\Controllers\RetrievalController;
 use App\Http\Controllers\RoleplayScenarioController;
 use App\Http\Controllers\RoleplaySessionController;
 use App\Http\Controllers\RoleplayTrainingTypeController;
+use App\Http\Controllers\RoleplayTurnController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SubscriptionPaymentController;
@@ -180,6 +181,13 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/roleplay-sessions/{roleplaySession}/end', [RoleplaySessionController::class, 'end']);
         Route::put('/roleplay-sessions/{roleplaySession}/coaching-report', [RoleplaySessionController::class, 'storeCoachingReport']);
         Route::post('/roleplay-sessions/{roleplaySession}/restart', [RoleplaySessionController::class, 'restart']);
+
+        // ADR-106: only the authenticated Next handler may reserve or publish a generated turn.
+        Route::prefix('/roleplay-sessions/{roleplaySession}/turns/{turnId}')->middleware('internal')->group(function () {
+            Route::post('/claim', [RoleplayTurnController::class, 'claim'])->whereUuid('turnId');
+            Route::put('/', [RoleplayTurnController::class, 'complete'])->whereUuid('turnId');
+            Route::post('/release', [RoleplayTurnController::class, 'release'])->whereUuid('turnId');
+        });
 
         // docs/adr.md ADR-040 #10/#17 — "Analyze a Recording" (On-the-Spot Coach
         // only). Fully agent-scoped, no leader route anywhere for this table —

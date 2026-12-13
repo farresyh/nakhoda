@@ -55,6 +55,11 @@ class RoleplaySession extends Model
         return $this->belongsTo(Product::class);
     }
 
+    public function turns(): HasMany
+    {
+        return $this->hasMany(RoleplayTurn::class);
+    }
+
     public function messages(): HasMany
     {
         return $this->hasMany(RoleplayMessage::class)->orderBy('id');

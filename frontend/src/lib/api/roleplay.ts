@@ -207,6 +207,7 @@ export type RoleplaySession = {
   coaching_score: number | null;
   ended_at: string | null;
   messages?: RoleplayMessage[];
+  pending_turn?: { id: string; message: string } | null;
 };
 
 export async function listRoleplaySessions(): Promise<Paginated<RoleplaySession>> {
@@ -243,20 +244,18 @@ export async function getRoleplaySession(id: number): Promise<RoleplaySession> {
   return data.roleplay_session;
 }
 
-// Calls /llm/roleplay-turn (Next.js), not Laravel directly — this is the
-// one call that runs grounding + the LLM completion for the simulated
-// customer's/coach's reply (ADR-026 #3, ADR-039 #2), unlike every other
-// roleplay-* function here which talks straight to Laravel.
+// The versioned path cannot accidentally reach the old, two-write handler.
 export async function sendRoleplayTurn(
   sessionId: number,
-  message: string
+  message: string,
+  turnId: string,
 ): Promise<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }> {
   return leaderFetch<{ agent_message: RoleplayMessage; customer_message: RoleplayMessage }>(
-    "/llm/roleplay-turn",
+    "/llm/roleplay-turn/v1",
     {
       method: "POST",
-      body: JSON.stringify({ sessionId, message }),
-    }
+      body: JSON.stringify({ sessionId, message, turnId }),
+    },
   );
 }
 

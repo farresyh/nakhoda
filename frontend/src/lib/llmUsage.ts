@@ -25,9 +25,10 @@ export type LlmUsagePayload = {
   audio_seconds?: number;
 };
 
-export async function recordLlmUsage(request: NextRequest, payload: LlmUsagePayload): Promise<void> {
+export async function recordLlmUsage(request: NextRequest, payload: LlmUsagePayload, signal?: AbortSignal): Promise<void> {
   const res = await backendFetch(request, "/api/llm-usage-logs", {
     method: "POST",
+    signal,
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`llm-usage-logs create failed: ${res.status}`);

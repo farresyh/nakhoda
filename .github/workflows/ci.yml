@@ -171,7 +171,7 @@ jobs:
           coverage: none
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
-      - name: Run isolated chat completion replay suite
+      - name: Run isolated chat and roleplay replay suite
         timeout-minutes: 4
         env:
           APP_ENV: testing
@@ -398,6 +398,9 @@ jobs:
 
       - name: Chat reliability regression tests
         run: npm run test:chat
+
+      - name: Roleplay turn replay regression tests
+        run: npm run test:roleplay
 
       - name: Platform console regression tests
         run: npm run test:console

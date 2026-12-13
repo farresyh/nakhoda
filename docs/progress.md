@@ -4,6 +4,7 @@ Last updated: **2026-12-13** (first stability release verified locally on `43325
 
 ## Where we are
 
+- **Roleplay turn recovery (ADR-106), local only:** a retry or refresh can recover the same send and its staged reply; the transcript never publishes only one half of a new turn. Verified on actual Next.js/Laravel/loopback PostgreSQL with a fake provider and a first-turn save failure. A new send still gets its own identity. No real provider charge proof, production migration or deploy.
 - Web-search privacy PR #123 merged at `9174f37`; post-merge CI passed 5/5 and Vercel reported deployment successful. Public sign-in returned HTTP 200; no actual provider call or customer workflow was exercised.
 - Released Console Ops ([#124](https://github.com/farresyh/nakhoda/pull/124), `37a22fc`) retains all five mobile destinations and adds explicit confirmation and useful failure feedback to high-impact organization actions. A read-only MY-time coverage view shows paid-through dates, due soon, overdue, gaps and genuine upcoming coverage independently of access.
 - ADR-103 adds audited tier/date correction and void to existing manual payments, expected revision checks and same-period duplicate guards. The local Tier 1 to Unlimited case passes without creating a new payment, touching access or losing the receipt. No production rows were cleaned, no auto-suspend added, no payment/refund integration.
