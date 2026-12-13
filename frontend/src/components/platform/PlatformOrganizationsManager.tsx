@@ -97,7 +97,13 @@ export default function PlatformOrganizationsManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Link
+          href="/platform/organizations/expiry-preview"
+          className="inline-flex min-h-11 items-center rounded-md px-3 text-theme-sm font-medium text-brand-800 hover:underline focus-visible:outline-2 focus-visible:outline-brand-800 dark:text-brand-400 dark:focus-visible:outline-brand-400"
+        >
+          Preview paid expiry
+        </Link>
         <Button size="sm" startIcon={<PlusIcon />} onClick={openCreateModal}>
           New Organization
         </Button>
