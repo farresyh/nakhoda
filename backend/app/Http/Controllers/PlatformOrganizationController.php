@@ -163,16 +163,16 @@ class PlatformOrganizationController extends Controller
 
     // docs/adr.md ADR-044 #6/#8 — independent of subscription_status; a
     // platform admin can suspend for any reason, not only non-payment.
-    public function suspend(Organization $organization)
+    public function suspend(Request $request, Organization $organization)
     {
-        $organization->update(['status' => 'inactive']);
+        $organization = $this->subscriptions->setManualAccess($organization, false, $request->user()->id);
 
         return response()->json(['organization' => $organization]);
     }
 
-    public function reactivate(Organization $organization)
+    public function reactivate(Request $request, Organization $organization)
     {
-        $organization->update(['status' => 'active']);
+        $organization = $this->subscriptions->setManualAccess($organization, true, $request->user()->id);
 
         return response()->json(['organization' => $organization]);
     }

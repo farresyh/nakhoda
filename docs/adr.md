@@ -121,6 +121,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-106 | Roleplay turn staging, paired persistence and replay | approved build |
 | ADR-107 | Bound Client Tracker reads without making import depend on a page | approved to build |
 | ADR-108 | Preview paid subscription expiry without changing access | approved to build |
+| ADR-109 | Enforce recorded paid expiry with opt-in access ownership | approved for local implementation |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3692,3 +3693,46 @@ identity, classification/reason and coverage dates; no payment amounts,
 receipts or user/contact data. No migration, policy change or production
 execution is implied by building this preview. Reconciliation and any later
 access policy remain separate operator decisions.
+
+## ADR-109: Enforce recorded paid expiry with opt-in access ownership
+
+**Status:** Approved for local implementation (2026-12-13). The deploy
+and activation decisions are separate. Default is off.
+
+**Decision:** Supersede ADR-044 #8 only when the paid expiry flag is
+enabled. Keep the existing unpaid-trial task unchanged. Malaysia calendar
+coverage is inclusive: an account covered through the 12th first becomes
+eligible on the 13th at zero grace. A confirmed future renewal after a gap
+does not cover the gap; auto-restore only when that recorded period starts.
+Unreliable billing state, missing or invalid history, contradictory tiers
+for the same non-void dates, and future-only coverage do not justify
+suspension. Off-system receipts or promised renewals are not visible.
+
+Preview and enforcement share the ledger assessment. The preview remains
+read-only; it defaults to zero and still accepts explicit legacy grace
+simulation inputs. The automatic workflow never uses a positive grace.
+
+A separate append-only access event records each system transition. Only
+the latest paid-expiry suspension event can authorize automatic reactivation
+and only when valid coverage includes the current Malaysia date. Existing
+unattributed suspensions are never lifted automatically. Manual suspend
+takes ownership away from automation. A deliberate manual restore keeps the
+same lapsed paid-through date exempt; a genuinely later lapse is reassessed.
+Payment recording, correction, and void can restore confirmed coverage under
+the same organization row lock; only the sweep can suspend automatically.
+Neither workflow edits payment amounts, receipts, dates, quotas, or billing state.
+
+**Consequence:** The `platform:reconcile-paid-subscriptions` command is
+dry-run unless explicitly invoked with `--apply`. A real application also
+requires `PAID_SUBSCRIPTION_EXPIRY_ENABLED=true`; neither the scheduler
+entry nor automatic restoration is active by default. When enabled, a
+per-minute tick includes Malaysia midnight and catches up missed ticks,
+newly effective renewals, and batches beyond the limit of 100. Each row
+is rechecked in a transaction under the billing lock; PostgreSQL skips
+rows being edited so another tick can reconcile them. Exact execution time
+depends on the scheduler and work backlog, not just the calendar.
+
+The migration is additive; no original records are backfilled or changed.
+Disabling pauses both automatic outcomes, not existing account status.
+Manual controls remain available. Do not remove the provenance table after
+it has recorded an event: schema rollback is intentionally refused then.

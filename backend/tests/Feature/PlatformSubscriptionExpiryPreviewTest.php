@@ -76,19 +76,19 @@ class PlatformSubscriptionExpiryPreviewTest extends TestCase
             ->assertJsonPath('as_of', '2026-12-13')->assertJsonPath('items.0.status', 'candidate');
 
         $this->travelTo(Carbon::parse('2026-12-19 15:59:59 UTC'));
-        $this->preview()->assertOk()
+        $this->preview(['grace_days' => 7])->assertOk()
             ->assertJsonPath('as_of', '2026-12-19')->assertJsonPath('grace_days', 7)
             ->assertJsonPath('items.0.status', 'in_grace')->assertJsonPath('items.0.reason', 'within_grace_period');
 
         $this->travelTo(Carbon::parse('2026-12-19 16:00:00 UTC'));
         $this->preview()->assertOk()
-            ->assertJsonPath('as_of', '2026-12-20')
+            ->assertJsonPath('as_of', '2026-12-20')->assertJsonPath('grace_days', 0)
             ->assertJsonPath('items.0.status', 'candidate')->assertJsonPath('items.0.reason', 'paid_coverage_ended');
 
         $this->preview(['grace_days' => 30])->assertOk()->assertJsonPath('items.0.status', 'in_grace');
     }
 
-    public function test_renewals_conflicts_and_inconsistent_histories_are_never_expiry_candidates(): void
+    public function test_a_trustworthy_future_gap_is_a_candidate_but_uncertain_history_is_not(): void
     {
         $past = $this->organization();
         $this->payment($past);
@@ -138,7 +138,7 @@ class PlatformSubscriptionExpiryPreviewTest extends TestCase
         $cancelled = $this->organization(['subscription_status' => 'cancelled']);
 
         $payload = $this->actingAs($this->admin())->preview(['grace_days' => 0])->assertOk()
-            ->assertJsonPath('counts.candidate', 1)->assertJsonPath('total', 13)->json('items');
+            ->assertJsonPath('counts.candidate', 2)->assertJsonPath('total', 13)->json('items');
         $byId = collect($payload)->keyBy('id');
 
         $this->assertSame('candidate', $byId[$past->id]['status']);
@@ -149,7 +149,7 @@ class PlatformSubscriptionExpiryPreviewTest extends TestCase
         $this->assertSame('coverage_current', $byId[$adjacent->id]['reason']);
         $this->assertSame('2027-01-19', $byId[$adjacent->id]['paid_through']);
 
-        $this->assertSame('review', $byId[$gap->id]['status']);
+        $this->assertSame('candidate', $byId[$gap->id]['status']);
         $this->assertSame('coverage_gap', $byId[$gap->id]['reason']);
         $this->assertSame('2026-12-12', $byId[$gap->id]['paid_through']);
         $this->assertSame('2026-12-24', $byId[$gap->id]['next_period_start']);
