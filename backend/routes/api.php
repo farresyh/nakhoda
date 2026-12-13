@@ -19,6 +19,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlatformLlmBalanceController;
 use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\PlatformSharingGroupController;
+use App\Http\Controllers\PlatformSubscriptionExpiryPreviewController;
 use App\Http\Controllers\PlatformSupportTicketController;
 use App\Http\Controllers\PlatformUsageAnalyticsController;
 use App\Http\Controllers\PlatformUserController;
@@ -376,6 +377,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     // recording, and suspend land in later slices (ADR-044 Consequence).
     Route::middleware('platform_admin')->prefix('platform')->group(function () {
         Route::get('/organizations', [PlatformOrganizationController::class, 'index']);
+        Route::get('/subscription-expiry-preview', PlatformSubscriptionExpiryPreviewController::class);
         Route::post('/organizations', [PlatformOrganizationController::class, 'store']);
         Route::get('/organizations/{organization}', [PlatformOrganizationController::class, 'show']);
         Route::post('/organizations/{organization}/suspend', [PlatformOrganizationController::class, 'suspend']);
