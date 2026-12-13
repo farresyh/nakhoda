@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Services\AccountCredentials;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -17,6 +18,8 @@ use Tests\TestCase;
 class CredentialDeliveryTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const SPA_HOST = 'localhost:3000';
 
     private function admin(): User
     {
@@ -215,16 +218,89 @@ class CredentialDeliveryTest extends TestCase
     public function test_migration_era_session_stays_active_until_its_own_credentials_change(): void
     {
         $org = Organization::factory()->create();
-        $agent = User::factory()->create(['organization_id' => $org->id, 'role' => 'agent']);
+        $agent = User::factory()->create([
+            'organization_id' => $org->id,
+            'role' => 'agent',
+            'password' => 'fixture-current-password',
+        ]);
         $other = User::factory()->create(['organization_id' => $org->id, 'role' => 'agent']);
-        $this->withHeader('Origin', 'http://localhost')->actingAs($agent->fresh())->getJson('/api/me')->assertOk();
+        $legacy = $this->legacyBrowserSession($agent);
+        $unrelated = $this->legacyBrowserSession($other);
 
+        $this->spaBrowser($legacy)->getJson('/api/me')->assertOk()->assertJsonPath('user.id', $agent->id)
+            ->assertSessionMissing(AccountCredentials::SESSION_VERSION);
+
+        // Change the version independently of the hash: this exercises the
+        // middleware that handles old sessions, not Sanctum's hash check.
         $agent->forceFill(['credential_version' => 1])->save();
-        // The session has no stamp because it predates the rollout.
-        $this->actingAs($agent->fresh())->getJson('/api/me')->assertUnauthorized();
-        $this->actingAs($other->fresh())->getJson('/api/me')->assertOk();
+        $this->spaBrowser($legacy)->getJson('/api/me')->assertUnauthorized()
+            ->assertJsonPath('message', 'Sign in again with your current password.');
+        $this->spaBrowser($unrelated)->getJson('/api/me')->assertOk()->assertJsonPath('user.id', $other->id);
 
-        $this->actingAs($agent->fresh())->withSession([AccountCredentials::SESSION_VERSION => 1])
-            ->getJson('/api/me')->assertOk();
+        $newSession = $this->spaBrowser()->postJson('/api/login', [
+            'email' => $agent->email,
+            'password' => 'fixture-current-password',
+        ])->assertOk()->assertSessionHas(AccountCredentials::SESSION_VERSION, 1)
+            ->getCookie(config('session.cookie'));
+        $this->assertNotNull($newSession);
+        $this->spaBrowser($newSession->getValue())->getJson('/api/me')->assertOk()
+            ->assertJsonPath('user.id', $agent->id);
+    }
+
+    public function test_password_change_keeps_the_rotated_browser_session_and_ends_the_other_session(): void
+    {
+        $org = Organization::factory()->create();
+        $agent = User::factory()->create([
+            'organization_id' => $org->id,
+            'role' => 'agent',
+            'must_change_password' => true,
+            'password' => 'fixture-first-password',
+        ]);
+        $current = $this->legacyBrowserSession($agent);
+        $otherDevice = $this->legacyBrowserSession($agent);
+        foreach ([$current, $otherDevice] as $id) {
+            $this->spaBrowser($id)->getJson('/api/me')->assertOk()
+                ->assertJsonPath('user.must_change_password', true);
+        }
+
+        $rotated = $this->spaBrowser($current)->postJson('/api/change-password', [
+            'current_password' => 'fixture-first-password',
+            'new_password' => 'fixture-final-password',
+            'new_password_confirmation' => 'fixture-final-password',
+        ])->assertOk()->assertJsonPath('user.must_change_password', false)
+            ->assertSessionHas(AccountCredentials::SESSION_VERSION, 1)
+            ->getCookie(config('session.cookie'));
+        $this->assertNotNull($rotated);
+        $this->assertNotSame($current, $rotated->getValue());
+
+        $this->spaBrowser($rotated->getValue())->getJson('/api/me')->assertOk()
+            ->assertJsonPath('user.id', $agent->id)->assertJsonPath('user.must_change_password', false);
+        $this->spaBrowser($otherDevice)->getJson('/api/me')->assertUnauthorized();
+    }
+
+    private function legacyBrowserSession(User $user): string
+    {
+        // A persisted pre-upgrade web session has a user ID, no version stamp.
+        $session = clone app('session')->driver();
+        $session->flush();
+        $session->setId(null);
+        $session->start();
+        $session->put(Auth::guard('web')->getName(), $user->getKey());
+        $session->save();
+
+        return $session->getId();
+    }
+
+    private function spaBrowser(string $sessionId = ''): self
+    {
+        config(['sanctum.stateful' => [self::SPA_HOST]]);
+        // Feature tests reuse these objects across requests; only the
+        // session handler and cookies persist across real browser requests.
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
+        app('session')->driver()->flush();
+
+        return $this->withCredentials()->withHeader('Origin', 'http://'.self::SPA_HOST)
+            ->withCookie(config('session.cookie'), $sessionId);
     }
 }

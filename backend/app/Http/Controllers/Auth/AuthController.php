@@ -132,7 +132,11 @@ class AuthController extends Controller
 
         $user = $this->credentials->change($request->user(), $validated['current_password'], $validated['new_password']);
 
-        if ($request->hasSession()) {
+        if ($request->hasSession() && Auth::guard('web')->id() === $user->id) {
+            // Sanctum saves the web guard's password hash after this
+            // response. Point it at the saved identity, not the pre-change
+            // model, so the browser that just changed it stays signed in.
+            Auth::guard('web')->setUser($user);
             $request->session()->regenerate(true);
             $request->session()->put(AccountCredentials::SESSION_VERSION, $user->credential_version);
         }

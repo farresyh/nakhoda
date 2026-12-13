@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Preserve the browser that changed its own password (2026-12-13, locally verified)
+
+- **Changes:** the browser regression now uses persisted, encrypted Sanctum web cookies and the correct first-party origin. Refresh the existing web guard's user after password replacement so Sanctum writes the current password hash when saving the rotated session.
+- **Evidence:** the legacy first-login form goes to the authenticated dashboard and stays signed in on full reload (Chrome, actual Next.js, Laravel and PostgreSQL database-backed sessions). Laravel HTTP tests cover an unstamped session, a new sign-in, separate users and the requesting/other browser sessions after a password change.
+- **Gates:** 1,330 tests / 5,797 assertions on CI-equivalent SQLite plus full Pint; 32 tests / 168 assertions on PostgreSQL. The same-browser regression returned 401 before the fix and now passes.
+- **Release stage:** verified locally using synthetic accounts. No real inbox, production account or provider used.
+
 ## Provisioning and first login (2026-12-13, locally verified)
 
 - **Changed:** one recipient-owned setup/recovery flow, non-secret operator delivery feedback, server-enforced first-login restrictions and account-scoped session invalidation (ADR-111).
