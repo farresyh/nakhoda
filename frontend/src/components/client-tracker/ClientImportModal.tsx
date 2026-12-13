@@ -8,11 +8,9 @@ import { Modal } from "@/components/ui/modal";
 import { useAuth } from "@/context/AuthContext";
 import {
   ApiError,
-  ClientRecord,
   ClientRecordImportResult,
   getClientImportAiSuggestions,
   importClientRecords,
-  listClientRecords,
 } from "@/lib/api";
 import { ParsedCsv, readCsvFile } from "@/lib/clientImport/csv";
 import {
@@ -24,11 +22,14 @@ import {
 import {
   applyMode,
   classifyRows,
+  collectImportIdentifiers,
+  importIdentityColumn,
   ClientImportFieldMapping,
   ImportClassification,
   ImportMode,
   ImportPlan,
 } from "@/lib/clientImport/classify";
+import { useClientImportMatches } from "./useClientImportMatches";
 
 // docs/adr.md ADR-083 & ADR-088 — bulk CSV import with a header-mapping + preview step.
 // Headers are paired by NAME (never position) via the field registry in
@@ -144,7 +145,6 @@ export default function ClientImportModal({
   const { user } = useAuth();
   const currentUserId = user?.id ?? -1;
 
-  const [existing, setExisting] = useState<ClientRecord[] | null>(null);
   const [parsed, setParsed] = useState<ParsedCsv | null>(null);
   const [mapping, setMapping] = useState<ClientImportFieldMapping>({});
   const [mode, setMode] = useState<ImportMode>("create_all");
@@ -214,7 +214,6 @@ export default function ClientImportModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setExisting(null);
     setParsed(null);
     setMapping({});
     setMode("create_all");
@@ -225,11 +224,6 @@ export default function ClientImportModal({
     setIsAiScanning(false);
     setAiSummary(null);
     setCustomValueMappings({});
-    // Fresh comparison set for duplicate detection — unfiltered, so a search
-    // or status filter active in the manager can't skew it.
-    listClientRecords({})
-      .then(setExisting)
-      .catch(() => setExisting([]));
   }, [isOpen]);
 
   const onDrop = useCallback(
@@ -265,6 +259,14 @@ export default function ClientImportModal({
     multiple: false,
     maxSize: 5 * 1024 * 1024,
   });
+
+  const identityColumn = importIdentityColumn(mapping);
+  const requestedIdentifiers = useMemo(
+    () => collectImportIdentifiers(parsed?.rows ?? [], identityColumn),
+    [parsed, identityColumn],
+  );
+  const { matches: existing, pending: matching, error: matchError, retry: retryMatch } =
+    useClientImportMatches(isOpen && phase === "map", requestedIdentifiers, currentUserId);
 
   const classification: ImportClassification | null = useMemo(() => {
     if (!parsed || existing === null) return null;
@@ -447,6 +449,16 @@ export default function ClientImportModal({
               </table>
             </div>
           </div>
+
+          {matching && (
+            <p role="status" className="text-theme-sm text-gray-600 dark:text-gray-300">Checking for existing records…</p>
+          )}
+          {matchError && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-theme-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+              {matchError}
+              <Button size="sm" variant="outline" onClick={retryMatch}>Retry duplicate check</Button>
+            </div>
+          )}
 
           {classification && (
             <div>

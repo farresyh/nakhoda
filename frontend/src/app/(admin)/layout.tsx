@@ -6,7 +6,6 @@ import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
 import BottomTabBar from "@/layout/BottomTabBar";
-import MoreSheet from "@/layout/MoreSheet";
 import { useRouter } from "next/navigation";
 import React, { useEffect } from "react";
 
@@ -73,7 +72,6 @@ export default function AdminLayout({
       </div>
       {/* docs/adr.md ADR-048 — mobile nav shell, `sm:hidden` internally */}
       <BottomTabBar />
-      <MoreSheet />
     </div>
   );
 }

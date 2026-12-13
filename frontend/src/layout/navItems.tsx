@@ -42,6 +42,9 @@ export type NavItem = {
   // overflow sheet instead. The desktop/iPad sidebar render ignores this
   // field entirely — only getMobileNavSplit() below reads it.
   mobilePinnedFor?: Array<"agent" | "leader">;
+  mobileLabel?: string;
+  // Some sections have detail routes outside their visible GroupPillNav links.
+  mobileSectionPaths?: string[];
 };
 
 export const navItems: NavItem[] = [
@@ -54,6 +57,7 @@ export const navItems: NavItem[] = [
   {
     icon: <ChatIcon />,
     name: "Knowledge Assistant",
+    mobileLabel: "Knowledge",
     path: "/chat",
     mobilePinnedFor: ["agent", "leader"],
   },
@@ -75,6 +79,8 @@ export const navItems: NavItem[] = [
   {
     icon: <Drama size={20} />,
     name: "Sales Role-play",
+    mobileLabel: "Role-play",
+    mobileSectionPaths: ["/roleplay"],
     subItems: [
       { name: "Scenarios", path: "/roleplay-scenarios" },
       { name: "History", path: "/roleplay/history" },
@@ -147,6 +153,7 @@ export const navItems: NavItem[] = [
   {
     icon: <UserCircleIcon />,
     name: "User Profile",
+    mobileLabel: "Profile",
     path: "/profile",
     mobilePinnedFor: ["agent", "leader"],
   },
@@ -202,4 +209,26 @@ export function getMobileGroupSubItems(nav: NavItem, isLeader: boolean, enabledM
       (sub) => (!sub.leaderOnly || isLeader) && (!sub.requiresModule || enabledModules.includes(sub.requiresModule))
     ) ?? []
   );
+}
+
+// "page" is the landing link itself; "location" marks a visible child/detail.
+// Match complete path segments and keep "/" exact so Dashboard isn't always active.
+export function getMobileNavCurrent(
+  nav: NavItem,
+  pathname: string,
+  isLeader: boolean,
+  enabledModules: string[] = [],
+): "page" | "location" | undefined {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const landing = getMobileLandingPath(nav, isLeader, enabledModules);
+  if (!landing) return undefined;
+  if (path === landing) return "page";
+
+  return [
+    landing,
+    ...getMobileGroupSubItems(nav, isLeader, enabledModules).map((subItem) => subItem.path),
+    ...(nav.mobileSectionPaths ?? []),
+  ].some((section) => section !== "/" && (path === section || path.startsWith(`${section}/`)))
+    ? "location"
+    : undefined;
 }

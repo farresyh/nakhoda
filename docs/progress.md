@@ -1,6 +1,6 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-13** (directory search/pagination verified locally; based on receipt release main `98480c4`).
+Last updated: **2026-12-13** (first stability release verified locally on `4332502`; not yet released).
 
 ## Where we are
 
@@ -10,7 +10,8 @@ Last updated: **2026-12-13** (directory search/pagination verified locally; base
 - **Verified locally:** 1,264 backend tests / 5,049 assertions on isolated SQLite with locked Laravel 13.30.0 and scoped Pint; 162 frontend tests (14 Console, 106 chat, 28 recording, 14 calculator) on locked Next 16.3.8, lint, typecheck and build (58/58 pages). Chrome loopback/synthetic UI covered mobile nav 320/360/390 (shell fixture), actual 360/390 pages, coverage filters, suspend confirmation/failed request, and the correction form.
 - **Release evidence for #124:** all six post-merge CI jobs passed; Forge deployment `85603890` completed, with a verified pre-migration checkpoint before the correction migration. Vercel succeeded. Public console sign-in and API health returned 200. No real customer billing workflow was exercised.
 - **Receipt #125:** Merged at `98480c4` under ADR-104. Attaches a missing receipt to an existing payment; no new payment or entitlement change. Recorded local receipt verification: 1,274 PHP tests / 5,141 assertions, 17 Console tests, lint, build and loopback 360 px upload flow with a fake PDF. Production deployment verification is separate from the directory work.
-- **Organization directory (ADR-105), locally verified:** name/code search and 10/25/50-row pages are server-side; payment coverage counts are exact over the search cohort. Old and new deployments interoperate. Isolated SQLite, PostgreSQL and loopback Chrome checks passed; see [build log](progress-log.md). No schema migration, customer data change, or auto-suspend. Wait for CI and separate release approval.
+- **Organization directory (ADR-105), live:** [#126](https://github.com/farresyh/nakhoda/pull/126) merged at `4332502`; Forge, Vercel and all six post-merge checks passed. Server-side name/code search, bounded pages and search-wide billing counts without a migration or access change.
+- **First stability release, combined and verified locally:** unpaid-trial expiry rechecks under the billing lock (ADR-044); Client Tracker uses server pages, whole-result sorting and independent import matching (ADR-107); the mobile tabs and More dialog preserve fit and keyboard focus (ADR-048/076). No migration, paid-expiry policy change, or access reactivation. See [build log](progress-log.md); production release still pending.
 
 - Prior hardening baseline (`#115`–`#118` at `ad2ef95`): all **five** post-merge CI check-runs (`Backend (Laravel)`, `Backup snapshot consistency (PostgreSQL)`, `Chat completion replay (PostgreSQL)`, `Recording concurrency (PostgreSQL + Redis)`, `Frontend (Next.js)`) passed on `ad2ef95`, Vercel status reported `Deployment has completed` (`HkXS8yo5znHvhnWyr3oVPYtQRSG4`), and owner confirmed Forge backend deployment completed.
 - Authenticated read-only browser smoke check on `https://account.appnakhoda.com` (Leader role, `GET /api/me` HTTP `200`, sign-in `/signin` also checked `200`) confirmed clean console/runtime rendering and zero `4xx`/`5xx` XHR responses across `/`, `/faraid/cases`, `/support`, `/roleplay-scenarios`, `/leader/knowledge-items`, and `/tools` (`calc=life_first`). `console.appnakhoda.com` (`platform_admin`), agent-role live sessions, write mutations, and paid `/llm/*` turns were not exercised.

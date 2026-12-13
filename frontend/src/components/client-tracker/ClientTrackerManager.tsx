@@ -24,11 +24,13 @@ import {
   ClientRecordPolicyStatus,
   createClientRecord,
   deleteClientRecord,
-  listClientRecords,
   updateClientRecord,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import useStaleWhileRefetch from "@/hooks/useStaleWhileRefetch";
+import { CLIENT_DIRECTORY_SORT_FIELDS } from "@/lib/api/clients";
+import { ClientDirectoryMobileSort, ClientDirectoryPager } from "./ClientDirectoryControls";
+import { malaysiaDateInput } from "./clientDate";
+import { useClientDirectory } from "./useClientDirectory";
 
 // docs/adr.md ADR-077 #7 — badges follow the user's spec: Inforce=green
 // (success), Lapsed=red (error), Pending=yellow (warning); payment mirrors.
@@ -91,8 +93,7 @@ type ClientForm = {
 
 const emptyForm: ClientForm = {
   client_name: "",
-  // ADR-077 #4 — the record's date defaults to today for a new entry.
-  date: new Date().toISOString().slice(0, 10),
+  date: "",
   ic_number: "",
   certificate_number: "",
   phone_number: "",
@@ -164,27 +165,11 @@ export default function ClientTrackerManager() {
   const { user } = useAuth();
   const isLeader = user?.role === "leader";
 
-  const [search, setSearch] = useState("");
-  const [policyFilter, setPolicyFilter] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("");
-
-  const {
-    data: records,
-    isLoading,
-    isRefetching,
-    error: listError,
-    refetch,
-  } = useStaleWhileRefetch(
-    async () =>
-      listClientRecords({
-        search: search || undefined,
-        policy_status: (policyFilter as ClientRecordPolicyStatus) || undefined,
-        payment_status: (paymentFilter as ClientRecordPaymentStatus) || undefined,
-      }),
-    [search, policyFilter, paymentFilter],
-    [] as ClientRecord[],
-    (err) => (err instanceof ApiError ? err.message : "Unable to load client records.")
-  );
+  const { query, result, pending, hasSettled, error: listError, changeCriteria, changePage, refresh } = useClientDirectory();
+  const { search, policy: policyFilter, payment: paymentFilter } = query;
+  const records = result?.client_records ?? [];
+  const isLoading = pending && !result;
+  const isRefetching = pending && !!result;
 
   const { isOpen, openModal, closeModal } = useModal();
   const [editing, setEditing] = useState<ClientRecord | null>(null);
@@ -209,7 +194,8 @@ export default function ClientTrackerManager() {
   function openCreateModal() {
     setEditing(null);
     setIsViewOnly(false);
-    setForm(emptyForm);
+    // Read the calendar when Add opens, not when the browser imports this module.
+    setForm({ ...emptyForm, date: malaysiaDateInput() });
     setFormError(null);
     setActionError(null);
     openModal();
@@ -244,7 +230,7 @@ export default function ClientTrackerManager() {
         await createClientRecord(payload);
       }
       closeModal();
-      await refetch();
+      refresh();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Unable to save client record.");
     } finally {
@@ -259,7 +245,7 @@ export default function ClientTrackerManager() {
       await deleteClientRecord(pendingDelete.id);
       setPendingDelete(null);
       setActionError(null);
-      await refetch();
+      refresh();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Unable to delete client record.");
       setPendingDelete(null);
@@ -281,16 +267,18 @@ export default function ClientTrackerManager() {
       {/* Toolbar: search + status filters + Add (desktop/tablet). */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-full max-w-xs">
+          <label htmlFor="client-record-search" className="sr-only">Search client records</label>
           <Input
+            id="client-record-search"
             placeholder="Search name, IC, phone, certificate..."
+            maxLength={120}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search client records"
+            onChange={(e) => changeCriteria({ search: e.target.value })}
           />
         </div>
         <select
           value={policyFilter}
-          onChange={(e) => setPolicyFilter(e.target.value)}
+          onChange={(e) => changeCriteria({ policy: e.target.value as ClientRecordPolicyStatus | "" })}
           aria-label="Filter by policy status"
           className="h-11 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
         >
@@ -303,7 +291,7 @@ export default function ClientTrackerManager() {
         </select>
         <select
           value={paymentFilter}
-          onChange={(e) => setPaymentFilter(e.target.value)}
+          onChange={(e) => changeCriteria({ payment: e.target.value as ClientRecordPaymentStatus | "" })}
           aria-label="Filter by payment status"
           className="h-11 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
         >
@@ -314,6 +302,13 @@ export default function ClientTrackerManager() {
             </option>
           ))}
         </select>
+        <ClientDirectoryMobileSort query={query} showOwner={isLeader}
+          onSort={(sort, direction) => changeCriteria({ sort, direction })} />
+        {(search || policyFilter || paymentFilter) && (
+          <Button size="sm" variant="outline" onClick={() => changeCriteria({ search: "", policy: "", payment: "" })}>
+            Clear filters
+          </Button>
+        )}
         <div className="ml-auto flex items-center gap-3">
           <Button size="sm" variant="outline" onClick={() => setShowImport(true)}>
             Import
@@ -325,15 +320,16 @@ export default function ClientTrackerManager() {
       </div>
 
       {(listError || actionError) && (
-        <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
           {listError ?? actionError}
+          {listError && <Button size="sm" variant="outline" onClick={refresh}>Retry</Button>}
         </div>
       )}
 
       {/* Desktop/tablet: table. ADR-067: lg:1024px split-point, not md:768px. */}
       <div className="hidden lg:block">
         <DataTableContainer>
-          {isLoading ? (
+          {isLoading && !hasSettled ? (
             <div className="divide-y divide-gray-100 dark:divide-obsidian-outline-variant">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="flex gap-5 px-5 py-4">
@@ -347,14 +343,19 @@ export default function ClientTrackerManager() {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : !listError && (
             <DataTable
               value={records}
               className={isRefetching ? "opacity-60" : ""}
-              paginator
-              rows={10}
-              rowsPerPageOptions={[10, 25, 50]}
-              emptyMessage={emptyMessage}
+              lazy
+              sortField={query.sort === "owner" ? "creator.name" : query.sort}
+              sortOrder={query.direction === "asc" ? 1 : -1}
+              onSort={(event) => {
+                const field = event.sortField === "creator.name" ? "owner" : event.sortField;
+                const sort = CLIENT_DIRECTORY_SORT_FIELDS.find((key) => field === key);
+                if (sort) changeCriteria({ sort, direction: event.sortOrder === 1 ? "asc" : "desc" });
+              }}
+              emptyMessage={isLoading ? <p className="px-5 py-6 text-sm">Updating client records…</p> : emptyMessage}
             >
               <Column
                 field="id"
@@ -491,7 +492,7 @@ export default function ClientTrackerManager() {
           Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="h-24 animate-pulse rounded-lg border border-gray-200 dark:border-obsidian-outline-variant" />
           ))}
-        {!isLoading && records.length === 0 && (
+        {!isLoading && !listError && records.length === 0 && (
           <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-center text-theme-sm text-gray-500 dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant">
             {search || policyFilter || paymentFilter
               ? "No client records match your search and filters."
@@ -565,6 +566,9 @@ export default function ClientTrackerManager() {
       </div>
 
       {/* Add / Edit / View modal. */}
+      <ClientDirectoryPager page={query.page} perPage={query.perPage} result={result?.directory}
+        pending={pending} onPage={changePage} onPageSize={(perPage) => changeCriteria({ perPage })} />
+
       <Modal isOpen={isOpen} onClose={closeModal} size="lg" className="p-6">
         <h4 className="mb-5 text-lg font-medium text-gray-800 dark:text-white/90">
           {isViewOnly ? "View Client" : editing ? "Edit Client" : "Add Client"}
@@ -834,9 +838,7 @@ export default function ClientTrackerManager() {
       <ClientImportModal
         isOpen={showImport}
         onClose={() => setShowImport(false)}
-        onImported={() => {
-          refetch();
-        }}
+        onImported={refresh}
       />
     </div>
   );

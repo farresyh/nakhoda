@@ -10,6 +10,8 @@
                  (phpunit.chat.xml) against a different dedicated database. -->
             <exclude>tests/Integration/Chat</exclude>
             <exclude>tests/Integration/Backup</exclude>
+            <!-- The platform suite uses its own disposable console database. -->
+            <exclude>tests/Integration/Platform</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

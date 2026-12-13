@@ -13,6 +13,12 @@ current state and is rewritten each session.
 
 ---
 
+## First stability release: trial expiry, Client Tracker and mobile navigation (2026-12-13, local verified)
+
+- **Changes:** The daily unpaid-trial sweep rechecks after taking the billing lock, without extending automatic suspension to paid coverage. Client Tracker adds shared desktop/mobile directory paging, search and a Malaysia-date default, while import matches independently of the current page. Mobile tabs fit narrow screens and More uses the shared focus-trapped dialog.
+- **Verification:** Combined locked dependencies: PHP 8.4.23, SQLite 1,291 tests / 5,323 assertions, Pint 490 files; disposable PostgreSQL 16 Console/CRM 63 / 538 plus two-session trial-expiry test 1 / 18. Next 16.3.8: 184 frontend tests, lint, type check and build (58/58 pages).
+- **Release stage:** Locally verified from `4332502`. No migration, provider request, production customer workflow, or production data operation was used to verify it.
+
 ## Platform organization directory search and pagination (2026-12-13, local verified)
 
 - **Change:** Read-only name/code search, bounded server-side pagination and global sorting on desktop and mobile. Exact payment coverage counts cover the searched cohort, not the current page. Either frontend/backend rollout order works (ADR-105).

@@ -3,6 +3,8 @@ import React from "react";
 import { Dialog } from "primereact/dialog";
 
 interface ModalProps {
+  id?: string;
+  position?: "center" | "bottom";
   isOpen: boolean;
   onClose: () => void;
   className?: string;
@@ -31,6 +33,8 @@ const sizeClasses = {
 // (Escape listener, body scroll lock) this file used to hand-roll; FocusTrap (PrimeReact's own,
 // always on) is new — real keyboard-trap behaviour the original component never had.
 export const Modal: React.FC<ModalProps> = ({
+  id,
+  position = "center",
   isOpen,
   onClose,
   children,
@@ -40,14 +44,18 @@ export const Modal: React.FC<ModalProps> = ({
   isFullscreen = false,
   size,
 }) => {
+  const bottom = position === "bottom" && !isFullscreen;
   const contentClasses = isFullscreen
     ? "w-full h-full"
-    : `relative w-full rounded-xl bg-white dark:bg-gray-900 m-auto ${
-        size ? sizeClasses[size] : ""
-      }`;
+    : bottom
+      ? "relative mt-auto flex w-full max-h-[85vh] flex-col supports-[height:1dvh]:max-h-[85dvh] overflow-hidden rounded-t-2xl bg-white shadow-theme-xl dark:bg-obsidian-surface"
+      : `relative w-full rounded-xl bg-white dark:bg-gray-900 m-auto ${size ? sizeClasses[size] : ""}`;
 
   return (
     <Dialog
+      id={id}
+      position={bottom ? "bottom" : "center"}
+      {...(bottom ? { draggable: false, resizable: false } : {})}
       visible={isOpen}
       onHide={onClose}
       modal={!isFullscreen}
@@ -69,10 +77,10 @@ export const Modal: React.FC<ModalProps> = ({
           // collapse to 0 on overflow) — the canonical "safe centering" pattern,
           // so the whole dialog stays reachable via the mask's overflow-y-auto.
           className: `fixed inset-0 z-999999 flex overflow-y-auto ${
-            isFullscreen ? "" : "bg-gray-400/50 backdrop-blur-[32px]"
+            isFullscreen ? "" : bottom ? "bg-gray-900/50" : "bg-gray-400/50 backdrop-blur-[32px]"
           }`,
         },
-        content: { className: "" },
+        content: { className: bottom ? "min-h-0 flex-1 overflow-y-auto pb-[var(--safe-bottom)] scroll-pb-[var(--safe-bottom)]" : "" },
       }}
     >
       {showCloseButton && (
