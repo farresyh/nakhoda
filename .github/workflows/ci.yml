@@ -243,8 +243,9 @@ jobs:
           coverage: none
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
-      - name: Run isolated console subscription and directory tests
+      - name: Run isolated console, trial expiry and CRM tests
         env:
+          NAKHODA_CONSOLE_INTEGRATION: "1"
           APP_ENV: testing
           APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
           APP_DEBUG: "false"
@@ -286,7 +287,9 @@ jobs:
           touch "$clean/.env"
           cd "$clean"
           php vendor/phpunit/phpunit/phpunit -c phpunit.xml --do-not-cache-result --fail-on-risky --fail-on-warning \
-            --filter 'Platform(Subscription(PaymentCorrection|ReceiptAttachment|Coverage)|OrganizationDirectory)Test'
+            --filter 'Platform(Subscription(PaymentCorrection|ReceiptAttachment|Coverage)|OrganizationDirectory|TrialExpiry)Test|ClientRecord(Directory)?Test'
+          php vendor/phpunit/phpunit/phpunit -c phpunit.xml --do-not-cache-result --fail-on-risky --fail-on-warning \
+            tests/Integration/Platform
 
   backup-integration:
     name: Backup snapshot consistency (PostgreSQL)
@@ -398,6 +401,12 @@ jobs:
 
       - name: Platform console regression tests
         run: npm run test:console
+
+      - name: Client Tracker regression tests
+        run: npm run test:crm
+
+      - name: Agent and leader mobile navigation tests
+        run: npm run test:navigation
 
       - name: Calculator engine tests
         run: npm run test:tools

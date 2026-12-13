@@ -6,7 +6,7 @@
 // The server re-derives duplicates from the DB on submit — this preview is UX,
 // not an authority.
 
-import { ClientRecord, ClientRecordInput } from "@/lib/api";
+import type { ClientImportIdentity, ClientRecordInput } from "@/lib/api/clients";
 import { CLIENT_IMPORT_FIELDS, ClientImportFieldKey } from "./fields";
 
 export type ClientImportFieldMapping = Record<number, ClientImportFieldKey | "ignore">;
@@ -20,8 +20,8 @@ export type ImportMode = "create_all" | "skip_duplicates" | "overwrite";
 // caller may not overwrite it (ADR-077 #2), so it imports as a new row.
 export type ImportRowOutcome =
   | { rowNumber: number; kind: "new"; input: ClientRecordInput; warnings?: string[] }
-  | { rowNumber: number; kind: "duplicate"; input: ClientRecordInput; existing: ClientRecord | null; warnings?: string[] }
-  | { rowNumber: number; kind: "exists_elsewhere"; input: ClientRecordInput; existing: ClientRecord; warnings?: string[] }
+  | { rowNumber: number; kind: "duplicate"; input: ClientRecordInput; existing: ClientImportIdentity | null; warnings?: string[] }
+  | { rowNumber: number; kind: "exists_elsewhere"; input: ClientRecordInput; existing: ClientImportIdentity; warnings?: string[] }
   | { rowNumber: number; kind: "error"; reasons: string[] };
 
 export type ImportClassification = {
@@ -33,25 +33,41 @@ export type ImportClassification = {
   warningCount: number;
 };
 
+function mappedColumns(mapping: ClientImportFieldMapping): Map<ClientImportFieldKey, number> {
+  const columns = new Map<ClientImportFieldKey, number>();
+  for (const [column, field] of Object.entries(mapping)) {
+    if (field !== "ignore") columns.set(field, Number(column));
+  }
+  return columns;
+}
+
+export function importIdentityColumn(mapping: ClientImportFieldMapping): number | undefined {
+  return mappedColumns(mapping).get("ic_number");
+}
+
+export function collectImportIdentifiers(dataRows: string[][], identityColumn: number | undefined): string[] {
+  if (identityColumn === undefined) return [];
+  return [...new Set(dataRows.map((row) => (row[identityColumn] ?? "").trim())
+    // ClientRecord's save/import validator allows at most 20 characters.
+    .filter((id) => id !== "" && [...id].length <= 20))];
+}
+
 export function classifyRows(
   headers: string[],
   dataRows: string[][],
   mapping: ClientImportFieldMapping,
-  existing: ClientRecord[],
+  existing: ClientImportIdentity[],
   currentUserId: number,
   customValueMappings?: Record<string, Record<string, unknown>>
 ): ImportClassification {
-  const existingByIc = new Map<string, ClientRecord>();
+  const existingByIc = new Map<string, ClientImportIdentity>();
   for (const r of existing) {
     if (r.ic_number && !existingByIc.has(r.ic_number.trim())) {
       existingByIc.set(r.ic_number.trim(), r);
     }
   }
 
-  const fieldColumn = new Map<ClientImportFieldKey, number>();
-  for (const [col, field] of Object.entries(mapping)) {
-    if (field !== "ignore") fieldColumn.set(field as ClientImportFieldKey, Number(col));
-  }
+  const fieldColumn = mappedColumns(mapping);
 
   const rows: ImportRowOutcome[] = [];
   const seenFileIc = new Map<string, number>();

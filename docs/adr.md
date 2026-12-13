@@ -118,6 +118,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-103 | Correct manual subscription payments with an append-only audit trail | accepted |
 | ADR-104 | Attach a missing receipt without another payment or mutable evidence | proposed for release |
 | ADR-105 | Page the platform organization directory without dropping exact payment coverage | proposed for release |
+| ADR-107 | Bound Client Tracker reads without making import depend on a page | approved to build |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3584,3 +3585,30 @@ is bounded but database work is not independent of the number of matches. Search
 is explicitly submitted so that work does not run at every keystroke. Benchmark
 synthetic workloads and inspect real read latency before adding indices or a
 persisted coverage projection.
+
+## ADR-107: Bound Client Tracker reads without making import depend on a page
+
+**Status:** Approved to build after the synthetic stability audit (2026-12-13); not released.
+
+**Decision:** Supersede only ADR-077 §5's client-side pagination decision. Keep the
+same Client Tracker visibility, detail fields, and owner-only actions. Opt-in
+directory reads apply case-insensitive literal search, filters and a stable
+allowlisted sort before selecting a page (10, 25 or 50). Desktop and phone use
+the same query and paging state. Without the opt-in flag, the endpoint keeps
+its previous response shape for an older deployed frontend. When the older
+backend ignores the opt-in, the new frontend bounds the rendered page locally.
+
+Import never uses the current page for duplicate preview. It requests only
+the ICs mapped from the file in batches of at most 500, through an authenticated
+read-only POST so identifiers do not appear in the route or query string. The
+API returns only matching visible rows' identity fields. Prefer an owned match
+first, with highest ID as a deterministic tie-break among matches of the same
+ownership. The submit handler rechecks owned matches and validates again as in
+ADR-083. No existing duplicates are reconciled or deleted. Preview failures
+stay visible and prevent submission until a retry; an absent preview route is
+a temporary rolling-release fallback to the explicit legacy full-list read,
+never a fallback for ordinary errors.
+
+New manual client records default to today's date in Malaysia each time Add
+Client opens; stored dates, edit behavior and imported dates stay untouched.
+No migration or production-data operation is required.

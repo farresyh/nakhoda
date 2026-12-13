@@ -18,12 +18,9 @@ const positionClasses = {
   bottom: "w-full max-h-[85vh] rounded-t-2xl",
 };
 
-// ADR-076: PrimeReact primitive (unstyled, root-level PrimeReactProvider) — the mobile
-// side-panel half of ADR-076 Decision #4's "Modal (Dialog + Drawer)" pairing. A genuinely new
-// capability, not a swap: nothing in the app used a general-purpose drawer/sheet before this
-// (src/layout/MoreSheet.tsx is a bespoke, one-off bottom sheet for mobile nav specifically, not
-// this reusable primitive). No real call site yet — landed per the ADR's explicit list, same as
-// Toast/MultiSelect/Radio/Switch/DatePicker were.
+// ADR-076: PrimeReact Sidebar side-panel primitive. For a focus-trapped
+// bottom sheet, use Modal(position="bottom") instead; Sidebar does not
+// include the Dialog focus trap or restore its trigger on close.
 export function Drawer({ isOpen, onClose, title, children, position = "right", className = "" }: DrawerProps) {
   return (
     <Sidebar

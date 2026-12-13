@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\ClientRecord;
+use App\Services\ClientImportMatches;
+use App\Services\ClientRecordDirectory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -32,35 +34,52 @@ use Illuminate\Validation\Rule;
  */
 class ClientRecordController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ClientRecordDirectory $directory)
     {
-        $query = ClientRecord::with('creator:id,name');
+        // An older API ignores the opt-in and the namespaced filters, so a
+        // newer frontend can page that complete legacy response locally.
+        if (! $request->has('directory')) {
+            $filters = array_filter($request->only('search', 'policy_status', 'payment_status'), is_string(...));
 
-        if ($request->user()->isAgent()) {
-            $query->where('created_by', $request->user()->id);
+            return response()->json($directory->legacy($request->user(), $filters));
         }
 
-        // ADR-077 #5 — server-side search/filter over the org-scoped set;
-        // pagination itself stays client-side (DataTable primitive).
-        if ($search = trim((string) $request->query('search'))) {
-            $query->where(function ($q) use ($search) {
-                $q->where('client_name', 'like', "%{$search}%")
-                    ->orWhere('ic_number', 'like', "%{$search}%")
-                    ->orWhere('certificate_number', 'like', "%{$search}%")
-                    ->orWhere('phone_number', 'like', "%{$search}%");
-            });
-        }
+        $input = $request->validate([
+            'directory' => ['required', 'in:1'],
+            'filter' => ['nullable', 'array:search,policy_status,payment_status'],
+            'filter.search' => ['nullable', 'string', 'max:120'],
+            'filter.policy_status' => ['nullable', Rule::in(['inforce', 'lapsed', 'pending'])],
+            'filter.payment_status' => ['nullable', Rule::in(['done', 'pending'])],
+            'sort' => ['nullable', Rule::in(ClientRecordDirectory::SORT_FIELDS)],
+            'direction' => ['nullable', 'in:asc,desc'],
+            'page' => ['nullable', 'integer', 'between:1,100000'],
+            'per_page' => ['nullable', 'integer', Rule::in(ClientRecordDirectory::PAGE_SIZES)],
+        ]);
 
-        if ($policyStatus = $request->query('policy_status')) {
-            $query->where('policy_status', $policyStatus);
-        }
+        return response()->json($directory->page(
+            $request->user(),
+            $input['filter'] ?? [],
+            $input['sort'] ?? 'date',
+            $input['direction'] ?? 'desc',
+            (int) ($input['page'] ?? 1),
+            (int) ($input['per_page'] ?? 10),
+        ));
+    }
 
-        if ($paymentStatus = $request->query('payment_status')) {
-            $query->where('payment_status', $paymentStatus);
-        }
+    public function previewImport(Request $request, ClientImportMatches $matches)
+    {
+        $input = $request->validate([
+            'ic_numbers' => ['required', 'array', 'min:1', 'max:'.ClientImportMatches::BATCH_SIZE],
+            'ic_numbers.*' => ['required', 'string', 'max:20'],
+        ]);
 
         return response()->json([
-            'client_records' => $query->orderByDesc('date')->orderByDesc('created_at')->get(),
+            'matches' => $matches->find($request->user(), $input['ic_numbers'])->map(fn (ClientRecord $record) => [
+                'id' => $record->id,
+                'created_by' => $record->created_by,
+                'client_name' => $record->client_name,
+                'ic_number' => trim((string) $record->ic_number),
+            ]),
         ]);
     }
 
@@ -87,23 +106,21 @@ class ClientRecordController extends Controller
      * and import must not bypass it. Valid rows are inserted/updated inside
      * one transaction; invalid rows are collected and returned, not fatal.
      */
-    public function import(Request $request)
+    public function import(Request $request, ClientImportMatches $matches)
     {
         $data = $request->validate([
             'mode' => ['required', Rule::in(['create_all', 'skip_duplicates', 'overwrite'])],
-            'records' => ['required', 'array', 'min:1', 'max:500'],
+            'records' => ['required', 'array', 'min:1', 'max:'.ClientImportMatches::BATCH_SIZE],
             'records.*' => ['array'],
         ]);
 
         $user = $request->user();
         $mode = $data['mode'];
 
-        // Own records keyed by trimmed ic_number (first occurrence wins).
-        $ownByIc = ClientRecord::query()
-            ->where('created_by', $user->id)
-            ->whereNotNull('ic_number')
-            ->get(['id', 'ic_number'])
-            ->mapWithKeys(fn (ClientRecord $r) => [trim((string) $r->ic_number) => $r->id]);
+        // Keep the write authoritative: recheck only the requested, owned
+        // identities, regardless of what was visible during the preview.
+        $ownByIc = $mode === 'create_all' ? [] : $matches->find($user, array_column($data['records'], 'ic_number'), ownOnly: true)
+            ->mapWithKeys(fn (ClientRecord $record) => [trim((string) $record->ic_number) => $record->id])->all();
 
         $created = 0;
         $updated = 0;

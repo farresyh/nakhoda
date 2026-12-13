@@ -10,6 +10,8 @@
     "test:recordings": "node --test tests/recording-analysis.test.cjs tests/recording-review.test.cjs",
     "test:chat": "node --test tests/chat-*.test.cjs",
     "test:console": "node --test tests/platform-navigation.test.mjs tests/platform-billing-coverage.test.mjs tests/platform-organization-detail.test.mjs tests/platform-organization-directory.test.mjs",
+    "test:crm": "node --test tests/client-directory.test.mjs",
+    "test:navigation": "node --test tests/mobile-navigation.test.mjs",
     "test:tools": "node --test tests/tools-*.test.cjs"
   },
   "dependencies": {

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Organization;
 use App\Models\SubscriptionPayment;
 use App\Support\SubscriptionTierDefaults;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -56,6 +57,47 @@ class SubscriptionService
 
             return $payment;
         }, 3);
+    }
+
+    /**
+     * ADR-044 #8/#9: expire only unpaid trials. A paying customer's overdue
+     * coverage and manually suspended access are not changed by this sweep.
+     *
+     * @return iterable<Organization> Organizations whose expiry committed
+     */
+    public function expireUnpaidTrials(DateTimeInterface $cutoff): iterable
+    {
+        // Candidates are only a hint; never accumulate or lock the whole list.
+        foreach ($this->unpaidTrialsBefore($cutoff)->select('id')->lazyById(100) as $candidate) {
+            $expired = DB::transaction(function () use ($candidate, $cutoff): ?Organization {
+                try {
+                    $organization = $this->lockOrganization($candidate);
+                } catch (ModelNotFoundException) {
+                    return null;
+                }
+
+                // Run a fresh query after acquiring the same lock as recordPayment.
+                // A payment may have committed while this candidate was waiting.
+                if (! $this->unpaidTrialsBefore($cutoff)->whereKey($organization->id)->exists()) {
+                    return null;
+                }
+
+                $organization->update(['status' => 'inactive', 'subscription_status' => 'overdue']);
+
+                return $organization;
+            }, 3);
+
+            if ($expired !== null) {
+                yield $expired;
+            }
+        }
+    }
+
+    private function unpaidTrialsBefore(DateTimeInterface $cutoff): Builder
+    {
+        return Organization::query()->where('subscription_status', 'trial')
+            ->where('trial_ends_at', '<', $cutoff)
+            ->whereDoesntHave('subscriptionPayments'); // Any recorded row, even voided, is history.
     }
 
     /** @return array{SubscriptionPayment, bool} */

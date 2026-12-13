@@ -6,13 +6,11 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Services\UsageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
  * docs/adr.md ADR-044 build order #3 — org creation with a trial, tier
- * auto-fill, `custom` as "Unlimited" (null quota columns), and the
- * platform:expire-trials auto-suspend command.
+ * auto-fill, and `custom` as "Unlimited" (null quota columns).
  */
 class PlatformTrialAndTierTest extends TestCase
 {
@@ -236,36 +234,5 @@ class PlatformTrialAndTierTest extends TestCase
         $organization = Organization::where('code', 'trial-agency')->firstOrFail();
         $this->assertTrue($organization->trial_ends_at->isSameDay(now()->addDays(7)));
         $this->assertDatabaseMissing('subscription_payments', ['organization_id' => $organization->id]);
-    }
-
-    public function test_expire_trials_suspends_only_unpaid_expired_trials(): void
-    {
-        $expiredNoPayment = Organization::factory()->create([
-            'subscription_status' => 'trial',
-            'status' => 'active',
-            'trial_ends_at' => Carbon::now()->subDay(),
-        ]);
-
-        $expiredWithPayment = Organization::factory()->create([
-            'subscription_status' => 'trial',
-            'status' => 'active',
-            'trial_ends_at' => Carbon::now()->subDay(),
-        ]);
-        $expiredWithPayment->subscriptionPayments()->create([
-            'period_start' => Carbon::now()->subDays(5), 'period_end' => Carbon::now()->addDays(25), 'tier_at_payment' => '2',
-        ]);
-
-        $notYetExpired = Organization::factory()->create([
-            'subscription_status' => 'trial',
-            'status' => 'active',
-            'trial_ends_at' => Carbon::now()->addDay(),
-        ]);
-
-        $this->artisan('platform:expire-trials')->assertSuccessful();
-
-        $this->assertSame('inactive', $expiredNoPayment->fresh()->status);
-        $this->assertSame('overdue', $expiredNoPayment->fresh()->subscription_status);
-        $this->assertSame('active', $expiredWithPayment->fresh()->status);
-        $this->assertSame('active', $notYetExpired->fresh()->status);
     }
 }

@@ -203,6 +203,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         // docs/adr.md ADR-083 — bulk import. POST to /client-records/import
         // (declared before the {clientRecord} PUT/DELETE for route clarity;
         // POST never collides with the PUT/DELETE resource binding anyway).
+        Route::post('/client-records/import/preview', [ClientRecordController::class, 'previewImport']);
         Route::post('/client-records/import', [ClientRecordController::class, 'import']);
         Route::put('/client-records/{clientRecord}', [ClientRecordController::class, 'update']);
         Route::delete('/client-records/{clientRecord}', [ClientRecordController::class, 'destroy']);
