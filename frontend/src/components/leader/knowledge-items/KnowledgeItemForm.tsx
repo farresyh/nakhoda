@@ -41,6 +41,8 @@ type FormState = {
   category_id: string;
   product_id: string;
   approved_content: string;
+  deadlineMode: boolean;
+  receiptDays: string;
   language: string;
   tags: string;
   question_variations: string;
@@ -55,6 +57,8 @@ function toFormState(item?: KnowledgeItem, version?: KnowledgeVersion | null): F
     category_id: item?.category_id ? String(item.category_id) : "none",
     product_id: item?.product_id ? String(item.product_id) : "none",
     approved_content: version?.approved_content ?? "",
+    deadlineMode: version?.renewal_receipt_days != null,
+    receiptDays: version?.renewal_receipt_days == null ? "" : String(version.renewal_receipt_days),
     language: version?.language ?? "ms",
     tags: version?.tags?.join(", ") ?? "",
     question_variations: version?.question_variations ?? "",
@@ -69,7 +73,7 @@ function toInput(form: FormState): KnowledgeItemInput {
     title: form.title,
     category_id: form.category_id === "none" ? null : Number(form.category_id),
     product_id: form.product_id === "none" ? null : Number(form.product_id),
-    approved_content: form.approved_content,
+    ...(form.deadlineMode ? { renewal_receipt_days: Number(form.receiptDays) } : { approved_content: form.approved_content }),
     language: form.language,
     tags: form.tags
       .split(",")
@@ -95,6 +99,7 @@ export default function KnowledgeItemForm({
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [form, setForm] = useState<FormState>(() => toFormState(item, version));
+  const validDeadline = /^\d+$/.test(form.receiptDays) && Number(form.receiptDays) <= 366;
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [regeneratingField, setRegeneratingField] = useState<RegeneratableField | null>(null);
@@ -207,9 +212,9 @@ export default function KnowledgeItemForm({
           <Label htmlFor="title" className="mb-0">
             Title <span className="text-error-500">*</span>
           </Label>
-          <RegenerateButton field="title" />
+          {!form.deadlineMode && <RegenerateButton field="title" />}
         </div>
-        <Input id="title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <Input id="title" disabled={form.deadlineMode && item?.current_version_id != null} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -219,7 +224,7 @@ export default function KnowledgeItemForm({
             <button
               type="button"
               onClick={handleSuggestCategory}
-              disabled={isSuggestingCategory || !form.title.trim() || !form.approved_content.trim()}
+              disabled={isSuggestingCategory || !form.title.trim() || (form.deadlineMode ? !validDeadline : !form.approved_content.trim())}
               className="inline-flex items-center gap-1 text-theme-xs font-medium text-brand-800 dark:text-brand-500 hover:underline disabled:opacity-50"
             >
               <Sparkles className="h-3 w-3" />
@@ -269,7 +274,7 @@ export default function KnowledgeItemForm({
             onChange={(value) => setForm({ ...form, language: value })}
           />
         </div>
-        <div>
+        {!form.deadlineMode && <div>
           <Label htmlFor="effective-date">Effective Date</Label>
           <Input
             id="effective-date"
@@ -277,9 +282,26 @@ export default function KnowledgeItemForm({
             value={form.effective_date}
             onChange={(e) => setForm({ ...form, effective_date: e.target.value })}
           />
-        </div>
+        </div>}
       </div>
 
+      {!isEditing && (
+        <label className="flex items-center gap-3 text-sm font-medium">
+          <input type="checkbox" checked={form.deadlineMode} onChange={(e) => setForm({ ...form, deadlineMode: e.target.checked })} />
+          Renewal receipt deadline rule
+        </label>
+      )}
+
+      {form.deadlineMode ? (
+        <div>
+          <Label htmlFor="receipt-days">Minimum calendar days before policy expiry</Label>
+          <Input id="receipt-days" type="number" min="0" max="366" value={form.receiptDays}
+            onChange={(e) => setForm({ ...form, receiptDays: e.target.value })} />
+          <p className="mt-2 text-sm text-gray-600 dark:text-obsidian-on-surface-variant">
+            The provider must receive the application by this deadline. Saving creates a draft. Publish it to make it available in the assistant’s deadline checker. Ordinary chat does not use this rule.
+          </p>
+        </div>
+      ) : <>
       <div>
         <div className="mb-1.5 flex items-center justify-between">
           <Label htmlFor="approved-content" className="mb-0">
@@ -323,6 +345,8 @@ export default function KnowledgeItemForm({
         />
       </div>
 
+      </>}
+
       <div>
         <Label htmlFor="tags">Tags</Label>
         <Input
@@ -334,9 +358,9 @@ export default function KnowledgeItemForm({
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <Button size="sm" variant="outline" onClick={openPreview} disabled={!form.approved_content.trim()}>
-          Preview
-        </Button>
+        <div>{!form.deadlineMode && (
+          <Button size="sm" variant="outline" onClick={openPreview} disabled={!form.approved_content.trim()}>Preview</Button>
+        )}</div>
         <div className="flex items-center gap-3">
           <Button size="sm" variant="outline" onClick={() => router.push("/leader/knowledge-items")}>
             Cancel
@@ -344,7 +368,7 @@ export default function KnowledgeItemForm({
           <Button
             size="sm"
             onClick={handleSubmit}
-            disabled={isSaving || !form.title.trim() || !form.approved_content.trim()}
+            disabled={isSaving || !form.title.trim() || (form.deadlineMode ? !validDeadline : !form.approved_content.trim())}
           >
             {isSaving ? "Saving..." : "Save"}
           </Button>

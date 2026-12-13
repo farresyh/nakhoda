@@ -27,13 +27,13 @@ trait VisibleAcrossSharingGroup
         $siblingIds = Organization::sharingGroupSiblingIds($organizationId);
 
         return $query->withoutGlobalScope(OrganizationScope::class)->where(function (Builder $q) use ($organizationId, $siblingIds) {
-            $q->where('organization_id', $organizationId);
+            $q->where($q->qualifyColumn('organization_id'), $organizationId);
 
             if (! empty($siblingIds)) {
                 $q->orWhere(function (Builder $shared) use ($siblingIds) {
                     static::applySharedConstraints(
-                        $shared->whereIn('organization_id', $siblingIds)
-                            ->whereIn('status', static::sharedVisibilityStatuses())
+                        $shared->whereIn($shared->qualifyColumn('organization_id'), $siblingIds)
+                            ->whereIn($shared->qualifyColumn('status'), static::sharedVisibilityStatuses())
                     );
                 });
             }

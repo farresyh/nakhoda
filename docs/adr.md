@@ -3835,3 +3835,13 @@ questions verified general guidance, single/multi-plan requests and safe clarifi
 pre-supplied evidence. Sending a form is not proof it was received, and this subtle
 distinction still needs attention in model-generated answers. No customer data, live
 knowledge edits, or production inference were used for the benchmark.
+
+## ADR-113 — Explicit renewal receipt deadline, separate from generated answers (2026-12-13)
+
+**Status:** Local staging candidate. No declaration of production rollout.
+
+**Decision.** Model only one rule family in this slice: provider receipt at least N calendar days before expiry. The versioned integer is the authoritative input; the server renders its approved text. Leaders use the existing draft/publish/withdraw lifecycle. A dedicated rule is chosen deliberately in the assistant's separate deadline checker. The server checks current, approved, visible knowledge and the selected version number before evaluating the two dates the agent confirms. Neither the request nor an AI model provides the rule. The response describes timing only, with the knowledge source and revision; it does not independently verify receipt or grant renewal.
+
+**Boundaries.** No parsing old documents, indexing structured-only rules into ordinary chat, automatic label or source rewrite, customer records, provider calls, or amendment to existing FAQ behavior. Reject conversion and merge of a dedicated rule, or relabelling it after approval. Withdrawn and stale sources cannot yield a result. The additive column defaults null and requires no content migration. Do not remove the column on rollback once structured rules exist: older code could treat their canonical prose as ordinary knowledge if a leader publishes or rebuilds them while rolled back. Withdraw structured items using the current release before considering such a rollback; retain the column and approved history.
+
+**Validation.** Synthetic SQLite suite (1,334 tests / 5,918 assertions), focused PostgreSQL suite (4 tests / 121 assertions), 119 chat tests, type/lint gates, and a signed-in loopback browser run with actual Next.js and Laravel. Browser exercised leader draft and publish, agent missing receipt, exact cutoff, late receipt, 360px modal and blocked check after withdrawal. No customer data or inference requests.

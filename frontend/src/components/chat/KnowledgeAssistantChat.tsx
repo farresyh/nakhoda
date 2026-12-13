@@ -11,6 +11,7 @@ import { Streamdown } from "streamdown";
 import { ChatMessage, useKnowledgeAssistantChat } from "@/hooks/useKnowledgeAssistantChat";
 import { DisambiguationOption, fetchFollowUpSuggestions } from "@/lib/chat/client";
 import { getAgentFacingSettings } from "@/lib/api";
+import RenewalDeadlineCheck from "./RenewalDeadlineCheck";
 
 // CHAT-14 — shown whenever the organization hasn't customized its own
 // reminder text (no Settings UI to do so until Phase 8, docs/adr.md
@@ -233,6 +234,7 @@ export default function KnowledgeAssistantChat() {
           <h2 className="text-lg font-semibold whitespace-nowrap text-gray-800 dark:text-obsidian-on-surface">Knowledge Assistant</h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <RenewalDeadlineCheck language={orgLanguage} />
           <Link
             href="/chat/history"
             className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-obsidian-on-surface-variant dark:ring-obsidian-outline-variant dark:hover:bg-obsidian-surface-container-high"

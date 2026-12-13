@@ -127,7 +127,7 @@ class KnowledgeChunkingService
     {
         return [
             $version->approved_content, $version->question_variations,
-            $version->customer_response_example, $version->is_official_fact,
+            $version->customer_response_example, $version->is_official_fact, $version->renewal_receipt_days,
         ];
     }
 
@@ -145,6 +145,11 @@ class KnowledgeChunkingService
      */
     private function buildChunkSpecs(KnowledgeVersion $version): array
     {
+        // Structured checks are deliberately not part of ordinary chat retrieval.
+        if ($version->renewal_receipt_days !== null) {
+            return [];
+        }
+
         $specs = [];
 
         if (RetrievableKnowledge::hasText($version->approved_content)) {
