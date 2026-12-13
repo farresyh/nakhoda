@@ -1,3 +1,4 @@
+import type { CredentialDelivery } from "./credentialDelivery";
 import { ApiError } from "./client";
 import { leaderFetch } from "./helpers";
 
@@ -80,7 +81,7 @@ export type RecordSubscriptionPaymentInput = {
 
 export async function createPlatformOrganization(
   input: CreatePlatformOrganizationInput
-): Promise<{ organization: PlatformOrganization; leader: { id: number; name: string; email: string }; temporary_password: string }> {
+): Promise<{ organization: PlatformOrganization; leader: { id: number; name: string; email: string }; credential_delivery?: CredentialDelivery }> {
   return leaderFetch("/api/platform/organizations", {
     method: "POST",
     body: JSON.stringify(input),
@@ -99,8 +100,8 @@ export async function listPlatformOrgUsers(id: number): Promise<PlatformOrgUser[
   return data.users;
 }
 
-export async function resetPlatformUserPassword(id: number): Promise<{ user: PlatformOrgUser; temporary_password: string }> {
-  return leaderFetch<{ user: PlatformOrgUser; temporary_password: string }>(`/api/platform/users/${id}/reset-password`, {
+export async function resetPlatformUserPassword(id: number): Promise<{ user: PlatformOrgUser; credential_delivery?: CredentialDelivery }> {
+  return leaderFetch<{ user: PlatformOrgUser; credential_delivery?: CredentialDelivery }>(`/api/platform/users/${id}/reset-password`, {
     method: "POST",
   });
 }

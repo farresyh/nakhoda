@@ -3,8 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Organization;
-use App\Models\User;
-use App\Services\CredentialDeliveryService;
+use App\Services\AccountCredentials;
 use App\Services\PlatformOrganizationDirectory;
 use App\Services\SubscriptionCoverageReport;
 use App\Services\SubscriptionService;
@@ -12,7 +11,6 @@ use App\Support\FeatureModules;
 use App\Support\SubscriptionTierDefaults;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -30,7 +28,7 @@ use Illuminate\Validation\Rule;
 class PlatformOrganizationController extends Controller
 {
     public function __construct(
-        private readonly CredentialDeliveryService $credentialDelivery,
+        private readonly AccountCredentials $credentials,
         private readonly SubscriptionService $subscriptions,
     ) {}
 
@@ -86,9 +84,8 @@ class PlatformOrganizationController extends Controller
      *   SubscriptionService the standalone record-payment flow uses, not
      *   re-implemented here.
      *
-     * Credential delivery (generate + email + force-change-on-first-login)
-     * goes through the shared CredentialDeliveryService both branches —
-     * not a password the platform admin types on the org's behalf.
+     * ADR-111: both branches use the same setup link after committing the
+     * organization, its leader and (if applicable) the payment.
      */
     public function store(Request $request)
     {
@@ -120,7 +117,7 @@ class PlatformOrganizationController extends Controller
 
         // Org + leader + (paid) payment record all commit or all roll back —
         // a failed receipt check must not leave a half-provisioned org.
-        [$organization, $leader, $temporaryPassword] = DB::transaction(function () use ($request, $data, $billingMode, $paid) {
+        [$organization, $leader] = DB::transaction(function () use ($request, $data, $billingMode, $paid) {
             $organization = Organization::create([
                 'name' => $data['name'],
                 'code' => $data['code'],
@@ -129,11 +126,10 @@ class PlatformOrganizationController extends Controller
                 'status' => 'active',
             ]);
 
-            $leader = User::create([
+            $leader = $this->credentials->createPendingUser([
                 'organization_id' => $organization->id,
                 'name' => $data['leader_name'],
                 'email' => $data['leader_email'],
-                'password' => Str::random(32), // overwritten below by issueTemporaryPassword(); users.password is NOT NULL
                 'role' => 'leader',
                 'status' => 'active',
             ]);
@@ -149,15 +145,13 @@ class PlatformOrganizationController extends Controller
                 ]);
             }
 
-            $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($leader);
-
-            return [$organization, $leader, $temporaryPassword];
+            return [$organization, $leader];
         });
 
         return response()->json([
             'organization' => $organization,
             'leader' => $leader,
-            'temporary_password' => $temporaryPassword,
+            'credential_delivery' => $this->credentials->sendTo($leader, invitation: true),
         ], 201);
     }
 

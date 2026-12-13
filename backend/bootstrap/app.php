@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsureCurrentCredentialSession;
 use App\Http\Middleware\EnsureModuleEnabled;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureRequestIsInternal;
 use App\Http\Middleware\EnsureUserBelongsToOrganization;
@@ -43,6 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'leader' => EnsureUserIsLeader::class,
             'account.active' => EnsureAccountIsActive::class,
+            'credentials.session' => EnsureCurrentCredentialSession::class,
+            'credentials.ready' => EnsurePasswordChanged::class,
             'organization' => EnsureUserBelongsToOrganization::class,
             'internal' => EnsureRequestIsInternal::class,
             // docs/adr.md ADR-044 #2.

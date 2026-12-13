@@ -11,6 +11,7 @@
     "test:chat": "node --test tests/chat-*.test.cjs",
     "test:roleplay": "node --test tests/roleplay-turn.test.mjs",
     "test:console": "node --test tests/platform-navigation.test.mjs tests/platform-billing-coverage.test.mjs tests/platform-organization-detail.test.mjs tests/platform-organization-directory.test.mjs tests/platform-expiry-preview.test.mjs",
+    "test:auth": "node --test tests/credential-onboarding.test.mjs",
     "test:crm": "node --test tests/client-directory.test.mjs",
     "test:navigation": "node --test tests/mobile-navigation.test.mjs",
     "test:tools": "node --test tests/tools-*.test.cjs"

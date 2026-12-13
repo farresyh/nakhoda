@@ -10,6 +10,8 @@ import { DirectoryControls, DirectoryPagination } from "./PlatformOrganizationDi
 import { useOrganizationDirectory } from "./useOrganizationDirectory";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import CredentialDeliveryNotice from "@/components/auth/CredentialDeliveryNotice";
+import type { CredentialDelivery } from "@/lib/api/credentialDelivery";
 import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
@@ -43,13 +45,10 @@ export default function PlatformOrganizationsManager() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // docs/adr.md ADR-044 #12/#13 — returned once in the create response,
-  // same "own confirmation modal so it isn't lost" pattern as
-  // TeamManager.tsx's Add-Agent flow.
   const [createdCredential, setCreatedCredential] = useState<{
     orgName: string;
     email: string;
-    password: string;
+    delivery?: CredentialDelivery;
   } | null>(null);
 
   function openCreateModal() {
@@ -67,7 +66,7 @@ export default function PlatformOrganizationsManager() {
       setCreatedCredential({
         orgName: result.organization.name,
         email: result.leader.email,
-        password: result.temporary_password,
+        delivery: result.credential_delivery,
       });
       refresh();
     } catch (err) {
@@ -413,12 +412,7 @@ export default function PlatformOrganizationsManager() {
         <h4 className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">
           {createdCredential?.orgName} Created
         </h4>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Share this temporary password with {createdCredential?.email} — it will not be shown again.
-        </p>
-        <div className="mb-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
-          {createdCredential?.password}
-        </div>
+        {createdCredential && <CredentialDeliveryNotice email={createdCredential.email} delivery={createdCredential.delivery} />}
         <div className="flex justify-end">
           <Button size="sm" onClick={() => setCreatedCredential(null)}>
             Done

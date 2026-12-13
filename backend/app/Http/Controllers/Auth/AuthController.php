@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\AccountCredentials;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -28,6 +29,8 @@ use Illuminate\Validation\ValidationException;
 class AuthController extends Controller
 {
     public const AUTH_INDICATOR_COOKIE = 'nakhoda_authed';
+
+    public function __construct(private readonly AccountCredentials $credentials) {}
 
     public function login(Request $request)
     {
@@ -53,6 +56,7 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+        $request->session()->put(AccountCredentials::SESSION_VERSION, $user->credential_version);
 
         $user->forceFill(['last_login_at' => now()])->save();
 
@@ -63,7 +67,7 @@ class AuthController extends Controller
         Cookie::queue(self::AUTH_INDICATOR_COOKIE, '1', config('session.lifetime'));
 
         return response()->json([
-            'user' => $user->load('organization'),
+            'user' => $this->sessionProfile($user),
         ]);
     }
 
@@ -71,8 +75,10 @@ class AuthController extends Controller
     {
         Auth::guard('web')->logout();
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        if ($request->hasSession()) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
 
         Cookie::queue(Cookie::forget(self::AUTH_INDICATOR_COOKIE));
 
@@ -82,8 +88,20 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         return response()->json([
-            'user' => $request->user()->load('organization'),
+            'user' => $this->sessionProfile($request->user()),
         ]);
+    }
+
+    private function sessionProfile(User $user): User|array
+    {
+        if (! $user->must_change_password) {
+            return $user->load('organization');
+        }
+
+        return [
+            ...$user->only(['id', 'organization_id', 'name', 'email', 'role', 'status', 'must_change_password']),
+            'organization' => null,
+        ];
     }
 
     // ADR-048 companion piece — real save for /profile, replacing the old
@@ -104,83 +122,54 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * docs/adr.md ADR-065 #5/#6 — the force-change-on-first-login step for a
-     * temporary password issued at account creation or via an admin reset.
-     * The flag is only ever cleared by setting a real password here; login
-     * and /me both serialize it so the frontend can route the user to the
-     * change page. Self-service, any role (leader/agent/platform_admin).
-     */
+    /** ADR-111: finish an old first-login flow without granting product access first. */
     public function changePassword(Request $request)
     {
         $validated = $request->validate([
-            'current_password' => ['required', 'string', 'current_password'],
-            'new_password' => ['required', 'string', 'min:8', 'confirmed'],
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'string', 'min:8', 'different:current_password', 'confirmed'],
         ]);
 
-        $user = $request->user();
-        $user->forceFill([
-            'password' => $validated['new_password'],
-            'must_change_password' => false,
-        ])->save();
+        $user = $this->credentials->change($request->user(), $validated['current_password'], $validated['new_password']);
 
-        return response()->json([
-            'user' => $user->load('organization'),
-        ]);
+        if ($request->hasSession()) {
+            $request->session()->regenerate(true);
+            $request->session()->put(AccountCredentials::SESSION_VERSION, $user->credential_version);
+        }
+
+        return response()->json(['user' => $this->sessionProfile($user)]);
     }
 
-    /**
-     * docs/adr.md ADR-068 #1/#4/#6 — self-service forgot-password, request
-     * step. Public, no auth. Always the same generic response regardless of
-     * whether the email is registered (#4) — Password::sendResetLink()'s own
-     * status is deliberately not surfaced, to avoid an email-enumeration
-     * leak on a public endpoint. Route carries throttle:6,1 (#6); the
-     * broker's own per-email throttle (config/auth.php, 60s) applies inside
-     * sendResetLink() regardless.
-     */
+    /** Public response is intentionally identical even when email delivery fails. */
     public function forgotPassword(Request $request)
     {
-        $request->validate([
-            'email' => ['required', 'email'],
-        ]);
-
-        Password::sendResetLink($request->only('email'));
+        $data = $request->validate(['email' => ['required', 'email']]);
+        $this->credentials->requestRecovery($data['email']);
 
         return response()->json([
             'message' => 'If that email is registered, a password reset link has been sent.',
         ]);
     }
 
-    /**
-     * docs/adr.md ADR-068 #1/#7/#8 — self-service forgot-password, reset
-     * step. Laravel's built-in broker validates the token (hash + 60min
-     * expiry, config/auth.php) and invalidates it on success. Unlike
-     * changePassword(), no must_change_password flag is set afterward — the
-     * password chosen here is the user's real one, not a temp password to
-     * relay (#8).
-     */
     public function resetPassword(Request $request)
     {
         $validated = $request->validate([
-            'token' => ['required', 'string'],
+            'token' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $status = Password::reset(
-            $validated,
-            function ($user, $password) {
-                $user->forceFill([
-                    'password' => $password,
-                    'must_change_password' => false,
-                ])->save();
-            }
-        );
-
-        if ($status !== Password::PASSWORD_RESET) {
+        $user = $this->credentials->redeem($validated['email'], $validated['token'], $validated['password']);
+        if ($user === null) {
             throw ValidationException::withMessages([
-                'email' => [__($status)],
+                'email' => ['This link is invalid or expired. Request a new one.'],
             ]);
+        }
+
+        // If the account reset its password from a signed-in or pending
+        // browser, sign out only that account and require the new credential.
+        if ($request->hasSession() && Auth::guard('web')->id() === $user->id) {
+            $this->logout($request);
         }
 
         return response()->json([

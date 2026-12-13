@@ -41,7 +41,7 @@ class PlatformTrialAndTierTest extends TestCase
         $response->assertJsonPath('organization.tier', '2');
         $response->assertJsonPath('organization.subscription_status', 'trial');
         $response->assertJsonPath('organization.status', 'active');
-        $this->assertNotEmpty($response->json('temporary_password'));
+        $response->assertJsonPath('credential_delivery.kind', 'invitation')->assertJsonMissingPath('temporary_password');
 
         $organization = Organization::where('code', 'jw-agency')->firstOrFail();
         $this->assertSame(10, $organization->agent_limit);
@@ -139,7 +139,7 @@ class PlatformTrialAndTierTest extends TestCase
         $response->assertCreated();
         $response->assertJsonPath('organization.tier', '2');
         $response->assertJsonPath('organization.subscription_status', 'active');
-        $this->assertNotEmpty($response->json('temporary_password'));
+        $response->assertJsonPath('credential_delivery.kind', 'invitation')->assertJsonMissingPath('temporary_password');
 
         $organization = Organization::where('code', 'bayar-agency')->firstOrFail();
         $this->assertNull($organization->trial_ends_at);

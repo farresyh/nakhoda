@@ -123,6 +123,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-108 | Preview paid subscription expiry without changing access | approved to build |
 | ADR-109 | Enforce recorded paid expiry with opt-in access ownership | approved for local implementation |
 | ADR-110 | Current, approved answer evidence and serialized index lifecycle | approved to build |
+| ADR-111 | Issue account setup links and enforce first-login state on the server | accepted |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3770,3 +3771,43 @@ rebuild; do not fall back to the retired source. Historical answers and
 the citation rules for already-started turns are unchanged.
 This tightens ADR-021, ADR-023, ADR-030, ADR-080, and ADR-096 without
 introducing new selectors, permissions, provider settings, or a migration.
+## ADR-111: Account setup belongs to the recipient
+
+**Status:** Accepted (2026-12-13). Supersedes the reusable temporary-password delivery
+and operator fallback in ADR-065. Extends the broker-backed recovery flow in ADR-068.
+Scope is web provisioning, recovery and first login, not MFA or a change of roles.
+
+**Decision:** Leaders still invite their own agents, and console administrators still
+create organizations and send access resets. Use the existing Laravel database
+password broker and one reset page for both invitations and resets instead of a
+second token table or a password shared with the issuer. Links expire after the
+configured broker window (currently 60 minutes), are stored hashed, and authorize
+only the named recipient to set a password once. The broker throttles repeat sends.
+Serialize issue, redemption, identity update and password changes per user; clearing
+tokens on address change avoids carrying a link into another inbox. A rejected
+password choice does not consume a valid link. Do not email or expose reusable
+passwords. Trusted operator bootstrap via the console command remains separate.
+
+Commit account and billing actions before trying delivery. The authorized issuer
+sees delivery state, not a credential. A send failure is recoverable by sending
+another link after the throttle; it must not undo the account or prompt a duplicate.
+Public forgot-password replies use the same generic text. Do not fall back to logging
+message bodies or include transport details or tokens in application error messages.
+Mail acceptance is not proof of delivery into a recipient's inbox.
+
+**Session contract:** For legacy users still marked for a password change, permit
+only the minimum session profile, password setup/recovery and sign-out; product
+routes stay behind the Laravel readiness gate. Use that same readiness state for
+Next handlers that previously relied on the onboarding-safe session profile.
+Existing active-account, organization and role checks still apply. A successful
+replacement invalidates outstanding tokens and older sessions for that user only;
+an authenticated password change rotates and retains the requesting session. The
+additive session version defaults to zero, preserving ordinary pre-release sessions.
+Merely asking for an email does not invalidate the recipient's current password.
+
+**Operational consequences:** Keep the existing recovery URL shape so previously
+issued, still-valid links work. Recovery pages are available even while signed in;
+clear the query after reading it, prevent caching and set a no-referrer policy.
+Infrastructure should not log credential query strings. Refreshing the form after
+its URL has been cleared may require reopening the email. See the deploy runbook
+for migration order, mixed-version behavior and rollback limits.

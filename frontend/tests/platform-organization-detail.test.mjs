@@ -51,6 +51,9 @@ const widgets = {
   "@/components/ui/data-table/DataTable": { Column: "column", DataTable: "data-table" },
   "@/components/ui/badge/Badge": { default: "badge" },
   "@/components/ui/button/Button": { default: "button" },
+  "@/components/auth/CredentialDeliveryNotice": {
+    default: load("src/components/auth/CredentialDeliveryNotice.tsx").default,
+  },
   "@/components/ui/modal": { Modal: "modal" },
   "@/components/form/Label": { default: "label" },
   "@/components/form/input/InputField": { default: "input" },
@@ -186,34 +189,35 @@ test("an uncertain password reset is reported without exposing server text or in
     },
   });
 
-  button(render(), "Reset password").onClick();
+  button(render(), "Send reset link").onClick();
   assert.equal(calls, 0);
   assert.match(textOf(dialog(render())), /fixture@example.test/);
-  await button(dialog(render()), "Reset password").onClick();
+  await button(dialog(render()), "Send link").onClick();
   assert.equal(calls, 1);
   assert.doesNotMatch(textOf(render()), /private-fixture/);
-  assert.equal(textOf(render()).split("The password may already have changed").length - 1, 1);
+  assert.equal(textOf(render()).split("The recipient may already have received a message").length - 1, 1);
   button(dialog(render()), "Close").onClick();
-  assert.equal(button(render(), "Reset password").disabled, true);
-  assert.match(textOf(render()), /verify the user's access/);
+  assert.equal(button(render(), "Send reset link").disabled, true);
+  assert.match(textOf(render()), /verify their inbox before/);
 });
 
-test("only a confirmed successful reset exposes the temporary credential, once", async () => {
+test("only a confirmed action reports link delivery and never displays a legacy secret", async () => {
   const privateFixture = "fixture-only-temporary-value";
   const render = await mountDetail({
     async resetPlatformUserPassword(id) {
       assert.equal(id, user.id);
-      return { user: { ...user, must_change_password: true }, temporary_password: privateFixture };
+      return { user: { ...user, must_change_password: true }, temporary_password: privateFixture,
+        credential_delivery: { kind: "reset", status: "sent" } };
     },
   });
   assert.ok(!textOf(render()).includes(privateFixture));
-  button(render(), "Reset password").onClick();
+  button(render(), "Send reset link").onClick();
   assert.ok(!textOf(dialog(render())).includes(privateFixture));
-  await button(dialog(render()), "Reset password").onClick();
-  assert.ok(textOf(dialog(render())).includes(privateFixture));
+  await button(dialog(render()), "Send link").onClick();
+  assert.match(textOf(dialog(render())), /one-time reset link was sent/);
+  assert.ok(!textOf(dialog(render())).includes(privateFixture));
   button(dialog(render()), "Done").onClick();
-  assert.ok(!textOf(render()).includes(privateFixture));
-  button(render(), "Reset (temp password pending)");
+  button(render(), "Send setup link");
 });
 
 const payment = {
