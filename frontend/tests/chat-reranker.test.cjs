@@ -18,7 +18,7 @@ const chunks = [
 
 function verdict(overrides = {}) {
   return {
-    sufficient: true,
+    decision: 'answer',
     relevant_chunk_indices: [0],
     reasoning: 'Synthetic internal reasoning',
     chunk_labels: ['Synthetic label A', 'Synthetic label B'],
@@ -89,12 +89,12 @@ test('rejects sufficient verdicts with no relevant chunks', async () => {
   await rejectsInvalid(verdict({ relevant_chunk_indices: [] }));
 });
 
-test('rejects insufficient verdicts that still select relevant chunks', async () => {
-  await rejectsInvalid(verdict({ sufficient: false }));
-});
-
-test('rejects a verdict missing a label for a supplied chunk', async () => {
-  await rejectsInvalid(verdict({ chunk_labels: ['Only one label'] }));
+test('a missing plan verdict cannot endorse evidence even if the model returns an index', async () => {
+  const output = verdict({ decision: 'clarify_product' });
+  assert.deepEqual(await harness(output).reRankChunks('Can I claim this?', chunks), {
+    sufficient: false, missing_product_name: true, relevant_chunk_indices: [],
+    reasoning: output.reasoning, chunk_labels: [],
+  });
 });
 
 // Boundary/regression coverage for the validated rules and preserved semantics.
@@ -106,20 +106,25 @@ test('rejects the entire selection when only one of its indices is invalid', asy
   await rejectsInvalid(verdict({ relevant_chunk_indices: [0, 1, 99] }));
 });
 
-test('rejects extra labels rather than truncating them', async () => {
-  await rejectsInvalid(verdict({ chunk_labels: ['A', 'B', 'Extra'] }));
-});
-
-test('also enforces exact label cardinality for genuine insufficient verdicts', async () => {
-  await rejectsInvalid(verdict({ sufficient: false, relevant_chunk_indices: [], chunk_labels: [] }));
-});
+for (const labels of [[], ['A'], ['A', 'B', 'Extra'], ['A', '  ']]) {
+  test('does not show misaligned or blank choice labels for an insufficient verdict: '+JSON.stringify(labels), async () => {
+    const output = verdict({ decision: 'insufficient', chunk_labels: labels });
+    const result = await harness(output).reRankChunks('Synthetic question', chunks);
+    assert.equal(result.sufficient, false);
+    assert.equal(result.missing_product_name, false);
+    assert.deepEqual(result.relevant_chunk_indices, []);
+    assert.deepEqual(result.chunk_labels, []);
+  });
+}
 
 test('preserves valid sufficient output, selection order and generation settings', async () => {
   const output = verdict({ relevant_chunk_indices: [1, 0] });
   const subject = harness(output);
   const result = await subject.reRankChunks('Synthetic question', chunks, 'synthetic-key');
-  assert.deepEqual(result, output);
-  assert.equal(result, subject.calls.object, 'valid output is returned without rewriting');
+  assert.deepEqual(result, {
+    sufficient: true, missing_product_name: false, relevant_chunk_indices: [1, 0],
+    reasoning: output.reasoning, chunk_labels: [],
+  });
   assert.deepEqual(subject.calls.model, ['synthetic-key']);
   assert.equal(subject.calls.generated.length, 1);
   assert.equal(subject.calls.generated[0].model, subject.model);
@@ -129,9 +134,12 @@ test('preserves valid sufficient output, selection order and generation settings
 });
 
 test('preserves genuine insufficient output and disambiguation labels', async () => {
-  const output = verdict({ sufficient: false, relevant_chunk_indices: [] });
+  const output = verdict({ decision: 'insufficient', relevant_chunk_indices: [] });
   const subject = harness(output);
-  assert.deepEqual(await subject.reRankChunks('Synthetic question', chunks), output);
+  assert.deepEqual(await subject.reRankChunks('Synthetic question', chunks), {
+    sufficient: false, missing_product_name: false, relevant_chunk_indices: [],
+    reasoning: output.reasoning, chunk_labels: output.chunk_labels,
+  });
   assert.equal(subject.calls.validated, 1);
   assert.equal(subject.calls.generated.length, 1);
 });
@@ -145,19 +153,20 @@ test('uses actual chunk count rather than a hard-coded top-five limit', async ()
     chunk_labels: inputChunks.map((chunk) => `Label ${chunk.index}`),
   });
   const subject = harness(output);
-  assert.deepEqual(await subject.reRankChunks('Synthetic question', inputChunks), output);
+  assert.deepEqual((await subject.reRankChunks('Synthetic question', inputChunks)).relevant_chunk_indices, [5]);
 });
 
 test('accepts the sole valid index for a single chunk', async () => {
   const output = verdict({ chunk_labels: ['Only label'] });
   const subject = harness(output);
-  assert.deepEqual(await subject.reRankChunks('Synthetic question', chunks.slice(0, 1)), output);
+  assert.deepEqual((await subject.reRankChunks('Synthetic question', chunks.slice(0, 1))).relevant_chunk_indices, [0]);
 });
 
 test('retains the zero-chunk insufficient short circuit without model or SDK work', async () => {
   const subject = harness(undefined, new Error('Must not reach the provider'));
   assert.deepEqual(await subject.reRankChunks('Synthetic question', []), {
     sufficient: false,
+    missing_product_name: false,
     relevant_chunk_indices: [],
     reasoning: 'No knowledge chunks were retrieved — the knowledge base may be empty.',
     chunk_labels: [],
@@ -177,9 +186,10 @@ test('preserves the organization-language instruction for agent-facing labels', 
 for (const [name, output] of [
   ['non-string labels', verdict({ chunk_labels: [7, 'B'] })],
   ['non-number indices', verdict({ relevant_chunk_indices: ['0'] })],
-  ['non-boolean sufficiency', verdict({ sufficient: 'true' })],
-  ['missing reasoning', { sufficient: true, relevant_chunk_indices: [0], chunk_labels: ['A', 'B'] }],
-  ['missing labels', { sufficient: true, relevant_chunk_indices: [0], reasoning: 'Synthetic reasoning' }],
+  ['unrecognized decision', verdict({ decision: 'true' })],
+  ['decision omitted', verdict({ decision: undefined })],
+  ['missing reasoning', { decision: 'answer', relevant_chunk_indices: [0], chunk_labels: ['A', 'B'] }],
+  ['missing labels', { decision: 'answer', relevant_chunk_indices: [0], reasoning: 'Synthetic reasoning' }],
   ['non-finite indices', verdict({ relevant_chunk_indices: [Infinity] })],
 ]) {
   test(`propagates actual schema rejection for ${name} without retry or fallback`, async () => {

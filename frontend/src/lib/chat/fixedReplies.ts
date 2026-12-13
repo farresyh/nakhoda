@@ -46,3 +46,9 @@ export function webSearchPrivacyReply(languageCode: string): string {
     ? "Carian web tidak diteruskan. Cuba tulis semula soalan umum tanpa nama, nombor IC, telefon atau butiran polisi pelanggan."
     : "Web search was not run. Try a general question without names, ID numbers, phone numbers or customer policy details.";
 }
+
+export function missingProductReply(languageCode: string): string {
+  return languageCode.trim().toLowerCase() === "ms"
+    ? "Pelan mana yang awak maksudkan? Tulis semula soalan bersama nama pelan supaya saya boleh semak syarat yang betul."
+    : "Which plan do you mean? Please restate the question with the plan name so I can check the right terms.";
+}

@@ -16,7 +16,7 @@ import { generateConversationTitle } from "@/lib/chat/titleGeneration";
 import { recordLlmUsage } from "@/lib/llmUsage";
 import { backendFetch } from "@/lib/server/backendFetch";
 import { languageInstruction } from "@/lib/roleplay/language";
-import { disambiguationIntroReply, insufficientKnowledgeReply, webSearchPrivacyReply } from "@/lib/chat/fixedReplies";
+import { disambiguationIntroReply, insufficientKnowledgeReply, missingProductReply, webSearchPrivacyReply } from "@/lib/chat/fixedReplies";
 import { condenseRetrievalQuery, fetchChatHistory, historyToModelMessages, HistoryPair } from "@/lib/chat/memory";
 import { sanitizeSearchQuery, performOpenAiWebSearch, WebSearchCitation } from "@/lib/chat/webSearch";
 import { preparePublicSearchText } from "@/lib/chat/webSearchPrivacy";
@@ -279,6 +279,7 @@ function buildSystemPrompt(chunks: RetrievedChunk[], orgLanguage: string): strin
     // docs/adr.md ADR-037 Slice 1 — language is now the leader-set
     // enabled_languages, not a soft auto-detect; one authoritative source.
     languageInstruction(orgLanguage),
+    "- Preserve material conditions exactly: a cap is not a guaranteed payment, calendar days are not business days, and a prerequisite is not approval, and sending a form does not establish receipt. Do not add new policy conditions or procedures.",
     "- Never state or imply an official approval, suitability decision, underwriting decision, claim outcome, or guarantee. This is guidance only — the agent and their leader/compliance remain the decision-makers.",
     "- If the agent describes a customer scenario, identify what's missing, ask relevant clarifying questions, and suggest a next action grounded in the Approved Knowledge.",
     "- Speak naturally and conversationally, like a knowledgeable senior colleague — never mention \"chunks\", \"documents\", \"sources\", or any internal citation mechanism.",
@@ -787,11 +788,15 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       }
     });
 
+    if (reRankResult.missing_product_name) {
+      return respondInstantly(missingProductReply(orgLanguage), "insufficient", [], chatUsageStatus);
+    }
+
     // docs/adr.md ADR-080 #2 — with at least one chunk retrieved, offer the
     // agent a disambiguation choice instead of a dead-end escalation. A
     // 0-chunk retrieval has nothing to disambiguate, so it keeps the
     // original straight-to-insufficient behavior unchanged.
-    if (evidenceChunks.length > 0) {
+    if (reRankResult.chunk_labels.length > 0) {
       const disambiguationOptions: DisambiguationOption[] = reRankResult.chunk_labels
         .map((label, index) => {
           const chunk = evidenceChunks[index];

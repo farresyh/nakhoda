@@ -12,7 +12,7 @@ mock.method(net.Socket.prototype, 'connect', blockedNetwork);
 after(() => mock.restoreAll());
 const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
 const fact = { id: 1, knowledge_version_id: 11, chunk_source_field: 'approved_content', chunk_index: 0, content: 'Synthetic approved fact', is_official_fact: true, similarity_score: 0.95 };
-const verdict = { sufficient: true, relevant_chunk_indices: [0], chunk_labels: ['Synthetic'], reasoning: 'Synthetic' };
+const verdict = { decision: "answer", relevant_chunk_indices: [0], chunk_labels: ['Synthetic'], reasoning: 'Synthetic' };
 
 function harness(options = {}) {
   const controller = new AbortController();

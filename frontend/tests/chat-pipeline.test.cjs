@@ -74,3 +74,16 @@ test('a wording-only earlier suggestion from the older API does not generate',as
   assert.equal(JSON.parse(h.body).message.response_status,'insufficient');
   assert.equal(h.model.doStreamCalls.length,0);
 });
+
+for (const language of ['ms','en']) {
+  test(`a plan-specific question with no plan asks for its name without guessing (${language})`, async () => {
+    const h=await harness({language,missingProduct:true});
+    const result=JSON.parse(h.body).message;
+    assert.equal(result.response_status,'insufficient');
+    assert.equal(result.disambiguation_options,null);
+    assert.match(result.content,language==='ms'?/^Pelan mana/:/^Which plan/);
+    assert.deepEqual(h.instantSources,[]);
+    assert.equal(h.model.doStreamCalls.length,0);
+    assert.ok(h.requests.includes('/api/unanswered-questions'));
+  });
+}
