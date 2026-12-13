@@ -15,6 +15,7 @@ export type PaymentAuditSnapshot = PaymentCoverage & {
   revision: number;
   voided_at: string | null;
   voided_by: number | null;
+  has_receipt?: boolean;
   organization_entitlement?: OrganizationEntitlement;
 };
 
@@ -23,7 +24,7 @@ export type PaymentAuditEvent = {
   payment_revision: number;
   actor_id: number | null;
   actor: { id: number; name: string } | null;
-  action: "corrected" | "voided";
+  action: "corrected" | "voided" | "receipt_attached";
   reason: string;
   before: PaymentAuditSnapshot;
   after: PaymentAuditSnapshot;
@@ -35,6 +36,7 @@ export type VersionedSubscriptionPayment = SubscriptionPayment & {
   voided_at: string | null;
   voided_by: number | null;
   audit_events: PaymentAuditEvent[];
+  can_attach_receipt?: boolean;
 };
 
 export type PaymentChangeResult = {
@@ -50,6 +52,7 @@ const conflictCodes = [
   "payment_period_conflict",
   "entitlement_conflict",
   "unsafe_current_payment_void",
+  "receipt_already_attached",
 ] as const;
 
 export class PaymentConflict extends ApiError {
@@ -63,12 +66,12 @@ function paymentsPath(organizationId: number) {
 }
 
 export async function listVersionedSubscriptionPayments(organizationId: number): Promise<VersionedSubscriptionPayment[]> {
-  const data = await leaderFetch<{ subscription_payments: VersionedSubscriptionPayment[] }>(paymentsPath(organizationId));
+  const data = await leaderFetch<{ subscription_payments: VersionedSubscriptionPayment[] }>(`${paymentsPath(organizationId)}?include_receipt_events=1`);
   return data.subscription_payments;
 }
 
-async function submitChange(path: string, method: "PATCH" | "POST", input: PaymentChangeReview): Promise<PaymentChangeResult> {
-  const response = await apiFetch(path, { method, body: JSON.stringify(input) });
+async function submitChange(path: string, method: "PATCH" | "POST", input: { expected_revision: number }): Promise<PaymentChangeResult> {
+  const response = await apiFetch(`${path}?include_receipt_events=1`, { method, body: JSON.stringify(input) });
   if (response.status === 409) {
     const error: { code?: unknown } | null = await response.json().catch(() => null);
     throw new PaymentConflict(conflictCodes.find((code) => code === error?.code) ?? null);
@@ -97,4 +100,20 @@ export function isPaymentEditable(payment: VersionedSubscriptionPayment): boolea
   // During rollout an older backend may not supply revision. Keep the
   // history readable, but do not offer edits without a concurrency token.
   return Number.isInteger(payment.revision) && payment.revision > 0 && !payment.voided_at;
+}
+
+type ReceiptUpload = { upload_url: string; headers: Record<string, string>; upload_key: string };
+
+export function canAttachReceipt(payment: VersionedSubscriptionPayment): boolean {
+  return isPaymentEditable(payment) && !payment.receipt_path && payment.can_attach_receipt === true;
+}
+
+export function presignMissingReceipt(orgId: number, paymentId: number, expectedRevision: number, extension: string) {
+  return leaderFetch<ReceiptUpload>(`${paymentsPath(orgId)}/${paymentId}/receipt-upload`, {
+    method: "POST", body: JSON.stringify({ expected_revision: expectedRevision, extension }),
+  });
+}
+
+export function attachMissingReceipt(orgId: number, paymentId: number, input: { expected_revision: number; upload_key: string }) {
+  return submitChange(`${paymentsPath(orgId)}/${paymentId}/receipt`, "POST", input);
 }

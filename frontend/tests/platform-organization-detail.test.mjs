@@ -113,6 +113,7 @@ async function mountDetail(api = {}) {
       ...api,
     },
     "./PlatformOrganizationsManager": { SubscriptionBadge: "subscription-badge" },
+    "./SubscriptionReceiptDialog": { default: "receipt-editor" },
     "./SubscriptionPaymentCorrectionDialog": { default: "payment-editor" },
   };
   overrides["./SubscriptionPaymentHistory"] = load("src/components/platform/SubscriptionPaymentHistory.tsx", overrides);
@@ -363,7 +364,88 @@ test("the specialized payment client sends same-origin audited requests and deco
     return true;
   });
   assert.deepEqual(history, [
-    ["/api/platform/organizations/42/subscription-payments/17", "PATCH", update],
-    ["/api/platform/organizations/42/subscription-payments/17/void", "POST", audit],
+    ["/api/platform/organizations/42/subscription-payments/17?include_receipt_events=1", "PATCH", update],
+    ["/api/platform/organizations/42/subscription-payments/17/void?include_receipt_events=1", "POST", audit],
   ]);
+});
+
+function mountReceipt(props = {}, api = {}) {
+  const hooks = fakeHooks();
+  const Dialog = load("src/components/platform/SubscriptionReceiptDialog.tsx", {
+    ...widgets, react: hooks.react,
+    "@/lib/api/client": { ApiError },
+    "@/lib/api/platformPayments": api,
+    "@/lib/api/platform": { uploadReceiptToR2: api.uploadReceiptToR2 },
+  }).default;
+  return () => hooks.render(Dialog, {
+    organizationId: org.id, organizationName: org.name,
+    payment: { ...payment, receipt_path: null, can_attach_receipt: true }, onSaved: async () => {}, onRefresh: async () => {}, onClose: () => {},
+    ...props,
+  });
+}
+function chooseReceipt(tree, name = "receipt.pdf") {
+  find(tree, (node) => node.type === "input" && node.props.type === "file").props.onChange({
+    target: { files: [{ name, size: 100 }] },
+  });
+}
+
+test("missing receipt action starts on the original row, refreshes it, then shows View receipt and history", async () => {
+  const missing = { ...payment, receipt_path: null, can_attach_receipt: true, audit_events: [] };
+  let current = missing;
+  const render = await mountDetail({ async listVersionedSubscriptionPayments() { return [current]; } });
+  await byLabel(render(), "Add receipt for payment #17").onClick();
+  const editor = find(render(), (node) => node.type === "receipt-editor").props;
+  assert.equal(editor.payment.id, 17);
+  current = { ...missing, receipt_path: "private-final", can_attach_receipt: false, revision: 3,
+    audit_events: [{ ...voided.audit_events[0], action: "receipt_attached", reason: "Added a missing receipt.",
+      before: { ...snapshot, has_receipt: false }, after: { ...snapshot, revision: 3, has_receipt: true } }] };
+  await editor.onSaved({ subscription_payment: current, organization_entitlement_updated: false });
+  assert.equal(find(render(), (node) => node.props["aria-label"] === "Add receipt for payment #17"), undefined);
+  byLabel(render(), "View receipt for payment #17");
+  assert.match(textOf(render()), /Receipt attached. The original payment and account access are unchanged/);
+  byLabel(render(), "History for payment #17").onClick();
+  assert.match(textOf(dialog(render())), /Receipt added · Revision 3/);
+  assert.doesNotMatch(textOf(dialog(render())), /Voided · Revision/);
+  assert.equal(localPaymentsApi.canAttachReceipt({ ...missing, can_attach_receipt: undefined }), false);
+});
+
+test("later upload sends the checked revision, file and staged key once despite repeated submit", async () => {
+  const calls = [];
+  const pause = deferred();
+  const receipt = { subscription_payment: payment, organization_entitlement_updated: false };
+  const render = mountReceipt({ onSaved: async (result) => calls.push(result) }, {
+    async presignMissingReceipt(...args) { calls.push(args); return { upload_url: "fixture://upload", headers: {}, upload_key: "staged-key" }; },
+    async uploadReceiptToR2(url, headers, file) { calls.push([url, headers, file.name]); await pause.pending; },
+    async attachMissingReceipt(...args) { calls.push(args); return receipt; },
+  });
+  chooseReceipt(render(), "bad.js");
+  await form(render()).onSubmit(submitEvent);
+  assert.deepEqual(calls, []);
+  assert.match(textOf(render()), /Choose a non-empty PDF/);
+  chooseReceipt(render());
+  const submit = form(render()).onSubmit;
+  const pending = submit(submitEvent);
+  await submit(submitEvent);
+  pause.resolve();
+  await pending;
+  assert.deepEqual(calls, [[42, 17, 2, "pdf"], ["fixture://upload", {}, "receipt.pdf"],
+    [42, 17, { expected_revision: 2, upload_key: "staged-key" }], receipt]);
+});
+
+test("failed upload can retry; an uncertain attach refreshes history and never silently resubmits", async () => {
+  let puts = 0, attaches = 0, refreshes = 0;
+  const render = mountReceipt({ async onRefresh() { refreshes++; } }, {
+    async presignMissingReceipt() { return { upload_url: "fixture://upload", headers: {}, upload_key: "fixture" }; },
+    async uploadReceiptToR2() { if (!puts++) throw new Error("unavailable"); },
+    async attachMissingReceipt() { attaches++; throw new Error("unknown response"); },
+  });
+  chooseReceipt(render());
+  await form(render()).onSubmit(submitEvent);
+  assert.equal(attaches, 0);
+  assert.match(textOf(render()), /No receipt was attached/);
+  await form(render()).onSubmit(submitEvent);
+  assert.equal(refreshes, 1);
+  assert.match(textOf(render()), /could not confirm the result/);
+  await form(render()).onSubmit(submitEvent);
+  assert.equal(attaches, 1);
 });

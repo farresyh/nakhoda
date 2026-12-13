@@ -30,6 +30,7 @@ import {
   uploadReceiptToR2,
 } from "@/lib/api";
 import {
+  canAttachReceipt,
   isPaymentEditable,
   listVersionedSubscriptionPayments,
   type PaymentChangeResult,
@@ -37,6 +38,7 @@ import {
 } from "@/lib/api/platformPayments";
 import { SubscriptionBadge } from "./PlatformOrganizationsManager";
 import SubscriptionPaymentCorrectionDialog, { type PaymentChangeMode } from "./SubscriptionPaymentCorrectionDialog";
+import SubscriptionReceiptDialog from "./SubscriptionReceiptDialog";
 import { PaymentAuditHistoryDialog, PaymentHistoryActions, PaymentStatusBadge } from "./SubscriptionPaymentHistory";
 import { detailSelectClassName, PAYMENT_TIERS, paymentPeriodLabel } from "./subscriptionPaymentPresentation";
 
@@ -87,7 +89,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
   const [recordError, setRecordError] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [billingNotice, setBillingNotice] = useState<OperationNotice | null>(null);
-  const [paymentEditor, setPaymentEditor] = useState<{ payment: VersionedSubscriptionPayment; mode: PaymentChangeMode } | null>(null);
+  const [paymentEditor, setPaymentEditor] = useState<{ payment: VersionedSubscriptionPayment; mode: PaymentChangeMode | "receipt" } | null>(null);
   const [auditPaymentId, setAuditPaymentId] = useState<number | null>(null);
   const [isCheckingPayment, setIsCheckingPayment] = useState(false);
   const paymentReadLock = useRef(false);
@@ -131,7 +133,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
     isCheckingPayment || paymentEditor !== null || auditPaymentId !== null;
   const operationsDisabled = dialogBusy || needsReview;
 
-  async function openPaymentEditor(paymentId: number, mode: PaymentChangeMode) {
+  async function openPaymentEditor(paymentId: number, mode: PaymentChangeMode | "receipt") {
     if (operationsDisabled || operationLock.current || paymentReadLock.current) return;
     paymentReadLock.current = true;
     setIsCheckingPayment(true);
@@ -140,12 +142,14 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
       const latest = await listVersionedSubscriptionPayments(organizationId);
       setPayments(latest);
       const payment = latest.find((item) => item.id === paymentId);
-      if (!payment || !isPaymentEditable(payment)) {
+      if (!payment || !isPaymentEditable(payment) || (mode === "receipt" && !canAttachReceipt(payment))) {
         setBillingNotice({
           warning: true,
           message: payment?.voided_at
             ? "This payment has already been voided. Review its change history."
-            : "This payment is no longer editable. The latest Payment History is shown below.",
+            : mode === "receipt" && payment?.receipt_path
+              ? "A receipt is already attached. Use Receipt in the updated payment history."
+              : "This payment is no longer editable. The latest Payment History is shown below.",
         });
         return;
       }
@@ -168,15 +172,15 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
     }
   }
 
-  async function handlePaymentChange(result: PaymentChangeResult) {
+  async function handlePaymentChange(result: PaymentChangeResult, notice?: string) {
     // Render the committed server row even if the following reconciliation fails.
     const updated = result.subscription_payment;
     setPayments((current) => current.map((payment) => payment.id === updated.id ? updated : payment));
-    const outcome = updated.voided_at
+    const outcome = notice ?? (updated.voided_at
       ? "Payment voided. The original record and any receipt were retained."
       : result.organization_entitlement_updated
         ? "Payment corrected. The organization’s tier and limits were updated."
-        : "Payment corrected. The organization’s tier and limits were not changed.";
+        : "Payment corrected. The organization’s tier and limits were not changed.");
     try {
       await refreshBilling();
       setBillingNotice({ message: outcome });
@@ -340,6 +344,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
       changeDisabled={operationsDisabled}
       onChange={(mode) => openPaymentEditor(payment.id, mode)}
       onReceipt={() => handleDownloadReceipt(payment.id)}
+      onAddReceipt={() => openPaymentEditor(payment.id, "receipt")}
       onHistory={() => setAuditPaymentId(payment.id)}
     />;
   }
@@ -628,7 +633,17 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
         </div>
       </div>
 
-      {paymentEditor && (
+      {paymentEditor?.mode === "receipt" && (
+        <SubscriptionReceiptDialog
+          organizationId={organizationId}
+          organizationName={org.name}
+          payment={paymentEditor.payment}
+          onClose={() => setPaymentEditor(null)}
+          onRefresh={reconcilePaymentHistory}
+          onSaved={(result) => handlePaymentChange(result, "Receipt attached. The original payment and account access are unchanged.")}
+        />
+      )}
+      {paymentEditor && paymentEditor.mode !== "receipt" && (
         <SubscriptionPaymentCorrectionDialog
           key={`${paymentEditor.mode}:${paymentEditor.payment.id}:${paymentEditor.payment.revision}`}
           organizationId={organizationId}

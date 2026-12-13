@@ -5,6 +5,7 @@ use App\Console\Commands\AssertQueueClean;
 use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
 use App\Console\Commands\PruneCheckpoints;
+use App\Console\Commands\PruneReceiptUploads;
 use App\Console\Commands\ReconcileRecordingProcessing;
 use App\Console\Commands\SweepStuckMessages;
 use Illuminate\Foundation\Inspiring;
@@ -81,3 +82,10 @@ Schedule::command('logs:prune --apply')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure(fn () => Log::error('logs.prune_failed', ['stage' => 'scheduler']));
+
+// Only expired, temporary receipt uploads. Completed receipts live in a separate prefix.
+Schedule::command(PruneReceiptUploads::class)
+    ->hourlyAt(23)
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure(fn () => Log::error('payment_receipt.staging_prune_failed'));
