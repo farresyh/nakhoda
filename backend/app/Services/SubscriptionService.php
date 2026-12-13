@@ -21,7 +21,39 @@ use Throwable;
  */
 class SubscriptionService
 {
-    public function __construct(private PaymentReceiptFiles $receiptFiles) {}
+    public function __construct(
+        private PaymentReceiptFiles $receiptFiles,
+        private PaidSubscriptionAccess $paidAccess,
+    ) {}
+
+    public function setManualAccess(Organization $organization, bool $active, int $actor): Organization
+    {
+        return DB::transaction(function () use ($organization, $active, $actor) {
+            $locked = $this->lockOrganization($organization->id);
+            $this->paidAccess->setManuallyLocked($locked, $active, $actor);
+
+            return $locked;
+        }, 3);
+    }
+
+    public function reconcilePaidAccess(int $organizationId): ?string
+    {
+        if (! PaidSubscriptionAccess::enabled()) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($organizationId): ?string {
+            try {
+                // Never wait indefinitely on an operator. A skipped row
+                // stays eligible for the next scheduled batch.
+                $locked = $this->lockOrganization($organizationId, skipLocked: true);
+            } catch (ModelNotFoundException) {
+                return null;
+            }
+
+            return $this->paidAccess->reconcileLocked($locked);
+        }, 3);
+    }
 
     public function recordPayment(Organization $organization, array $data, int $recordedBy): SubscriptionPayment
     {
@@ -31,7 +63,7 @@ class SubscriptionService
         }
 
         return DB::transaction(function () use ($organization, $data, $recordedBy) {
-            $lockedOrganization = $this->lockOrganization($organization);
+            $lockedOrganization = $this->lockOrganization($organization->id);
             $start = Carbon::parse($data['period_start'])->toDateString();
             $end = Carbon::parse($data['period_end'])->toDateString();
             $this->rejectDuplicatePeriod($lockedOrganization, $start, $end);
@@ -52,6 +84,8 @@ class SubscriptionService
                 ...SubscriptionTierDefaults::quotaFor($data['tier_at_payment']),
             ]);
 
+            $this->paidAccess->reconcileLocked($lockedOrganization, restoreOnly: true);
+
             // Paid-at-creation returns the same Organization instance supplied by its caller.
             $organization->setRawAttributes($lockedOrganization->getAttributes(), true);
 
@@ -71,7 +105,7 @@ class SubscriptionService
         foreach ($this->unpaidTrialsBefore($cutoff)->select('id')->lazyById(100) as $candidate) {
             $expired = DB::transaction(function () use ($candidate, $cutoff): ?Organization {
                 try {
-                    $organization = $this->lockOrganization($candidate);
+                    $organization = $this->lockOrganization($candidate->id);
                 } catch (ModelNotFoundException) {
                     return null;
                 }
@@ -108,7 +142,7 @@ class SubscriptionService
         int $actor,
     ): array {
         return DB::transaction(function () use ($organization, $payment, $data, $actor) {
-            $lockedOrganization = $this->lockOrganization($organization);
+            $lockedOrganization = $this->lockOrganization($organization->id);
             $payment = $this->lockEditablePayment($lockedOrganization, $payment, (int) $data['expected_revision']);
             $changes = [
                 'period_start' => $data['period_start'],
@@ -166,6 +200,7 @@ class SubscriptionService
                 $after['organization_entitlement'] = $this->entitlement($lockedOrganization);
             }
             $this->recordAudit($payment, $actor, 'corrected', $data['reason'], $before, $after);
+            $this->paidAccess->reconcileLocked($lockedOrganization, restoreOnly: true);
 
             return [$payment, $entitlementUpdated];
         }, 3);
@@ -178,7 +213,7 @@ class SubscriptionService
         int $actor,
     ): SubscriptionPayment {
         return DB::transaction(function () use ($organization, $payment, $data, $actor) {
-            $lockedOrganization = $this->lockOrganization($organization);
+            $lockedOrganization = $this->lockOrganization($organization->id);
             $payment = $this->lockEditablePayment($lockedOrganization, $payment, (int) $data['expected_revision']);
             $before = $this->snapshot($payment);
 
@@ -205,6 +240,7 @@ class SubscriptionService
             $payment->revision++;
             $payment->save();
             $this->recordAudit($payment, $actor, 'voided', $data['reason'], $before, $this->snapshot($payment));
+            $this->paidAccess->reconcileLocked($lockedOrganization, restoreOnly: true);
 
             return $payment;
         }, 3);
@@ -232,7 +268,7 @@ class SubscriptionService
         $path = $files->seal($payment, $actor, $uploadKey);
         try {
             $result = DB::transaction(function () use ($organization, $payment, $expectedRevision, $actor, $path) {
-                $org = $this->lockOrganization($organization);
+                $org = $this->lockOrganization($organization->id);
                 $locked = $this->lockEditablePayment($org, $payment, $expectedRevision);
                 $this->requireEmptyReceipt($locked);
                 $before = $this->snapshot($locked) + ['has_receipt' => false];
@@ -260,9 +296,11 @@ class SubscriptionService
         return $result;
     }
 
-    private function lockOrganization(Organization $organization): Organization
+    private function lockOrganization(int $id, bool $skipLocked = false): Organization
     {
-        return Organization::query()->lockForUpdate()->findOrFail($organization->id);
+        $query = Organization::query();
+
+        return ($skipLocked ? $query->lock('for update skip locked') : $query->lockForUpdate())->findOrFail($id);
     }
 
     private function lockEditablePayment(

@@ -53,6 +53,7 @@ for (const placement of ['bottom', 'sidebar']) {
     assert.deepEqual(active('/platform/organizations'), [['/platform/organizations', 'page']]);
     assert.deepEqual(active('/platform/organizations/'), [['/platform/organizations', 'page']]);
     assert.deepEqual(active('/platform/organizations/42'), [['/platform/organizations', 'location']]);
+    assert.deepEqual(active('/platform/organizations/expiry-preview'), [['/platform/organizations', 'location']]);
     assert.deepEqual(active('/platform/support-tickets/21'), [['/platform/support-tickets', 'location']]);
     assert.deepEqual(active('/platform/organizations-old'), []);
     assert.deepEqual(active('/platform/login'), []);

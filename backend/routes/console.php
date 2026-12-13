@@ -6,8 +6,10 @@ use App\Console\Commands\BackupDatabaseToR2;
 use App\Console\Commands\ExpireTrials;
 use App\Console\Commands\PruneCheckpoints;
 use App\Console\Commands\PruneReceiptUploads;
+use App\Console\Commands\ReconcilePaidSubscriptions;
 use App\Console\Commands\ReconcileRecordingProcessing;
 use App\Console\Commands\SweepStuckMessages;
+use App\Services\PaidSubscriptionAccess;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +38,17 @@ Schedule::command(ReconcileRecordingProcessing::class)->everyMinute()->withoutOv
 // hour-granularity enforcement, and this keeps it out of the same
 // every-five-minutes cadence as the message-sweep above.
 Schedule::command(ExpireTrials::class)->daily();
+
+// ADR-109: the first MY-day tick closes yesterday's paid coverage;
+// every minute also catches up missed ticks and effective future renewals.
+if (PaidSubscriptionAccess::enabled()) {
+    Schedule::command(ReconcilePaidSubscriptions::class, ['--apply'])
+        ->everyMinute()
+        ->timezone('Asia/Kuala_Lumpur')
+        ->withoutOverlapping(2)
+        ->onOneServer()
+        ->onFailure(fn () => Log::error('paid_subscription_access.reconcile_failed'));
+}
 
 // docs/adr.md ADR-099 — the weekly off-provider copy. `failed_jobs` cannot record a
 // failure here (that table is queue-owned, and a scheduled command never reaches it), so

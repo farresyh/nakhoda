@@ -3,16 +3,22 @@
 namespace App\Services;
 
 use App\Models\Organization;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
 
-/** Read-only MY-date coverage, shared by the legacy list and the paged directory. */
+/** Read-only MY-date coverage for the directory and expiry preview. */
 final class SubscriptionCoverageReport
 {
     public const STATUSES = ['paid', 'due_soon', 'overdue', 'gap', 'upcoming', 'trial', 'trial_ended', 'no_payment'];
 
     private const TIMEZONE = 'Asia/Kuala_Lumpur';
+
+    public function asOf(): CarbonImmutable
+    {
+        return Date::now(self::TIMEZONE)->toImmutable();
+    }
 
     /**
      * Return the CTE prefix and bindings for the platform-visible organization cohort.
@@ -20,9 +26,9 @@ final class SubscriptionCoverageReport
      *
      * @return array{string, array}
      */
-    public function projection(Connection $db, Builder $cohort): array
+    public function projection(Connection $db, Builder $cohort, ?CarbonImmutable $asOf = null): array
     {
-        $asOf = Date::now(self::TIMEZONE)->toImmutable();
+        $asOf = ($asOf ?? $this->asOf())->setTimezone(self::TIMEZONE);
         $pgsql = $db->getDriverName() === 'pgsql';
         // Only SQLite stores Eloquent's date casts with a trailing 00:00:00.
         $start = $pgsql ? 'p.period_start' : 'date(p.period_start)';
