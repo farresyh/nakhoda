@@ -1,4 +1,4 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');const {harness}=require('./chat-harness.cjs');
+const {test}=require('node:test');const assert=require('node:assert/strict');const {harness,fact}=require('./chat-harness.cjs');
 global.fetch=async()=>{throw new Error('Network disabled');};
 test('prestream processing failure clears write-ahead state without generation',async()=>{const h=await harness({prestreamFails:true});assert.equal(h.response.status,502);assert.equal(h.model.doStreamCalls.length,0);assert.equal(h.writes.at(-1)?.response_status,'sync_failed');assert.equal(h.requests.includes('/api/unanswered-questions'),false);});
 test('provider error after text never saves answered',async()=>{const h=await harness({variant:'error'});assert.equal(h.writes.some(w=>w.response_status==='answered'),false);assert.match(h.body,/generation_failed/);});
@@ -7,3 +7,70 @@ test('old backend capability stops provider generation',async()=>{const h=await 
 for(const variant of ['empty_error','partial','length'])test(variant+' cannot save answered or emit complete',async()=>{const h=await harness({variant});assert.equal(h.writes.some(w=>w.response_status==='answered'),false);assert.match(h.body,/generation_failed/);assert.doesNotMatch(h.body,/"type":"complete"/);});
 test('normal completion atomically submits sources before terminal success',async()=>{const h=await harness();assert.match(h.body,/"type":"complete"/);const saves=h.writes.filter(w=>w.response_status==='answered');assert.equal(saves.length,1);assert.equal(saves[0].completion_version,1);assert.equal(saves[0].sources.length,1);assert.equal(h.requests.some(p=>p.endsWith('/sources')),false);});
 test('save failure is distinct and never regenerates answer',async()=>{const h=await harness({saveFails:true});assert.match(h.body,/persistence_failed/);assert.doesNotMatch(h.body,/"type":"complete"/);assert.equal(h.model.doStreamCalls.length,1);assert.equal(h.writes.at(-1).response_status,'sync_failed');assert.equal(h.writes.at(-1).content,null);});
+
+
+const wording={...fact,id:2,chunk_source_field:'question_variations',content:'A recognized wording, not proof'};
+
+for (const [name, example] of [['missing', null], ['whitespace-only', '  \t\u00a0\u2003'], ['invisible-only', '\u200B\u2060']]) {
+  test(`a legacy FAQ shortcut with a ${name} example returns insufficient, not a successful empty answer`, async()=>{
+    const h=await harness({retrieval:{gatekeeper_match:true,knowledge_version_id:11,customer_response_example:example,chunks:[]}});
+    assert.equal(h.response.status,200);
+    assert.equal(JSON.parse(h.body).message.response_status,'insufficient');
+    assert.equal(h.writes.at(-1)?.content,'No approved evidence');
+    assert.deepEqual(h.instantSources,[]);
+    assert.equal(h.model.doStreamCalls.length,0);
+    assert.equal(h.requests.includes('/api/unanswered-questions'),true);
+  });
+}
+
+test('an approved FAQ example remains an attributed instant answer without generation',async()=>{
+  const h=await harness({retrieval:{gatekeeper_match:true,knowledge_version_id:11,customer_response_example:'Approved exact response',chunks:[]}});
+  assert.equal(h.response.status,200);
+  assert.equal(JSON.parse(h.body).message.response_status,'gatekeeper_match');
+  assert.equal(h.writes.at(-1)?.content,'Approved exact response');
+  assert.equal(h.instantSources[0].sources[0].knowledge_version_id,11);
+  assert.deepEqual(h.rerankInputs,[]);
+  assert.equal(h.model.doStreamCalls.length,0);
+});
+
+test('blank shortcut with approved evidence follows normal generation without sending wording hints',async()=>{
+  const h=await harness({retrieval:{gatekeeper_match:true,knowledge_version_id:11,customer_response_example:' ',chunks:[wording,fact]}});
+  assert.match(h.body,/"type":"complete"/);
+  assert.equal(h.rerankInputs[0].length,1);
+  assert.equal(h.rerankInputs[0][0].content,fact.content);
+  const saved=h.writes.find(w=>w.response_status==='answered');
+  assert.equal(saved.sources.length,1);
+  assert.equal(saved.sources[0].chunk_source_field,'approved_content');
+  assert.equal(h.model.doStreamCalls.length,1);
+});
+
+test('wording-only results never go into an answer or a clarification choice',async()=>{
+  const h=await harness({retrieval:{gatekeeper_match:false,chunks:[wording]}});
+  const {message}=JSON.parse(h.body);
+  assert.equal(message.response_status,'insufficient');
+  assert.equal(message.disambiguation_options,null);
+  assert.equal(h.rerankInputs[0].length,0);
+  assert.equal(h.model.doStreamCalls.length,0);
+});
+
+test('ordinary clarification offers only approved evidence when it is insufficient to answer',async()=>{
+  const h=await harness({retrieval:{gatekeeper_match:false,chunks:[wording,fact]},forceInsufficient:true});
+  const {message}=JSON.parse(h.body);
+  assert.equal(message.response_status,'disambiguation');
+  assert.equal(message.disambiguation_options.length,1);
+  assert.equal(message.disambiguation_options[0].id,fact.id);
+  assert.equal(h.model.doStreamCalls.length,0);
+});
+
+test('an earlier suggestion no longer available after publication change returns insufficient',async()=>{
+  const h=await harness({selection:false});
+  assert.equal(JSON.parse(h.body).message.response_status,'insufficient');
+  assert.equal(h.model.doStreamCalls.length,0);
+  assert.equal(h.requests.includes('/api/knowledge-chunks/1'),true);
+});
+
+test('a wording-only earlier suggestion from the older API does not generate',async()=>{
+  const h=await harness({selection:wording});
+  assert.equal(JSON.parse(h.body).message.response_status,'insufficient');
+  assert.equal(h.model.doStreamCalls.length,0);
+});

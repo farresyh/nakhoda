@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\KnowledgeVersion;
 use App\Services\KnowledgeChunkingService;
+use App\Support\RetrievableKnowledge;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 
@@ -102,13 +103,10 @@ class RechunkKnowledge extends Command
      */
     private function versions()
     {
-        $query = KnowledgeVersion::query()
+        $query = RetrievableKnowledge::applyTo(KnowledgeVersion::query()
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
-            ->where('knowledge_items.status', 'published')
-            ->whereNull('knowledge_items.deleted_at')
-            ->whereColumn('knowledge_items.current_version_id', 'knowledge_versions.id')
             ->select('knowledge_versions.*')
-            ->orderBy('knowledge_versions.id');
+            ->orderBy('knowledge_versions.id'));
 
         if ($id = $this->option('knowledge-version')) {
             $query->where('knowledge_versions.id', (int) $id);

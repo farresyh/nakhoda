@@ -4,9 +4,10 @@
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php" colors="false" failOnWarning="true">
     <testsuites>
-        <testsuite name="Chat and roleplay PostgreSQL completion replay">
+        <testsuite name="PostgreSQL answer evidence and completion replay">
             <directory>tests/Integration/Chat</directory>
             <file>tests/Feature/RoleplayTurnReplayTest.php</file>
+            <file>tests/Feature/KnowledgeAnswerLifecycleTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

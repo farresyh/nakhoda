@@ -76,8 +76,8 @@ class KnowledgeChunkingPolicyTest extends TestCase
 
     public function test_every_chunk_respects_the_target_and_the_overlap(): void
     {
-        $version = $this->versionWith(str_repeat('word ', 600)); // 3,000 chars
-        app(KnowledgeChunkingService::class)->chunkAndEmbed($version);
+        $version = $this->publishedVersionWith(str_repeat('word ', 600)); // 3,000 chars
+        $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($version));
 
         $chunks = $version->chunks()->orderBy('chunk_index')->get()->values();
         $this->assertGreaterThan(1, $chunks->count());
@@ -98,8 +98,8 @@ class KnowledgeChunkingPolicyTest extends TestCase
         // 1,745 chars: naive windows would end in a 185-character stub. The last
         // chunk must instead be a full target-sized window ending at the end.
         $content = str_pad('', 1745, 'x');
-        $version = $this->versionWith($content);
-        app(KnowledgeChunkingService::class)->chunkAndEmbed($version);
+        $version = $this->publishedVersionWith($content);
+        $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($version));
 
         $chunks = $version->chunks()->orderBy('chunk_index')->get()->values();
         $last = $chunks->last();

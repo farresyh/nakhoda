@@ -146,6 +146,17 @@ type RetrievedChunk = {
   similarity_score: number;
 };
 
+function hasAnswerText(value: unknown): value is string {
+  return typeof value === "string" && /[^\s\u0085\u200B-\u200D\u2060]/u.test(value);
+}
+
+// Older APIs may still return wording-only hints. Never send them as
+// evidence for a generated answer during a mixed deployment.
+function isApprovedEvidence(chunk: RetrievedChunk): boolean {
+  return hasAnswerText(chunk?.content) &&
+    (chunk.chunk_source_field === "approved_content" || chunk.chunk_source_field === "customer_response_example");
+}
+
 // docs/adr.md ADR-080 #2 — shown to the agent, never the raw chunk content.
 type DisambiguationOption = SelectedChunkIdentity & { label: string };
 
@@ -333,7 +344,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // An instant reply is terminal: the row is filled in and the agent reads it
     // as a finished answer. Writing "" here produced a success row with no text
     // plus a billed usage entry — a web-search answer whose provider response
-    // carried no message item, or a gatekeeper match with no stored example.
+    // carried no message item. A blank FAQ match is filtered before this point.
     // Refuse before the write so the turn routes to the failure marker instead,
     // and the agent sees an honest error rather than an empty bubble.
     if (content.trim() === "") {
@@ -599,6 +610,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       similarity_score: 1,
     };
 
+    if (!isApprovedEvidence(selectedChunk)) {
+      return respondInstantly(insufficientKnowledgeReply(orgLanguage), "insufficient", [], chatUsageStatus);
+    }
+
     if (body.disambiguationMessageId) {
       // docs/adr.md ADR-080 #4 — best-effort, informational only; never
       // blocks or delays the actual answer below.
@@ -668,9 +683,12 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     chunks: RetrievedChunk[];
   } = await withChatSignal(signal, () => retrieveRes.json());
 
-  if (retrieval.gatekeeper_match) {
+  if (retrieval.gatekeeper_match &&
+    hasAnswerText(retrieval.customer_response_example) &&
+    typeof retrieval.knowledge_version_id === "number" && Number.isSafeInteger(retrieval.knowledge_version_id) &&
+    retrieval.knowledge_version_id > 0) {
     return respondInstantly(
-      retrieval.customer_response_example ?? "",
+      retrieval.customer_response_example,
       "gatekeeper_match",
       [
         {
@@ -683,6 +701,8 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       chatUsageStatus
     );
   }
+
+  const evidenceChunks = retrieval.chunks.filter(isApprovedEvidence);
 
   // ADR-038 — sufficiency is now an LLM semantic judgment, not a numeric
   // threshold comparison. The re-ranker reads all retrieved chunks and
@@ -704,7 +724,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // resolved question retrieval actually searched for, not a dangling
     // pronoun the chunks were never selected against.
     retrievalQuery,
-    retrieval.chunks.map((chunk, i) => ({
+    evidenceChunks.map((chunk, i) => ({
       index: i,
       content: chunk.content,
       similarity_score: chunk.similarity_score,
@@ -729,7 +749,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
           sufficient: reRankResult.sufficient,
           relevant_chunk_indices: reRankResult.relevant_chunk_indices,
           reasoning: reRankResult.reasoning,
-          chunk_similarity_scores: retrieval.chunks.map((chunk) => chunk.similarity_score),
+          chunk_similarity_scores: evidenceChunks.map((chunk) => chunk.similarity_score),
         }),
       });
       if (!res.ok) throw new Error(`re-ranker-log create failed: ${res.status}`);
@@ -771,10 +791,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     // agent a disambiguation choice instead of a dead-end escalation. A
     // 0-chunk retrieval has nothing to disambiguate, so it keeps the
     // original straight-to-insufficient behavior unchanged.
-    if (retrieval.chunks.length > 0) {
+    if (evidenceChunks.length > 0) {
       const disambiguationOptions: DisambiguationOption[] = reRankResult.chunk_labels
         .map((label, index) => {
-          const chunk = retrieval.chunks[index];
+          const chunk = evidenceChunks[index];
           if (!chunk) return null;
           return {
             id: chunk.id,
@@ -794,7 +814,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
 
   // ADR-038 #5 — only the chunks identified as relevant by the re-ranker
   // are used for answer generation and recorded as message_sources.
-  const relevantChunks = reRankResult.relevant_chunk_indices.map((i) => retrieval.chunks[i]);
+  const relevantChunks = reRankResult.relevant_chunk_indices.map((i) => evidenceChunks[i]);
 
   return await streamAnswer(relevantChunks, credentials, orgLanguage, history);
   } catch (error) {

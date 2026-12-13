@@ -18,8 +18,8 @@ use Illuminate\Validation\Rule;
  * "Content" fields (approved_content, language, tags, question_variations,
  * customer_response_example, is_official_fact, effective_date) live on
  * KnowledgeVersion, never directly on KnowledgeItem — update() routes them
- * to the right version per ADR-021 #1/#2: in place for a draft item, into a
- * new or existing pending version for a published one. publish()/unpublish()/
+ * to the right version per ADR-021/110: revise a never-approved draft, or
+ * prepare a new version if the latest content was already approved. publish()/unpublish()/
  * archive()/restore() only ever move status and, on publish, current_version_id
  * — that pointer + status='published' stays the sole enforcement mechanism
  * for KNOW-5, never a separately-stored version status.
@@ -236,8 +236,6 @@ class KnowledgeItemController extends Controller
 
     public function update(Request $request, KnowledgeItem $knowledgeItem)
     {
-        abort_if($knowledgeItem->status === 'archived', 422, 'This item is archived — restore it before editing.');
-
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:255'],
             'category_id' => ['sometimes', 'nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
@@ -254,7 +252,8 @@ class KnowledgeItemController extends Controller
         $itemFields = array_intersect_key($data, array_flip(['title', 'category_id', 'product_id']));
         $versionFields = array_intersect_key($data, array_flip(self::VERSION_FIELDS));
 
-        DB::transaction(function () use ($itemFields, $versionFields, $knowledgeItem, $request) {
+        $this->publishing->withLockedItem($knowledgeItem, function (KnowledgeItem $knowledgeItem) use ($itemFields, $versionFields, $request) {
+            abort_if($knowledgeItem->status === 'archived', 422, 'This item is archived — restore it before editing.');
             if ($itemFields) {
                 $knowledgeItem->update($itemFields);
             }
@@ -285,19 +284,7 @@ class KnowledgeItemController extends Controller
      */
     public function publish(KnowledgeItem $knowledgeItem)
     {
-        abort_if($knowledgeItem->status === 'archived', 422, 'Restore this item before publishing it.');
-
-        $versionToPublish = $knowledgeItem->status === 'draft'
-            ? $knowledgeItem->latestVersion()
-            : $knowledgeItem->pendingVersion();
-
-        abort_if(! $versionToPublish, 422, 'No pending changes to publish.');
-
-        // Captured before the transaction — this is the version being
-        // superseded (null on a first-ever publish from draft).
-        $previousVersion = $knowledgeItem->currentVersion;
-
-        $this->publishing->publishExisting($knowledgeItem, $versionToPublish, $previousVersion);
+        $this->publishing->publishExisting($knowledgeItem);
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
     }
@@ -309,14 +296,7 @@ class KnowledgeItemController extends Controller
      */
     public function unpublish(KnowledgeItem $knowledgeItem)
     {
-        abort_if($knowledgeItem->status !== 'published', 422, 'Only a published item can be unpublished.');
-
-        // ADR-023 #5 — no longer servable once status isn't 'published'
-        // (KNOW-5), regardless of current_version_id staying put; its
-        // chunks go with it, idempotent if already gone.
-        $knowledgeItem->currentVersion?->chunks()->delete();
-        $knowledgeItem->update(['status' => 'draft']);
-        $this->auditLog->record('unpublished', $knowledgeItem);
+        $this->publishing->unpublish($knowledgeItem);
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
     }
@@ -327,14 +307,7 @@ class KnowledgeItemController extends Controller
      */
     public function archive(KnowledgeItem $knowledgeItem)
     {
-        abort_if($knowledgeItem->status === 'archived', 422, 'This item is already archived.');
-
-        // ADR-023 #5 — same reasoning as unpublish(); a no-op if this item
-        // was a never-published draft (no chunks ever existed) or was
-        // already unpublished first (chunks already gone).
-        $knowledgeItem->currentVersion?->chunks()->delete();
-        $knowledgeItem->update(['status' => 'archived']);
-        $this->auditLog->record('archived', $knowledgeItem);
+        $this->publishing->archive($knowledgeItem);
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
     }
@@ -345,10 +318,11 @@ class KnowledgeItemController extends Controller
      */
     public function restore(KnowledgeItem $knowledgeItem)
     {
-        abort_if($knowledgeItem->status !== 'archived', 422, 'Only an archived item can be restored.');
-
-        $knowledgeItem->update(['status' => 'draft']);
-        $this->auditLog->record('restored', $knowledgeItem);
+        $this->publishing->withLockedItem($knowledgeItem, function (KnowledgeItem $locked) {
+            abort_if($locked->status !== 'archived', 422, 'Only an archived item can be restored.');
+            $locked->update(['status' => 'draft']);
+            $this->auditLog->record('restored', $locked);
+        });
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
     }
@@ -360,12 +334,13 @@ class KnowledgeItemController extends Controller
      */
     public function discardPendingVersion(KnowledgeItem $knowledgeItem)
     {
-        $pending = $knowledgeItem->pendingVersion();
-        abort_if(! $pending, 422, 'There is no pending edit to discard.');
-
-        $pendingId = $pending->id;
-        $pending->delete();
-        $this->auditLog->record('discarded_draft', $knowledgeItem, ['version_id' => $pendingId]);
+        $this->publishing->withLockedItem($knowledgeItem, function (KnowledgeItem $locked) {
+            $pending = $locked->pendingVersion();
+            abort_if(! $pending || $pending->approved_at !== null, 422, 'There is no pending edit to discard.');
+            $pendingId = $pending->id;
+            $pending->delete();
+            $this->auditLog->record('discarded_draft', $locked, ['version_id' => $pendingId]);
+        });
 
         return response()->json(['knowledge_item' => $knowledgeItem->refresh()->load(['category', 'product', 'currentVersion'])]);
     }
@@ -422,19 +397,27 @@ class KnowledgeItemController extends Controller
      */
     public function mergeInto(KnowledgeItem $knowledgeItem, KnowledgeItem $target)
     {
-        abort_if($knowledgeItem->hasBeenPublished(), 422, 'Only an unpublished draft can be merged into another item.');
         abort_if($knowledgeItem->id === $target->id, 422, 'Cannot merge an item into itself.');
-        abort_if($target->status === 'archived', 422, 'Restore the target item before merging into it.');
 
-        $latest = $knowledgeItem->latestVersion();
-        abort_if(! $latest, 422, 'This draft has no content to merge.');
+        DB::transaction(function () use ($knowledgeItem, $target) {
+            // Both own-org inputs use the same parent lock as a single-item
+            // action; every merge takes them in deterministic order.
+            $items = KnowledgeItem::query()->whereKey([$knowledgeItem->id, $target->id])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $knowledgeItem = $items->get($knowledgeItem->id);
+            $target = $items->get($target->id);
+            abort_unless($knowledgeItem && $target, 404);
+            abort_if($knowledgeItem->hasBeenPublished(), 422, 'Only an unpublished draft can be merged into another item.');
+            abort_if($target->status === 'archived', 422, 'Restore the target item before merging into it.');
 
-        $versionFields = [];
-        foreach (self::VERSION_FIELDS as $field) {
-            $versionFields[$field] = $latest->{$field};
-        }
+            $latest = $knowledgeItem->latestVersion();
+            abort_if(! $latest, 422, 'This draft has no content to merge.');
 
-        DB::transaction(function () use ($knowledgeItem, $target, $versionFields) {
+            $versionFields = [];
+            foreach (self::VERSION_FIELDS as $field) {
+                $versionFields[$field] = $latest->{$field};
+            }
+
             $this->applyVersionEdit($target, $versionFields, auth()->id());
 
             if (! $target->source_document_id && $knowledgeItem->source_document_id) {
@@ -452,35 +435,27 @@ class KnowledgeItemController extends Controller
 
     public function destroy(KnowledgeItem $knowledgeItem)
     {
-        abort_if($knowledgeItem->hasBeenPublished(), 422, 'This item was published at least once — archive it instead of deleting.');
-
-        $knowledgeItem->delete();
-        $this->auditLog->record('deleted', $knowledgeItem);
+        $this->publishing->withLockedItem($knowledgeItem, function (KnowledgeItem $locked) {
+            abort_if($locked->hasBeenPublished(), 422, 'This item was published at least once — archive it instead of deleting.');
+            $locked->delete();
+            $this->auditLog->record('deleted', $locked);
+        });
 
         return response()->json(['message' => 'Knowledge item deleted.']);
     }
 
-    /**
-     * ADR-021 #1/#2: a draft item's single version is updated in place.
-     * A published item's first edit creates a pending version (carrying over
-     * whatever fields this edit didn't touch from the current version);
-     * a second edit before publish/discard updates that same pending version.
-     */
+    /** Revise pending text in place, never the bytes of an approved version. */
     private function applyVersionEdit(KnowledgeItem $knowledgeItem, array $versionFields, int $userId): void
     {
-        if ($knowledgeItem->status === 'draft') {
-            $knowledgeItem->versions()->orderByDesc('version_number')->first()->update($versionFields);
+        $latest = $knowledgeItem->latestVersion();
+        abort_if(! $latest, 422, 'This item has no version to edit.');
+
+        if ($latest->approved_at === null && (int) $latest->id !== (int) $knowledgeItem->current_version_id) {
+            $latest->update($versionFields);
 
             return;
         }
 
-        if ($pending = $knowledgeItem->pendingVersion()) {
-            $pending->update($versionFields);
-
-            return;
-        }
-
-        $latest = $knowledgeItem->versions()->orderByDesc('version_number')->first();
         $carriedOver = [];
         foreach (self::VERSION_FIELDS as $field) {
             $carriedOver[$field] = $latest->{$field};

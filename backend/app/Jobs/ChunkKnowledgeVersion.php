@@ -3,9 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\KnowledgeVersion;
-use App\Models\Scopes\OrganizationScope;
 use App\Services\KnowledgeChunkingService;
-use App\Support\RetrievableKnowledge;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,7 +12,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
 /**
- * docs/adr.md ADR-023 #5 — dispatched from KnowledgeItemController::publish()
+ * docs/adr.md ADR-023 #5 — dispatched by KnowledgePublishingService
  * for the version that just became current. Never dispatched for an edit
  * that only touches a draft/pending version — chunking only ever happens on
  * publish.
@@ -46,55 +44,18 @@ class ChunkKnowledgeVersion implements ShouldQueue
     public function __construct(
         private readonly KnowledgeVersion $knowledgeVersion,
         /**
-         * The version this publish superseded, if any. Its chunks are deleted
-         * here, after the replacement has been written — never by the
-         * controller, because a queued job that then fails would leave the item
-         * published with nothing to serve.
-         *
-         * Public because it is the job's payload — the publish test asserts the
-         * right version was handed over, and the queue serializes it anyway.
+         * The prior version id is retained for queued-payload compatibility
+         * and diagnostics. The atomic swap derives cleanup under the item
+         * lock, never by blindly applying this value from a delayed job.
          */
         public readonly ?int $supersededVersionId = null,
     ) {}
 
     public function handle(KnowledgeChunkingService $chunkingService): void
     {
-        // ADR-023 #5 — re-check at execution time, not dispatch time. The
-        // controller deletes a version's chunks the moment it stops being
-        // published+current, but this job may already be queued (or on one of
-        // its three retries), so writing here would recreate servable rows for
-        // content the assistant must no longer answer from.
-        $version = $this->knowledgeVersion->fresh();
-
-        if ($version === null || ! RetrievableKnowledge::servesVersion($version)) {
-            return;
+        if ($version = $this->knowledgeVersion->fresh()) {
+            $chunkingService->rebuildIfServing($version);
         }
-
-        // ADR-096 decision 3 — the same atomic, servability-gated write path the
-        // operator rebuild uses, so publish and rebuild cannot disagree.
-        if (! $chunkingService->rebuildIfServing($version)) {
-            return;
-        }
-
-        $this->deleteSupersededChunks($version);
-    }
-
-    private function deleteSupersededChunks(KnowledgeVersion $version): void
-    {
-        if ($this->supersededVersionId === null || $this->supersededVersionId === $version->id) {
-            return;
-        }
-
-        // Explicit organization filter, like the chunker: the job runs with no
-        // authenticated user, so the tenant scope cannot be relied on to narrow
-        // this query.
-        KnowledgeVersion::query()
-            ->withoutGlobalScope(OrganizationScope::class)
-            ->where('organization_id', $version->organization_id)
-            ->whereKey($this->supersededVersionId)
-            ->first()
-            ?->chunks()
-            ->delete();
     }
 
     /**

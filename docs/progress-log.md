@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Only serve current approved answer evidence (2026-12-13, local verified)
+
+- **Changes:** ADR-110 keeps previously approved text intact, shares publication eligibility with the disambiguation picker, and replaces the index atomically. A blank FAQ uses approved facts/examples or the existing insufficient-evidence path; search scope and UI routes stay the same.
+- **Evidence:** Synthetic Laravel requests covered withdrawal, edit/republish, a newer approval during index preparation, duplicate delivery, retirement of an earlier suggestion, and legacy blank formatting rows. An embedding failure and a failure during the insert both left the prior live index unchanged. The Next Chat route retained instant valid FAQs and clarification using approved evidence.
+- **Gates:** Laravel PHP 8.4: 1,325 SQLite tests / 5,726 assertions and Pint. PostgreSQL 16 with pgvector: 25 / 245 across answer evidence and chat/roleplay replay. Next 16.3.8: all 210 frontend tests, lint, TypeScript, and 60 generated pages.
+- **Release stage:** Verified locally from `593a3cb`. No migration, backfill, global rebuild, push or deploy. Normal worker recycle is part of a future release.
+- **Limits:** No live providers or customer data. Historical answers remain unchanged. If the replacement lacks indexed evidence, the assistant does not fall back to the prior version.
+
 ## Preview paid coverage with automation off (2026-12-13, local verified)
 
 - **Changes:** ADR-108/109 add a read-only expiry preview with inclusive Malaysia dates and zero grace, and a separate opt-in reconciler. Existing unpaid trials and manual controls keep working with the new flag off.

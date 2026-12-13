@@ -30,6 +30,7 @@ class ChunkKnowledgeVersionJobTest extends TestCase
     {
         parent::setUp();
 
+        Http::preventStrayRequests();
         Http::fake([
             'api.openai.com/*' => Http::response([
                 'data' => [['embedding' => array_fill(0, 1536, 0.1)]],
@@ -144,9 +145,8 @@ class ChunkKnowledgeVersionJobTest extends TestCase
     }
 
     /**
-     * Publish used to delete the superseded version's chunks before dispatching
-     * this job, so a job that never succeeded left the item published with no
-     * servable rows at all. The job now owns that deletion, after the write.
+     * Retired artifacts may remain until there is a replacement, but stop
+     * being live evidence as soon as the published pointer moves.
      */
     private function supersededPair(Organization $organization): array
     {
@@ -205,7 +205,7 @@ class ChunkKnowledgeVersionJobTest extends TestCase
         }
 
         $this->assertSame(0, $replacement->chunks()->count());
-        $this->assertSame(1, $previous->chunks()->count(), 'a failed rebuild must not cost the leader their servable copy');
+        $this->assertSame(1, $previous->chunks()->count(), 'a failed rebuild must not rewrite the reserved artifacts');
     }
 
     public function test_a_failed_job_records_which_item_and_version_stalled(): void
