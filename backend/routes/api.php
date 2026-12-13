@@ -11,6 +11,7 @@ use App\Http\Controllers\FaraidController;
 use App\Http\Controllers\FaraidSettlementController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeChunkController;
+use App\Http\Controllers\KnowledgeDeadlineController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\LlmUsageLogController;
@@ -97,6 +98,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'credentials.session', 'cre
         // agent picks a disambiguation option; completion.ts never trusts
         // client-echoed chunk content.
         Route::get('/knowledge-chunks/{id}', [KnowledgeChunkController::class, 'show']);
+        Route::get('/knowledge-deadlines', [KnowledgeDeadlineController::class, 'index']);
+        Route::post('/knowledge-deadlines/{item}/check', [KnowledgeDeadlineController::class, 'check'])->whereNumber('item');
         Route::get('/system-settings', [SystemSettingController::class, 'show']);
 
         // docs/adr.md ADR-035 #1/#2 — server-to-server only, called from

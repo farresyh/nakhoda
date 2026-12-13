@@ -6,6 +6,7 @@ use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Services\AuditLogService;
 use App\Services\KnowledgePublishingService;
+use App\Support\RenewalReceiptDeadline;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,7 @@ class KnowledgeItemController extends Controller
 {
     private const VERSION_FIELDS = [
         'approved_content', 'language', 'tags', 'question_variations',
-        'customer_response_example', 'is_official_fact', 'effective_date',
+        'customer_response_example', 'is_official_fact', 'effective_date', 'renewal_receipt_days',
     ];
 
     public function __construct(
@@ -168,7 +169,8 @@ class KnowledgeItemController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'category_id' => ['nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
             'product_id' => ['nullable', Rule::exists('products', 'id')->where('organization_id', $request->user()->organization_id)],
-            'approved_content' => ['required', 'string'],
+            'approved_content' => ['required_without:renewal_receipt_days', 'nullable', 'string'],
+            'renewal_receipt_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:'.RenewalReceiptDeadline::MAX_DAYS],
             'language' => ['nullable', Rule::in(['en', 'ms'])],
             'tags' => ['nullable', 'array'],
             'question_variations' => ['nullable', 'string'],
@@ -200,7 +202,14 @@ class KnowledgeItemController extends Controller
             ],
         ]);
 
-        $item = DB::transaction(function () use ($data, $request) {
+        $language = $data['language'] ?? ($request->user()->organization->systemSetting?->enabled_languages[0] ?? 'ms');
+        if (isset($data['renewal_receipt_days'])) {
+            abort_if(($data['creation_method'] ?? 'manual') !== 'manual' || isset($data['source_document_id']), 422,
+                'Create a deadline rule as a separate manual knowledge item.');
+            $data = $this->canonicalDeadline($data, (int) $data['renewal_receipt_days'], $language);
+        }
+
+        $item = DB::transaction(function () use ($data, $request, $language) {
             $item = KnowledgeItem::create([
                 'title' => $data['title'],
                 'category_id' => $data['category_id'] ?? null,
@@ -214,7 +223,8 @@ class KnowledgeItemController extends Controller
                 'knowledge_item_id' => $item->id,
                 'version_number' => 1,
                 'approved_content' => $data['approved_content'],
-                'language' => $data['language'] ?? ($request->user()->organization->systemSetting?->enabled_languages[0] ?? 'ms'),
+                'language' => $language,
+                'renewal_receipt_days' => $data['renewal_receipt_days'] ?? null,
                 'tags' => $data['tags'] ?? [],
                 'question_variations' => $data['question_variations'] ?? null,
                 'customer_response_example' => $data['customer_response_example'] ?? null,
@@ -241,6 +251,7 @@ class KnowledgeItemController extends Controller
             'category_id' => ['sometimes', 'nullable', Rule::exists('knowledge_categories', 'id')->where('organization_id', $request->user()->organization_id)],
             'product_id' => ['sometimes', 'nullable', Rule::exists('products', 'id')->where('organization_id', $request->user()->organization_id)],
             'approved_content' => ['sometimes', 'string'],
+            'renewal_receipt_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:'.RenewalReceiptDeadline::MAX_DAYS],
             'language' => ['sometimes', Rule::in(['en', 'ms'])],
             'tags' => ['sometimes', 'array'],
             'question_variations' => ['sometimes', 'nullable', 'string'],
@@ -255,6 +266,10 @@ class KnowledgeItemController extends Controller
         $this->publishing->withLockedItem($knowledgeItem, function (KnowledgeItem $knowledgeItem) use ($itemFields, $versionFields, $request) {
             abort_if($knowledgeItem->status === 'archived', 422, 'This item is archived — restore it before editing.');
             if ($itemFields) {
+                if ($knowledgeItem->currentVersion?->renewal_receipt_days !== null && $knowledgeItem->hasBeenPublished()) {
+                    abort_if(isset($itemFields['title']) && $itemFields['title'] !== $knowledgeItem->title, 422,
+                        'The title of a published deadline rule cannot be changed. Create a new rule instead.');
+                }
                 $knowledgeItem->update($itemFields);
             }
             if ($versionFields) {
@@ -412,6 +427,8 @@ class KnowledgeItemController extends Controller
 
             $latest = $knowledgeItem->latestVersion();
             abort_if(! $latest, 422, 'This draft has no content to merge.');
+            abort_if($latest->renewal_receipt_days !== null || $target->latestVersion()?->renewal_receipt_days !== null,
+                422, 'Deadline rules cannot be merged into or from ordinary knowledge items.');
 
             $versionFields = [];
             foreach (self::VERSION_FIELDS as $field) {
@@ -450,6 +467,17 @@ class KnowledgeItemController extends Controller
         $latest = $knowledgeItem->latestVersion();
         abort_if(! $latest, 422, 'This item has no version to edit.');
 
+        if ($latest->renewal_receipt_days !== null) {
+            $versionFields = $this->canonicalDeadline(
+                $versionFields,
+                (int) ($versionFields['renewal_receipt_days'] ?? $latest->renewal_receipt_days),
+                $versionFields['language'] ?? $latest->language,
+            );
+        } else {
+            abort_if(isset($versionFields['renewal_receipt_days']), 422,
+                'Create a separate deadline item. This document cannot be converted.');
+        }
+
         if ($latest->approved_at === null && (int) $latest->id !== (int) $knowledgeItem->current_version_id) {
             $latest->update($versionFields);
 
@@ -467,5 +495,17 @@ class KnowledgeItemController extends Controller
             'creation_method' => 'manual',
             'created_by' => $userId,
         ]));
+    }
+
+    private function canonicalDeadline(array $fields, int $days, string $language): array
+    {
+        return array_replace($fields, [
+            'renewal_receipt_days' => $days,
+            'language' => $language,
+            'approved_content' => RenewalReceiptDeadline::ruleText($days, $language),
+            'question_variations' => null,
+            'customer_response_example' => null,
+            'effective_date' => null,
+        ]);
     }
 }

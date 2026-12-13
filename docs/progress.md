@@ -4,6 +4,9 @@ Last updated: **2026-12-13** (account setup release candidate; approved answer e
 
 ## Where we are
 
+- **Renewal receipt deadline, staging candidate:** the Knowledge Library now supports a dedicated leader-authored rule whose number of calendar days belongs to the approved version. The Knowledge Assistant offers a separate, read-only check using agent-entered receipt and expiry dates. It neither generates an AI reply nor states that renewal was approved. Existing documents and chat retrieval are unchanged. The migration is additive/nullable, with no backfill or automatic conversion. Synthetic staging and the release approval/checks are tracked separately.
+
+
 - **Account setup (ADR-111), local release candidate:** authorized issuers send one-time links; the backend enforces pending-account access and invalidates prior sessions on credential replacement. See the [build log](progress-log.md) for the synthetic validation and its limits.
 - **Approved answer evidence (ADR-110), merged in #130:** publishing, withdrawing and updating the index share one lock. A matching FAQ with no answer uses approved content or the existing insufficient-evidence reply. No migration, re-index of existing data for this change. See the [build log](progress-log.md) for tests.
 - **Paid expiry (ADR-108/109), verified locally:** the platform console previews recorded coverage as of today in Malaysia. The last recorded day is inclusive and grace is zero. Automatic suspension and renewal-based reactivation are off by default; release approval does not activate them. The migration adds an empty audit table and does not backfill billing data. See the [build log](progress-log.md) for local tests.

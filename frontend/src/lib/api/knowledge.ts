@@ -123,6 +123,7 @@ export type KnowledgeVersion = {
   knowledge_item_id: number;
   version_number: number;
   approved_content: string;
+  renewal_receipt_days?: number | null;
   language: string;
   tags: string[];
   question_variations: string | null;
@@ -157,14 +158,16 @@ export type KnowledgeItemInput = {
   title: string;
   category_id?: number | null;
   product_id?: number | null;
-  approved_content: string;
   language?: string;
   tags?: string[];
   question_variations?: string | null;
   customer_response_example?: string | null;
   is_official_fact?: boolean;
   effective_date?: string | null;
-};
+} & (
+  | { approved_content: string; renewal_receipt_days?: never }
+  | { renewal_receipt_days: number; approved_content?: never }
+);
 
 export type KnowledgeItemFilters = {
   search?: string;
