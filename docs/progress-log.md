@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Show the last renewal receipt date before submission (2026-12-13, locally verified)
+
+- **Change:** the approved, version-checked deadline API derives the cutoff once for preview and assessment. Preview requires only expiry, sends no receipt and does not approve renewal or alter leader setup (ADR-113).
+- **Verification:** signed-in Next.js/Laravel at 360px on loopback PostgreSQL; preview without submit, calendar/year and leap-day boundaries, rapid entry and a delayed response, clearing the date, exact/late/missing receipt, and withdrawn rules. No model requests.
+- **Gates:** SQLite 1,334 tests / 5,928 assertions; focused PostgreSQL 4 / 131; 119 chat tests, Pint, Next route types, TypeScript, lint and local build.
+- **Release stage:** isolated local evidence; no migration, synthetic accounts only, no customer data or live writes.
+
 ## Preserve the browser that changed its own password (2026-12-13, locally verified)
 
 - **Changes:** the browser regression now uses persisted, encrypted Sanctum web cookies and the correct first-party origin. Refresh the existing web guard's user after password replacement so Sanctum writes the current password hash when saving the rotated session.

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -27,9 +28,12 @@ final class RenewalReceiptDeadline
     {
         $receiptDate = self::parseDate($received);
         $expiryDate = self::parseDate($expires);
+        $cutoff = $expiryDate?->sub(new DateInterval("P{$minimumDays}D"));
+        $cutoffDate = $cutoff?->format('Y-m-d');
         if ($receiptDate === null || $expiryDate === null) {
             return [
                 'status' => 'missing_dates',
+                'latest_receipt_on' => $cutoffDate,
                 'missing' => array_values(array_filter([
                     $receiptDate === null ? 'provider_received_on' : null,
                     $expiryDate === null ? 'policy_expires_on' : null,
@@ -39,7 +43,11 @@ final class RenewalReceiptDeadline
 
         $actualDays = (int) $receiptDate->diff($expiryDate)->format('%r%a');
 
-        return ['status' => $actualDays >= $minimumDays ? 'timing_met' : 'timing_not_met', 'actual_days' => $actualDays];
+        return [
+            'status' => $receiptDate <= $cutoff ? 'timing_met' : 'timing_not_met',
+            'actual_days' => $actualDays,
+            'latest_receipt_on' => $cutoffDate,
+        ];
     }
 
     private static function parseDate(?string $value): ?DateTimeImmutable

@@ -1,10 +1,12 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-13** (account setup release candidate; approved answer evidence merged).
+Last updated: **2026-12-13** (automatic receipt cutoff verified locally).
 
 ## Where we are
 
-- **Renewal receipt deadline, staging candidate:** the Knowledge Library now supports a dedicated leader-authored rule whose number of calendar days belongs to the approved version. The Knowledge Assistant offers a separate, read-only check using agent-entered receipt and expiry dates. It neither generates an AI reply nor states that renewal was approved. Existing documents and chat retrieval are unchanged. The migration is additive/nullable, with no backfill or automatic conversion. Synthetic staging and the release approval/checks are tracked separately.
+- **Automatic receipt cutoff (ADR-113 follow-on), locally verified:** after choosing a rule and entering expiry, the agent sees the last receipt date before submitting. The same server calculation determines the final timing outcome. No migration, leader setup change or effect on ordinary chat. Release pending CI and production verification.
+
+- **Renewal receipt deadline, live in #133:** the Knowledge Library now supports a dedicated leader-authored rule whose number of calendar days belongs to the approved version. The Knowledge Assistant offers a separate, read-only check using agent-entered receipt and expiry dates. It neither generates an AI reply nor states that renewal was approved. Existing documents and chat retrieval are unchanged. The migration is additive/nullable, with no backfill or automatic conversion. Synthetic staging and the release approval/checks are tracked separately.
 
 
 - **Account setup (ADR-111), local release candidate:** authorized issuers send one-time links; the backend enforces pending-account access and invalidates prior sessions on credential replacement. See the [build log](progress-log.md) for the synthetic validation and its limits.
