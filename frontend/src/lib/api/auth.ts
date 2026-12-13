@@ -16,9 +16,8 @@ export type AuthUser = {
   email: string;
   role: "leader" | "agent" | "platform_admin";
   status: "active" | "inactive";
-  // docs/adr.md ADR-065 #5/#6 — set while the account still owes a
-  // password change (temporary password from creation/reset). The frontend
-  // routes such a user to /change-password on login.
+  // ADR-111: pending sessions receive a minimal profile. A legacy
+  // account with a temporary password still finishes /change-password.
   must_change_password: boolean;
   organization: {
     id: number;

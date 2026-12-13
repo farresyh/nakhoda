@@ -3,9 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\CredentialDeliveryService;
+use App\Services\AccountCredentials;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -13,14 +12,11 @@ use Illuminate\Validation\Rule;
  * BelongsToOrganization (see that trait's docblock) — every query here is
  * scoped to auth()->user()->organization_id explicitly instead.
  *
- * docs/adr.md ADR-065 #1/#2 — USER-1's "invite" creates the account and
- * delivers the temp password via the shared CredentialDeliveryService
- * (generate + email + force-change-on-first-login), also still returned
- * once in the response as a fail-safe (ADR-065 #7).
+ * ADR-111: new agents receive an expiring setup link, not an operator password.
  */
 class AgentController extends Controller
 {
-    public function __construct(private readonly CredentialDeliveryService $credentialDelivery) {}
+    public function __construct(private readonly AccountCredentials $credentials) {}
 
     public function index(Request $request)
     {
@@ -77,20 +73,19 @@ class AgentController extends Controller
             "Your team's agent limit for your current plan has been reached. Contact your leader or account manager to increase it."
         );
 
-        $agent = User::create([
+        $agent = $this->credentials->createPendingUser([
             'organization_id' => $request->user()->organization_id,
             'name' => $data['name'],
             'email' => $data['email'],
-            'password' => Str::random(32), // overwritten below by issueTemporaryPassword(); users.password is NOT NULL
             'role' => 'agent',
             'status' => 'active',
         ]);
 
-        $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($agent);
+        $delivery = $this->credentials->sendTo($agent, invitation: true);
 
         return response()->json([
             'agent' => $agent,
-            'temporary_password' => $temporaryPassword,
+            'credential_delivery' => $delivery,
         ], 201);
     }
 
@@ -103,7 +98,7 @@ class AgentController extends Controller
             'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($agent->id)],
         ]);
 
-        $agent->update($data);
+        $agent = $this->credentials->updateAgentIdentity($agent, $data);
 
         return response()->json(['agent' => $agent]);
     }
@@ -133,11 +128,11 @@ class AgentController extends Controller
     {
         $this->authorizeSameOrganizationAgent($request, $agent);
 
-        $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($agent);
+        $delivery = $this->credentials->sendTo($agent);
 
         return response()->json([
             'agent' => $agent,
-            'temporary_password' => $temporaryPassword,
+            'credential_delivery' => $delivery,
         ]);
     }
 

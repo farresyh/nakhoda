@@ -6,6 +6,8 @@ import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import CredentialDeliveryNotice from "@/components/auth/CredentialDeliveryNotice";
+import type { CredentialDelivery } from "@/lib/api/credentialDelivery";
 import { useModal } from "@/hooks/useModal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
@@ -37,10 +39,8 @@ export default function TeamManager() {
   const [isSaving, setIsSaving] = useState(false);
   const [pendingStatusId, setPendingStatusId] = useState<number | null>(null);
 
-  // USER-1/ADR-065 #7 — the temporary password is only ever returned once,
-  // in the create/reset response. Shown in its own confirmation modal so it
-  // isn't lost the moment the action modal closes.
-  const [credential, setCredential] = useState<{ title: string; email: string; password: string } | null>(null);
+  const [credential, setCredential] = useState<{ title: string; email: string; delivery?: CredentialDelivery } | null>(null);
+  const [credentialError, setCredentialError] = useState<string | null>(null);
 
   async function refresh() {
     setIsLoading(true);
@@ -85,7 +85,7 @@ export default function TeamManager() {
       } else {
         const result = await createAgent(form);
         closeModal();
-        setCredential({ title: "Agent Added", email: result.agent.email, password: result.temporary_password });
+        setCredential({ title: "Agent Added", email: result.agent.email, delivery: result.credential_delivery });
       }
       await refresh();
     } catch (err) {
@@ -95,16 +95,14 @@ export default function TeamManager() {
     }
   }
 
-  // docs/adr.md ADR-065 #5 — leader resets an own-org agent's password; the
-  // new temporary password is returned once and shown the same way as a
-  // freshly-created account's.
-  async function handleResetPassword(agent: Agent) {
+  async function sendPasswordLink(agent: Agent) {
     setPendingStatusId(agent.id);
+    setCredentialError(null);
     try {
-      const { temporary_password } = await resetAgentPassword(agent.id);
-      setCredential({ title: "Password Reset", email: agent.email, password: temporary_password });
-    } catch {
-      // best-effort — retry is one click away.
+      const { credential_delivery } = await resetAgentPassword(agent.id);
+      setCredential({ title: "Password link", email: agent.email, delivery: credential_delivery });
+    } catch (error) {
+      setCredentialError(error instanceof ApiError ? error.message : "Could not confirm delivery. Check the recipient before trying again.");
     } finally {
       setPendingStatusId(null);
     }
@@ -142,9 +140,9 @@ export default function TeamManager() {
         </Button>
       </div>
 
-      {listError && (
+      {(listError || credentialError) && (
         <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-          {listError}
+          {listError ?? credentialError}
         </div>
       )}
 
@@ -258,12 +256,12 @@ export default function TeamManager() {
                       {agent.status === "active" ? "Deactivate" : "Activate"}
                     </button>
                     <button
-                      onClick={() => handleResetPassword(agent)}
-                      disabled={pendingStatusId === agent.id}
-                      title="Reset password"
+                      onClick={() => sendPasswordLink(agent)}
+                      disabled={pendingStatusId === agent.id || agent.status !== "active"}
+                      title="Send password link"
                       className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
                     >
-                      Reset password
+                      {agent.must_change_password ? "Send setup link" : "Send reset link"}
                     </button>
                   </div>
                 )}
@@ -320,11 +318,11 @@ export default function TeamManager() {
                 {agent.status === "active" ? "Deactivate" : "Activate"}
               </button>
               <button
-                onClick={() => handleResetPassword(agent)}
-                disabled={pendingStatusId === agent.id}
+                onClick={() => sendPasswordLink(agent)}
+                disabled={pendingStatusId === agent.id || agent.status !== "active"}
                 className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
               >
-                Reset password
+                {agent.must_change_password ? "Send setup link" : "Send reset link"}
               </button>
             </div>
             {expandedId === agent.id && (
@@ -395,12 +393,7 @@ export default function TeamManager() {
         className="p-6"
       >
         <h4 className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">{credential?.title}</h4>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Share this temporary password with {credential?.email} — it will not be shown again.
-        </p>
-        <div className="mb-5 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
-          {credential?.password}
-        </div>
+        {credential && <CredentialDeliveryNotice email={credential.email} delivery={credential.delivery} />}
         <div className="flex justify-end">
           <Button size="sm" onClick={() => setCredential(null)}>
             Done

@@ -243,7 +243,7 @@ jobs:
           coverage: none
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
-      - name: Run isolated console, trial expiry and CRM tests
+      - name: Run isolated console, CRM and credential tests
         env:
           NAKHODA_CONSOLE_INTEGRATION: "1"
           APP_ENV: testing
@@ -280,14 +280,14 @@ jobs:
           test -z "$DB_URL$DATABASE_URL"
           clean=$(mktemp -d "$RUNNER_TEMP/nakhoda-console-XXXXXXXX")
           tar --exclude='.env*' --exclude='bootstrap/cache/*' -cf - \
-            app bootstrap config database routes vendor tests artisan composer.json composer.lock phpunit.xml \
+            app bootstrap config database resources routes vendor tests artisan composer.json composer.lock phpunit.xml \
             | tar -xf - -C "$clean"
           mkdir -p "$clean/storage/framework/cache" "$clean/storage/framework/sessions" \
             "$clean/storage/framework/views" "$clean/storage/logs" "$clean/bootstrap/cache"
           touch "$clean/.env"
           cd "$clean"
           php vendor/phpunit/phpunit/phpunit -c phpunit.xml --do-not-cache-result --fail-on-risky --fail-on-warning \
-            --filter 'Platform(Subscription(PaymentCorrection|ReceiptAttachment|Coverage|ExpiryPreview)|OrganizationDirectory|TrialExpiry|PaidSubscriptionAccess)Test|ClientRecord(Directory)?Test'
+            --filter 'Platform(Subscription(PaymentCorrection|ReceiptAttachment|Coverage|ExpiryPreview)|OrganizationDirectory|TrialExpiry|PaidSubscriptionAccess)Test|ClientRecord(Directory)?Test|CredentialDeliveryTest|ForgotPasswordTest|PasswordChangeTest'
           php vendor/phpunit/phpunit/phpunit -c phpunit.xml --do-not-cache-result --fail-on-risky --fail-on-warning \
             tests/Integration/Platform
 
@@ -404,6 +404,9 @@ jobs:
 
       - name: Platform console regression tests
         run: npm run test:console
+
+      - name: Credential onboarding regressions
+        run: npm run test:auth
 
       - name: Client Tracker regression tests
         run: npm run test:crm

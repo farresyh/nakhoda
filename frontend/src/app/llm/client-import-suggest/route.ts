@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { backendFetch } from "@/lib/server/backendFetch";
+import { requireReadySession } from "@/lib/ai/requireReadySession";
 import { llmAuthErrorResponse } from "@/lib/ai/routeError";
 import {
   ClientImportSuggestRequest,
@@ -12,10 +12,8 @@ export const maxDuration = 120;
 
 export async function POST(request: NextRequest) {
   // Authentication check — user must be logged in
-  const meRes = await backendFetch(request, "/api/me");
-  if (!meRes.ok) {
-    return NextResponse.json({ message: "Unauthenticated." }, { status: 401 });
-  }
+  const authResponse = await requireReadySession(request);
+  if (authResponse) return authResponse;
 
   const body = (await request.json().catch(() => null)) as ClientImportSuggestRequest | null;
   if (!body || !Array.isArray(body.unmappedHeaders) || !Array.isArray(body.unmappedEnumValues)) {

@@ -8,7 +8,8 @@ import { resetPassword } from "@/lib/api/auth";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import React, { useEffect, useState } from "react";
 
 // docs/adr.md ADR-068 #1/#7/#9 — token + email arrive via the emailed
 // link's query string (?token=...&email=...), same page for every role
@@ -16,8 +17,19 @@ import React, { useState } from "react";
 // to branch on here since the user is choosing this password themselves).
 export default function ResetPasswordForm() {
   const searchParams = useSearchParams();
-  const token = searchParams.get("token") ?? "";
-  const email = searchParams.get("email") ?? "";
+  const [{ token, email }] = useState(() => ({
+    token: searchParams.get("token") ?? "",
+    email: searchParams.get("email") ?? "",
+  }));
+  const { user, logout, refresh } = useAuth();
+
+  useEffect(() => {
+    if (!token && !email) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("token");
+    url.searchParams.delete("email");
+    window.history.replaceState(window.history.state, "", url);
+  }, [token, email]);
 
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
@@ -37,6 +49,9 @@ export default function ResetPasswordForm() {
     try {
       await resetPassword(token, email, password);
       setDone(true);
+      // Updating a password is final. A subsequent session read failure must
+      // not turn it into a misleading "reset failed" retry prompt.
+      void refresh().catch(() => {});
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to reset the password right now.");
     } finally {
@@ -63,11 +78,23 @@ export default function ResetPasswordForm() {
               <div className="rounded-lg border border-success-500 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/15 dark:text-success-400">
                 Your password has been reset.
               </div>
-              <Link href="/signin">
-                <Button className="w-full" size="sm">
-                  Sign in
+              {error && <p role="alert" className="text-error-600">{error}</p>}
+              {user ? (
+                <Button type="button" size="sm" className="w-full" onClick={async () => {
+                  try {
+                    await logout();
+                    window.location.assign(new URL("/signin", window.location.origin));
+                  } catch {
+                    setError("Could not sign out. Please try again.");
+                  }
+                }}>
+                  Sign out to sign in with the new password
                 </Button>
-              </Link>
+              ) : (
+                <Link href="/signin" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-brand-500 px-5 text-sm font-medium text-brand-950">
+                  Sign in
+                </Link>
+              )}
             </div>
           ) : !token || !email ? (
             <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
@@ -120,7 +147,7 @@ export default function ResetPasswordForm() {
                   </div>
                 </div>
                 <div>
-                  <Button className="w-full" size="sm" disabled={isSubmitting}>
+                  <Button type="submit" className="w-full" size="sm" disabled={isSubmitting}>
                     {isSubmitting ? "Resetting..." : "Reset password"}
                   </Button>
                 </div>

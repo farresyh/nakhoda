@@ -1,3 +1,4 @@
+import type { CredentialDelivery } from "./credentialDelivery";
 import { leaderFetch, type Paginated, type TeamLeader } from "./helpers";
 import type { KnowledgeItem, UnansweredQuestionSummary } from "./knowledge";
 
@@ -17,6 +18,7 @@ export type Agent = {
   email: string;
   role: "agent";
   status: "active" | "inactive";
+  must_change_password?: boolean;
   conversations_count: number;
   ended_roleplay_sessions_count: number;
   unanswered_questions_submitted_count: number;
@@ -33,8 +35,8 @@ export async function listAgents(): Promise<Agent[]> {
   return data.agents;
 }
 
-export async function createAgent(input: AgentInput): Promise<{ agent: Agent; temporary_password: string }> {
-  return leaderFetch<{ agent: Agent; temporary_password: string }>("/api/leader/agents", {
+export async function createAgent(input: AgentInput): Promise<{ agent: Agent; credential_delivery?: CredentialDelivery }> {
+  return leaderFetch<{ agent: Agent; credential_delivery?: CredentialDelivery }>("/api/leader/agents", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -56,10 +58,9 @@ export async function setAgentStatus(id: number, status: "active" | "inactive"):
   return data.agent;
 }
 
-// docs/adr.md ADR-065 #5 — leader resets an own-org agent's password; the
-// temp password is returned once for the confirmation modal (fail-safe #7).
-export async function resetAgentPassword(id: number): Promise<{ agent: Agent; temporary_password: string }> {
-  return leaderFetch<{ agent: Agent; temporary_password: string }>(`/api/leader/agents/${id}/reset-password`, {
+// ADR-111: an own-org agent receives a link. Only the delivery status returns to the operator.
+export async function resetAgentPassword(id: number): Promise<{ agent: Agent; credential_delivery?: CredentialDelivery }> {
+  return leaderFetch<{ agent: Agent; credential_delivery?: CredentialDelivery }>(`/api/leader/agents/${id}/reset-password`, {
     method: "POST",
   });
 }

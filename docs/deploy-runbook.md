@@ -21,6 +21,30 @@ ADR it references has the reasoning.
 
 ---
 
+## Account setup and recovery links (ADR-111)
+
+- Preflight: confirm the resolved, dedicated transactional mail transport is available
+  (not log, array or a composite transport), and the configured frontend URL is the
+  HTTPS product origin. Inspect names and origin only, never credentials or link
+  query strings. Keep request-query strings out of recovery-route access logs.
+- Preserve the normal backup-before-migration gate. Apply the additive user
+  session-version column (default zero) before activating new backend code. A busy
+  PostgreSQL users table aborts the migration cleanly after five seconds; retry, do
+  not remove the guard. Publish the paired frontend and backend. There is no backfill,
+  password reset campaign, mass sign-out or change to subscription policy.
+- A stale browser may show a blank legacy credential panel briefly; the new backend
+  never supplies a password to fill it. Refresh the console, and use the recipient's
+  setup/reset link. With a new UI and an old server the UI reports the transition
+  without displaying the legacy secret. A link sent before rollout remains usable
+  until expiry or replacement. Check public recovery/sign-in pages without creating
+  a customer account or sending an unsolicited email.
+- A delivery failure does not undo the account or change a working password.
+  Correct an address if necessary, then resend after a minute rather than creating
+  a duplicate. Do not use a logging mailer as a recovery procedure.
+- Keep changed credentials and the session-version column. Prefer a forward fix;
+  do not restore an old credential writer/gate that could re-admit invalid sessions,
+  nor drop the column once a credential has been replaced.
+
 ## Current truth (2026-11-03) — read this first, verify it before trusting it
 
 - **Both apps auto-deploy from `main`.** `backend/` is released by Forge (server `1241937`,

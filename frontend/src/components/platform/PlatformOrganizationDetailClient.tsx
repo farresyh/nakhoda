@@ -6,6 +6,8 @@ import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import CredentialDeliveryNotice from "@/components/auth/CredentialDeliveryNotice";
+import type { CredentialDelivery } from "@/lib/api/credentialDelivery";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import FileInput from "@/components/form/input/FileInput";
@@ -81,7 +83,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
 
   // ADR-065 #7: keep the existing one-time safety fallback, only in memory
   // while the confirmed reset's result is open.
-  const [resetCredential, setResetCredential] = useState<{ email: string; password: string } | null>(null);
+  const [resetCredential, setResetCredential] = useState<{ email: string; delivery?: CredentialDelivery } | null>(null);
 
   const [paymentForm, setPaymentForm] = useState(emptyPaymentForm);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -243,10 +245,9 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
           setOperationNotice({ message: "Organization reactivated. Billing was not changed." });
           break;
         case "resetPassword": {
-          const { user, temporary_password } = await resetPlatformUserPassword(operation.user.id);
+          const { user, credential_delivery } = await resetPlatformUserPassword(operation.user.id);
           setUsers((current) => current.map((item) => item.id === user.id ? user : item));
-          setResetCredential({ email: operation.user.email, password: temporary_password });
-          setOperationNotice({ message: "Temporary password issued. The user must change it at their next sign-in." });
+          setResetCredential({ email: user.email, delivery: credential_delivery });
           break;
         }
         case "assignGroup": {
@@ -447,11 +448,11 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
                 <button
                   type="button"
                   onClick={() => requestOperation({ kind: "resetPassword", user })}
-                  disabled={operationsDisabled}
-                  aria-label={`Reset password for ${user.name}`}
+                  disabled={operationsDisabled || user.status !== "active"}
+                  aria-label={`Send password link to ${user.name}`}
                   className="text-theme-xs font-medium text-gray-500 hover:text-brand-800 dark:text-obsidian-on-surface-variant dark:hover:text-brand-500 disabled:opacity-50"
                 >
-                  {user.must_change_password ? "Reset (temp password pending)" : "Reset password"}
+                  {user.must_change_password ? "Send setup link" : "Send reset link"}
                 </button>
               </div>
             </div>
@@ -679,13 +680,8 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
       )}
 
       <Modal isOpen={resetCredential !== null} onClose={() => setResetCredential(null)} labelledBy={resetHeadingId} showCloseButton={false} size="md" className="p-6">
-        <h4 id={resetHeadingId} className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">Password Reset</h4>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          If the user did not receive the reset email, share this temporary password with {resetCredential?.email} through a secure channel. It will not be shown again.
-        </p>
-        <div className="mb-5 break-all rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-800 dark:border-white/[0.05] dark:bg-white/[0.03] dark:text-white/90">
-          {resetCredential?.password}
-        </div>
+        <h4 id={resetHeadingId} className="mb-3 text-lg font-medium text-gray-800 dark:text-white/90">Password link</h4>
+        {resetCredential && <CredentialDeliveryNotice email={resetCredential.email} delivery={resetCredential.delivery} />}
         <div className="flex justify-end">
           <Button size="sm" onClick={() => setResetCredential(null)}>
             Done
@@ -712,9 +708,9 @@ function describeOperation(operation: OrganizationOperation, organization: strin
       };
     case "resetPassword":
       return {
-        title: `Reset password for ${operation.user.name}?`,
-        label: "Reset password",
-        message: `The current password will stop working. Nakhoda will send a temporary password to ${operation.user.email}, and the user must change it at their next sign-in.`,
+        title: `Send a password link to ${operation.user.name}?`,
+        label: "Send link",
+        message: `Nakhoda will email a password link to ${operation.user.email}. When the user chooses a new password, their old sessions will end.`,
       };
     case "assignGroup":
       return {
@@ -767,7 +763,7 @@ function operationFailure(operation: OrganizationOperation, failure: unknown, pa
   if (operation.kind === "resetPassword") {
     return {
       warning: true,
-      message: "Nakhoda could not confirm the reset. The password may already have changed. Reload and verify the user's access before resetting again.",
+      message: "Nakhoda could not confirm delivery. The recipient may already have received a message. Reload and verify their inbox before sending another link.",
     };
   }
   if (operation.kind === "recordPayment") {

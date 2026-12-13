@@ -3,7 +3,6 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
-use App\Mail\ResetPasswordMail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -12,11 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['organization_id', 'name', 'email', 'password', 'role', 'status', 'must_change_password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'credential_version'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -29,6 +27,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
+            'credential_version' => 'integer',
         ];
     }
 
@@ -83,14 +82,5 @@ class User extends Authenticatable
     public function unansweredQuestionsSubmitted(): HasMany
     {
         return $this->hasMany(UnansweredQuestion::class, 'agent_id');
-    }
-
-    // docs/adr.md ADR-068 #5 — override Laravel's default broker
-    // notification (which would otherwise use its own generic Notification
-    // class) to send our own branded ResetPasswordMail via the app's
-    // established Mail::to()->send() pattern (same as CredentialDeliveryService).
-    public function sendPasswordResetNotification($token): void
-    {
-        Mail::to($this->email)->send(new ResetPasswordMail($this, $token));
     }
 }

@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Models\User;
-use App\Services\CredentialDeliveryService;
+use App\Services\AccountCredentials;
 
 /**
  * docs/adr.md ADR-044 #2, ADR-065 #5 — behind /api/platform/*'s
@@ -15,7 +15,7 @@ use App\Services\CredentialDeliveryService;
  */
 class PlatformUserController extends Controller
 {
-    public function __construct(private readonly CredentialDeliveryService $credentialDelivery) {}
+    public function __construct(private readonly AccountCredentials $credentials) {}
 
     // docs/adr.md ADR-065 #5 — the org-detail page needs the user roster so
     // the platform admin can pick who to reset. `User` carries no
@@ -34,11 +34,11 @@ class PlatformUserController extends Controller
 
     public function resetPassword(User $user)
     {
-        $temporaryPassword = $this->credentialDelivery->issueTemporaryPassword($user);
+        $delivery = $this->credentials->sendTo($user);
 
         return response()->json([
             'user' => $user,
-            'temporary_password' => $temporaryPassword,
+            'credential_delivery' => $delivery,
         ]);
     }
 }

@@ -13,6 +13,20 @@ current state and is rewritten each session.
 
 ---
 
+## Preserve the browser that changed its own password (2026-12-13, locally verified)
+
+- **Changes:** the browser regression now uses persisted, encrypted Sanctum web cookies and the correct first-party origin. Refresh the existing web guard's user after password replacement so Sanctum writes the current password hash when saving the rotated session.
+- **Evidence:** the legacy first-login form goes to the authenticated dashboard and stays signed in on full reload (Chrome, actual Next.js, Laravel and PostgreSQL database-backed sessions). Laravel HTTP tests cover an unstamped session, a new sign-in, separate users and the requesting/other browser sessions after a password change.
+- **Gates:** 1,330 tests / 5,797 assertions on CI-equivalent SQLite plus full Pint; 32 tests / 168 assertions on PostgreSQL. The same-browser regression returned 401 before the fix and now passes.
+- **Release stage:** verified locally using synthetic accounts. No real inbox, production account or provider used.
+
+## Provisioning and first login (2026-12-13, locally verified)
+
+- **Changed:** one recipient-owned setup/recovery flow, non-secret operator delivery feedback, server-enforced first-login restrictions and account-scoped session invalidation (ADR-111).
+- **Entry points:** local browser, Laravel, PostgreSQL and a fake mail boundary covered a legacy first login, signed-in recovery, choosing a new password and the Console invitation confirmation. No real inbox, customer session or paid provider was used.
+- **Gates:** 1,321 SQLite tests / 5,688 assertions and full Pint; 31 focused PostgreSQL tests / 147 assertions. The synthetic PostgreSQL migration timed out on a lock, retried atomically, retained zero for an existing user and refused rollback after first use. The frontend passed 204 tests, lint, type checks and the 60-page production build.
+- **Release stage:** verified locally; no production delivery or change to a customer record was part of QA.
+
 ## Only serve current approved answer evidence (2026-12-13, local verified)
 
 - **Changes:** ADR-110 keeps previously approved text intact, shares publication eligibility with the disambiguation picker, and replaces the index atomically. A blank FAQ uses approved facts/examples or the existing insufficient-evidence path; search scope and UI routes stay the same.
