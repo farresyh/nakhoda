@@ -132,7 +132,7 @@ final class MessageTransitions
             self::SYNC_FAILED => self::APPLY,
             'canned' => self::APPLY,
             'blocked' => self::APPLY,
-            self::GATEKEEPER_MATCH => self::APPLY, // ADR-118: phase-1 bridge for older Next deployments.
+            self::GATEKEEPER_MATCH => self::VERSION_REQUIRED,
             'insufficient' => self::APPLY,
             'disambiguation' => self::APPLY,
             'web_search_answered' => self::APPLY,
@@ -158,7 +158,7 @@ final class MessageTransitions
         // A transport retry of the same instant reply is not a new transition.
         // Keeping it idempotent preserves the pre-ADR-093 behaviour without
         // reopening the answered/downgrade holes (those stay denied below).
-        if ($from === $to && self::isInstant($from) && (! self::isTerminal($from) || $from === self::GATEKEEPER_MATCH)) {
+        if ($from === $to && self::isInstant($from) && ! self::isTerminal($from)) {
             return self::APPLY;
         }
 
@@ -182,9 +182,7 @@ final class MessageTransitions
      */
     public static function canWriteSources(?string $status): bool
     {
-        // ADR-118: MessageWriter restricts the legacy FAQ attach to its
-        // first source set or an identical retry during phase 1.
-        return ! self::isTerminal($status) || $status === self::GATEKEEPER_MATCH;
+        return ! self::isTerminal($status);
     }
 
     /** Decision 2 — answered must carry real text (whitespace-only does not count). */

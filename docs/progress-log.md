@@ -13,6 +13,11 @@ current state and is rewritten each session.
 
 ---
 
+## Phase 2: retire the temporary FAQ write path (rollout candidate)
+
+- Remove the frontend fallback and reject unversioned FAQ saves and later source changes. Keep the read-only capability advertisement for phase-1 frontend overlap and rollback. It has no effect on the current frontend.
+- Merge only after phase 1 is deployed on both apps, the 300-second drain has elapsed, and CI is green. No migration, config, provider, or Roleplay change.
+
 ## Phase 1: test both directions of the FAQ cutover (2026-12-14, rollout candidate)
 
 - The temporary capability bridge lets old Next.js work with new Laravel and vice versa. New Next.js never falls back after an uncertain atomic write; on an old backend only, its fallback saves the reference before finishing.
