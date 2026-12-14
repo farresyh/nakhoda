@@ -1,8 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-14** (browser session continuity and interactive AI funding verified locally).
+Last updated: **2026-12-14** (recording-to-Roleplay pilot verified locally).
 
 ## Where we are
+
+- The recording-to-Roleplay pilot (ADR-116) is verified locally: from an objection card, the member chooses a fictional exercise and difficulty and previews the customer opening. The session starts without a model call or recording data; later turns use normal Roleplay. Additive nullable column only, no backfill, no production release. See the [build log](progress-log.md) for the 360 px and privacy checks.
 
 - **Interactive AI funding (ADR-115), locally verified:** existing member tools run only with an explicit platform decision or the agency's required key. Authoring tools also require Laravel's existing leader decision. A temporary lookup failure asks the caller to retry, never to switch payers. No migration, new subscription rule or background recording change. Deploy the additive backend route before the frontend when possible; see the [build log](progress-log.md) for compatibility, tests and limits.
 

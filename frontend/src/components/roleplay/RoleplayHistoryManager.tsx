@@ -7,6 +7,7 @@ import DataTableContainer, { STICKY_FIRST_COL_CLASS, STICKY_LAST_COL_CLASS } fro
 import { Column, DataTable } from "@/components/ui/data-table/DataTable";
 import Badge from "@/components/ui/badge/Badge";
 import { TrendingUp, UserRound } from "lucide-react";
+import { startRoleplayPractice } from "@/lib/api/roleplayPractice";
 import { ApiError, RoleplaySession, createRoleplaySession, listRoleplaySessions } from "@/lib/api";
 
 const MODE_FILTERS: Array<{ value: "all" | RoleplaySession["mode"]; label: string }> = [
@@ -26,12 +27,11 @@ const NEXT_DIFFICULTY: Record<Difficulty, Difficulty> = {
 
 /**
  * ROLE-10/11 (docs/prd.md §8.5), docs/adr.md ADR-026 #2. Repeat/Repeat
- * Harder both call createRoleplaySession() — the exact same mechanic the
+ * Harder reuse the original launch path. Published scenarios use the same mechanic the
  * scenario page's "Start" button uses — just entered from history instead
  * of from an active session (that's Restart, RoleplaySessionChat's job).
- * Disabled (with an explanation) when roleplay_scenario_id is null — the
- * underlying scenario was deleted since this session ran, so there's
- * nothing left to repeat against.
+ * A fictional practice instead reuses its versioned preset. A null scenario ID
+ * without a practice preset still means the underlying scenario was deleted.
  */
 export default function RoleplayHistoryManager() {
   const router = useRouter();
@@ -59,11 +59,13 @@ export default function RoleplayHistoryManager() {
   }, []);
 
   async function handleRepeat(session: RoleplaySession, difficulty: Difficulty) {
-    if (!session.roleplay_scenario_id || !session.difficulty) return;
+    if ((!session.roleplay_scenario_id && !session.practice_preset) || !session.difficulty) return;
     setRepeatingId(session.id);
     setListError(null);
     try {
-      const newSession = await createRoleplaySession(session.roleplay_scenario_id, difficulty);
+      const newSession = session.practice_preset
+        ? await startRoleplayPractice(session.practice_preset, difficulty)
+        : await createRoleplaySession(session.roleplay_scenario_id!, difficulty);
       router.push(`/roleplay/${newSession.id}`);
     } catch (err) {
       setListError(err instanceof ApiError ? err.message : "Unable to start a new session for this scenario.");
@@ -157,7 +159,7 @@ export default function RoleplayHistoryManager() {
                       On-the-Spot
                     </Badge>
                   ) : (
-                    <Badge size="sm" color="light">Full Scenario</Badge>
+                    <Badge size="sm" color="light">{session.practice_preset ? "Latihan Bantahan" : "Full Scenario"}</Badge>
                   )
                 }
               />
@@ -204,7 +206,7 @@ export default function RoleplayHistoryManager() {
                       View
                     </Link>
                     {session.status !== "active" && session.mode === "full_scenario" && (
-                      session.roleplay_scenario_id && session.difficulty ? (
+                      (session.roleplay_scenario_id || session.practice_preset) && session.difficulty ? (
                         <>
                           <button
                             onClick={() => handleRepeat(session, session.difficulty as Difficulty)}
@@ -277,7 +279,7 @@ export default function RoleplayHistoryManager() {
                   On-the-Spot
                 </Badge>
               ) : (
-                <Badge size="sm" color="light">Full Scenario</Badge>
+                <Badge size="sm" color="light">{session.practice_preset ? "Latihan Bantahan" : "Full Scenario"}</Badge>
               )}
               <span className="text-theme-xs text-gray-500 dark:text-obsidian-on-surface-variant">
                 {session.difficulty && <span className="capitalize">{session.difficulty}</span>}
@@ -289,7 +291,7 @@ export default function RoleplayHistoryManager() {
                 View
               </Link>
               {session.status !== "active" && session.mode === "full_scenario" && (
-                session.roleplay_scenario_id && session.difficulty ? (
+                (session.roleplay_scenario_id || session.practice_preset) && session.difficulty ? (
                   <>
                     <button
                       onClick={() => handleRepeat(session, session.difficulty as Difficulty)}

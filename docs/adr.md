@@ -128,6 +128,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-114 | Align browser routing with the verified Laravel session | accepted |
 ---
 | ADR-115 | Verified tenant funding before interactive AI calls | accepted |
+| ADR-116 | Recording-to-roleplay: reviewed fictional objection presets | accepted |
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
@@ -3863,3 +3864,14 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 **Decision.** Keep Laravel as the authority for the signed-in account, active organization, onboarding and configured funding mode. The existing internal credential response is the only positive authorization to choose a key for a Next.js provider call. Knowledge/Scenario Builder, ingestion and category administration use the same controller behind the existing Laravel leader middleware; ordinary member tools retain the original endpoint. Each operation declares the provider(s) it will need. Only an explicit platform response may select the existing platform key; BYOK requires the nonblank key for each requested provider. An unknown mode, unsuccessful lookup or malformed credential response stops paid preparation. Explicit refusals remain 401/403; an unavailable service does not tell the user to log in. No payer changes on errors, even briefly.
 
 **Scope.** Preserve existing role, feature and quota decisions, provider/model choices, deadlines, replay and fenced recording recovery. No extra authorization round trip, new persisted fields, user session change or background queue cancellation. The existing member response is unchanged. Deploy the additive leader route first when possible: if the new frontend reaches an older backend, leader AI reports a temporary outage until the backend rolls out. It never retries using the member route. No production data or paid-provider call is needed to test the decision.
+
+
+## ADR-116 — Recording-to-roleplay: reviewed fictional objection presets (2026-12-14)
+
+**Status:** Accepted for a local pilot (no production release implied).
+
+**Decision.** Let a member launch one existing full customer Roleplay from a completed recording's objection card after reviewing a fictional preset and difficulty. Laravel owns the versioned presets. The request contains only the preset key and difficulty. Neither the recording ID nor any transcript, quote, AI-written finding, identity or product is copied, inferred or sent. Do not add a new model call to classify or draft the exercise. The first simulated-customer line is the previewed fictional line and is saved atomically with the session. Later turns follow the existing AI, grounding and coaching path.
+
+**Why.** This turns feedback into practice without silently reusing private client data or creating shared scenario templates. It deliberately trades exact recreation for a clear, editable safe exercise. Structured options avoid the false assurance of regex-redacting free text. No leader dashboard, new access rule or automatic action.
+
+**Compatibility.** A nullable versioned preset key distinguishes these sessions from a removed scenario; no backfill, no new Roleplay mode. Existing quota, owner/tenant scope, history, active restart and normal scenario flows stay in place. Presets are versioned so replay/restart does not silently change the exercise. Deploy the additive migration/backend before the frontend. An older frontend can still open the existing session route. A new frontend on an old backend cannot launch the new exercise; it reports a retryable load error rather than copying data or changing mode.

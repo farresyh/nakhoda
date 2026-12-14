@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Turn recording feedback into fictional objection practice (2026-12-14, locally verified)
+
+- **Change:** objection cards open a review of one of two fictional exercises and a selectable difficulty. Laravel accepts only those two choices, seeds the displayed customer line and session atomically, and reuses existing Roleplay turns, quota, ownership, restart and history (ADR-116 / ROLE-13).
+- **Evidence:** Chrome at 360 px with real Next.js and Laravel on loopback, synthetic recording/account and one mock-model call for the first member reply. Verified preview changes/cancel, exactly one start despite duplicate submit, no synthetic-private text in the preview/session/model request, zero model opening calls, HTTP 200 for the reply, persistence across reload, and the practice history label.
+- **Gates:** isolated SQLite 1,344 tests / 6,010 assertions (strict input, quota, agent/leader and tenant scopes, restart and rollback if opening creation fails), full Pint, 226 frontend tests, lint, TypeScript and Next.js 16.3.8 build (60/60).
+- **Release:** local branch from main `4db153a`. Additive nullable `practice_preset` column, no backfill, config or provider change. Roll backend/migration first; a frontend revert needs no data rollback. No GitHub PR or production deployment in this pilot.
+- **Limits:** no real recordings/accounts, public traffic, paid AI, PostgreSQL execution or model-quality claim. No leader dashboard or automatic classification of the client's specific objection.
+
 ## Verify the payer before interactive AI work (2026-12-14, locally verified)
 
 - **Change:** one server-side resolver requires an explicit Laravel funding decision; it validates the required provider keys, distinguishes login/access refusal from a temporary outage, and uses the existing leader middleware for leader authoring. Member features, quotas, request deadlines and recording recovery keep their existing contracts (ADR-115).

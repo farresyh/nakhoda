@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
+import ObjectionPracticeDialog from "./ObjectionPracticeDialog";
+import { isObjectionPillar } from "@/lib/roleplay/practice";
 import TextArea from "@/components/form/input/TextArea";
 import { runReviewedAnalysis, RecordingAnalysisError } from "@/lib/roleplay/recordingAnalysisAttempt";
 import {
@@ -75,6 +77,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
   const [isRunningAnalysis, setIsRunningAnalysis] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const [practiceOpen, setPracticeOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -506,6 +509,14 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
                     </p>
                   </div>
 
+                  {isObjectionPillar(moment.pillar) && (
+                    <div className="mt-4">
+                      <Button type="button" variant="outline" onClick={() => setPracticeOpen(true)}>
+                        Latih situasi ini
+                      </Button>
+                    </div>
+                  )}
+
                   {/* Playbook Script Example with Copy Button */}
                   {typeof moment.better_response_example === "string" &&
                     moment.better_response_example.trim() !== "" && (
@@ -577,6 +588,7 @@ export default function RecordingAnalysisDetailClient({ recordingId }: { recordi
           )}
         </div>
       )}
+      <ObjectionPracticeDialog open={practiceOpen} onClose={() => setPracticeOpen(false)} />
     </div>
   );
 }
