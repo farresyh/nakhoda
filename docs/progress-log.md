@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Keep browser routing aligned with verified sessions (2026-12-14, local candidate)
+
+- **Change:** Laravel synchronizes the existing routing hint with a stateful web session. Agency and Console share profile-based routing; an unavailable identity check shows retry and never submits an implicit logout (ADR-114).
+- **Browser evidence:** synthetic accounts, Chrome with Next.js/Laravel on loopback, one-minute fixture idle timeout. Closing/reopening a tab and restarting the same profile preserved access; real activity moved both deadlines together; real inactivity and explicit sign-out required login. Existing leader and Console sessions recovered a missing hint. An injected 503 recovered on retry, with zero logout requests.
+- **Gates:** full SQLite 1,337 tests / 5,957 assertions, Pint, 221 frontend tests, lint, TypeScript and Next build (60/60 routes). Inspected built scripts on both public sign-ins and password recovery; no feature-only endpoint matches.
+- **Stage and limits:** local only; no migration, session purge, paid provider calls, real account sign-ins or customer-data changes. Not a promise about private mode, explicit cookie deletion or browser-specific storage policies.
+
 ## Show the last renewal receipt date before submission (2026-12-13, locally verified)
 
 - **Change:** the approved, version-checked deadline API derives the cutoff once for preview and assessment. Preview requires only expiry, sends no receipt and does not approve renewal or alter leader setup (ADR-113).

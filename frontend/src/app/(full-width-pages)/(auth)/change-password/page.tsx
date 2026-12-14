@@ -1,3 +1,4 @@
+import SessionBoundary from "@/components/auth/SessionBoundary";
 import ChangePasswordForm from "@/components/auth/ChangePasswordForm";
 import { Metadata } from "next";
 
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function ChangePasswordPage() {
-  return <ChangePasswordForm />;
+  return <SessionBoundary view="password"><ChangePasswordForm /></SessionBoundary>;
 }

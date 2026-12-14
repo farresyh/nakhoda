@@ -1,3 +1,4 @@
+import SessionBoundary from "@/components/auth/SessionBoundary";
 import PlatformLoginForm from "@/components/auth/PlatformLoginForm";
 import { Metadata } from "next";
 
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function PlatformLoginPage() {
-  return <PlatformLoginForm />;
+  return <SessionBoundary view="sign-in"><PlatformLoginForm /></SessionBoundary>;
 }

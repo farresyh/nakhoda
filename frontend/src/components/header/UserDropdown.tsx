@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 export default function UserDropdown() {
   const { user, logout } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
 
 function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
   e.stopPropagation();
@@ -19,14 +20,16 @@ function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
   }
 
   async function handleSignOut() {
+    setSignOutError(false);
+    try { await logout(); } catch { setSignOutError(true); return; }
     closeDropdown();
-    await logout();
     // Hard navigation — see SignInForm.tsx's identical comment on router.push
     // vs proxy.ts + Router Cache.
     window.location.href = "/signin";
   }
   return (
     <div className="relative">
+      {signOutError && <p role="alert" className="text-sm">Could not sign out. Please try again.</p>}
       <button
         onClick={toggleDropdown} 
         className="flex items-center text-gray-700 dark:text-gray-400 dropdown-toggle"

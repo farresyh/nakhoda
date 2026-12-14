@@ -1,55 +1,70 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { AuthUser, getMe, login as apiLogin, logout as apiLogout } from "@/lib/api/auth";
+import { hasCsrfCookie } from "@/lib/api/client";
+import { publicAuthPage } from "@/lib/auth/pages";
 
+type Session = { status: "checking" | "guest" | "unavailable" } | { status: "authenticated"; user: AuthUser };
 type AuthContextValue = {
+  session: Session;
   user: AuthUser | null;
-  isLoading: boolean;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: typeof apiLogin;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
-
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+async function readBrowserSession(skipPublicGuest: boolean, signal: AbortSignal): Promise<Session> {
+  try {
+    const user = skipPublicGuest ? null : await getMe(signal);
+    return user ? { status: "authenticated", user } : { status: "guest" };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
 
-  const refresh = useCallback(async () => {
-    const me = await getMe();
-    setUser(me);
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<Session>({ status: "checking" });
+  const pending = useRef<AbortController | null>(null);
+
+  const probe = useCallback((skipPublicGuest = false) => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    return readBrowserSession(skipPublicGuest, controller.signal).then((snapshot) => {
+      if (!controller.signal.aborted) setSession(snapshot);
+    });
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    // Fresh visitors to public auth pages have no session to recover. A
+    // returning browser normally has Sanctum's CSRF cookie; it is only a
+    // reason to check, never evidence of identity/role. Protected pages
+    // always verify, even if JS cannot see any cookies.
+    const publicGuest = publicAuthPage(window.location.pathname) !== null && !hasCsrfCookie();
+    void probe(publicGuest);
+    return () => pending.current?.abort();
+  }, [probe]);
 
-    (async () => {
-      const me = await getMe();
-      if (cancelled) return;
-      setUser(me);
-      setIsLoading(false);
-    })();
+  const refresh = useCallback(() => probe(), [probe]);
 
-    return () => {
-      cancelled = true;
-    };
+  const login = useCallback(async (email: string, password: string) => {
+    pending.current?.abort();
+    // The sign-in forms decide which portal the newly created session can
+    // enter, then hard-navigate. Only an independent profile read may
+    // auto-forward a returning visitor on a public sign-in page.
+    return apiLogin(email, password);
   }, []);
 
-  async function login(email: string, password: string) {
-    const loggedInUser = await apiLogin(email, password);
-    setUser(loggedInUser);
-    return loggedInUser;
-  }
-
-  async function logout() {
+  const logout = useCallback(async () => {
+    pending.current?.abort();
     await apiLogout();
-    setUser(null);
-  }
+    setSession({ status: "guest" });
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, refresh }}>
+    <AuthContext.Provider value={{ session, user: session.status === "authenticated" ? session.user : null, login, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   );

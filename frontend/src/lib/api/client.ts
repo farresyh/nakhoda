@@ -18,6 +18,13 @@ function getCookie(name: string): string | undefined {
     ?.split("=")[1];
 }
 
+const CSRF_COOKIE = "XSRF-TOKEN";
+
+/** Only a cue to check an existing browser session; never proof of sign-in. */
+export function hasCsrfCookie(): boolean {
+  return getCookie(CSRF_COOKIE) !== undefined;
+}
+
 export async function ensureCsrfCookie(): Promise<void> {
   await fetch("/sanctum/csrf-cookie", { credentials: "include" });
 }
@@ -39,7 +46,7 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   // browser sets its own multipart boundary. Only JSON string bodies do.
   if (options.body && typeof options.body === "string") headers.set("Content-Type", "application/json");
 
-  const xsrfToken = getCookie("XSRF-TOKEN");
+  const xsrfToken = getCookie(CSRF_COOKIE);
   if (xsrfToken) headers.set("X-XSRF-TOKEN", decodeURIComponent(xsrfToken));
 
   return fetch(path, { ...options, headers, credentials: "include" });

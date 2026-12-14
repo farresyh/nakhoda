@@ -58,7 +58,15 @@ export async function changePassword(currentPassword: string, newPassword: strin
 }
 
 export async function logout(): Promise<void> {
-  await apiFetch("/api/logout", { method: "POST" });
+  const signOut = () => apiFetch("/api/logout", { method: "POST" });
+  let res = await signOut();
+  if (res.status === 419) {
+    // A long-idle tab may have an old CSRF token. Only this explicit,
+    // idempotent sign-out operation is retried once with a fresh token.
+    await ensureCsrfCookie();
+    res = await signOut();
+  }
+  if (!res.ok) await parseErrorResponse(res);
 }
 
 // docs/adr.md ADR-068 #1/#4 — request step. Always resolves (backend returns
@@ -90,10 +98,24 @@ export async function resetPassword(token: string, email: string, password: stri
   if (!res.ok) await parseErrorResponse(res);
 }
 
-export async function getMe(): Promise<AuthUser | null> {
-  const res = await apiFetch("/api/me");
-  if (!res.ok) return null;
+export async function getMe(signal?: AbortSignal): Promise<AuthUser | null> {
+  const res = await apiFetch("/api/me", { signal, cache: "no-store" });
+  // A rejection from this identity endpoint is conclusive. A gateway,
+  // network, or service error is not evidence that someone signed out.
+  if (res.status === 401 || res.status === 403) {
+    if (res.headers.get("content-type")?.includes("application/json")) {
+      const rejection = await res.json();
+      if (typeof rejection?.message === "string") return null;
+    }
+    throw new Error("Session status unavailable");
+  }
+  if (!res.ok) await parseErrorResponse(res);
   const data = await res.json();
+  if (!data?.user || !Number.isInteger(data.user.id)
+      || !["leader", "agent", "platform_admin"].includes(data.user.role)
+      || typeof data.user.must_change_password !== "boolean") {
+    throw new Error("Invalid session profile");
+  }
   return data.user;
 }
 

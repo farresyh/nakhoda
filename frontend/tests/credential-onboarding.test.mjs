@@ -33,7 +33,7 @@ test("password recovery remains reachable with or without a browser session indi
   }
 
   assert.equal(proxy({ cookies: { has: () => false }, nextUrl: new URL("http://localhost/client-tracker"), url: "http://localhost/client-tracker" }).redirected, "/signin");
-  assert.equal(proxy({ cookies: { has: () => true }, nextUrl: new URL("http://localhost/signin"), url: "http://localhost/signin" }).redirected, "/");
+  assert.equal(proxy({ cookies: { has: () => true }, nextUrl: new URL("http://localhost/signin"), url: "http://localhost/signin" }).redirected, undefined);
 });
 
 test("onboarding-safe session info does not grant product AI access before the password step", async () => {
