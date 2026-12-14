@@ -287,6 +287,18 @@ class MessageWriter
             }
 
             $this->assertVisibleSources($locked->organization_id, $sources);
+            // ADR-118: only the old Next deployment needs to attach its first
+            // source to an already finished FAQ. Neither legacy nor atomic
+            // FAQ rows with saved evidence may have it replaced.
+            if ($locked->response_status === MessageTransitions::GATEKEEPER_MATCH) {
+                $existing = $locked->sources()->get();
+                if ($existing->isNotEmpty()) {
+                    abort_if($this->canonicalSources($existing->toArray()) !== $this->canonicalSources($sources),
+                        409, 'Sources cannot be changed after the message reached a final state.');
+
+                    return $existing->all();
+                }
+            }
             $this->replaceSourceRows($locked, $sources);
 
             return $locked->sources()->get()->all();

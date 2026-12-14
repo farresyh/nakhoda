@@ -85,7 +85,8 @@ class ChatMessageCompletionTest extends TestCase
         $this->putJson($url, $payload)->assertOk();
         $this->putJson($url, $this->faq($this->source()))->assertConflict();
         $this->putJson($url, [...$payload, 'content' => 'Changed answer'])->assertConflict();
-        $this->postJson($url.'/sources', ['sources' => $payload['sources']])->assertConflict();
+        $this->postJson($url.'/sources', ['sources' => $payload['sources']])->assertCreated();
+        $this->postJson($url.'/sources', ['sources' => $this->faq($this->source())['sources']])->assertConflict();
         $this->putJson($url, [
             ...$payload, 'response_status' => 'sync_failed', 'content' => null, 'sources' => [],
         ])->assertOk()->assertJsonPath('message.response_status', 'gatekeeper_match');

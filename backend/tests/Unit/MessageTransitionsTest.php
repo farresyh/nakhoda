@@ -20,7 +20,7 @@ class MessageTransitionsTest extends TestCase
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::versionedEdge('in_progress', 'gatekeeper_match'));
         $this->assertSame(MessageTransitions::REPLAY, MessageTransitions::versionedEdge('gatekeeper_match', 'gatekeeper_match'));
         $this->assertSame(MessageTransitions::PRESERVE, MessageTransitions::versionedEdge('gatekeeper_match', 'sync_failed'));
-        $this->assertSame(MessageTransitions::VERSION_REQUIRED, MessageTransitions::legacyEdge('in_progress', 'gatekeeper_match'));
+        $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge('in_progress', 'gatekeeper_match'));
         // ADR-092 #4 — a late failure callback acknowledges the saved answer.
         $this->assertSame(MessageTransitions::PRESERVE, MessageTransitions::versionedEdge('answered', 'sync_failed'));
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::versionedEdge('sync_failed', 'sync_failed'));
@@ -81,7 +81,7 @@ class MessageTransitionsTest extends TestCase
 
         foreach (['answered', 'sync_failed', 'gatekeeper_match'] as $terminal) {
             $this->assertTrue(MessageTransitions::isTerminal($terminal), $terminal);
-            $this->assertFalse(MessageTransitions::canWriteSources($terminal), $terminal);
+            $this->assertSame($terminal === 'gatekeeper_match', MessageTransitions::canWriteSources($terminal), $terminal);
             $this->assertSame($terminal === 'gatekeeper_match', MessageTransitions::isInstant($terminal), $terminal);
         }
 

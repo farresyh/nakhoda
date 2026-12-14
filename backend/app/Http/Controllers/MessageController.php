@@ -49,7 +49,7 @@ class MessageController extends Controller
 
         return response()->json([
             'message' => $message,
-            ...($message->role === 'assistant' ? ['chat_completion_version' => 1] : []),
+            ...($message->role === 'assistant' ? ['chat_completion_version' => 1, 'chat_atomic_faq' => true] : []),
         ], 201);
     }
 

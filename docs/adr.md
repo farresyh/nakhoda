@@ -129,6 +129,7 @@ headings carry punctuation, so no anchor links are generated here.
 ---
 | ADR-115 | Verified tenant funding before interactive AI calls | accepted |
 | ADR-117 | Atomic instant FAQ answer and source | accepted |
+| ADR-118 | Drain the legacy FAQ writer in two releases | accepted |
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
@@ -3874,3 +3875,11 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 **Why.** The previous unversioned write completed the answer before a separate request attached the source. A brief outage in that second request therefore left a completed, unattributed answer in history while the agent saw a failure. Reordering requests leaves two writers and another partial state. Retire the split gatekeeper save instead of keeping a permanent bypass. Other instant statuses, published-knowledge selection, sharing rules, and generated-answer streaming stay on their existing paths.
 
 **Compatibility and rollout.** No migration, backfill, repair of pre-existing history, or configuration change. During an old/new backend and frontend mismatch, exact FAQ saves fail closed rather than falling back to the split protocol; other chat flows do not use the new status. Coordinate deployments to minimize the mismatch window and verify a staged exact FAQ on the matching pair before approving rollout. Revert both applications together if required.
+
+## ADR-118 — Drain the legacy FAQ writer in two releases (2026-12-14)
+
+**Status:** Owner-approved rollout. Phase 1 introduces the bridge; phase 2 retires it after both production applications are verified.
+
+- **Phase 1:** Laravel advertises `chat_atomic_faq: true` with the write-ahead assistant row. The new Next.js uses one versioned write on an advertised backend, never downgrading on error. Only on an older backend without the capability, it attaches the source before finishing the FAQ. In parallel, the new backend permits the old Next.js order during the overlap; an already recorded FAQ source set is immutable (an identical legacy attach is a no-op).
+- **Phase 2:** after both production applications match the phase-1 release and old in-flight requests have drained for at least the chat route's max runtime (300 seconds), remove capability negotiation and both legacy FAQ write paths. Other instant replies and the streamed-answer protocol are unchanged. The reversible bridge is code only, not a flag or migration.
+- This supersedes only the direct-rollout paragraph of ADR-117. Reverting phase 2 to its immediate parent restores the bridge if required; do not roll back only to a pre-phase-1 application. No historical rewrites, provider changes, or customer-data tests.

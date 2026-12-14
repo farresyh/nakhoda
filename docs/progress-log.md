@@ -13,6 +13,12 @@ current state and is rewritten each session.
 
 ---
 
+## Phase 1: test both directions of the FAQ cutover (2026-12-14, rollout candidate)
+
+- The temporary capability bridge lets old Next.js work with new Laravel and vice versa. New Next.js never falls back after an uncertain atomic write; on an old backend only, its fallback saves the reference before finishing.
+- Exact baseline `4db153a` and candidate ran three HTTP matrix pairs on synthetic PostgreSQL 16.16/pgvector: old/new, new/old, new/new. Seven Knowledge Library cases passed in each pair; matching candidate also passed failed-write rollback and retry. 69 focused backend tests / 707 assertions, 127 chat tests, lint and Next build passed locally.
+- No config, migration, provider or Roleplay change. Retire compatibility only after verified rollout and at least 300 seconds of drain time (ADR-118).
+
 ## Save FAQ answers and references together (2026-12-14, locally verified)
 
 - **Change:** the existing versioned message writer commits the exact FAQ and its single source together, rejects the old split FAQ path, keeps instant quota behavior, and acknowledges exact retries without writing again (ADR-117).

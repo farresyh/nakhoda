@@ -325,9 +325,9 @@ class MessageWriterTest extends TestCase
         $this->assertSame(0, $message->sources()->count());
     }
 
-    public function test_legacy_instant_replies_without_faq_still_work(): void
+    public function test_legacy_instant_replies_work_during_phase_one(): void
     {
-        foreach (['canned', 'blocked', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded'] as $status) {
+        foreach (['canned', 'blocked', 'gatekeeper_match', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded'] as $status) {
             $message = $this->pending();
             $this->putJson("/api/messages/{$message->id}", [
                 'content' => 'Instant synthetic reply.', 'response_status' => $status,
@@ -335,14 +335,12 @@ class MessageWriterTest extends TestCase
             $this->assertSame($status, $message->fresh()->response_status);
         }
 
-        // The retired split FAQ adapter cannot leave a finished answer.
-        $message = $this->pending();
-        $this->putJson("/api/messages/{$message->id}", [
-            'content' => 'Synthetic FAQ.', 'response_status' => 'gatekeeper_match',
-        ])->assertConflict();
-        $this->assertSame('in_progress', $message->fresh()->response_status);
-        $this->assertNull($message->fresh()->content);
-        $this->assertSame(0, $message->sources()->count());
+        $message = $this->pending(['content' => 'Legacy FAQ.', 'response_status' => 'gatekeeper_match']);
+        $sources = [[...$this->source(), 'chunk_source_field' => 'customer_response_example']];
+        $this->storeSources($message->id, $sources)->assertCreated();
+        $before = $message->sources()->sole()->getAttributes();
+        $this->storeSources($message->id, $sources)->assertCreated();
+        $this->assertSame($before, $message->sources()->sole()->getAttributes());
     }
 
     public function test_legacy_answered_write_is_rejected_with_one_stable_code(): void
@@ -552,7 +550,7 @@ class MessageWriterTest extends TestCase
 
     public function test_source_write_is_rejected_on_terminal_rows(): void
     {
-        foreach (['answered', 'sync_failed', 'gatekeeper_match'] as $status) {
+        foreach (['answered', 'sync_failed'] as $status) {
             $message = $this->pending(['content' => 'Terminal synthetic reply.', 'response_status' => $status]);
             $message->sources()->create([...$this->source(), 'organization_id' => $this->organization->id]);
 
