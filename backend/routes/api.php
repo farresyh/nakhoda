@@ -103,7 +103,11 @@ Route::middleware(['auth:sanctum', 'account.active', 'credentials.session', 'cre
         // apart from the same authenticated user's own browser hitting this path
         // directly (same session cookie either way) — 'internal' requires the
         // INTERNAL_API_SECRET header a browser never has.
-        Route::middleware('internal')->get('/llm-credentials', [LlmCredentialsController::class, 'show']);
+        Route::middleware('internal')->controller(LlmCredentialsController::class)->group(function () {
+            Route::get('/llm-credentials', 'show');
+            // Same decision, with the existing role policy for leader tools.
+            Route::get('/leader/llm-credentials', 'show')->middleware('leader');
+        });
 
         // docs/adr.md ADR-029/ADR-032 — completion.ts calls this before the
         // gatekeeper runs (chat pool); RoleplaySessionController checks

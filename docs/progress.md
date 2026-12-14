@@ -1,8 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-14** (browser session continuity verified locally).
+Last updated: **2026-12-14** (browser session continuity and interactive AI funding verified locally).
 
 ## Where we are
+
+- **Interactive AI funding (ADR-115), locally verified:** existing member tools run only with an explicit platform decision or the agency's required key. Authoring tools also require Laravel's existing leader decision. A temporary lookup failure asks the caller to retry, never to switch payers. No migration, new subscription rule or background recording change. Deploy the additive backend route before the frontend when possible; see the [build log](progress-log.md) for compatibility, tests and limits.
 
 - **Browser session continuity (ADR-114), local release candidate:** closing the tab does not end an otherwise valid session. Genuine activity renews the routing hint with Laravel's idle deadline. A temporary profile outage shows retry rather than signing the user out; a real expiry or explicit sign-out still requires login. No migration, session wipe, role or lifetime change. See the [build log](progress-log.md) for scope and evidence.
 

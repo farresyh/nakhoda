@@ -253,6 +253,7 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
     throw new RoleplayTurnError("This session already has messages.", 422);
   }
 
+  const credentials = await getLlmCredentials(request, "member", ["openai"]);
   const orgLanguage = await getOrgLanguage(request);
   const isOnTheSpot = session.mode === "on_the_spot";
   const chunks = isOnTheSpot
@@ -262,9 +263,8 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
     ? buildOnTheSpotCoachPrompt(chunks, orgLanguage)
     : buildSystemPrompt(session, chunks, orgLanguage);
 
-  const credentials = await getLlmCredentials(request);
   const { text, usage } = await generateText({
-    model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
+    model: roleplayCompletionModel(credentials.openai),
     abortSignal: createRouteAbortSignal(request.signal),
     system,
     messages: [
@@ -290,10 +290,10 @@ export async function generateRoleplayOpening(request: NextRequest, sessionId: n
 export async function generateRoleplayReply(
   request: NextRequest, session: RoleplaySession, message: string, signal: AbortSignal,
 ) {
-  const [orgLanguage, chunks, credentials] = await Promise.all([
+  const credentials = await getLlmCredentials(request, "member", ["openai"], signal);
+  const [orgLanguage, chunks] = await Promise.all([
     getOrgLanguage(request, signal),
     fetchGroundingChunks(request, message, session.product_id, signal),
-    getLlmCredentials(request, signal),
   ]);
   const system = session.mode === "on_the_spot"
     ? buildOnTheSpotCoachPrompt(chunks, orgLanguage)
@@ -305,7 +305,7 @@ export async function generateRoleplayReply(
   history.push({ role: "user", content: message });
 
   return withChatSignal(signal, () => generateText({
-    model: roleplayCompletionModel(credentials.openai_api_key ?? undefined),
+    model: roleplayCompletionModel(credentials.openai),
     abortSignal: signal,
     maxRetries: 0,
     system,

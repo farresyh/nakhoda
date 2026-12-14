@@ -313,10 +313,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   if (isNewConversation && !webSearchContext) {
     after(async () => {
       try {
-        const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
+        const credentials = await getLlmCredentials(request, "member", ["deepseek"], budget.signal);
         const title = await generateConversationTitle(
           body.message,
-          credentials.deepseek_api_key ?? undefined,
+          credentials.deepseek,
           signal,
           (usage) => recordAiSdkUsageSafe(
             request,
@@ -393,7 +393,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // persistence inside this boundary; only auxiliary usage stays deferred.
   const streamAnswer = async (
     chunksToUse: RetrievedChunk[],
-    credentials: LlmCredentials,
+    credentials: LlmCredentials<"deepseek">,
     orgLanguage: string,
     // docs/adr.md ADR-082 #1 — last N `answered` pairs (ADR-082 #2/#3),
     // empty on a conversation's first turn. Shared by both the normal
@@ -404,7 +404,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     const { abort, signal } = budget;
     signal.throwIfAborted();
     const result = streamText({
-      model: completionModel(credentials.deepseek_api_key ?? undefined),
+      model: completionModel(credentials.deepseek),
       system: buildSystemPrompt(chunksToUse, orgLanguage),
       messages: [...historyToModelMessages(history), { role: "user", content: body.message }],
       abortSignal: signal,
@@ -494,10 +494,10 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // Responses API with web_search_preview, and records draft to unanswered_questions.
   if (webSearchContext) {
     const orgLanguage = webSearchContext.language;
-    const credentials = await getLlmCredentials(request, signal, { failurePolicy: "platform-fallback" });
+    const credentials = await getLlmCredentials(request, "member", ["deepseek", "openai"], signal);
     const sanitizedQuery = await sanitizeSearchQuery(
       webSearchContext.query,
-      credentials.deepseek_api_key ?? undefined,
+      credentials.deepseek,
       signal,
       (usage) => {
         after(() => recordAiSdkUsageSafe(
@@ -516,7 +516,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       const searchResult = await performOpenAiWebSearch(
         sanitizedQuery,
         orgLanguage,
-        credentials.openai_api_key ?? undefined,
+        credentials.openai,
         signal
       );
 
@@ -631,7 +631,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       });
     }
 
-    const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
+    const credentials = await getLlmCredentials(request, "member", ["deepseek"], budget.signal);
     // docs/adr.md ADR-082 #1 — this is still a real generation call within
     // Knowledge Assistant chat, so it gets memory too; no condensation here
     // (there's no /api/retrieve call on this branch to condense a query for).
@@ -651,12 +651,12 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
   // zero-cost gatekeeper exits) so the SAME credentials + history fetch
   // serve both the condensation call below and, further down, chunk_labels/
   // the disambiguation/insufficient replies/the final streamed answer.
-  const credentials = await getLlmCredentials(request, budget.signal, { failurePolicy: "platform-fallback" });
+  const credentials = await getLlmCredentials(request, "member", ["deepseek", "openai"], budget.signal);
   const history = await fetchChatHistory(request, conversationId, signal);
   const retrievalQuery = await condenseRetrievalQuery(
     history,
     body.message,
-    credentials.deepseek_api_key ?? undefined,
+    credentials.deepseek,
     signal,
     (usage) => {
       after(() => recordAiSdkUsageSafe(
@@ -730,7 +730,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       content: chunk.content,
       similarity_score: chunk.similarity_score,
     })),
-    credentials.deepseek_api_key ?? undefined,
+    credentials.deepseek,
     orgLanguage,
     budget.signal,
   );

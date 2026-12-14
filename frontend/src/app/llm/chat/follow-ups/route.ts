@@ -30,11 +30,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const [credentials, orgLanguage] = await Promise.all([getLlmCredentials(request), getOrgLanguage(request)]);
+    const [credentials, orgLanguage] = await Promise.all([getLlmCredentials(request, "member", ["deepseek"]), getOrgLanguage(request)]);
     const { suggestions, usage } = await generateFollowUps(
       body.question,
       body.answer,
-      credentials.deepseek_api_key ?? undefined,
+      credentials.deepseek,
       orgLanguage,
       createRouteAbortSignal(request.signal),
     );

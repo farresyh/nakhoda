@@ -1,14 +1,20 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { backendFetch } from "@/lib/server/backendFetch";
+import { AiAccessError } from "@/lib/ai/accessError";
+import { isRecord, readAiAccess } from "@/lib/ai/accessCheck";
 
 /** For the AI handlers whose first identity check is the onboarding-safe GET /me. */
 export async function requireReadySession(request: NextRequest): Promise<NextResponse | null> {
-  const response = await backendFetch(request, "/api/me");
-  if (!response.ok) return NextResponse.json({ message: "Unauthenticated." }, { status: 401 });
-  const payload = await response.json().catch(() => null);
-  if (!payload?.user) return NextResponse.json({ message: "Unauthenticated." }, { status: 401 });
-  if (payload.user.must_change_password === true) {
-    return NextResponse.json({ code: "PASSWORD_CHANGE_REQUIRED", message: "Set a new password to continue." }, { status: 403 });
+  try {
+    const { user } = await readAiAccess(request, "/api/me");
+    if (!isRecord(user)) throw AiAccessError.fromStatus();
+    if (user.must_change_password === true) {
+      return NextResponse.json({ code: "PASSWORD_CHANGE_REQUIRED", message: "Set a new password to continue." }, { status: 403 });
+    }
+    if (user.must_change_password !== false) throw AiAccessError.fromStatus();
+    return null;
+  } catch (cause) {
+    request.signal?.throwIfAborted();
+    const error = cause instanceof AiAccessError ? cause : AiAccessError.fromStatus();
+    return NextResponse.json({ message: error.message }, { status: error.status });
   }
-  return null;
 }

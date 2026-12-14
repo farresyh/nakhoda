@@ -65,11 +65,11 @@ export async function transcribeAudio(request: NextRequest, audio: File): Promis
     throw new TranscriptionError("Recording is too long — keep short voice notes under 3 minutes.", 413);
   }
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "member", ["openai"]);
   // A BYOK org's single OpenAI key (embeddings + roleplay + transcription,
   // ADR-035 #1) covers this; platform mode uses the dedicated
   // OPENAI_TRANSCRIBE_API_KEY (ADR-084).
-  const apiKey = credentials.openai_api_key ?? process.env.OPENAI_TRANSCRIBE_API_KEY;
+  const apiKey = credentials.openai ?? process.env.OPENAI_TRANSCRIBE_API_KEY;
   if (!apiKey) {
     throw new TranscriptionError("Voice transcription isn't configured yet.", 503);
   }

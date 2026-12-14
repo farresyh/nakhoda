@@ -56,7 +56,7 @@ export async function suggestClientImportNormalizations(
     return { header_mappings: [], value_mappings: {} };
   }
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "member", ["deepseek"]);
 
   const promptSections: string[] = [
     "You are an expert assistant helping a Malaysian insurance/takaful agency normalize and map data imported from client spreadsheets (CSV).",
@@ -89,7 +89,7 @@ export async function suggestClientImportNormalizations(
   ];
 
   const { object: suggestion, usage } = await generateObject({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal),
     schema: suggestionSchema,
     prompt: promptSections.join("\n"),

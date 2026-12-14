@@ -109,9 +109,9 @@ export async function handleKnowledgeBuilderTurn(request: NextRequest, body: Kno
     content: m.content ?? "",
   }));
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
   const { text, usage } = await generateText({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal),
     system: SYSTEM_PROMPT,
     messages: history,
@@ -199,9 +199,9 @@ export async function generateKnowledgeBuilderDraft(request: NextRequest, conver
   const categories = allCategories.filter((c) => c.organization_id === user.organization_id);
   const products = allProducts.filter((p) => p.organization_id === user.organization_id);
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
   const { object: draft, usage } = await generateObject({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal, DEFAULT_LONG_LLM_TIMEOUT_MS),
     schema: draftSchema,
     // A leader pasting a large source document (seen in production: a
@@ -278,9 +278,9 @@ export async function regenerateKnowledgeField(
     throw new KnowledgeBuilderError("Unsupported field.", 422);
   }
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
   const { text, usage } = await generateText({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal),
     system:
       "You regenerate one field of a knowledge base draft at a time. Return ONLY the new value as plain text — no quotes, no markdown, no explanation, no field name prefix.",

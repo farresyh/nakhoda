@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Verify the payer before interactive AI work (2026-12-14, locally verified)
+
+- **Change:** one server-side resolver requires an explicit Laravel funding decision; it validates the required provider keys, distinguishes login/access refusal from a temporary outage, and uses the existing leader middleware for leader authoring. Member features, quotas, request deadlines and recording recovery keep their existing contracts (ADR-115).
+- **Evidence:** mock-provider route tests cover follow-ups, leader regeneration and short voice transcription, plus the recording suite. Ten positive response pairings exercised the baseline and candidate Next.js credential consumers against actual Laravel responses for synthetic agents/leaders and platform/BYOK funding. New frontend against a not-yet-updated backend returned a retryable result for leader tooling and made zero mock-provider calls. On the combined session/AI tree, a loopback Chrome run displayed the retry message in Chat during a synthetic funding lookup outage; the profile stayed authorized in the original and reopened tab, with no logout or provider calls.
+- **Gates:** SQLite 1,335 tests / 5,935 assertions and 220 frontend tests standalone; after #135, 1,338 / 5,964 and 224 frontend tests. Pint, route types, TypeScript, lint and 60/60-page Next build passed.
+- **Release stage:** local candidate only. The member contract and data are unchanged. Ship the additive backend route first when possible; if the frontend goes first, only the new leader lookup is temporarily unavailable. Reverting the frontend alone needs no data rollback but would reintroduce its old fallback policy.
+- **Limits:** no live provider request, customer session, production record or billing-history check. These tests establish key selection and refusal, not provider uptime, costs incurred previously or a new quota policy.
+
 ## Keep browser routing aligned with verified sessions (2026-12-14, local candidate)
 
 - **Change:** Laravel synchronizes the existing routing hint with a stateful web session. Agency and Console share profile-based routing; an unavailable identity check shows retry and never submits an implicit logout (ADR-114).

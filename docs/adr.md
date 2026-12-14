@@ -127,6 +127,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-112 | Clarify unspecified plans before using plan-specific facts | accepted |
 | ADR-114 | Align browser routing with the verified Laravel session | accepted |
 ---
+| ADR-115 | Verified tenant funding before interactive AI calls | accepted |
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
@@ -3854,3 +3855,11 @@ knowledge edits, or production inference were used for the benchmark.
 Keep the coarse protected-route check from ADR-020/043, but supersede the cookie-only redirect away from the two public sign-in forms and the automatic logout when a profile read fails. A returning browser can ask Laravel to restore a missing hint; the presence of Sanctum's CSRF cookie is only a cue for that check, not an identity. A fresh public visitor does not fetch a profile. Both portal shells and the password-change route wait for a verified identity. A rejected session returns to the correct sign-in; an unavailable or unrecognizable response shows retry, renders no private UI and never calls logout. Explicit sign-out still invalidates the session; password recovery and role separation remain unchanged.
 
 **Rollout.** No schema, environment, session-name or storage change; do not clear sessions. Deploy the backend before the frontend when release order is controllable. The old frontend recognizes the same hint. A new frontend paired briefly with the old backend cannot restore a missing hint until the new middleware is live. This does not resurrect expired sessions, promise persistence in a new/private profile, or change the policy for people who clear site data. Test using synthetic accounts only.
+
+## ADR-115 — Verify the payer before interactive AI calls (2026-12-14)
+
+**Status:** Accepted. Supersedes only ADR-092's transient credential-lookup fallback, not quota policy or cancellation deadlines.
+
+**Decision.** Keep Laravel as the authority for the signed-in account, active organization, onboarding and configured funding mode. The existing internal credential response is the only positive authorization to choose a key for a Next.js provider call. Knowledge/Scenario Builder, ingestion and category administration use the same controller behind the existing Laravel leader middleware; ordinary member tools retain the original endpoint. Each operation declares the provider(s) it will need. Only an explicit platform response may select the existing platform key; BYOK requires the nonblank key for each requested provider. An unknown mode, unsuccessful lookup or malformed credential response stops paid preparation. Explicit refusals remain 401/403; an unavailable service does not tell the user to log in. No payer changes on errors, even briefly.
+
+**Scope.** Preserve existing role, feature and quota decisions, provider/model choices, deadlines, replay and fenced recording recovery. No extra authorization round trip, new persisted fields, user session change or background queue cancellation. The existing member response is unchanged. Deploy the additive leader route first when possible: if the new frontend reaches an older backend, leader AI reports a temporary outage until the backend rolls out. It never retries using the member route. No production data or paid-provider call is needed to test the decision.

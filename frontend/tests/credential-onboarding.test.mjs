@@ -40,6 +40,7 @@ test("onboarding-safe session info does not grant product AI access before the p
   const calls = [];
   let currentUser = { role: "agent", must_change_password: true };
   const { requireReadySession } = load("src/lib/ai/requireReadySession.ts", {
+    "@/lib/ai/accessError": load("src/lib/ai/accessError.ts"),
     "next/server": { NextResponse: { json: (contents, args) => ({ contents, ...args }) } },
     "@/lib/server/backendFetch": {
       async backendFetch(_request, path) {
