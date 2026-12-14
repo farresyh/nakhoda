@@ -28,7 +28,9 @@ test('an approved FAQ example remains an attributed instant answer without gener
   assert.equal(h.response.status,200);
   assert.equal(JSON.parse(h.body).message.response_status,'gatekeeper_match');
   assert.equal(h.writes.at(-1)?.content,'Approved exact response');
-  assert.equal(h.instantSources[0].sources[0].knowledge_version_id,11);
+  assert.equal(h.writes.at(-1).completion_version,1);
+  assert.equal(h.writes.at(-1).sources[0].knowledge_version_id,11);
+  assert.deepEqual(h.instantSources,[]);
   assert.deepEqual(h.rerankInputs,[]);
   assert.equal(h.model.doStreamCalls.length,0);
 });
@@ -87,3 +89,37 @@ for (const language of ['ms','en']) {
     assert.ok(h.requests.includes('/api/unanswered-questions'));
   });
 }
+
+const faqFixture = {gatekeeper_match:true, knowledge_version_id:11, customer_response_example:'Approved exact response',chunks:[]};
+
+test('an interrupted FAQ completion leaves no finished answer or separate source write', async()=>{
+  const h=await harness({retrieval:faqFixture,faqFailures:3});
+  assert.equal(h.response.status,503);
+  assert.doesNotMatch(h.body,/"type":"instant"/);
+  const saves=h.writes.filter(w=>w.response_status==='gatekeeper_match');
+  assert.equal(saves.length,3);
+  assert.deepEqual(saves,[saves[0],saves[0],saves[0]]);
+  assert.equal(h.writes.at(-1).response_status,'sync_failed');
+  assert.equal(h.requests.some(p=>p.endsWith('/sources')),false);
+  assert.equal(h.model.doStreamCalls.length,0);
+});
+
+test('a lost FAQ acknowledgement replays the same versioned write and returns an instant answer',async()=>{
+  const h=await harness({retrieval:faqFixture,faqLostAck:true});
+  assert.equal(h.response.status,200);
+  assert.equal(JSON.parse(h.body).type,'instant');
+  const saves=h.writes.filter(w=>w.response_status==='gatekeeper_match');
+  assert.equal(saves.length,2);
+  assert.deepEqual(saves[0],saves[1]);
+  assert.equal(h.savedFaqWrites,1);
+  assert.equal(h.requests.some(p=>p.endsWith('/sources')),false);
+  assert.equal(h.model.doStreamCalls.length,0);
+});
+
+test('new frontend on older backend rejects FAQ completion without falling back to split writes', async()=>{
+  const h=await harness({retrieval:faqFixture,oldFaqBackend:true});
+  assert.equal(h.response.status,422);
+  assert.equal(h.writes.filter(w=>w.response_status==='gatekeeper_match').length,1);
+  assert.equal(h.writes.at(-1).response_status,'sync_failed');
+  assert.equal(h.requests.some(p=>p.endsWith('/sources')),false);
+});

@@ -149,7 +149,7 @@ class MessageWriter
             $sources = $data['sources'] ?? [];
             $outcome = MessageTransitions::versionedEdge($locked->response_status, $status);
 
-            // "answered → answered" is only legitimate as an exact replay.
+            // Sourced answers (streamed or instant FAQ) allow only exact replay.
             if ($outcome === MessageTransitions::REPLAY
                 && ($locked->content !== $data['content']
                     || $this->canonicalSources($locked->sources()->get()->toArray()) !== $this->canonicalSources($sources))) {
@@ -179,6 +179,14 @@ class MessageWriter
             if ($status === MessageTransitions::ANSWERED && count($sources) === 0) {
                 throw ValidationException::withMessages(['sources' => 'An answered message requires at least one source.']);
             }
+            if ($status === MessageTransitions::GATEKEEPER_MATCH) {
+                $source = reset($sources);
+                if (count($sources) !== 1 || ! self::isValidSourceShape($source)
+                    || $source['chunk_source_field'] !== 'customer_response_example'
+                    || (int) $source['chunk_index'] !== 0 || (float) $source['similarity_score'] !== 1.0) {
+                    throw ValidationException::withMessages(['sources' => self::SOURCES_VALIDATION_MESSAGE]);
+                }
+            }
             if ($status === MessageTransitions::SYNC_FAILED && count($sources) !== 0) {
                 throw ValidationException::withMessages(['sources' => 'A failed message cannot retain sources.']);
             }
@@ -197,7 +205,7 @@ class MessageWriter
             $this->replaceSourceRows($locked, $sources);
             $locked->update([
                 'content' => $data['content'],
-                'response_status' => MessageTransitions::ANSWERED,
+                'response_status' => $status,
             ]);
 
             return $locked->fresh();
@@ -226,7 +234,7 @@ class MessageWriter
                 // One stable code, not a prose sentence: an old client (or a log
                 // reader) can tell this apart from the other 409s on this route,
                 // and the row is left untouched so nothing half-written survives.
-                abort(409, 'completion_version_required: an answered reply must be written through the versioned completion contract (completion_version=1).');
+                abort(409, 'completion_version_required: a sourced reply must be written through the versioned completion contract (completion_version=1).');
             }
 
             if ($outcome !== MessageTransitions::APPLY) {

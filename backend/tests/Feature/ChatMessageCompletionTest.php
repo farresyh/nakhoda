@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 class ChatMessageCompletionTest extends TestCase
@@ -56,6 +57,79 @@ class ChatMessageCompletionTest extends TestCase
     private function answer(array $sources): array
     {
         return ['completion_version' => 1, 'response_status' => 'answered', 'content' => 'Approved synthetic answer.', 'sources' => $sources];
+    }
+
+    private function faq(array $source): array
+    {
+        return [
+            'completion_version' => 1,
+            'response_status' => 'gatekeeper_match',
+            'content' => 'Jawapan FAQ rekaan yang diluluskan.',
+            'sources' => [[...$source, 'chunk_source_field' => 'customer_response_example', 'similarity_score' => 1]],
+        ];
+    }
+
+    public function test_faq_save_is_atomic_exact_replay_and_immune_to_late_failure(): void
+    {
+        $message = $this->pending();
+        $payload = $this->faq($this->source());
+        $url = "/api/messages/{$message->id}";
+        $this->putJson($url, $payload)->assertOk()
+            ->assertJsonPath('message.response_status', 'gatekeeper_match')->assertJsonPath('chat_completion_version', 1);
+        $stored = $message->fresh()->getAttributes();
+        $sources = $message->sources()->get()->toArray();
+        $this->assertCount(1, $sources);
+        $this->assertSame($payload['sources'][0]['knowledge_version_id'], $sources[0]['knowledge_version_id']);
+
+        $this->travel(1)->minutes();
+        $this->putJson($url, $payload)->assertOk();
+        $this->putJson($url, $this->faq($this->source()))->assertConflict();
+        $this->putJson($url, [...$payload, 'content' => 'Changed answer'])->assertConflict();
+        $this->postJson($url.'/sources', ['sources' => $payload['sources']])->assertConflict();
+        $this->putJson($url, [
+            ...$payload, 'response_status' => 'sync_failed', 'content' => null, 'sources' => [],
+        ])->assertOk()->assertJsonPath('message.response_status', 'gatekeeper_match');
+        $this->assertSame($stored, $message->fresh()->getAttributes());
+        $this->assertSame($sources, $message->sources()->get()->toArray());
+    }
+
+    public function test_faq_rejects_empty_blank_wrong_field_and_inaccessible_source_without_saving(): void
+    {
+        $message = $this->pending();
+        $payload = $this->faq($this->source());
+        $url = "/api/messages/{$message->id}";
+        $this->putJson($url, [...$payload, 'sources' => []])->assertUnprocessable()->assertJsonValidationErrors('sources');
+        $this->putJson($url, [...$payload, 'content' => "\u{FEFF}"])->assertUnprocessable()->assertJsonValidationErrors('content');
+        $this->putJson($url, [...$payload, 'sources' => [$this->source()]])->assertUnprocessable()->assertJsonValidationErrors('sources');
+        $this->putJson($url, $this->faq($this->source(Organization::factory()->create())))
+            ->assertUnprocessable()->assertJsonValidationErrors('sources');
+        $this->assertSame('in_progress', $message->fresh()->response_status);
+        $this->assertNull($message->fresh()->content);
+        $this->assertSame(0, $message->sources()->count());
+    }
+
+    public function test_faq_failure_after_source_insert_rolls_back_both_and_retry_succeeds(): void
+    {
+        $message = $this->pending();
+        $payload = $this->faq($this->source());
+        $url = "/api/messages/{$message->id}";
+        $failOnce = true;
+        Message::updating(function (Message $row) use ($message, &$failOnce) {
+            if ($failOnce && $row->id === $message->id && $row->response_status === 'gatekeeper_match') {
+                $failOnce = false;
+                $this->assertSame(1, $row->sources()->count());
+                throw new RuntimeException('Synthetic interrupted database write.');
+            }
+        });
+        $this->putJson($url, $payload)->assertServerError();
+
+        $this->assertFalse($failOnce);
+        $this->assertSame('in_progress', $message->fresh()->response_status);
+        $this->assertNull($message->fresh()->content);
+        $this->assertSame(0, $message->sources()->count());
+
+        $this->putJson($url, $payload)->assertOk()->assertJsonPath('message.content', $payload['content']);
+        $this->assertSame(1, $message->sources()->count());
     }
 
     public function test_version_one_completion_preserves_exact_content_through_acknowledgement_and_replay(): void

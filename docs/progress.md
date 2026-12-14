@@ -1,8 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-14** (browser session continuity and interactive AI funding verified locally).
+Last updated: **2026-12-14** (atomic FAQ completion verified locally).
 
 ## Where we are
+
+- **Instant FAQ (ADR-117), verified locally:** an exact answer and its reference now commit together. An interrupted write leaves no completed answer in history; a replay does not duplicate sources. No migration. Coordinate frontend/backend rollout; see the [build log](progress-log.md).
 
 - **Interactive AI funding (ADR-115), locally verified:** existing member tools run only with an explicit platform decision or the agency's required key. Authoring tools also require Laravel's existing leader decision. A temporary lookup failure asks the caller to retry, never to switch payers. No migration, new subscription rule or background recording change. Deploy the additive backend route before the frontend when possible; see the [build log](progress-log.md) for compatibility, tests and limits.
 

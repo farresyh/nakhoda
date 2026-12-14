@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -121,6 +122,34 @@ class ChatCompletionReplayTest extends TestCase
             'message_row_version' => $row->message_row_version,
             'source_row_version' => $row->source_row_version,
         ];
+    }
+
+    public function test_faq_rollback_and_exact_replay_use_one_postgresql_transaction(): void
+    {
+        $message = $this->pending();
+        $data = [
+            'response_status' => 'gatekeeper_match',
+            'sources' => [[...$this->source(1.0), 'chunk_source_field' => 'customer_response_example']],
+        ];
+        $failOnce = true;
+        Message::updating(function (Message $row) use ($message, &$failOnce) {
+            if ($failOnce && $row->id === $message->id && $row->response_status === 'gatekeeper_match') {
+                $failOnce = false;
+                $this->assertSame(1, $row->sources()->count());
+                throw new RuntimeException('Synthetic interrupted FAQ commit.');
+            }
+        });
+        $this->complete($message, $data)->assertServerError();
+        $this->assertFalse($failOnce);
+        $this->assertSame('in_progress', $message->fresh()->response_status);
+        $this->assertNull($message->fresh()->content);
+        $this->assertSame(0, $message->sources()->count());
+
+        $this->complete($message, $data)->assertOk();
+        $before = $this->stored($message->id);
+        $this->complete($message, $data)->assertOk();
+        $this->assertSame($before, $this->stored($message->id));
+        $this->assertSame(1, $message->sources()->count());
     }
 
     public function test_answer_bytes_survive_middleware_and_postgres_text_column(): void
