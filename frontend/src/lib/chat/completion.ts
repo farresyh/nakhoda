@@ -231,11 +231,11 @@ async function createMessage(
     body: JSON.stringify(data),
   }));
   if (!res.ok) throw new ChatError("Could not save the message.", res.status);
-  const { message, chat_completion_version: version, chat_atomic_faq: atomicFaq } = await withChatSignal(signal, () => res.json());
+  const { message, chat_completion_version: version } = await withChatSignal(signal, () => res.json());
   if (data.role === "assistant" && version !== 1) {
     throw new ChatError("Chat is being updated. Please try again after the update.", 503);
   }
-  return { ...message, atomicFaq: atomicFaq === true };
+  return message;
 }
 
 async function fillInMessage(
@@ -373,29 +373,17 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
 
     if (responseStatus === "gatekeeper_match") {
       signal.throwIfAborted();
-      if (assistantMessage.atomicFaq) {
-        // Never downgrade after a failed or uncertain atomic write.
-        await retryWithJitter(() => persistCompletion(request, assistantMessage.id, {
-          content,
-          response_status: "gatekeeper_match",
-          sources,
-        }), {
-          attempts: 3,
-          baseDelayMs: 100,
-          shouldRetry: error => !(error instanceof ChatError && error.status >= 400 && error.status < 500),
-        });
-      } else {
-        // ADR-118 phase 1: an old backend does not advertise atomic FAQ.
-        // Store the source before completing, so a failed attach cannot
-        // leave a successful reply with no reference. Remove in phase 2.
-        const res = await withChatSignal(signal, () => backendFetch(request, `/api/messages/${assistantMessage.id}/sources`, {
-          method: "POST",
-          signal,
-          body: JSON.stringify({ sources }),
-        }));
-        if (!res.ok) throw new ChatError("Could not save the message sources.", res.status);
-        await fillInMessage(request, assistantMessage.id, { content, response_status: "gatekeeper_match" }, signal);
-      }
+      // Brief retries replay the exact same pending message. No fallback to
+      // the old two-write path, even if an older backend rejects this status.
+      await retryWithJitter(() => persistCompletion(request, assistantMessage.id, {
+        content,
+        response_status: "gatekeeper_match",
+        sources,
+      }), {
+        attempts: 3,
+        baseDelayMs: 100,
+        shouldRetry: error => !(error instanceof ChatError && error.status >= 400 && error.status < 500),
+      });
     } else {
       await fillInMessage(request, assistantMessage.id, {
         content,

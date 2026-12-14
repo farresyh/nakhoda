@@ -116,26 +116,10 @@ test('a lost FAQ acknowledgement replays the same versioned write and returns an
   assert.equal(h.model.doStreamCalls.length,0);
 });
 
-test('an atomic rejection is not downgraded to legacy source writes', async()=>{
+test('new frontend on older backend rejects FAQ completion without falling back to split writes', async()=>{
   const h=await harness({retrieval:faqFixture,oldFaqBackend:true});
   assert.equal(h.response.status,422);
   assert.equal(h.writes.filter(w=>w.response_status==='gatekeeper_match').length,1);
   assert.equal(h.writes.at(-1).response_status,'sync_failed');
   assert.equal(h.requests.some(p=>p.endsWith('/sources')),false);
-});
-
-test('new frontend with old backend attaches its source before finishing a FAQ',async()=>{
-  const h=await harness({retrieval:faqFixture,advertisesAtomicFaq:false});
-  assert.equal(h.response.status,200);
-  assert.equal(h.writes.at(-1).response_status,'gatekeeper_match');
-  assert.equal(h.writes.at(-1).completion_version,undefined);
-  assert.equal(h.instantSources.length,1);
-  assert.ok(h.requests.indexOf('/api/messages/2/sources')<h.requests.indexOf('/api/messages/2'));
-});
-
-test('old backend source outage never completes the compatibility FAQ',async()=>{
-  const h=await harness({retrieval:faqFixture,advertisesAtomicFaq:false,legacySourceFails:true});
-  assert.equal(h.response.status,503);
-  assert.equal(h.writes.some(w=>w.response_status==='gatekeeper_match'),false);
-  assert.equal(h.writes.at(-1).response_status,'sync_failed');
 });
