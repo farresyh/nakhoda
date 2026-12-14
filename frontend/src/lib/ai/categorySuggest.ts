@@ -25,7 +25,7 @@ export async function handleCategorySuggest(
     return Response.json({ message: "title and approved_content are required." }, { status: 422 });
   }
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
 
   // Fetch the org's categories — reuses the existing agent+leader-accessible
   // endpoint (same as the form's client-side call), but server-side so we
@@ -38,7 +38,7 @@ export async function handleCategorySuggest(
 
   try {
     const { object, usage } = await generateObject({
-      model: completionModel(credentials.deepseek_api_key ?? undefined),
+      model: completionModel(credentials.deepseek),
       abortSignal: createRouteAbortSignal(request.signal),
       schema: categorySuggestionSchema,
       system: "Suggest which knowledge category the following title and content best belong to. Only pick from the provided list of category names. If none fit, return null.",

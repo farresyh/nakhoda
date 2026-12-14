@@ -115,15 +115,11 @@ export async function generateRecordingAnalysis(request: NextRequest, recordingA
   return runAnalysisAttempt(recordingAnalysisId, attempt, {
     backend: (path, options) => backendFetch(request, path, options),
     generate: async (recording, signal) => {
-      const credentials = await getLlmCredentials(request, signal, { failurePolicy: "fail-closed" });
+      const credentials = await getLlmCredentials(request, "member", ["openai"], signal);
       signal.throwIfAborted();
-      if (!credentials || !["platform", "byok"].includes(credentials.llm_mode)
-        || (credentials.llm_mode === "byok" && !credentials.openai_api_key?.trim())) {
-        throw new Error("Recording credentials are unavailable for the selected billing mode.");
-      }
       const orgLanguage = await getOrgLanguage(request, signal);
       signal.throwIfAborted();
-      const model = roleplayCompletionModel(credentials.openai_api_key ?? undefined);
+      const model = roleplayCompletionModel(credentials.openai);
 
       const stage1Prompt = [
         "You are analyzing a raw transcript from a real face-to-face or phone sales meeting in Malaysia between an insurance/takaful agent and a prospect/client.",

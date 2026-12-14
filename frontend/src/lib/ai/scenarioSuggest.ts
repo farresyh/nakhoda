@@ -58,7 +58,7 @@ async function getOrgLanguage(request: NextRequest): Promise<string> {
 }
 
 export async function suggestScenarioBrief(request: NextRequest, input: ScenarioSuggestInput) {
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "member", ["deepseek"]);
   const orgLanguage = await getOrgLanguage(request);
 
   const prompt = [
@@ -81,7 +81,7 @@ export async function suggestScenarioBrief(request: NextRequest, input: Scenario
   ].join("\n");
 
   const { object: suggestion, usage } = await generateObject({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal),
     schema: suggestSchema,
     system: "Hasilkan senario latihan jualan Malaysia yang mendalam dan hidup dalam format JSON mengikut skema yang ditetapkan.",

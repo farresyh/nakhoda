@@ -102,9 +102,9 @@ export async function suggestAndEnrichDraft(request: NextRequest, sourceDocument
   const categories = allCategories.filter((c) => c.organization_id === ownOrganizationId);
   const products = allProducts.filter((p) => p.organization_id === ownOrganizationId);
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
   const { object: suggestion, usage } = await generateObject({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal, DEFAULT_LONG_LLM_TIMEOUT_MS),
     schema: multiItemSuggestionSchema,
     maxOutputTokens: 16000,

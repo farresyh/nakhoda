@@ -26,6 +26,6 @@ class LlmCredentialsController extends Controller
             'groq_api_key' => $isByok ? $organization->byok_groq_api_key_encrypted : null,
             // docs/adr.md ADR-042 — supersedes ADR-040 #2's Groq pick, same toggle.
             'deepinfra_api_key' => $isByok ? $organization->byok_deepinfra_api_key_encrypted : null,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 }

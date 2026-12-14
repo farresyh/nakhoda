@@ -26,6 +26,9 @@ test('old backend capability is rejected before posting a claim or generating', 
 
 function harness(options = {}) {
   const calls = { backend: [], credentials: 0, model: 0, generate: [] };
+  const resolver = load('src/lib/ai/credentials.ts', {
+    '@/lib/server/backendFetch': { backendFetch: async () => json(options.credentials ?? { llm_mode: 'platform', openai_api_key: null }) },
+  });
   const api = load('src/lib/roleplay/recordingAnalysis.ts', {
     '@/lib/server/backendFetch': { backendFetch: async (_request, path, init = {}) => {
       const call = { path, ...init, payload: init.body ? JSON.parse(init.body) : undefined };
@@ -39,7 +42,7 @@ function harness(options = {}) {
       if (path === '/api/system-settings') return json({ enabled_languages: ['ms'] });
       throw new Error('Unexpected fake path');
     } },
-    '@/lib/ai/credentials': { getLlmCredentials: async (_request, signal) => { calls.credentials++; calls.credentialsSignal = signal; if (options.prepareError) throw options.prepareError; if (options.prepare) return options.prepare(signal); return options.credentials ?? { llm_mode: 'platform', openai_api_key: null }; } },
+    '@/lib/ai/credentials': { getLlmCredentials: async (request, audience, providers, signal) => { calls.credentials++; calls.credentialsSignal = signal; if (options.prepareError) throw options.prepareError; if (options.prepare) return options.prepare(signal); return resolver.getLlmCredentials(request, audience, providers, signal); } },
     '@/lib/ai/provider': { roleplayCompletionModel: () => { calls.model++; if (options.modelError) throw options.modelError; return 'unchanged-gpt-4o-fixture'; } },
     ai: { generateObject: async (input) => { calls.generate.push(input); if (options.generateError && (!options.errorStage || options.errorStage === calls.generate.length)) throw options.generateError; return { object: calls.generate.length === 1 ? stage1 : stage2 }; } },
   });
@@ -286,16 +289,16 @@ test('recording credential preparation propagates signal and fails closed withou
   const { getLlmCredentials } = load('src/lib/ai/credentials.ts', {
     '@/lib/server/backendFetch': { backendFetch: async (_request, _path, options) => { forwarded = options.signal; throw new Error('PRIVATE credentials failure'); } },
   });
-  await assert.rejects(getLlmCredentials({}, signal, { failurePolicy: 'fail-closed' }));
+  await assert.rejects(getLlmCredentials({}, 'member', ['openai'], signal));
   assert.equal(forwarded, signal);
   assert.doesNotMatch(JSON.stringify(logs), /PRIVATE/);
 });
 
-test('the recording call site requests fail-closed credentials explicitly', async () => {
+test('the recording call site requests only its OpenAI funding decision', async () => {
   let seen;
   const token = '3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f607';
   const recordingAnalysis = load('src/lib/roleplay/recordingAnalysis.ts', {
-    '@/lib/ai/credentials': { getLlmCredentials: async (...args) => { seen = args[2]; throw new Error('synthetic stop'); } },
+    '@/lib/ai/credentials': { getLlmCredentials: async (...args) => { seen = args.slice(1, 3); throw new Error('synthetic stop'); } },
     '@/lib/server/backendFetch': {
       backendFetch: async (_request, path) => {
         if (path === '/api/recording-analyses/1') {
@@ -316,7 +319,7 @@ test('the recording call site requests fail-closed credentials explicitly', asyn
   await assert.rejects(() => recordingAnalysis.generateRecordingAnalysis({}, 1, {
     attempt_token: token, expected_version: 1,
   }));
-  assert.deepEqual(seen, { failurePolicy: 'fail-closed' });
+  assert.deepEqual(seen, ['member', ['openai']]);
 });
 
 test('browser deliberate analysis uses saved transcript response/version and a fresh UUID', async () => {

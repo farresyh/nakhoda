@@ -38,6 +38,21 @@ class LlmCredentialsTest extends TestCase
         ]);
     }
 
+    public function test_leader_tools_reuse_the_same_funding_decision_with_the_existing_leader_policy(): void
+    {
+        $org = Organization::factory()->create(['llm_mode' => 'platform']);
+        $agent = $this->agent($org);
+        $headers = ['X-Internal-Api-Secret' => self::SECRET];
+        $this->actingAs($agent)->getJson('/api/llm-credentials', $headers)->assertOk();
+        $this->getJson('/api/leader/llm-credentials', $headers)->assertForbidden();
+        $leader = User::factory()->create(['organization_id' => $org->id, 'role' => 'leader', 'status' => 'active']);
+        $memberDecision = $this->actingAs($leader)->getJson('/api/llm-credentials', $headers)->assertOk();
+        $leaderDecision = $this->getJson('/api/leader/llm-credentials', $headers)->assertOk();
+        $this->assertSame($memberDecision->json(), $leaderDecision->json());
+        $this->assertStringContainsString('no-store', $leaderDecision->headers->get('Cache-Control'));
+        $this->getJson('/api/leader/llm-credentials')->assertForbidden();
+    }
+
     public function test_platform_mode_returns_no_keys(): void
     {
         $organization = Organization::factory()->create(['llm_mode' => 'platform']);

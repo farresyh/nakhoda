@@ -112,9 +112,9 @@ export async function handleScenarioBuilderTurn(request: NextRequest, body: Scen
     content: m.content ?? "",
   }));
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
   const { text, usage } = await generateText({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal),
     system: SYSTEM_PROMPT,
     messages: history,
@@ -192,9 +192,9 @@ export async function generateScenarioBuilderDraft(request: NextRequest, convers
     : { products: [] };
   const products = allProducts.filter((p) => p.organization_id === user.organization_id);
 
-  const credentials = await getLlmCredentials(request);
+  const credentials = await getLlmCredentials(request, "leader", ["deepseek"]);
   const { object: draft, usage } = await generateObject({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal, DEFAULT_LONG_LLM_TIMEOUT_MS),
     schema: draftSchema,
     // Same explicit cap as knowledgeBuilder.ts's generateObject call, for

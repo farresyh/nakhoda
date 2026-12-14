@@ -129,6 +129,7 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
     .join("\n");
   const agentText = messages.filter((m) => m.role === "agent").map((m) => m.content).join(" ");
 
+  const credentials = await getLlmCredentials(request, "member", ["deepseek", "openai"]);
   const factCheckChunks = await fetchFactCheckChunks(request, agentText, session.product_id);
 
   const prompt = [
@@ -152,10 +153,9 @@ export async function generateRoleplayCoachingReport(request: NextRequest, sessi
     transcript,
   ].join("\n");
 
-  const credentials = await getLlmCredentials(request);
   const orgLanguage = await getOrgLanguage(request);
   const { object: report, usage } = await generateObject({
-    model: completionModel(credentials.deepseek_api_key ?? undefined),
+    model: completionModel(credentials.deepseek),
     abortSignal: createRouteAbortSignal(request.signal),
     schema: coachingSchema,
     system: coachingLanguageInstruction(orgLanguage),

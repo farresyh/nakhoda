@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { LlmCredentialAuthError } from "@/lib/ai/credentials";
+import { AiAccessError } from "@/lib/ai/accessError";
 
 export const DEFAULT_INTERACTIVE_LLM_TIMEOUT_MS = 90_000;
 export const DEFAULT_LONG_LLM_TIMEOUT_MS = 240_000;
 
 export function llmAuthErrorResponse(error: unknown): NextResponse | null {
-  if (typeof LlmCredentialAuthError === "function" && error instanceof LlmCredentialAuthError) {
+  if (error instanceof AiAccessError) {
     return NextResponse.json({ message: error.message }, { status: error.status });
   }
   return null;
