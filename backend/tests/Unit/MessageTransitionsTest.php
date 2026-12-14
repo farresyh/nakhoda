@@ -17,6 +17,10 @@ class MessageTransitionsTest extends TestCase
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::versionedEdge('in_progress', 'answered'));
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::versionedEdge('in_progress', 'sync_failed'));
         $this->assertSame(MessageTransitions::REPLAY, MessageTransitions::versionedEdge('answered', 'answered'));
+        $this->assertSame(MessageTransitions::APPLY, MessageTransitions::versionedEdge('in_progress', 'gatekeeper_match'));
+        $this->assertSame(MessageTransitions::REPLAY, MessageTransitions::versionedEdge('gatekeeper_match', 'gatekeeper_match'));
+        $this->assertSame(MessageTransitions::PRESERVE, MessageTransitions::versionedEdge('gatekeeper_match', 'sync_failed'));
+        $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge('in_progress', 'gatekeeper_match'));
         // ADR-092 #4 — a late failure callback acknowledges the saved answer.
         $this->assertSame(MessageTransitions::PRESERVE, MessageTransitions::versionedEdge('answered', 'sync_failed'));
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::versionedEdge('sync_failed', 'sync_failed'));
@@ -24,7 +28,7 @@ class MessageTransitionsTest extends TestCase
 
     public function test_versioned_table_denies_every_other_edge(): void
     {
-        foreach (MessageTransitions::INSTANT_STATUSES as $instant) {
+        foreach (array_diff(MessageTransitions::INSTANT_STATUSES, ['gatekeeper_match']) as $instant) {
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::versionedEdge($instant, 'answered'), $instant);
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::versionedEdge($instant, 'sync_failed'), $instant);
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::versionedEdge('in_progress', $instant), $instant);
@@ -42,7 +46,7 @@ class MessageTransitionsTest extends TestCase
         // instead of the generic "already reached a final state" 409.
         $this->assertSame(MessageTransitions::VERSION_REQUIRED, MessageTransitions::legacyEdge('in_progress', 'answered'));
         $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge('in_progress', 'sync_failed'));
-        foreach (MessageTransitions::INSTANT_STATUSES as $instant) {
+        foreach (array_diff(MessageTransitions::INSTANT_STATUSES, ['gatekeeper_match']) as $instant) {
             $this->assertSame(MessageTransitions::APPLY, MessageTransitions::legacyEdge('in_progress', $instant), $instant);
         }
     }
@@ -58,7 +62,7 @@ class MessageTransitionsTest extends TestCase
         $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge(null, 'canned'));
         $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge('sync_failed', 'sync_failed'));
         $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge('sync_failed', 'answered'));
-        foreach (MessageTransitions::INSTANT_STATUSES as $instant) {
+        foreach (array_diff(MessageTransitions::INSTANT_STATUSES, ['gatekeeper_match']) as $instant) {
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge($instant, 'answered'), $instant);
             $this->assertSame(MessageTransitions::DENY, MessageTransitions::legacyEdge($instant, 'sync_failed'), $instant);
             // A transport retry of the same instant reply stays idempotent, so
@@ -69,16 +73,16 @@ class MessageTransitionsTest extends TestCase
 
     public function test_instant_and_terminal_classification_drives_source_writability(): void
     {
-        foreach (MessageTransitions::INSTANT_STATUSES as $instant) {
+        foreach (array_diff(MessageTransitions::INSTANT_STATUSES, ['gatekeeper_match']) as $instant) {
             $this->assertTrue(MessageTransitions::isInstant($instant), $instant);
             $this->assertFalse(MessageTransitions::isTerminal($instant), $instant);
             $this->assertTrue(MessageTransitions::canWriteSources($instant), $instant);
         }
 
-        foreach (['answered', 'sync_failed'] as $terminal) {
+        foreach (['answered', 'sync_failed', 'gatekeeper_match'] as $terminal) {
             $this->assertTrue(MessageTransitions::isTerminal($terminal), $terminal);
-            $this->assertFalse(MessageTransitions::canWriteSources($terminal), $terminal);
-            $this->assertFalse(MessageTransitions::isInstant($terminal), $terminal);
+            $this->assertSame($terminal === 'gatekeeper_match', MessageTransitions::canWriteSources($terminal), $terminal);
+            $this->assertSame($terminal === 'gatekeeper_match', MessageTransitions::isInstant($terminal), $terminal);
         }
 
         $this->assertFalse(MessageTransitions::isTerminal('in_progress'));
@@ -92,9 +96,7 @@ class MessageTransitionsTest extends TestCase
     {
         $this->assertTrue(MessageTransitions::requiresNonBlankContent('answered'));
         $this->assertFalse(MessageTransitions::requiresNonBlankContent('sync_failed'));
-        // Decision 2 does not add a blank-content rejection to instant
-        // statuses: the live gatekeeper_match reply may legitimately be "".
-        $this->assertFalse(MessageTransitions::requiresNonBlankContent('gatekeeper_match'));
+        $this->assertTrue(MessageTransitions::requiresNonBlankContent('gatekeeper_match'));
 
         $this->assertTrue(MessageTransitions::requiresNullContent('sync_failed'));
         $this->assertFalse(MessageTransitions::requiresNullContent('answered'));

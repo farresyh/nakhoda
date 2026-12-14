@@ -49,7 +49,7 @@ class MessageController extends Controller
 
         return response()->json([
             'message' => $message,
-            ...($message->role === 'assistant' ? ['chat_completion_version' => 1] : []),
+            ...($message->role === 'assistant' ? ['chat_completion_version' => 1, 'chat_atomic_faq' => true] : []),
         ], 201);
     }
 
@@ -109,19 +109,25 @@ class MessageController extends Controller
         abort_if($message->conversation->agent_id !== $request->user()->id, 403, 'Not your conversation.');
 
         if (ChatCompletionRequest::hasVersionedIntent($request)) {
+            $status = $request->input('response_status');
+            $sourceCount = match ($status) {
+                MessageTransitions::ANSWERED => 'min:1',
+                MessageTransitions::GATEKEEPER_MATCH => 'size:1',
+                default => 'size:0',
+            };
             $data = $request->validate([
                 'completion_version' => ['required', 'integer:strict', Rule::in([1])],
-                'content' => ['present', 'required_if:response_status,answered', 'nullable', 'string', 'prohibited_if:response_status,sync_failed'],
-                'response_status' => ['required', Rule::in(['answered', 'sync_failed'])],
+                'content' => ['present', 'required_if:response_status,answered,gatekeeper_match', 'nullable', 'string', 'prohibited_if:response_status,sync_failed'],
+                'response_status' => ['required', Rule::in(MessageTransitions::VERSIONED_STATUSES)],
                 // docs/adr.md ADR-093 decision 4 — shape only. Existence and
                 // tenancy are answered inside MessageWriter::assertVisibleSources
                 // so a foreign id cannot be distinguished from a missing one.
-                'sources' => ['present', 'array', Rule::when($request->input('response_status') === 'answered', ['min:1'], ['size:0']), MessageWriter::sourceShapeRule()],
+                'sources' => ['present', 'array', $sourceCount, MessageWriter::sourceShapeRule()],
             ]);
 
             // Validate the old TrimStrings blank boundary without changing the
             // exact answer bytes acknowledged by protocol 1.
-            if ($data['response_status'] === 'answered' && Str::trim($data['content']) === '') {
+            if (MessageTransitions::requiresNonBlankContent($data['response_status']) && Str::trim($data['content']) === '') {
                 throw ValidationException::withMessages(['content' => 'The content field must not be blank.']);
             }
 

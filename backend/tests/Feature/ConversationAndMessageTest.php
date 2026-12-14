@@ -135,7 +135,12 @@ class ConversationAndMessageTest extends TestCase
             'response_status' => 'in_progress',
         ]);
 
+        $version = KnowledgeVersion::factory()->create(['organization_id' => $organization->id]);
         $response = $this->actingAs($agent)->putJson("/api/messages/{$message->id}", [
+            'completion_version' => 1,
+            'sources' => [[
+                'knowledge_version_id' => $version->id, 'chunk_source_field' => 'customer_response_example', 'chunk_index' => 0, 'similarity_score' => 1,
+            ]],
             'content' => 'Claims are processed within 14 working days.',
             'response_status' => 'gatekeeper_match',
         ])->assertOk();

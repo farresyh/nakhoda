@@ -231,11 +231,11 @@ async function createMessage(
     body: JSON.stringify(data),
   }));
   if (!res.ok) throw new ChatError("Could not save the message.", res.status);
-  const { message, chat_completion_version: version } = await withChatSignal(signal, () => res.json());
+  const { message, chat_completion_version: version, chat_atomic_faq: atomicFaq } = await withChatSignal(signal, () => res.json());
   if (data.role === "assistant" && version !== 1) {
     throw new ChatError("Chat is being updated. Please try again after the update.", 503);
   }
-  return message;
+  return { ...message, atomicFaq: atomicFaq === true };
 }
 
 async function fillInMessage(
@@ -258,15 +258,34 @@ async function fillInMessage(
   return withChatSignal(signal, () => res.json());
 }
 
-async function attachSources(request: NextRequest, messageId: number, sources: Array<Record<string, unknown>>, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  if (sources.length === 0) return;
-  const res = await withChatSignal(signal, () => backendFetch(request, `/api/messages/${messageId}/sources`, {
-    method: "POST",
-    signal,
-    body: JSON.stringify({ sources }),
-  }));
-  if (!res.ok) throw new ChatError("Could not save the message sources.", res.status);
+type VersionedCompletion = {
+  content: string | null;
+  response_status: "answered" | "gatekeeper_match" | "sync_failed";
+  sources: Array<Record<string, unknown>>;
+};
+
+// One persistence boundary for sourced answers and their failure markers.
+async function persistCompletion(
+  request: NextRequest, messageId: number, data: VersionedCompletion
+): Promise<"recorded" | "preserved"> {
+  const res = await backendFetch(request, `/api/messages/${messageId}`, {
+    method: "PUT",
+    signal: persistenceSignal(),
+    body: JSON.stringify({ completion_version: 1, ...data }),
+  });
+  if (!res.ok) throw new ChatError("Could not confirm the saved reply.", res.status);
+  const ack = await res.json();
+  if (ack.chat_completion_version !== 1 || ack.message?.id !== messageId) {
+    throw new ChatError("Could not confirm the saved reply.", 502);
+  }
+  if (data.response_status === "sync_failed" &&
+    (ack.message.response_status === "answered" || ack.message.response_status === "gatekeeper_match")) {
+    return "preserved";
+  }
+  if (ack.message.response_status !== data.response_status || ack.message.content !== data.content) {
+    throw new ChatError("Could not confirm the saved reply.", 502);
+  }
+  return "recorded";
 }
 
 function buildSystemPrompt(chunks: RetrievedChunk[], orgLanguage: string): string {
@@ -352,13 +371,39 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
       throw new ChatError(`instant reply for ${responseStatus} has no content`, 502);
     }
 
-    await fillInMessage(request, assistantMessage.id, {
-      content,
-      response_status: responseStatus,
-      disambiguation_options: disambiguationOptions,
-      web_search_sources: webSearchSources,
-    }, signal);
-    await attachSources(request, assistantMessage.id, sources, signal);
+    if (responseStatus === "gatekeeper_match") {
+      signal.throwIfAborted();
+      if (assistantMessage.atomicFaq) {
+        // Never downgrade after a failed or uncertain atomic write.
+        await retryWithJitter(() => persistCompletion(request, assistantMessage.id, {
+          content,
+          response_status: "gatekeeper_match",
+          sources,
+        }), {
+          attempts: 3,
+          baseDelayMs: 100,
+          shouldRetry: error => !(error instanceof ChatError && error.status >= 400 && error.status < 500),
+        });
+      } else {
+        // ADR-118 phase 1: an old backend does not advertise atomic FAQ.
+        // Store the source before completing, so a failed attach cannot
+        // leave a successful reply with no reference. Remove in phase 2.
+        const res = await withChatSignal(signal, () => backendFetch(request, `/api/messages/${assistantMessage.id}/sources`, {
+          method: "POST",
+          signal,
+          body: JSON.stringify({ sources }),
+        }));
+        if (!res.ok) throw new ChatError("Could not save the message sources.", res.status);
+        await fillInMessage(request, assistantMessage.id, { content, response_status: "gatekeeper_match" }, signal);
+      }
+    } else {
+      await fillInMessage(request, assistantMessage.id, {
+        content,
+        response_status: responseStatus,
+        disambiguation_options: disambiguationOptions,
+        web_search_sources: webSearchSources,
+      }, signal);
+    }
 
     return Response.json(
       {
@@ -415,40 +460,17 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     const turnLog = (stage: "generation" | "persistence" | "failure_save", error: unknown) =>
       logChatError(stage, error, { message_id: assistantMessage.id });
 
-    const save = async (content: string | null, responseStatus: "answered" | "sync_failed") => {
-      const res = await backendFetch(request, `/api/messages/${assistantMessage.id}`, {
-        method: "PUT",
-        signal: persistenceSignal(),
-        body: JSON.stringify({
-          completion_version: 1,
-          content,
-          response_status: responseStatus,
-          sources: responseStatus === "answered" ? chunksToUse.map(chunk => ({
-            knowledge_version_id: chunk.knowledge_version_id,
-            chunk_source_field: chunk.chunk_source_field,
-            chunk_index: chunk.chunk_index,
-            similarity_score: chunk.similarity_score,
-          })) : [],
-        }),
+    const save = (content: string | null, response_status: "answered" | "sync_failed") =>
+      persistCompletion(request, assistantMessage.id, {
+        content,
+        response_status,
+        sources: response_status === "answered" ? chunksToUse.map(chunk => ({
+          knowledge_version_id: chunk.knowledge_version_id,
+          chunk_source_field: chunk.chunk_source_field,
+          chunk_index: chunk.chunk_index,
+          similarity_score: chunk.similarity_score,
+        })) : [],
       });
-      if (!res.ok) throw new ChatError("Could not confirm the saved reply.", res.status);
-      const ack = await res.json();
-      if (ack.chat_completion_version !== 1 || ack.message?.id !== assistantMessage.id) {
-        throw new ChatError("Could not confirm the saved reply.", 502);
-      }
-      if (responseStatus === "answered") {
-        if (ack.message?.response_status !== "answered" || ack.message?.content !== content) {
-          throw new ChatError("Could not confirm the saved reply.", 502);
-        }
-        return "recorded" as const;
-      }
-      // ADR-098 — read the failure acknowledgement instead of trusting res.ok:
-      // "answered" means the backend kept an already-saved answer (PRESERVE),
-      // which is success; anything else is a shape we cannot confirm.
-      if (ack.message?.response_status === "sync_failed") return "recorded" as const;
-      if (ack.message?.response_status === "answered") return "preserved" as const;
-      throw new ChatError("Could not confirm the failed turn.", 502);
-    };
     // Usage failure never changes answer persistence, and never logs raw errors.
     after(async () => {
       try {
@@ -688,7 +710,7 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     hasAnswerText(retrieval.customer_response_example) &&
     typeof retrieval.knowledge_version_id === "number" && Number.isSafeInteger(retrieval.knowledge_version_id) &&
     retrieval.knowledge_version_id > 0) {
-    return respondInstantly(
+    return await respondInstantly(
       retrieval.customer_response_example,
       "gatekeeper_match",
       [
@@ -826,17 +848,9 @@ export async function handleChatMessage(request: NextRequest, body: ChatRequestB
     logChatError(stage, error, { message_id: assistantMessage.id });
     // ADR-098 — the same bounded, ack-verified policy as the streaming marker,
     // so a preparation failure and a stream failure cannot be recorded two ways.
-    await recordTurnFailure(async () => {
-      const res = await backendFetch(request, `/api/messages/${assistantMessage.id}`, {
-        method: "PUT", signal: persistenceSignal(),
-        body: JSON.stringify({ completion_version: 1, content: null, response_status: "sync_failed", sources: [] }),
-      });
-      if (!res.ok) throw new ChatError("Could not record the failed turn.", res.status);
-      const ack = await res.json();
-      if (ack.message?.response_status === "sync_failed") return "recorded" as const;
-      if (ack.message?.response_status === "answered") return "preserved" as const;
-      throw new ChatError("Could not record the failed turn.", 502);
-    }, (failureStage, failure) => logChatError(failureStage, failure, { message_id: assistantMessage.id }));
+    await recordTurnFailure(() => persistCompletion(request, assistantMessage.id, {
+      content: null, response_status: "sync_failed", sources: [],
+    }), (failureStage, failure) => logChatError(failureStage, failure, { message_id: assistantMessage.id }));
     throw error;
   }
 }

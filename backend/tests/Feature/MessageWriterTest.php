@@ -325,7 +325,7 @@ class MessageWriterTest extends TestCase
         $this->assertSame(0, $message->sources()->count());
     }
 
-    public function test_legacy_in_progress_to_every_instant_status_still_works(): void
+    public function test_legacy_instant_replies_work_during_phase_one(): void
     {
         foreach (['canned', 'blocked', 'gatekeeper_match', 'insufficient', 'disambiguation', 'web_search_answered', 'quota_exceeded'] as $status) {
             $message = $this->pending();
@@ -335,14 +335,12 @@ class MessageWriterTest extends TestCase
             $this->assertSame($status, $message->fresh()->response_status);
         }
 
-        // ADR-092 #1's gatekeeper short-circuit may legitimately have no
-        // customer_response_example; an instant status is not the answered
-        // content rule, so this stays accepted (no new rejection).
-        $message = $this->pending();
-        $this->putJson("/api/messages/{$message->id}", [
-            'content' => '', 'response_status' => 'gatekeeper_match',
-        ])->assertOk()->assertJsonPath('message.response_status', 'gatekeeper_match');
-        $this->assertNull($message->fresh()->content);
+        $message = $this->pending(['content' => 'Legacy FAQ.', 'response_status' => 'gatekeeper_match']);
+        $sources = [[...$this->source(), 'chunk_source_field' => 'customer_response_example']];
+        $this->storeSources($message->id, $sources)->assertCreated();
+        $before = $message->sources()->sole()->getAttributes();
+        $this->storeSources($message->id, $sources)->assertCreated();
+        $this->assertSame($before, $message->sources()->sole()->getAttributes());
     }
 
     public function test_legacy_answered_write_is_rejected_with_one_stable_code(): void
@@ -520,7 +518,7 @@ class MessageWriterTest extends TestCase
         $source = $this->source($sibling);
         // ADR-094: sibling visibility requires the item to have been published.
         KnowledgeVersion::withoutGlobalScopes()->findOrFail($source['knowledge_version_id'])->knowledgeItem()->withoutGlobalScopes()->firstOrFail()->update(['status' => 'published', 'published_at' => now()->subDay()]);
-        $message = $this->pending(['content' => 'Instant synthetic reply.', 'response_status' => 'gatekeeper_match']);
+        $message = $this->pending(['content' => 'Instant synthetic reply.', 'response_status' => 'insufficient']);
 
         $this->storeSources($message->id, [$source])->assertCreated()
             ->assertJsonPath('sources.0.chunk_source_field', 'approved_content');
@@ -534,7 +532,7 @@ class MessageWriterTest extends TestCase
 
     public function test_source_write_is_a_replace_set_on_instant_rows(): void
     {
-        $message = $this->pending(['content' => 'Instant synthetic reply.', 'response_status' => 'gatekeeper_match']);
+        $message = $this->pending(['content' => 'Instant synthetic reply.', 'response_status' => 'insufficient']);
         $first = $this->source();
 
         $this->storeSources($message->id, [$first])->assertCreated();

@@ -13,12 +13,10 @@ namespace App\Services;
  *
  * Vocabulary:
  *  - in_progress: the write-ahead row (ADR-023 #7), the only mutable state.
- *  - answered / sync_failed: terminal for ADR-093 decision 2 — no further
- *    status write, and no further source write (decision 6).
- *  - instant statuses (canned/blocked/gatekeeper_match/insufficient/
- *    disambiguation/web_search_answered/quota_exceeded): terminal for status,
- *    but still source-writable because the live legacy frontend fills the
- *    status first and attaches sources afterwards (decision 5).
+ *  - answered / gatekeeper_match / sync_failed: written through the
+ *    versioned completion, with no later source changes (ADR-093 / ADR-117).
+ *  - other instant statuses (canned/blocked/insufficient/disambiguation/
+ *    web_search_answered/quota_exceeded): unchanged legacy status policy.
  */
 final class MessageTransitions
 {
@@ -33,6 +31,8 @@ final class MessageTransitions
 
     public const ANSWERED = 'answered';
 
+    public const GATEKEEPER_MATCH = 'gatekeeper_match';
+
     /**
      * ADR-097 — the two AI builder modes are the one producer of assistant
      * turns with no retrieval and therefore no sources at all. ADR-093's path
@@ -44,11 +44,13 @@ final class MessageTransitions
 
     public const SYNC_FAILED = 'sync_failed';
 
-    /** Zero-cost/low-cost replies written in one legacy step (ADR-032, ADR-080, ADR-087, ADR-029). */
+    public const VERSIONED_STATUSES = [self::ANSWERED, self::GATEKEEPER_MATCH, self::SYNC_FAILED];
+
+    /** Zero-cost/low-cost instant replies (ADR-032, ADR-080, ADR-087, ADR-029). */
     public const INSTANT_STATUSES = [
         'canned',
         'blocked',
-        'gatekeeper_match',
+        self::GATEKEEPER_MATCH,
         'insufficient',
         'disambiguation',
         'web_search_answered',
@@ -97,10 +99,15 @@ final class MessageTransitions
     private const VERSIONED = [
         self::IN_PROGRESS => [
             self::ANSWERED => self::APPLY,
+            self::GATEKEEPER_MATCH => self::APPLY,
             self::SYNC_FAILED => self::APPLY,
         ],
         self::ANSWERED => [
             self::ANSWERED => self::REPLAY,
+            self::SYNC_FAILED => self::PRESERVE,
+        ],
+        self::GATEKEEPER_MATCH => [
+            self::GATEKEEPER_MATCH => self::REPLAY,
             self::SYNC_FAILED => self::PRESERVE,
         ],
         // A repeated failure callback is idempotent (ADR-092 #4).
@@ -125,7 +132,7 @@ final class MessageTransitions
             self::SYNC_FAILED => self::APPLY,
             'canned' => self::APPLY,
             'blocked' => self::APPLY,
-            'gatekeeper_match' => self::APPLY,
+            self::GATEKEEPER_MATCH => self::APPLY, // ADR-118: phase-1 bridge for older Next deployments.
             'insufficient' => self::APPLY,
             'disambiguation' => self::APPLY,
             'web_search_answered' => self::APPLY,
@@ -135,7 +142,7 @@ final class MessageTransitions
 
     public static function versionedEdge(?string $from, string $to): string
     {
-        if (! in_array($to, [self::ANSWERED, self::SYNC_FAILED], true)) {
+        if (! in_array($to, self::VERSIONED_STATUSES, true)) {
             return self::DENY;
         }
 
@@ -151,7 +158,7 @@ final class MessageTransitions
         // A transport retry of the same instant reply is not a new transition.
         // Keeping it idempotent preserves the pre-ADR-093 behaviour without
         // reopening the answered/downgrade holes (those stay denied below).
-        if ($from === $to && self::isInstant($from)) {
+        if ($from === $to && self::isInstant($from) && (! self::isTerminal($from) || $from === self::GATEKEEPER_MATCH)) {
             return self::APPLY;
         }
 
@@ -166,7 +173,7 @@ final class MessageTransitions
     /** Terminal for status AND source writes (ADR-093 decisions 2 and 6). */
     public static function isTerminal(?string $status): bool
     {
-        return in_array($status, [self::ANSWERED, self::SYNC_FAILED], true);
+        return in_array($status, self::VERSIONED_STATUSES, true);
     }
 
     /**
@@ -175,13 +182,15 @@ final class MessageTransitions
      */
     public static function canWriteSources(?string $status): bool
     {
-        return ! self::isTerminal($status);
+        // ADR-118: MessageWriter restricts the legacy FAQ attach to its
+        // first source set or an identical retry during phase 1.
+        return ! self::isTerminal($status) || $status === self::GATEKEEPER_MATCH;
     }
 
     /** Decision 2 — answered must carry real text (whitespace-only does not count). */
     public static function requiresNonBlankContent(string $to): bool
     {
-        return $to === self::ANSWERED;
+        return in_array($to, [self::ANSWERED, self::GATEKEEPER_MATCH], true);
     }
 
     /** Decision 2 — failure rows carry no partial provider text (ADR-092 #4). */

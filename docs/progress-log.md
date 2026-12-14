@@ -13,6 +13,19 @@ current state and is rewritten each session.
 
 ---
 
+## Phase 1: test both directions of the FAQ cutover (2026-12-14, rollout candidate)
+
+- The temporary capability bridge lets old Next.js work with new Laravel and vice versa. New Next.js never falls back after an uncertain atomic write; on an old backend only, its fallback saves the reference before finishing.
+- Exact baseline `4db153a` and candidate ran three HTTP matrix pairs on synthetic PostgreSQL 16.16/pgvector: old/new, new/old, new/new. Seven Knowledge Library cases passed in each pair; matching candidate also passed failed-write rollback and retry. 69 focused backend tests / 707 assertions, 127 chat tests, lint and Next build passed locally.
+- No config, migration, provider or Roleplay change. Retire compatibility only after verified rollout and at least 300 seconds of drain time (ADR-118).
+
+## Save FAQ answers and references together (2026-12-14, locally verified)
+
+- **Change:** the existing versioned message writer commits the exact FAQ and its single source together, rejects the old split FAQ path, keeps instant quota behavior, and acknowledges exact retries without writing again (ADR-117).
+- **Evidence:** actual Laravel + Next.js 16.3.8 + PostgreSQL 16.16/pgvector with a synthetic agent, leader and model. Seven publish/edit/withdraw/clarify cases passed. A fault after inserting the source inside the transaction returned 503 on three attempts; history was `sync_failed` with null content and zero sources, not a half-finished answer. After recovery a new send showed one answer and one correct source. The test suite also verifies exact replay, immutable sources, and preservation on late failure.
+- **Gates:** full SQLite suite 1,341/1,341 (5,998 assertions); guarded PostgreSQL completion/replay suite 26/26 (255 assertions); 227/227 frontend tests including 125 chat tests; Pint, lint, TypeScript and Next.js build passed.
+- **Release and limits:** local only. No schema, migration, model provider or production change. Mixed versions can briefly reject exact FAQs but cannot write partial answers on the new backend. No historical data repair, production session or paid provider call.
+
 ## Verify the payer before interactive AI work (2026-12-14, locally verified)
 
 - **Change:** one server-side resolver requires an explicit Laravel funding decision; it validates the required provider keys, distinguishes login/access refusal from a temporary outage, and uses the existing leader middleware for leader authoring. Member features, quotas, request deadlines and recording recovery keep their existing contracts (ADR-115).
