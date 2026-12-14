@@ -208,6 +208,7 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 | ROLE-10 | Save session and report history. | Mandatory |
 | ROLE-11 | Repeat the same scenario or start a higher-difficulty version. | Important |
 | ROLE-12 *(new)* | Leader can create/edit/deactivate `roleplay_scenarios` via a basic CRUD screen — not full "Scenario Authoring" (no custom behaviour/difficulty rule engine, that remains Future Phase). | Important — operational necessity, see ADR-017. |
+| ROLE-13 | From a completed recording's objection feedback, review a fictional preset and difficulty, then explicitly start existing Roleplay. Never copy/link recording data into the session or require AI generation of the opening. Existing ownership, quota, history and restart apply (ADR-116). | Pilot |
 
 ## 8.6 Leader — Dashboard
 

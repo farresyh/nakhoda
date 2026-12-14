@@ -6,7 +6,10 @@ use App\Models\RoleplayScenario;
 use App\Models\RoleplaySession;
 use App\Services\RoleplayTurnService;
 use App\Services\UsageService;
+use App\Support\RoleplayPracticePresets;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 /**
@@ -96,6 +99,52 @@ class RoleplaySessionController extends Controller
         return response()->json(['roleplay_session' => $session], 201);
     }
 
+    public function practicePresets()
+    {
+        return response()->json(['presets' => RoleplayPracticePresets::previews()])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function startPractice(Request $request, UsageService $usage)
+    {
+        // The entire request is a two-field contract, never an analysis payload.
+        $data = Validator::validate(['practice' => $request->all()], [
+            'practice' => ['required', 'array:preset,difficulty'],
+            'practice.preset' => ['required', 'string', Rule::in(RoleplayPracticePresets::keys())],
+            'practice.difficulty' => ['required', Rule::in(['easy', 'medium', 'hard'])],
+        ])['practice'];
+
+        $user = $request->user();
+        $usage->enforceRoleplayQuota($user);
+        $preset = RoleplayPracticePresets::get($data['preset']);
+
+        $session = DB::transaction(fn () => $this->createPracticeWithOpening([
+            'agent_id' => $user->id,
+            'mode' => 'full_scenario',
+            'practice_preset' => $data['preset'],
+            'scenario_title' => $preset['title'],
+            'training_type_name' => 'Pengendalian Bantahan',
+            'customer_personality' => $preset['personality'],
+            'difficulty' => $data['difficulty'],
+            'situation_brief' => $preset['brief'],
+            'status' => 'active',
+        ], $preset['opening']));
+
+        return response()->json(['roleplay_session' => $session->refresh()], 201);
+    }
+
+    private function createPracticeWithOpening(array $attributes, string $opening): RoleplaySession
+    {
+        // Caller owns the transaction (start or locked restart).
+        $session = RoleplaySession::create($attributes);
+        $session->messages()->create([
+            'role' => 'simulated_customer',
+            'content' => $opening,
+        ]);
+
+        return $session;
+    }
+
     /**
      * ROLE-7 "restart" (docs/adr.md ADR-026 #2) — abandons the current
      * session (no coaching report; it never settled) and immediately
@@ -121,8 +170,9 @@ class RoleplaySessionController extends Controller
             $locked->update(['status' => 'abandoned']);
             $this->turns->discardPending($locked);
 
-            return RoleplaySession::create([
+            $attributes = [
                 'agent_id' => $locked->agent_id,
+                'practice_preset' => $locked->practice_preset,
                 'roleplay_scenario_id' => $locked->roleplay_scenario_id,
                 'mode' => $locked->mode,
                 'scenario_title' => $locked->scenario_title,
@@ -132,7 +182,11 @@ class RoleplaySessionController extends Controller
                 'difficulty' => $locked->difficulty,
                 'situation_brief' => $locked->situation_brief,
                 'status' => 'active',
-            ]);
+            ];
+
+            return $locked->practice_preset === null
+                ? RoleplaySession::create($attributes)
+                : $this->createPracticeWithOpening($attributes, RoleplayPracticePresets::get($locked->practice_preset)['opening']);
         });
 
         return response()->json(['roleplay_session' => $newSession], 201);

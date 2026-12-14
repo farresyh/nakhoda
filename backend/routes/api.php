@@ -179,6 +179,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'credentials.session', 'cre
         // ROLE-1..7 (docs/adr.md ADR-026) — a session belongs to exactly the
         // agent who started it (same ownership bar as /api/conversations).
         // Turn completion itself is a Next.js concern (/llm/roleplay-turn).
+        Route::get('/roleplay-practice-presets', [RoleplaySessionController::class, 'practicePresets']);
+        Route::post('/roleplay-sessions/practice', [RoleplaySessionController::class, 'startPractice']);
         Route::get('/roleplay-sessions', [RoleplaySessionController::class, 'index']);
         Route::post('/roleplay-sessions', [RoleplaySessionController::class, 'store']);
         Route::get('/roleplay-sessions/{roleplaySession}', [RoleplaySessionController::class, 'show']);
