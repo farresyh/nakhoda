@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { publicAuthPage } from "@/lib/auth/pages";
 
 /**
  * Next.js 16 renamed Middleware to Proxy (same mechanism) — see
@@ -12,20 +13,13 @@ import { NextRequest, NextResponse } from "next/server";
  *
  * Deliberately NOT checking Laravel's own session cookie here — it's issued
  * to every visitor (StartSession runs whether or not you're logged in), so
- * its presence doesn't mean "authenticated". Login/logout instead set/clear a
- * dedicated `nakhoda_authed` indicator cookie (AuthController) specifically
+ * its presence doesn't mean "authenticated". Session responses synchronize a
+ * dedicated `nakhoda_authed` indicator cookie specifically
  * for this check. Caught by manual testing: using the session cookie made
  * logout appear to silently no-op, since a fresh anonymous session cookie
  * gets issued immediately after and this check couldn't tell the difference.
  */
 const AUTH_INDICATOR_COOKIE = "nakhoda_authed";
-// docs/adr.md ADR-068 — /forgot-password and /reset-password are the whole
-// point for a logged-out visitor; omitting them here sent every unauthed
-// request straight back to /signin before the page could ever render (a real
-// production bug caught live, not a hypothetical — see docs/progress.md).
-const SIGN_IN_ROUTES = ["/signin", "/platform/login"];
-const RECOVERY_ROUTES = ["/forgot-password", "/reset-password"];
-
 // docs/progress.md follow-up #12/#15 — the platform console is an alias of
 // the same app (no separate deployment), so a bare visit to its root would
 // otherwise land on the product side (/signin). This host check only reroutes
@@ -36,13 +30,13 @@ const CONSOLE_HOST = "console.appnakhoda.com";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hostname = request.nextUrl.hostname;
-  const isAuthed = request.cookies.has(AUTH_INDICATOR_COOKIE);
-  const isPublicRoute = SIGN_IN_ROUTES.includes(pathname);
+  const hasRoutingHint = request.cookies.has(AUTH_INDICATOR_COOKIE);
+  const publicPage = publicAuthPage(pathname);
 
   // Recovery must work in an already signed-in browser as well as a signed
   // out one. The credential URL is single-use, but shouldn't be cached or
   // sent as a referrer; the form also clears it from the URL after capture.
-  if (RECOVERY_ROUTES.includes(pathname)) {
+  if (publicPage === "recovery") {
     const response = NextResponse.next();
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
@@ -60,15 +54,13 @@ export function proxy(request: NextRequest) {
   const consoleLanding = hostname === CONSOLE_HOST && pathname === "/";
   const isPlatformRoute = pathname.startsWith("/platform") || consoleLanding;
   const signInPath = isPlatformRoute ? "/platform/login" : "/signin";
-  const authedHomePath = isPlatformRoute ? "/platform/organizations" : "/";
 
-  if (!isAuthed && !isPublicRoute) {
+  if (!hasRoutingHint && !publicPage) {
     return NextResponse.redirect(new URL(signInPath, request.url));
   }
 
-  if (isAuthed && isPublicRoute) {
-    return NextResponse.redirect(new URL(authedHomePath, request.url));
-  }
+  // The hint can outlive a revoked session. Only /api/me can redirect a
+  // signed-in visitor away from a public sign-in page. Never guess here.
 
   return NextResponse.next();
 }

@@ -1,8 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-13** (automatic receipt cutoff verified locally).
+Last updated: **2026-12-14** (browser session continuity verified locally).
 
 ## Where we are
+
+- **Browser session continuity (ADR-114), local release candidate:** closing the tab does not end an otherwise valid session. Genuine activity renews the routing hint with Laravel's idle deadline. A temporary profile outage shows retry rather than signing the user out; a real expiry or explicit sign-out still requires login. No migration, session wipe, role or lifetime change. See the [build log](progress-log.md) for scope and evidence.
 
 - **Automatic receipt cutoff (ADR-113 follow-on), locally verified:** after choosing a rule and entering expiry, the agent sees the last receipt date before submitting. The same server calculation determines the final timing outcome. No migration, leader setup change or effect on ordinary chat. Release pending CI and production verification.
 

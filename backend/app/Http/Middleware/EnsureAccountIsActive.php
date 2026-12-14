@@ -2,11 +2,9 @@
 
 namespace App\Http\Middleware;
 
-use App\Http\Controllers\Auth\AuthController;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -57,7 +55,5 @@ class EnsureAccountIsActive
         if ($request->hasSession()) {
             $request->session()->invalidate();
         }
-
-        Cookie::queue(Cookie::forget(AuthController::AUTH_INDICATOR_COOKIE));
     }
 }

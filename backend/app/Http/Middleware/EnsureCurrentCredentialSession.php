@@ -2,12 +2,10 @@
 
 namespace App\Http\Middleware;
 
-use App\Http\Controllers\Auth\AuthController;
 use App\Services\AccountCredentials;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /** ADR-111: invalidate a changed user's old sessions, not other users' sessions. */
@@ -20,7 +18,6 @@ final class EnsureCurrentCredentialSession
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
-            Cookie::queue(Cookie::forget(AuthController::AUTH_INDICATOR_COOKIE));
 
             return response()->json(['message' => 'Sign in again with your current password.'], 401);
         }

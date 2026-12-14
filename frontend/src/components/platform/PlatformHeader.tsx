@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 
 export default function PlatformHeader() {
   const { user, logout } = useAuth();
 
+  const [signOutError, setSignOutError] = useState(false);
+
   async function handleSignOut() {
-    await logout();
+    setSignOutError(false);
+    try { await logout(); } catch { setSignOutError(true); return; }
     // Hard navigation — see SignInForm.tsx's identical comment on
     // proxy.ts + Router Cache.
     window.location.href = "/platform/login";
@@ -26,6 +30,7 @@ export default function PlatformHeader() {
         <span className="hidden min-w-0 max-w-56 truncate text-gray-500 sm:block dark:text-obsidian-on-surface-variant">
           {user?.name}
         </span>
+        {signOutError && <p role="alert">Could not sign out. Please try again.</p>}
         <button
           type="button"
           onClick={handleSignOut}

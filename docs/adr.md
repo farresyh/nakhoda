@@ -125,6 +125,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-110 | Current, approved answer evidence and serialized index lifecycle | approved to build |
 | ADR-111 | Issue account setup links and enforce first-login state on the server | accepted |
 | ADR-112 | Clarify unspecified plans before using plan-specific facts | accepted |
+| ADR-114 | Align browser routing with the verified Laravel session | accepted |
 ---
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
@@ -3845,3 +3846,11 @@ knowledge edits, or production inference were used for the benchmark.
 **Boundaries.** No parsing old documents, indexing structured-only rules into ordinary chat, automatic label or source rewrite, customer records, provider calls, or amendment to existing FAQ behavior. Reject conversion and merge of a dedicated rule, or relabelling it after approval. Withdrawn and stale sources cannot yield a result. The additive column defaults null and requires no content migration. Do not remove the column on rollback once structured rules exist: older code could treat their canonical prose as ordinary knowledge if a leader publishes or rebuilds them while rolled back. Withdraw structured items using the current release before considering such a rollback; retain the column and approved history.
 
 **Validation.** Synthetic SQLite suite (1,334 tests / 5,918 assertions), focused PostgreSQL suite (4 tests / 121 assertions), 119 chat tests, type/lint gates, and a signed-in loopback browser run with actual Next.js and Laravel. Browser exercised leader draft and publish, agent missing receipt, exact cutoff, late receipt, 360px modal and blocked check after withdrawal. No customer data or inference requests.
+
+## ADR-114: Align browser routing with the verified Laravel session (2026-12-14)
+
+**Decision.** Laravel alone determines identity, account status, readiness and idle expiry. A single stateful response middleware sets or removes the existing encrypted HttpOnly routing hint based on the final web session; its lifetime and cookie scope match Laravel's session policy. Do not extend the configured idle time, introduce a remember-me credential, or keep a session alive with a timer.
+
+Keep the coarse protected-route check from ADR-020/043, but supersede the cookie-only redirect away from the two public sign-in forms and the automatic logout when a profile read fails. A returning browser can ask Laravel to restore a missing hint; the presence of Sanctum's CSRF cookie is only a cue for that check, not an identity. A fresh public visitor does not fetch a profile. Both portal shells and the password-change route wait for a verified identity. A rejected session returns to the correct sign-in; an unavailable or unrecognizable response shows retry, renders no private UI and never calls logout. Explicit sign-out still invalidates the session; password recovery and role separation remain unchanged.
+
+**Rollout.** No schema, environment, session-name or storage change; do not clear sessions. Deploy the backend before the frontend when release order is controllable. The old frontend recognizes the same hint. A new frontend paired briefly with the old backend cannot restore a missing hint until the new middleware is live. This does not resurrect expired sessions, promise persistence in a new/private profile, or change the policy for people who clear site data. Test using synthetic accounts only.

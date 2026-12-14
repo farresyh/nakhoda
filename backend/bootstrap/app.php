@@ -8,7 +8,9 @@ use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureRequestIsInternal;
 use App\Http\Middleware\EnsureUserBelongsToOrganization;
 use App\Http\Middleware\EnsureUserIsLeader;
+use App\Http\Middleware\SyncBrowserSessionIndicator;
 use App\Support\ChatCompletionRequest;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,6 +28,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // ADR-003: Sanctum SPA cookie auth — required so /api/* requests
         // carrying the Sanctum cookie are treated as stateful, not bearer-token.
         $middleware->statefulApi();
+        $middleware->api(append: [SyncBrowserSessionIndicator::class]);
+        $middleware->web(append: [SyncBrowserSessionIndicator::class]);
+        // Inside session/encryption, wrapping rejected as well as successful routes.
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, SyncBrowserSessionIndicator::class);
 
         // ADR-092: the completion acknowledgement must retain the exact streamed
         // answer. Keep normal trimming for legacy updates and every other route.

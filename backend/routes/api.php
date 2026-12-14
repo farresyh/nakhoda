@@ -48,14 +48,9 @@ use Illuminate\Support\Facades\Route;
 // frontend proxy, so this is real brute-force exposure, not theoretical.
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
 
-// Deliberately NOT behind auth:sanctum (ADR-043): logout must always be able
-// to clear the nakhoda_authed indicator cookie even when the underlying
-// session has already expired/is invalid server-side — otherwise a stale
-// session leaves the indicator cookie stuck (it long-outlives the session)
-// with no way for the user to escape the resulting stuck-logged-in state.
-// AuthController::logout() itself is safe to call unauthenticated (guard
-// logout + session invalidate are no-ops on a guest). CSRF protection still
-// applies via statefulApi() in bootstrap/app.php, independent of this guard.
+// Deliberately public and CSRF-protected (ADR-043/114). A user can explicitly
+// sign out even if their session has just expired. Clearing the routing hint
+// belongs to the stateful response middleware, not to the UI's profile probe.
 Route::post('/logout', [AuthController::class, 'logout']);
 
 // docs/adr.md ADR-068 — self-service forgot-password. Public, no auth

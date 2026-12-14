@@ -7,29 +7,15 @@ use App\Models\User;
 use App\Services\AccountCredentials;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Sanctum SPA session auth (docs/adr.md ADR-003) — session/cookie based, no
  * token is ever returned to the client. The frontend must call
  * GET /sanctum/csrf-cookie once before POSTing here.
- *
- * AUTH_INDICATOR_COOKIE exists only so frontend/src/proxy.ts can do an
- * optimistic "is someone logged in" check without a DB call. Laravel's own
- * session cookie is NOT a valid signal for that — it's issued to every
- * visitor, authenticated or not (StartSession runs regardless of login state),
- * so its mere presence doesn't mean logged in; using it that way was a real
- * bug caught by manual testing (logout left a fresh anonymous session cookie
- * behind, so the optimistic check still thought someone was logged in).
- * This cookie carries no session data — httponly is fine since Proxy reads
- * the Cookie header server-side, not via document.cookie — and every real
- * authorization decision still happens server-side regardless of this cookie.
  */
 class AuthController extends Controller
 {
-    public const AUTH_INDICATOR_COOKIE = 'nakhoda_authed';
-
     public function __construct(private readonly AccountCredentials $credentials) {}
 
     public function login(Request $request)
@@ -60,12 +46,6 @@ class AuthController extends Controller
 
         $user->forceFill(['last_login_at' => now()])->save();
 
-        // ADR-043: match the underlying session lifetime, not forever() — a
-        // longer-lived indicator cookie survives past real session expiry and
-        // leaves proxy.ts's optimistic check believing the user is still
-        // logged in while every API call 401s server-side.
-        Cookie::queue(self::AUTH_INDICATOR_COOKIE, '1', config('session.lifetime'));
-
         return response()->json([
             'user' => $this->sessionProfile($user),
         ]);
@@ -79,8 +59,6 @@ class AuthController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
         }
-
-        Cookie::queue(Cookie::forget(self::AUTH_INDICATOR_COOKIE));
 
         return response()->noContent();
     }
