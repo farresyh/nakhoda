@@ -4,6 +4,8 @@ Last updated: **2026-12-14** (atomic FAQ completion verified locally).
 
 ## Where we are
 
+- The recording-to-Roleplay pilot (ADR-116) is verified locally: from an objection card, the member chooses a fictional exercise and difficulty and previews the customer opening. The session starts without a model call or recording data; later turns use normal Roleplay. Additive nullable column only, no backfill, no production release. See the [build log](progress-log.md) for the 360 px and privacy checks.
+
 - **Instant FAQ (ADR-117), verified locally:** an exact answer and its reference now commit together. An interrupted write leaves no completed answer in history; a replay does not duplicate sources. No migration. Phase 2 removes the temporary write fallback after both phase-1 live builds and the drain window (ADR-118). See the [build log](progress-log.md).
 
 - **Interactive AI funding (ADR-115), locally verified:** existing member tools run only with an explicit platform decision or the agency's required key. Authoring tools also require Laravel's existing leader decision. A temporary lookup failure asks the caller to retry, never to switch payers. No migration, new subscription rule or background recording change. Deploy the additive backend route before the frontend when possible; see the [build log](progress-log.md) for compatibility, tests and limits.

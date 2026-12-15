@@ -19,6 +19,7 @@ function componentHarness(options = {}) {
   const component = load('src/components/roleplay/RecordingAnalysisDetailClient.tsx', {
     react: React,
     'next/link': { default: 'a' },
+    "./ObjectionPracticeDialog": { default: "practice-dialog" },
     '@/components/ui/badge/Badge': { default: 'span' },
     '@/components/ui/button/Button': { default: 'button' },
     '@/components/form/input/TextArea': { default: 'textarea' },

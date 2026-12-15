@@ -188,6 +188,7 @@ export type RoleplaySession = {
   organization_id: number;
   agent_id: number;
   roleplay_scenario_id: number | null;
+  practice_preset?: string | null;
   // ADR-039 #1 — full_scenario or on_the_spot (Quick Drill is gone).
   mode: "full_scenario" | "on_the_spot";
   // ADR-039 #8 — null for on_the_spot sessions (no scenario to snapshot).
