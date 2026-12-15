@@ -25,8 +25,8 @@ use Pgvector\Laravel\Vector;
  * ADR-038 — this endpoint no longer computes `sufficient`. The sufficiency
  * decision moved to Next.js's LLM re-ranker (reRanker.ts), which reads the
  * top-5 chunks returned here and semantically judges relevance. Chunks are
- * returned when approved evidence exists. A FAQ can short-circuit without
- * an embedding only when its approved example is nonblank and in scope.
+ * returned when approved evidence exists. A FAQ can short-circuit only for
+ * one in-scope general script with an exact authored question.
  */
 class RetrievalController extends Controller
 {
@@ -34,19 +34,13 @@ class RetrievalController extends Controller
     // each caller decides what to do with them.
     private const TOP_N = 5;
 
-    // Trigram similarity cut-off for the gatekeeper's near-match — a much
-    // stricter bar than DOC-9's duplicate-detection heuristic (which uses
-    // 0.2, ADR-022 #4), since this is meant to catch "essentially the same
-    // question", not merely "worth a leader's review". Not yet calibrated
-    // against real usage, same as the sufficiency threshold.
-    private const GATEKEEPER_MATCH_THRESHOLD = 0.6;
-
     public function __construct(private readonly OpenAiEmbeddingService $embeddings) {}
 
     public function retrieve(Request $request)
     {
         $data = $request->validate([
             'query' => ['required', 'string'],
+            'allow_instant_faq' => ['sometimes', 'boolean'],
             'scope' => ['nullable', Rule::in(['all', 'general', 'product'])],
             'product_id' => [
                 'nullable', 'required_if:scope,product', 'integer',
@@ -62,7 +56,7 @@ class RetrievalController extends Controller
         $organization = $request->user()->organization;
         // ADR-030: preserve automatic sharing-group scope in both read paths.
         $visibleOrganizationIds = [$organization->id, ...Organization::sharingGroupSiblingIds($organization->id)];
-        if ($match = $this->matchQuestionVariation($query, $visibleOrganizationIds, $data)) {
+        if (($data['allow_instant_faq'] ?? true) && ($match = $this->instantScript($query, $visibleOrganizationIds, $data))) {
             return response()->json([
                 'gatekeeper_match' => true,
                 'knowledge_version_id' => $match->id,
@@ -140,39 +134,44 @@ class RetrievalController extends Controller
         return $query;
     }
 
-    /** Match only an in-scope current version with an approved, nonblank answer. */
-    private function matchQuestionVariation(string $query, array $organizationIds, array $data): ?KnowledgeVersion
+    /** One unambiguous literal wording, never a product or official-fact shortcut. */
+    private function instantScript(string $query, array $organizationIds, array $data): ?KnowledgeVersion
     {
-        $versionsQuery = $this->applyRequestScope(RetrievableKnowledge::applyTo(KnowledgeVersion::query()
+        $phrase = mb_strtolower(trim($query));
+        $versions = $this->applyRequestScope(RetrievableKnowledge::applyTo(KnowledgeVersion::query()
             ->withoutGlobalScope(OrganizationScope::class)
-            ->select('knowledge_versions.id', 'knowledge_versions.question_variations', 'knowledge_versions.customer_response_example')
+            ->select(
+                'knowledge_versions.id',
+                'knowledge_versions.question_variations',
+                'knowledge_versions.customer_response_example',
+                'knowledge_versions.is_official_fact',
+                'knowledge_items.product_id as matched_product_id'
+            )
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
             ->whereIn('knowledge_versions.organization_id', $organizationIds)
             ->whereNotNull('knowledge_versions.question_variations')), $data);
-        RetrievableKnowledge::whereHasText($versionsQuery, 'knowledge_versions.customer_response_example');
 
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            return $versionsQuery->orderBy('knowledge_versions.id')->cursor()->first(
-                function (KnowledgeVersion $version) use ($query): bool {
-                    foreach (preg_split('/\r?\n/', $version->question_variations) as $line) {
-                        $line = trim($line);
-                        if ($line !== '' && str_contains(strtolower($query), strtolower($line))) {
-                            return true;
-                        }
-                    }
-
-                    return false;
-                }
-            );
+        // Count matching current versions before checking eligibility: a
+        // conflicting product or blank example must not make a script win.
+        if ($versions->getConnection()->getDriverName() === 'pgsql') {
+            $matches = $versions->whereRaw(
+                'exists (select 1 from string_to_table(knowledge_versions.question_variations, chr(10)) as lines(line) where lower(btrim(line, chr(32) || chr(9) || chr(13))) = ?)',
+                [$phrase]
+            )->limit(2)->get();
+        } else {
+            $matches = $versions->cursor()->filter(
+                fn (KnowledgeVersion $version): bool => collect(explode("\n", $version->question_variations))
+                    ->contains(fn (string $line): bool => mb_strtolower(trim($line)) === $phrase)
+            )->take(2)->collect();
         }
 
-        // pg_trgm: compare each variation separately, not the whole blob.
-        $perLineSimilarity = "(select max(similarity(line, ?)) from regexp_split_to_table(knowledge_versions.question_variations, E'\\n') as line)";
+        $match = $matches->count() === 1 ? $matches->first() : null;
 
-        return $versionsQuery
-            ->whereRaw("{$perLineSimilarity} > ?", [$query, self::GATEKEEPER_MATCH_THRESHOLD])
-            ->orderByRaw("{$perLineSimilarity} desc", [$query])
-            ->orderBy('knowledge_versions.id')
-            ->first();
+        return $match !== null
+            && $match->matched_product_id === null
+            && ! $match->is_official_fact
+            && RetrievableKnowledge::hasText($match->customer_response_example)
+                ? $match
+                : null;
     }
 }

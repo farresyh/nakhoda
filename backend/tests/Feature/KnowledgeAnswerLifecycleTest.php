@@ -129,7 +129,8 @@ final class KnowledgeAnswerLifecycleTest extends TestCase
         $first = Product::factory()->create(['organization_id' => $this->organization->id]);
         $second = Product::factory()->create(['organization_id' => $this->organization->id]);
         $category = KnowledgeCategory::factory()->create(['organization_id' => $this->organization->id]);
-        $this->publish('Product A content.', 'Only product A has this example.', ['product_id' => $first->id]);
+        $productA = $this->publish('Product A content.', 'Only product A has this example.', ['product_id' => $first->id]);
+        $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($productA->currentVersion));
         $item = $this->publish('Product B approved proof.', null, ['product_id' => $second->id, 'category_id' => $category->id]);
         $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($item->currentVersion));
         $this->retrieve(['scope' => 'product', 'product_id' => $second->id, 'category_id' => $category->id])
@@ -137,7 +138,54 @@ final class KnowledgeAnswerLifecycleTest extends TestCase
             ->assertJsonPath('chunks.0.content', 'Product B approved proof.');
         $this->retrieve(['scope' => 'general'])->assertExactJson(['gatekeeper_match' => false, 'chunks' => []]);
         $this->retrieve(['scope' => 'product', 'product_id' => $first->id])
-            ->assertJsonPath('gatekeeper_match', true)->assertJsonPath('customer_response_example', 'Only product A has this example.');
+            ->assertJsonPath('gatekeeper_match', false)->assertJsonCount(1, 'chunks')
+            ->assertJsonPath('chunks.0.content', 'Product A content.');
+    }
+
+    public function test_product_faq_wording_uses_canonical_evidence_for_every_question(): void
+    {
+        $product = Product::factory()->create(['organization_id' => $this->organization->id]);
+        $content = 'Plan K: 3 years of contributions can buy 15 or 20 years of coverage. Annual cash distributions start in year three.';
+        $yearQuestion = 'When do distributions start for Plan K?';
+        $item = $this->publish($content, 'The short script lists 15 years only.', [
+            'product_id' => $product->id,
+            'question_variations' => "What coverage does Plan K offer?\r\n".$yearQuestion,
+        ]);
+        $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($item->currentVersion));
+        foreach (['What coverage does Plan K offer?', 'Which coverage terms can I choose for Plan K?', $yearQuestion] as $query) {
+            $this->retrieve(['query' => $query])->assertJsonPath('gatekeeper_match', false)
+                ->assertJsonCount(1, 'chunks')->assertJsonPath('chunks.0.content', $content);
+        }
+        $script = KnowledgeChunk::where('knowledge_version_id', $item->current_version_id)
+            ->where('chunk_source_field', 'customer_response_example')->firstOrFail();
+        $this->getJson("/api/knowledge-chunks/{$script->id}")->assertNotFound();
+    }
+
+    public function test_only_a_unique_exact_general_script_can_bypass_canonical_search(): void
+    {
+        $q = 'How do I respond when a prospect needs time?';
+        $script = 'Acknowledge it and agree on a time to follow up.';
+        $item = $this->publish('Ask without pressure.', $script, ['question_variations' => "Unrelated first line\r\n  ".$q.'  ']);
+        $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($item->currentVersion));
+        $this->retrieve(['query' => strtoupper($q)])->assertJsonPath('gatekeeper_match', true)
+            ->assertJsonPath('customer_response_example', $script)->assertJsonCount(0, 'chunks');
+        Http::assertSentCount(3); // Index preparation only, no request from the instant answer.
+        $this->retrieve(['query' => $q.' Also give me a follow-up plan.'])
+            ->assertJsonPath('gatekeeper_match', false)->assertJsonPath('chunks.0.content', 'Ask without pressure.');
+        $this->retrieve(['query' => $q, 'allow_instant_faq' => false])
+            ->assertJsonPath('gatekeeper_match', false)->assertJsonPath('chunks.0.content', 'Ask without pressure.');
+
+        $this->publish('A separate published text.', null, ['question_variations' => $q]);
+        $this->retrieve(['query' => $q])->assertJsonPath('gatekeeper_match', false)
+            ->assertJsonPath('chunks.0.content', 'Ask without pressure.');
+    }
+
+    public function test_official_fact_without_product_never_uses_the_example_as_the_answer(): void
+    {
+        $item = $this->publish('Only an approved receipt is required.', 'The example mentions a signature.', ['is_official_fact' => true]);
+        $this->assertTrue(app(KnowledgeChunkingService::class)->rebuildIfServing($item->currentVersion));
+        $this->retrieve()->assertJsonPath('gatekeeper_match', false)
+            ->assertJsonCount(1, 'chunks')->assertJsonPath('chunks.0.content', 'Only an approved receipt is required.');
     }
 
     public function test_withdrawal_and_draft_edit_preserve_the_approved_revision(): void
