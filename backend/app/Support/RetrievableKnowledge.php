@@ -45,7 +45,7 @@ final class RetrievableKnowledge
             ->whereColumn('knowledge_items.current_version_id', 'knowledge_versions.id');
     }
 
-    /** The approved answer units, not phrasing-only hints. */
+    /** Canonical facts only. Scripts and question wording are not answer evidence. */
     public static function chunksFor(array $organizationIds): Builder
     {
         $query = self::applyTo(KnowledgeChunk::query()
@@ -59,7 +59,7 @@ final class RetrievableKnowledge
             ->join('knowledge_items', 'knowledge_items.id', '=', 'knowledge_versions.knowledge_item_id')
             ->whereIn('knowledge_chunks.organization_id', $organizationIds)
             ->whereColumn('knowledge_chunks.organization_id', 'knowledge_versions.organization_id')
-            ->whereIn('knowledge_chunks.chunk_source_field', ['approved_content', 'customer_response_example']));
+            ->where('knowledge_chunks.chunk_source_field', 'approved_content'));
 
         return self::whereHasText($query, 'knowledge_chunks.content');
     }

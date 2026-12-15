@@ -328,7 +328,7 @@ export default function KnowledgeItemForm({
           onChange={(value) => setForm({ ...form, question_variations: value })}
           rows={3}
           placeholder={"How do I file a claim?\nWhat's the process for submitting a claim?"}
-          hint="Different ways an agent might phrase this question, one per line. Also used as the exact-match fast-path cache."
+          hint="One question per line. For general scripts, keep only wording variants that the same example fully answers. Product and official-fact answers use Approved Content."
         />
       </div>
 
@@ -341,7 +341,8 @@ export default function KnowledgeItemForm({
           value={form.customer_response_example}
           onChange={(value) => setForm({ ...form, customer_response_example: value })}
           rows={3}
-          placeholder='Write the exact reply an agent could read to a customer, e.g. "To file a claim, log into the portal and..."'
+          placeholder='Optional wording an agent could use with a customer.'
+          hint="Keep facts, numbers and conditions in Approved Content. Only a unique exact question for a general script can return this example directly."
         />
       </div>
 

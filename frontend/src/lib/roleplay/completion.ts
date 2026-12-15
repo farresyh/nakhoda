@@ -54,6 +54,7 @@ async function getOrgLanguage(request: NextRequest, signal?: AbortSignal): Promi
 
 
 type RetrievedChunk = {
+  chunk_source_field: string;
   content: string;
   is_official_fact: boolean;
 };
@@ -95,13 +96,14 @@ async function fetchGroundingChunks(request: NextRequest, query: string, product
       method: "POST", signal,
       body: JSON.stringify({
         query,
+        allow_instant_faq: false,
         scope: productId ? "product" : "all",
         product_id: productId ?? undefined,
       }),
     }));
     if (!res.ok) return [];
     const data = await withChatSignal(signal, () => res.json());
-    return data.chunks ?? [];
+    return (data.chunks ?? []).filter((chunk: RetrievedChunk) => chunk.chunk_source_field === "approved_content");
   } catch {
     signal?.throwIfAborted();
     // Best-effort grounding (ADR-026 #3) — a failed retrieval call must not

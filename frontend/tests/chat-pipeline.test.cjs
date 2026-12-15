@@ -46,6 +46,14 @@ test('blank shortcut with approved evidence follows normal generation without se
   assert.equal(h.model.doStreamCalls.length,1);
 });
 
+test('example chunks from older APIs are not evidence for factual answers', async()=>{
+  const example={...fact,id:6,chunk_source_field:'customer_response_example',content:'Outdated example'};
+  const h=await harness({retrieval:{gatekeeper_match:false,chunks:[example,fact]}});
+  assert.match(h.body,/"type":"complete"/);
+  assert.deepEqual(h.rerankInputs[0].map(x=>x.content),[fact.content]);
+  assert.equal(h.writes.find(w=>w.response_status==='answered').sources[0].chunk_source_field,'approved_content');
+});
+
 test('wording-only results never go into an answer or a clarification choice',async()=>{
   const h=await harness({retrieval:{gatekeeper_match:false,chunks:[wording]}});
   const {message}=JSON.parse(h.body);

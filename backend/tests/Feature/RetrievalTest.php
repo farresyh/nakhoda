@@ -103,7 +103,7 @@ class RetrievalTest extends TestCase
         $response->assertJsonCount(0, 'chunks');
     }
 
-    public function test_a_near_matching_question_variation_short_circuits_to_the_gatekeeper_response(): void
+    public function test_an_exact_question_variation_short_circuits_to_the_gatekeeper_response(): void
     {
         $organization = Organization::factory()->create();
         $this->publishedItemWithChunk($organization, versionOverrides: [

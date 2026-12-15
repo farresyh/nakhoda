@@ -150,11 +150,11 @@ function hasAnswerText(value: unknown): value is string {
   return typeof value === "string" && /[^\s\u0085\u200B-\u200D\u2060]/u.test(value);
 }
 
-// Older APIs may still return wording-only hints. Never send them as
-// evidence for a generated answer during a mixed deployment.
+// Older APIs may return wording or scripts as chunks. Neither is
+// canonical evidence for a generated answer.
 function isApprovedEvidence(chunk: RetrievedChunk): boolean {
   return hasAnswerText(chunk?.content) &&
-    (chunk.chunk_source_field === "approved_content" || chunk.chunk_source_field === "customer_response_example");
+    chunk.chunk_source_field === "approved_content";
 }
 
 // docs/adr.md ADR-080 #2 — shown to the agent, never the raw chunk content.
