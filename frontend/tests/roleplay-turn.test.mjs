@@ -188,3 +188,30 @@ test('the browser reuses a pending identity only for the same intent and reconci
   assert.deepEqual(reconcileRoleplayMessages([pair.agent_message], [pair.agent_message, pair.customer_message]),
     [pair.agent_message, pair.customer_message]);
 });
+
+test('Roleplay requests canonical evidence even on an exact script wording', async () => {
+  const approved = 'Synthetic canonical fact';
+  const example = 'Synthetic example is not a fact';
+  let system;
+  const { generateRoleplayReply } = load('src/lib/roleplay/completion.ts', {
+    'ai': { generateText: async (params) => { system = params.system; return { text: 'Synthetic reply' }; } },
+    '@/lib/ai/provider': { roleplayCompletionModel: () => ({}) },
+    '@/lib/ai/credentials': { getLlmCredentials: async () => ({ openai: 'synthetic-only' }) },
+    '@/lib/llmUsage': {},
+    '@/lib/server/backendFetch': {
+      backendFetch: async (_req, path, init) => {
+        if (path === '/api/system-settings') return Response.json({ enabled_languages: ['ms'] });
+        assert.equal(path, '/api/retrieve');
+        assert.deepEqual(JSON.parse(init.body), { query: message, allow_instant_faq: false, scope: 'all' });
+        return Response.json({ chunks: [
+          { chunk_source_field: 'customer_response_example', content: example },
+          { chunk_source_field: 'approved_content', content: approved },
+        ] });
+      },
+    },
+  });
+
+  await generateRoleplayReply({}, session, message, new AbortController().signal);
+  assert.ok(system.includes(approved));
+  assert.ok(!system.includes(example));
+});

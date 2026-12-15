@@ -107,13 +107,16 @@ async function fetchFactCheckChunks(request: NextRequest, transcript: string, pr
       method: "POST",
       body: JSON.stringify({
         query: transcript.slice(0, 2000),
+        allow_instant_faq: false,
         scope: productId ? "product" : "all",
         product_id: productId ?? undefined,
       }),
     });
     if (!res.ok) return [];
     const data = await res.json();
-    return (data.chunks ?? []).map((c: { content: string }) => c.content);
+    return ((data.chunks ?? []) as Array<{ content: string; chunk_source_field: string }>)
+      .filter((chunk) => chunk.chunk_source_field === "approved_content")
+      .map((chunk) => chunk.content);
   } catch (error) {
     console.error("[llm/roleplay-coaching] fact-check retrieval failed", error);
     return [];
