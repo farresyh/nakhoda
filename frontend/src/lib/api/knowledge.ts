@@ -201,6 +201,7 @@ export async function getKnowledgeItem(
   knowledge_item: KnowledgeItem;
   pending_version: KnowledgeVersion | null;
   latest_version: KnowledgeVersion | null;
+  preview_revision?: string | null;
 }> {
   return leaderFetch(`/api/leader/knowledge-items/${id}`);
 }

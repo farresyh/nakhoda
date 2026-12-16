@@ -1,8 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-14** (atomic FAQ completion verified locally).
+Last updated: **2026-12-17** (leader draft-question preview candidate verified locally).
 
 ## Where we are
+
+- **Knowledge Library draft test (ADR-120), local candidate:** an owning leader can test a question against one saved draft and review the supporting excerpts before publication. Unsaved fields are reviewable, not silently tested. Shared leaders see the released version only. No deployment, migration, global-library simulation, or real model call during local tests. See the [build log](progress-log.md).
 
 - The recording-to-Roleplay pilot (ADR-116) is verified locally: from an objection card, the member chooses a fictional exercise and difficulty and previews the customer opening. The session starts without a model call or recording data; later turns use normal Roleplay. Additive nullable column only, no backfill, no production release. See the [build log](progress-log.md) for the 360 px and privacy checks.
 

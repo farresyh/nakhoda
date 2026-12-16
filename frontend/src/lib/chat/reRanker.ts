@@ -1,6 +1,7 @@
 import { generateObject } from "ai";
 import { withChatSignal } from "@/lib/chat/requestBudget";
 import { z } from "zod";
+import type { AiSdkTokenUsage } from "@/lib/ai/usageReporter";
 import { completionModel } from "@/lib/ai/provider";
 import { resolveLanguageName } from "@/lib/roleplay/language";
 
@@ -57,7 +58,7 @@ export type ReRankerResult = {
 type ReRankerChunk = {
   index: number;
   content: string;
-  similarity_score: number;
+  similarity_score?: number;
 };
 
 const reRankerSystemPrompt = `You are judging whether the Approved Knowledge chunks below contain information relevant to answering the agent's question.
@@ -86,6 +87,7 @@ export async function reRankChunks(
   // constrained here, keeping this one instruction narrowly scoped.
   orgLanguage?: string,
   signal?: AbortSignal,
+  previewBudget?: { reportUsage: (usage: AiSdkTokenUsage) => void },
 ): Promise<ReRankerResult> {
   signal?.throwIfAborted();
   if (chunks.length === 0) {
@@ -106,7 +108,7 @@ export async function reRankChunks(
     ? `${reRankerSystemPrompt}\n\nWrite every chunk_label in ${resolveLanguageName(orgLanguage)}, regardless of what language the chunks or question are written in. Leave "reasoning" as-is, no language constraint on that field.`
     : reRankerSystemPrompt;
 
-  const { object } = await withChatSignal(signal, () => generateObject({
+  const { object, usage } = await withChatSignal(signal, () => generateObject({
     model: completionModel(apiKey),
     schema: reRankerSchema,
     system,
@@ -117,7 +119,9 @@ export async function reRankChunks(
     // deterministic for the same question + chunks.
     temperature: 0,
     abortSignal: signal,
+    ...(previewBudget ? { maxRetries: 0, maxOutputTokens: 1800 } : {}),
   }));
+  previewBudget?.reportUsage(usage);
 
   const { decision, relevant_chunk_indices, reasoning, chunk_labels } = object;
   if (decision === "answer") {
