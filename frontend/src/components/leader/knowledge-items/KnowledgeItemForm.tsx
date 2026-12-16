@@ -89,9 +89,11 @@ function toInput(form: FormState): KnowledgeItemInput {
 export default function KnowledgeItemForm({
   item,
   version,
+  previewRevision,
 }: {
   item?: KnowledgeItem;
   version?: KnowledgeVersion | null;
+  previewRevision?: string | null;
 }) {
   const router = useRouter();
   const isEditing = !!item;
@@ -378,6 +380,8 @@ export default function KnowledgeItemForm({
 
       <PreviewModal
         isOpen={isPreviewOpen}
+        draftTarget={item && version && previewRevision && JSON.stringify(form) === JSON.stringify(toFormState(item, version))
+          ? { itemId: item.id, versionId: version.id, version: version.version_number, revision: previewRevision } : null}
         onClose={closePreview}
         title={form.title}
         approvedContent={form.approved_content}

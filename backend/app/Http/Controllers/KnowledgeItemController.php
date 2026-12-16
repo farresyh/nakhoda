@@ -7,6 +7,7 @@ use App\Models\KnowledgeVersion;
 use App\Services\AuditLogService;
 use App\Services\KnowledgePublishingService;
 use App\Support\RenewalReceiptDeadline;
+use App\Support\SavedDraftPreview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -130,13 +131,16 @@ class KnowledgeItemController extends Controller
             ->with(['category', 'product', 'currentVersion', 'createdBy', 'organization'])
             ->findOrFail($knowledgeItem);
 
+        // Shared readers see only the released version, not a sibling's pending edit.
+        $owns = $knowledgeItem->organization_id === $request->user()->organization_id;
+        $latest = $owns ? $knowledgeItem->latestVersion() : $knowledgeItem->currentVersion;
+
         return response()->json([
             'knowledge_item' => $knowledgeItem,
-            'pending_version' => $knowledgeItem->pendingVersion(),
-            // Fallback for a never-published draft, where current_version is
-            // null and pendingVersion() is (correctly) also null.
-            'latest_version' => $knowledgeItem->latestVersion(),
-        ]);
+            'pending_version' => $owns && $knowledgeItem->current_version_id && $latest?->id !== $knowledgeItem->current_version_id ? $latest : null,
+            'latest_version' => $latest,
+            'preview_revision' => $owns ? SavedDraftPreview::revision($knowledgeItem, $latest) : null,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     /**

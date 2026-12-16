@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Test a leader's saved knowledge draft (2026-12-17, locally verified)
+
+- **Change:** add single-draft question testing to the existing field Preview. Reuse canonical chunking, semantic sufficiency and answer policy; pin both selection and answer to the same server-verified draft revision. No search/index/conversation write, schema migration, or publication.
+- **Evidence:** synthetic first drafts, published V1/pending V2, owner/sibling/agent roles, in-place edits, discard/archive, rate/size limits, incomplete and unsupported answers, and return-time revision checks. Results identify excerpt text and saved version. At 390×844 in real Chromium, signed into the actual loopback Next.js + Laravel app, opened the Knowledge Library list → edit → Preview; both fictional options and the verbatim source appeared, an unsupported question returned no source, unsaved fields stayed unsaved after reload. The deterministic fake provider recorded three token-usage entries; conversations, messages, index rows and unanswered questions remained zero.
+- **Gates:** full SQLite suite 1,354/1,354 (6,159 assertions), 130/130 chat tests, scoped Pint, frontend lint and typecheck. Next 16.3.8 optimized build 61/61 static pages. Used disposable fixtures and mocked inference; no production accounts or provider charges.
+- **Stage:** local release candidate. Deploy backend before frontend; an older backend does not supply the capability token, so clients retain field inspection only. A full-library ranking match and real-provider answer quality are not implied.
+
 ## Turn recording feedback into fictional objection practice (2026-12-14, locally verified)
 
 - **Change:** objection cards open a review of one of two fictional exercises and a selectable difficulty. Laravel accepts only those two choices, seeds the displayed customer line and session atomically, and reuses existing Roleplay turns, quota, ownership, restart and history (ADR-116 / ROLE-13).

@@ -150,15 +150,7 @@ class KnowledgeChunkingService
             return [];
         }
 
-        $specs = [];
-
-        if (RetrievableKnowledge::hasText($version->approved_content)) {
-            foreach ($this->splitIntoChunks($version->approved_content) as $index => $content) {
-                if (RetrievableKnowledge::hasText($content)) {
-                    $specs[] = ['field' => 'approved_content', 'index' => $index, 'content' => $content];
-                }
-            }
-        }
+        $specs = $this->approvedContentSpecs($version);
 
         // Keep the existing stored shape (ADR-023 #3/#4). The wording vector
         // is not eligible as answer evidence (ADR-110).
@@ -174,8 +166,23 @@ class KnowledgeChunkingService
     }
 
     /**
-     * @return list<string>
+     * @return list<array{field: string, index: int, content: string}>
      */
+    public function approvedContentSpecs(KnowledgeVersion $version): array
+    {
+        $specs = [];
+        if ($version->renewal_receipt_days === null && RetrievableKnowledge::hasText($version->approved_content)) {
+            foreach ($this->splitIntoChunks($version->approved_content) as $index => $content) {
+                if (RetrievableKnowledge::hasText($content)) {
+                    $specs[] = ['field' => 'approved_content', 'index' => $index, 'content' => $content];
+                }
+            }
+        }
+
+        return $specs;
+    }
+
+    /** @return list<string> */
     private function splitIntoChunks(string $text): array
     {
         $target = self::CHUNK_TARGET_CHARS;

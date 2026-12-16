@@ -14,7 +14,10 @@ use App\Services\Backup\MigratorPendingMigrations;
 use App\Services\Backup\PgBackupCatalog;
 use App\Services\ChatTurnMetricsReport;
 use App\Services\ImagickPdfPageRenderer;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Pgvector\Laravel\Schema as PgvectorSchema;
@@ -68,6 +71,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('knowledge-preview', static fn (Request $request) => $request->boolean('verify_only')
+            ? Limit::perMinute(60)->by('verify:'.$request->user()->id)
+            : [Limit::perMinute(12)->by('start:'.$request->user()->id),
+                Limit::perDay(120)->by('org:'.$request->user()->organization_id)]);
+
         // pgvector/pgvector's own service provider is excluded from
         // auto-discovery (composer.json "dont-discover") because it also
         // auto-loads an un-guarded "CREATE EXTENSION vector" migration that

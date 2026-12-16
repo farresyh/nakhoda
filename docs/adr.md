@@ -131,6 +131,8 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-116 | Recording-to-roleplay: reviewed fictional objection presets | accepted |
 | ADR-117 | Atomic instant FAQ answer and source | accepted |
 | ADR-118 | Drain the legacy FAQ writer in two releases | accepted |
+| ADR-119 | Approved Content as evidence; examples as scripts | proposed for release |
+| ADR-120 | Test one saved draft without making it retrievable | local candidate |
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
@@ -3903,3 +3905,12 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 - **Decision.** Only published current Approved Content is evidence for generated answers, including selected-option rereads and Roleplay grounding. Existing stored script and wording chunks are not destroyed, so old versions and answer provenance remain intact. A direct script is reserved for a single in-scope exact authored phrase (case and surrounding whitespace ignored), with a nonblank example and neither product ID nor the official-fact flag. An ambiguous or ineligible match falls through to canonical search or clarification. Mark general factual entries as official facts; retain exact shortcut variants only when the example answers each one.
 - **Boundaries.** The common backend filters evidence before ranking; browser/server consumers also reject legacy script chunks. Roleplay asks to skip the instant-chat script path, whose response would otherwise give it no evidence. The leader preview is a field review, not a live model test. No global role or sharing policy changes. Existing published/draft behavior and history stay intact.
 - **Trade-off and checks.** Some former instant/near replies now cost a retrieval and an answer generation. Compare exact/ordinary product questions, unrelated intents, ambiguous matches, explicit official facts, historical options and at least one clean short script across both databases; use a bounded published-content production smoke only after a separately approved release. Use backend-first because an old backend can still return the prior instant FAQ behavior; preserve stored provenance during rollback.
+
+## ADR-120 — Single-item saved draft test before publication (2026-12-17)
+
+**Status:** Local candidate, no release implied.
+
+- **Scope:** An owning leader can inspect unsaved fields as before, or test one explicitly saved, unpublished, ordinary draft. The question test is not an agent conversation, vector-search simulation, or global FAQ/instant-script lookup. Decline structured renewal rules and overlong content rather than silently truncating it.
+- **Boundary:** Laravel supplies only versioned Approved Content excerpts, using the existing chunk policy. The owner receives a revision fingerprint tied to the editor's loaded record; before selection and again before returning a generated answer the server verifies that snapshot against the latest saved draft under the lifecycle lock. Do not hold the lock during inference. Shared readers get the published version only. No change to published retrieval eligibility.
+- **Answer:** Reuse the Knowledge Assistant's gatekeeper, semantic sufficiency decision, language and factual answer instructions. Clarify or abstain without citations when unsupported. Citations are the selected server excerpts and saved version, not model-invented references. No web search, embeddings, conversation, unanswered-question records, publish, or customer-facing data writes. Only existing token usage reporting and rate-limit counters apply.
+- **Cost and failure:** Reuse verified leader funding and the existing chat pool's blocked/bypass decision. Bound input and provider work per attempt (one selection and at most one completion, 1,000 question characters and 12,000 content characters, no provider retries). Rate-limit starts per leader and organization, separately from cheap final verification. Discard results when evidence changes or generation is incomplete. A draft test is not a guarantee of live whole-library ranking or of factual accuracy; the leader still reviews the excerpts and explicitly publishes.

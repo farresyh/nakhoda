@@ -12,6 +12,7 @@ use App\Http\Controllers\FaraidSettlementController;
 use App\Http\Controllers\KnowledgeCategoryController;
 use App\Http\Controllers\KnowledgeChunkController;
 use App\Http\Controllers\KnowledgeDeadlineController;
+use App\Http\Controllers\KnowledgeDraftPreviewController;
 use App\Http\Controllers\KnowledgeItemController;
 use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\LlmUsageLogController;
@@ -338,6 +339,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'credentials.session', 'cre
         Route::get('/knowledge-items', [KnowledgeItemController::class, 'index']);
         Route::post('/knowledge-items', [KnowledgeItemController::class, 'store']);
         Route::get('/knowledge-items/{knowledgeItem}', [KnowledgeItemController::class, 'show']);
+        Route::post('/knowledge-items/{knowledgeItem}/draft-preview', KnowledgeDraftPreviewController::class)
+            ->middleware('throttle:knowledge-preview');
         Route::get('/knowledge-items/{knowledgeItem}/versions', [KnowledgeItemController::class, 'versions']);
         Route::put('/knowledge-items/{knowledgeItem}', [KnowledgeItemController::class, 'update']);
         Route::delete('/knowledge-items/{knowledgeItem}', [KnowledgeItemController::class, 'destroy']);

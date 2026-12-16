@@ -39,6 +39,7 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
   const [item, setItem] = useState<KnowledgeItem | null>(null);
   const [pendingVersion, setPendingVersion] = useState<KnowledgeVersion | null>(null);
   const [displayVersion, setDisplayVersion] = useState<KnowledgeVersion | null>(null);
+  const [previewRevision, setPreviewRevision] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isActing, setIsActing] = useState(false);
@@ -48,7 +49,8 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
 
   const load = useCallback(() => {
     return getKnowledgeItem(itemId)
-      .then(({ knowledge_item, pending_version, latest_version }) => {
+      .then(({ knowledge_item, pending_version, latest_version, preview_revision }) => {
+        setPreviewRevision(preview_revision ?? null);
         setItem(knowledge_item);
         setPendingVersion(pending_version);
         // Priority: an in-flight pending edit, else the live version, else —
@@ -263,6 +265,7 @@ export default function EditKnowledgeItemClient({ itemId }: { itemId: number }) 
           key={`${item.id}-${displayVersion?.id}-${item.status}`}
           item={item}
           version={displayVersion}
+          previewRevision={previewRevision}
         />
       )}
 
