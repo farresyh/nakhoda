@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\SharedKnowledgeView;
 use App\Models\Product;
 use Illuminate\Http\Request;
 
@@ -21,9 +22,9 @@ class ProductController extends Controller
         // the org isn't in a knowledge_sharing_group.
         return response()->json([
             'products' => Product::visibleToOrganization(auth()->user()->organization_id)
-                ->with('organization')
+                ->with(SharedKnowledgeView::ORIGIN_RELATION)
                 ->orderBy('name')
-                ->get(),
+                ->get()->map(SharedKnowledgeView::product(...)),
         ]);
     }
 

@@ -1,10 +1,11 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-17** (leader draft-question preview candidate verified locally).
+Last updated: **2026-12-17** (Knowledge sharing response contract verified locally).
 
 ## Where we are
 
-- **Knowledge Library draft test (ADR-120), local candidate:** an owning leader can test a question against one saved draft and review the supporting excerpts before publication. Unsaved fields are reviewable, not silently tested. Shared leaders see the released version only. No deployment, migration, global-library simulation, or real model call during local tests. See the [build log](progress-log.md).
+- **Shared Knowledge reads (ADR-030), local candidate:** read-only agency partners receive display attribution and released content. Owner-only provenance and pending versions stay in the owning agency; catalog reads and category reorder use the same display contract. No release or migration for this change. See the [build log](progress-log.md).
+- **Knowledge Library draft test (ADR-120), live in [#142](https://github.com/farresyh/nakhoda/pull/142):** an owning leader can test one saved draft and review supporting excerpts before publishing. Unsaved fields are reviewable, not silently tested. Deployment and both sets of CI were verified on `70ca261`; the AI flow was tested with synthetic local fixtures, not by running production inference.
 
 - The recording-to-Roleplay pilot (ADR-116) is verified locally: from an objection card, the member chooses a fictional exercise and difficulty and previews the customer opening. The session starts without a model call or recording data; later turns use normal Roleplay. Additive nullable column only, no backfill, no production release. See the [build log](progress-log.md) for the 360 px and privacy checks.
 

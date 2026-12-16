@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Minimise shared Knowledge read metadata (2026-12-17, locally verified)
+
+- **Change:** one allowlisted read representation for shared released Knowledge and its catalog attribution. Owner edits, shared read-only content and agent retrieval rules are unchanged. Shared language/source filters reflect the released version; source-document filters are owner-only.
+- **Evidence:** exact contract tests cover partner/owner/outside organizations, released vs. pending variants, both product routes, and category reorder. Actual loopback Chrome at 390 px exercised three separate sign-ins and the Knowledge Library: owner sees pending controls, partner sees only the published text and badge, unrelated agency sees no item.
+- **Gates:** Laravel SQLite 1,357/1,357 (6,237 assertions); focused SQLite 45/45 (273 assertions), isolated PostgreSQL 16/pgvector 30/30 (180 assertions), and scoped Pint. Tests used disposable fixtures, no production data or paid inference.
+- **Stage:** local only, based on `70ca261`; no migration, push, CI or production deployment for this change.
+
 ## Test a leader's saved knowledge draft (2026-12-17, locally verified)
 
 - **Change:** add single-draft question testing to the existing field Preview. Reuse canonical chunking, semantic sufficiency and answer policy; pin both selection and answer to the same server-verified draft revision. No search/index/conversation write, schema migration, or publication.

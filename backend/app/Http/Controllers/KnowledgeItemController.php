@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\SharedKnowledgeView;
 use App\Models\KnowledgeItem;
 use App\Models\KnowledgeVersion;
 use App\Services\AuditLogService;
 use App\Services\KnowledgePublishingService;
 use App\Support\RenewalReceiptDeadline;
 use App\Support\SavedDraftPreview;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -43,9 +45,10 @@ class KnowledgeItemController extends Controller
         // docs/adr.md ADR-030 #9 — the only place besides /api/retrieve and
         // product/category listing whitelisted to see across a
         // knowledge_sharing_group; a no-op query when the org isn't grouped.
+        $organizationId = $request->user()->organization_id;
         $query = KnowledgeItem::query()
-            ->visibleToOrganization(auth()->user()->organization_id)
-            ->with(['category', 'product', 'currentVersion', 'organization']);
+            ->visibleToOrganization($organizationId)
+            ->with(['category', 'product', 'currentVersion', SharedKnowledgeView::ORIGIN_RELATION]);
 
         if ($search = $request->query('search')) {
             // pgsql in production/dev (ADR-005); sqlite in tests (phpunit.xml)
@@ -63,21 +66,11 @@ class KnowledgeItemController extends Controller
             $query->where('product_id', $productId);
         }
         if ($sourceDocumentId = $request->query('source_document_id')) {
-            $query->where('knowledge_items.source_document_id', $sourceDocumentId);
+            // Source documents are private to their owner, including when filtering.
+            $query->where('knowledge_items.organization_id', $organizationId)
+                ->where('knowledge_items.source_document_id', $sourceDocumentId);
         }
-        // language/source_type (KNOW-2) live on knowledge_versions, not
-        // knowledge_items, and a never-published draft has no
-        // current_version_id yet (ADR-021 #1 — only set on publish()), so a
-        // naive join on current_version_id would silently drop every draft
-        // from a filtered result. Match against each item's latest version
-        // instead (highest version_number) — the same "what a leader would
-        // see/edit right now" version KnowledgeItem::latestVersion() defines.
-        if ($language = $request->query('language')) {
-            $this->whereLatestVersion($query, 'language', $language);
-        }
-        if ($sourceType = $request->query('source_type')) {
-            $this->whereLatestVersion($query, 'creation_method', $sourceType);
-        }
+        $this->filterVisibleVersion($query, $organizationId, $request->only(['language', 'source_type']));
 
         $sort = (string) $request->query('sort', '-updated_at');
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
@@ -85,38 +78,31 @@ class KnowledgeItemController extends Controller
         $query->orderBy(in_array($column, ['title', 'status', 'updated_at'], true) ? $column : 'updated_at', $direction);
 
         return response()->json([
-            'knowledge_items' => $query->paginate(20),
+            'knowledge_items' => $query->paginate(20)->through(
+                fn (KnowledgeItem $item) => $item->organization_id === $organizationId ? $item : SharedKnowledgeView::item($item)
+            ),
         ]);
     }
 
-    /**
-     * Restrict $query to items whose latest knowledge_versions row (highest
-     * version_number, org-scope already enforced by the outer
-     * visibleToOrganization() on knowledge_items) has $column = $value.
-     * A correlated subquery rather than a join — a join on the max-version
-     * row would still be 1:1 per item, but this avoids duplicating the
-     * "latest version" definition as both a join target and a WHERE, and
-     * keeps knowledge_versions' own OrganizationScope out of it (irrelevant
-     * here since knowledge_item_id already ties each version to an item
-     * whose org visibility was already decided).
-     */
-    private function whereLatestVersion($query, string $column, string $value): void
+    /** Match all filters against the same visible version: the owner's latest, or the shared current release. */
+    private function filterVisibleVersion(Builder $query, int $organizationId, array $filters): void
     {
-        $query->whereIn('knowledge_items.id', function ($sub) use ($column, $value) {
-            $sub->select('kv.knowledge_item_id')
-                ->from('knowledge_versions as kv')
-                ->joinSub(
-                    DB::table('knowledge_versions')
-                        ->select('knowledge_item_id')
-                        ->selectRaw('MAX(version_number) as version_number')
-                        ->groupBy('knowledge_item_id'),
-                    'latest',
-                    function ($join) {
-                        $join->on('kv.knowledge_item_id', '=', 'latest.knowledge_item_id')
-                            ->on('kv.version_number', '=', 'latest.version_number');
-                    }
-                )
-                ->where("kv.{$column}", $value);
+        $language = $filters['language'] ?? null;
+        $source = $filters['source_type'] ?? null;
+        if (! $language && ! $source) {
+            return;
+        }
+
+        $query->whereHas('versions', function (Builder $versions) use ($organizationId, $language, $source) {
+            $versions->where('knowledge_versions.id', '=', function ($visible) use ($organizationId) {
+                $visible->select('candidate.id')->from('knowledge_versions as candidate')
+                    ->whereColumn('candidate.knowledge_item_id', 'knowledge_items.id')
+                    ->whereColumn('candidate.organization_id', 'knowledge_items.organization_id')
+                    ->where(fn ($q) => $q->where('knowledge_items.organization_id', $organizationId)
+                        ->orWhereColumn('candidate.id', 'knowledge_items.current_version_id'))
+                    ->orderByDesc('candidate.version_number')->limit(1);
+            })->when($language, fn ($q) => $q->where('language', $language))
+                ->when($source, fn ($q) => $q->where('creation_method', $source));
         });
     }
 
@@ -128,17 +114,18 @@ class KnowledgeItemController extends Controller
         // default route-model-bound scope, so this widened read can't be
         // used to bypass the read-only governance rule.
         $knowledgeItem = KnowledgeItem::visibleToOrganization($request->user()->organization_id)
-            ->with(['category', 'product', 'currentVersion', 'createdBy', 'organization'])
+            ->with(['category', 'product', 'currentVersion', SharedKnowledgeView::ORIGIN_RELATION])
             ->findOrFail($knowledgeItem);
 
         // Shared readers see only the released version, not a sibling's pending edit.
         $owns = $knowledgeItem->organization_id === $request->user()->organization_id;
-        $latest = $owns ? $knowledgeItem->latestVersion() : $knowledgeItem->currentVersion;
+        $item = $owns ? $knowledgeItem->load('createdBy') : SharedKnowledgeView::item($knowledgeItem);
+        $latest = $owns ? $knowledgeItem->latestVersion() : null;
 
         return response()->json([
-            'knowledge_item' => $knowledgeItem,
+            'knowledge_item' => $item,
             'pending_version' => $owns && $knowledgeItem->current_version_id && $latest?->id !== $knowledgeItem->current_version_id ? $latest : null,
-            'latest_version' => $latest,
+            'latest_version' => $owns ? $latest : $item['current_version'],
             'preview_revision' => $owns ? SavedDraftPreview::revision($knowledgeItem, $latest) : null,
         ])->header('Cache-Control', 'private, no-store');
     }
