@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\SharedKnowledgeView;
 use App\Models\KnowledgeCategory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -17,11 +19,16 @@ class KnowledgeCategoryController extends Controller
     {
         // docs/adr.md ADR-030 #9 — whitelisted call-site; no-op query when
         // the org isn't in a knowledge_sharing_group.
+        return $this->listing($request->user()->organization_id);
+    }
+
+    private function listing(int $organizationId): JsonResponse
+    {
         return response()->json([
-            'knowledge_categories' => KnowledgeCategory::visibleToOrganization(auth()->user()->organization_id)
-                ->with('organization')
+            'knowledge_categories' => KnowledgeCategory::visibleToOrganization($organizationId)
+                ->with(SharedKnowledgeView::ORIGIN_RELATION)
                 ->orderBy('sort_order')
-                ->get(),
+                ->get()->map(SharedKnowledgeView::category(...)),
         ]);
     }
 
@@ -71,16 +78,7 @@ class KnowledgeCategoryController extends Controller
             KnowledgeCategory::where('id', $id)->update(['sort_order' => $index]);
         }
 
-        // Must match index()'s query exactly — a plain ::orderBy()->get() here
-        // (fixed OrganizationScope-only) dropped every sibling-org shared
-        // category from the response, so the frontend's setCategories(updated)
-        // wiped them from the list until a manual refresh re-fetched via index().
-        return response()->json([
-            'knowledge_categories' => KnowledgeCategory::visibleToOrganization(auth()->user()->organization_id)
-                ->with('organization')
-                ->orderBy('sort_order')
-                ->get(),
-        ]);
+        return $this->listing($request->user()->organization_id);
     }
 
     public function activate(KnowledgeCategory $knowledgeCategory)
