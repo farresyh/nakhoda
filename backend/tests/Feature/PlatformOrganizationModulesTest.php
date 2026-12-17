@@ -47,6 +47,23 @@ class PlatformOrganizationModulesTest extends TestCase
         $this->assertSame(['jw_calculators'], $organization->fresh()->enabled_modules);
     }
 
+    public function test_majestic_acp_enrollment_is_opt_in_and_reversible(): void
+    {
+        $admin = $this->platformAdmin();
+        $existingCalculatorAgency = Organization::factory()->create(['enabled_modules' => ['jw_calculators']]);
+        $otherAgency = Organization::factory()->create();
+        $url = "/api/platform/organizations/{$existingCalculatorAgency->id}/assign-modules";
+        $this->assertNotContains('majestic_acp', $existingCalculatorAgency->fresh()->enabled_modules ?? []);
+        $this->assertNotContains('majestic_acp', $otherAgency->fresh()->enabled_modules ?? []);
+
+        $this->actingAs($admin)->postJson($url, ['enabled_modules' => ['jw_calculators', 'majestic_acp']])->assertOk();
+        $this->assertSame(['jw_calculators', 'majestic_acp'], $existingCalculatorAgency->fresh()->enabled_modules);
+        $this->assertNotContains('majestic_acp', $otherAgency->fresh()->enabled_modules ?? []);
+
+        $this->actingAs($admin)->postJson($url, ['enabled_modules' => ['jw_calculators']])->assertOk();
+        $this->assertSame(['jw_calculators'], $existingCalculatorAgency->fresh()->enabled_modules);
+    }
+
     public function test_platform_admin_can_clear_modules(): void
     {
         $admin = $this->platformAdmin();
@@ -81,7 +98,7 @@ class PlatformOrganizationModulesTest extends TestCase
 
         $this->actingAs($leader)->postJson(
             "/api/platform/organizations/{$organization->id}/assign-modules",
-            ['enabled_modules' => ['jw_calculators']]
+            ['enabled_modules' => ['jw_calculators', 'majestic_acp']]
         )->assertForbidden();
     }
 }
