@@ -453,3 +453,34 @@ test("failed upload can retry; an uncertain attach refreshes history and never s
   await form(render()).onSubmit(submitEvent);
   assert.equal(attaches, 1);
 });
+
+test("recording an advance renewal confirms service timing and displays the server's scheduled state", async () => {
+  const requested = [];
+  const advance = { ...payment, period_start: "2027-01-01", period_end: "2027-01-31", effect: { state: "scheduled" } };
+  const render = await mountDetail({
+    async getPlatformOrganization() { return { ...org, tier: "custom", service_period_billing: true }; },
+    async listVersionedSubscriptionPayments() { return requested.length ? [advance] : []; },
+    async recordSubscriptionPayment(id, input) { requested.push([id, input]); return advance; },
+  });
+  const set = (id, value) => find(render(), (node) => node.props.id === id).props.onChange({ target: { value } });
+  set("period-start", advance.period_start);
+  set("period-end", advance.period_end);
+  set("tier-at-payment", "1");
+  form(render()).onSubmit(submitEvent);
+  assert.match(textOf(dialog(render())), /future renewal will not change today's tier/);
+  assert.equal(requested.length, 0);
+  await button(dialog(render()), "Record Payment").onClick();
+  assert.equal(requested.length, 1);
+  assert.match(textOf(render()), /today's tier is unchanged/);
+  assert.match(textOf(render()), /Tier scheduled/);
+  assert.match(textOf(render()), /Unlimited/);
+});
+
+test("legacy responses do not promise a scheduled plan before the backend supports it", async () => {
+  const render = await mountDetail();
+  find(render(), (node) => node.props.id === "period-start").props.onChange({ target: { value: "2027-01-01" } });
+  find(render(), (node) => node.props.id === "period-end").props.onChange({ target: { value: "2027-01-31" } });
+  form(render()).onSubmit(submitEvent);
+  assert.match(textOf(dialog(render())), /sets the organization's billing status and tier/);
+  assert.doesNotMatch(textOf(dialog(render())), /future renewal will not change/);
+});

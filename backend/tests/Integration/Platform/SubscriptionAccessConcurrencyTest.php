@@ -4,7 +4,9 @@ namespace Tests\Integration\Platform;
 
 use App\Models\Organization;
 use App\Models\PaidSubscriptionAccessEvent;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Services\SubscriptionPeriodEntitlements;
 use App\Services\SubscriptionService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
@@ -267,6 +269,53 @@ final class SubscriptionAccessConcurrencyTest extends TestCase
             }
             $payment->delete();
             $org->delete();
+            DB::purge(self::SESSION);
+        }
+    }
+
+    public function test_due_tier_skips_a_locked_agency_then_observes_the_operators_committed_reschedule(): void
+    {
+        config(['billing.service_period_enrollment' => true]);
+        $reader = DB::connection();
+        config(['database.connections.'.self::SESSION => [...$reader->getConfig(), 'name' => self::SESSION]]);
+        $writer = DB::connection(self::SESSION);
+        $this->assertNotSame($reader->selectOne('select pg_backend_pid() as pid')->pid, $writer->selectOne('select pg_backend_pid() as pid')->pid);
+        $reader->statement("set lock_timeout = '2s'");
+        $admin = User::factory()->create(['organization_id' => null, 'role' => 'platform_admin', 'status' => 'active']);
+        $org = Organization::factory()->create(['subscription_status' => 'active', 'status' => 'active']);
+        try {
+            $service = app(SubscriptionService::class);
+            $service->recordPayment($org, ['period_start' => '2026-12-01', 'period_end' => '2026-12-31', 'tier_at_payment' => 'custom'], $admin->id);
+            $next = $service->recordPayment($org, ['period_start' => '2027-01-01', 'period_end' => '2027-01-31', 'tier_at_payment' => '1'], $admin->id);
+            $this->travelTo(Carbon::parse('2027-01-01 00:00:00 UTC'));
+            $candidate = app(SubscriptionPeriodEntitlements::class)->due(100);
+            $this->assertContains($next->id, array_column($candidate, 'id'));
+            $writer->beginTransaction();
+            DB::setDefaultConnection(self::SESSION);
+            try {
+                $service->correctPayment(Organization::findOrFail($org->id), SubscriptionPayment::findOrFail($next->id), [
+                    'period_start' => '2027-02-01', 'period_end' => '2027-02-28', 'tier_at_payment' => '2',
+                    'expected_revision' => 1, 'reason' => 'Synthetic operator reschedule',
+                ], $admin->id);
+            } finally {
+                DB::setDefaultConnection($reader->getName());
+            }
+            $this->assertNull($service->applyDuePeriod($org->id, $next->id), 'Busy agency is skipped without blocking.');
+            $writer->commit();
+            $this->assertNull($service->applyDuePeriod($org->id, $next->id), 'A stale candidate must not apply the original tier.');
+            $this->assertSame('custom', $org->fresh()->tier);
+            $this->travelTo(Carbon::parse('2027-02-01 00:00:00 UTC'));
+            $this->assertSame('applied', $service->applyDuePeriod($org->id, $next->id));
+            $this->assertNull($service->applyDuePeriod($org->id, $next->id));
+            $this->assertSame('2', $org->fresh()->tier);
+            $this->assertSame(1, $next->fresh()->auditEvents()->count());
+        } finally {
+            if ($writer->transactionLevel() > 0) {
+                $writer->rollBack();
+            }
+            DB::table('subscription_payment_audit_events')->whereIn('subscription_payment_id', $org->subscriptionPayments()->pluck('id'))->delete();
+            $org->delete();
+            $admin->delete();
             DB::purge(self::SESSION);
         }
     }

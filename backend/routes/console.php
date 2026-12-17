@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ApplySubscriptionPeriods;
 use App\Console\Commands\AssertBackupFresh;
 use App\Console\Commands\AssertQueueClean;
 use App\Console\Commands\BackupDatabaseToR2;
@@ -38,6 +39,12 @@ Schedule::command(ReconcileRecordingProcessing::class)->everyMinute()->withoutOv
 // hour-granularity enforcement, and this keeps it out of the same
 // every-five-minutes cadence as the message-sweep above.
 Schedule::command(ExpireTrials::class)->daily();
+
+// No global ledger sweep: only payments explicitly scheduled by service-date billing.
+// Independent of paid expiry; stopping new enrollment must not break a paid promise.
+Schedule::command(ApplySubscriptionPeriods::class, ['--apply'])->everyMinute()
+    ->withoutOverlapping(2)->onOneServer()
+    ->onFailure(fn () => Log::error('subscription_period.apply_failed'));
 
 // ADR-109: the first MY-day tick closes yesterday's paid coverage;
 // every minute also catches up missed ticks and effective future renewals.

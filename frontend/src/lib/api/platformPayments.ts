@@ -51,6 +51,8 @@ const conflictCodes = [
   "payment_voided",
   "payment_period_conflict",
   "entitlement_conflict",
+  "payment_tier_overlap",
+  "unsafe_current_period_move",
   "unsafe_current_payment_void",
   "receipt_already_attached",
 ] as const;

@@ -1,8 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-17** (Knowledge sharing response contract verified locally).
+Last updated: **2026-12-17** (manual billing service-period candidate, not released).
 
 ## Where we are
+
+- **Manual payment service dates (ADR-121), local candidate only:** early renewals no longer change today’s tier on enrolled organizations. Enrollment defaults off; no historic backfill, production changes, or automatic activation of paid expiry. See the [build log](progress-log.md) and [release gates](deploy-runbook.md#manual-subscription-service-periods-adr-121).
 
 - **Shared Knowledge reads (ADR-030), local candidate:** read-only agency partners receive display attribution and released content. Owner-only provenance and pending versions stay in the owning agency; catalog reads and category reorder use the same display contract. No release or migration for this change. See the [build log](progress-log.md).
 - **Knowledge Library draft test (ADR-120), live in [#142](https://github.com/farresyh/nakhoda/pull/142):** an owning leader can test one saved draft and review supporting excerpts before publishing. Unsaved fields are reviewable, not silently tested. Deployment and both sets of CI were verified on `70ca261`; the AI flow was tested with synthetic local fixtures, not by running production inference.

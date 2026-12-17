@@ -133,6 +133,7 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-118 | Drain the legacy FAQ writer in two releases | accepted |
 | ADR-119 | Approved Content as evidence; examples as scripts | proposed for release |
 | ADR-120 | Test one saved draft without making it retrievable | local candidate |
+| ADR-121 | Manual payments: separate recording from the Malaysia service period | local candidate |
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
@@ -3914,3 +3915,16 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 - **Boundary:** Laravel supplies only versioned Approved Content excerpts, using the existing chunk policy. The owner receives a revision fingerprint tied to the editor's loaded record; before selection and again before returning a generated answer the server verifies that snapshot against the latest saved draft under the lifecycle lock. Do not hold the lock during inference. Shared readers get the published version only. No change to published retrieval eligibility.
 - **Answer:** Reuse the Knowledge Assistant's gatekeeper, semantic sufficiency decision, language and factual answer instructions. Clarify or abstain without citations when unsupported. Citations are the selected server excerpts and saved version, not model-invented references. No web search, embeddings, conversation, unanswered-question records, publish, or customer-facing data writes. Only existing token usage reporting and rate-limit counters apply.
 - **Cost and failure:** Reuse verified leader funding and the existing chat pool's blocked/bypass decision. Bound input and provider work per attempt (one selection and at most one completion, 1,000 question characters and 12,000 content characters, no provider retries). Rate-limit starts per leader and organization, separately from cheap final verification. Discard results when evidence changes or generation is incomplete. A draft test is not a guarantee of live whole-library ranking or of factual accuracy; the leader still reviews the excerpts and explicitly publishes.
+
+
+## ADR-121 — Apply manual subscription tiers by service period, not by entry order (2026-12-17)
+
+**Status:** Local candidate, enrollment off. Extends ADR-103; does not replace the access policy in ADR-109.
+
+A January renewal may be paid in December. The receipt is real in December, but its tier is not. Deriving the tier from the last receipt would both downgrade early and misapply a late entry for an old service month.
+
+- A service period is a pair of Malaysia calendar dates, both inclusive. Within a serialized billing transaction, an enrolled receipt covering today applies its tier; a completed period is ledger-only for **today's tier**; a future renewal schedules its tier. Historical payments still count in the independent coverage calculation. Existing paid subscribers may renew in advance. New paid organizations and trial-to-paid accounts must start with a period covering today; a future-only first subscription is not implemented. Rejecting it rolls back onboarding.
+- The payment row, recording time, original receipt, amount and operator audit remain authoritative. One new empty table stores an explicit processing state. Its indexed due date is only a worker hint, re-written on date corrections and cleared on void. There is no migration/backfill of legacy entitlements. Once a managed receipt exists, the organization keeps using this policy.
+- One transaction rechecks the ledger, service date, billing state, tier and custom quotas under the existing organization lock. Same-tier changes preserve custom limits; different-tier changes never silently replace manual limits. Fair-use settings and usage counters are not reset. Conflicting service tiers require correction, never a last-writer-wins rule. An older mistaken legacy duplicate may be voided if the later definitive record preserves the full period and live tier; the only applied lapse evidence is protected, even with a future receipt. Voiding does not refund or erase a receipt.
+- The worker advances at the first successful scheduler tick on or after the start, only if still inside the service window. It skips locked organizations, catches up within a period, does not replay a period already over, and isolates conflicts for explicit review. This is a stored entitlement, not an exact-midnight request-time guarantee. Paid expiry is a separate switch; manual suspensions remain manual.
+- See the [deployment runbook](deploy-runbook.md#manual-subscription-service-periods-adr-121) for the two release gates, mixed-writer/rollback constraint, visibility and recovery.

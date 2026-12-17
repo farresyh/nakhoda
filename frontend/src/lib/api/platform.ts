@@ -15,6 +15,7 @@ export type PlatformOrganization = {
   tier: "1" | "2" | "3" | "custom";
   subscription_status: "trial" | "active" | "overdue" | "cancelled";
   trial_ends_at: string | null;
+  service_period_billing?: boolean; // Platform detail capability; absent on legacy backend.
   knowledge_sharing_group_id: number | null;
   enabled_modules: string[] | null;
   created_at: string;
@@ -60,6 +61,7 @@ export type PlatformOrgUser = {
 };
 
 export type SubscriptionPayment = {
+  effect?: { state: "scheduled" | "applied" | "history" | "review" } | null;
   id: number;
   period_start: string;
   period_end: string;

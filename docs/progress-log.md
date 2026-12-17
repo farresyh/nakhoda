@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Manual subscription service-period timing (2026-12-17, locally verified)
+
+- Future renewals do not change today's plan; completed periods change ledger evidence, not today's tier. For enrolled subscriptions, the same MY service-period rule drives record, correction and scheduled application. Existing manual access/paid-expiry controls remain separate (ADR-121).
+- Real loopback Chrome at 390×844: sign in as a synthetic platform admin → directory → agency → confirm next-month Tier 1 while today remains Unlimited → refresh → run first service-day settlement → Tier 1 → second tick no-op.
+- Full local SQLite: 1,371 tests / 6,388 assertions. Local PostgreSQL Console CI selection: 115 / 1,013; distinct PostgreSQL concurrency: 5 / 74. Console UI: 31 / 31; Pint, ESLint and Next.js production build (61 pages) passed.
+- Candidate only. New empty table, no legacy backfill, global enrollment off, original ledger and receipts retained. [Rollout and recovery](deploy-runbook.md#manual-subscription-service-periods-adr-121).
+- No production DB, flag, release, provider call or real customer test. The worker is eventually consistent; operate its heartbeat/backlog and resolve manual review before promising instant switching.
+
 ## Minimise shared Knowledge read metadata (2026-12-17, locally verified)
 
 - **Change:** one allowlisted read representation for shared released Knowledge and its catalog attribution. Owner edits, shared read-only content and agent retrieval rules are unchanged. Shared language/source filters reflect the released version; source-document filters are owner-only.

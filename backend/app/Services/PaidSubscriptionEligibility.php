@@ -81,6 +81,11 @@ final class PaidSubscriptionEligibility
             ),
             recorded AS (
                 SELECT covered.id, covered.name, covered.code, covered.status AS account_status,
+                    EXISTS (SELECT 1 FROM subscription_payments p
+                        JOIN subscription_payment_effects effect ON effect.payment_id = p.id
+                        CROSS JOIN clock WHERE p.organization_id = covered.id AND p.voided_at IS NULL
+                        AND effect.state IN ('scheduled', 'review')
+                        AND {$start} <= clock.today AND {$end} >= clock.today) AS unsettled_tier,
                     access_event.action AS last_access_event, {$previousExpiry} AS last_access_paid_through,
                     CASE WHEN invalid_dates = 1 THEN NULL ELSE coalesce(current_end, past_end) END AS paid_through,
                     CASE WHEN invalid_dates = 1 THEN NULL ELSE next_start END AS next_period_start,
@@ -136,7 +141,7 @@ final class PaidSubscriptionEligibility
                 CASE
                     WHEN reason IN ('paid_coverage_ended', 'coverage_gap') THEN 'suspend'
                     WHEN account_status = 'inactive' AND last_access_event = '{$systemSuspended}'
-                        AND recorded_reason = 'coverage_current' THEN 'restore'
+                        AND recorded_reason = 'coverage_current' AND NOT unsettled_tier THEN 'restore'
                 END AS access_action
                 FROM reasoned
             )

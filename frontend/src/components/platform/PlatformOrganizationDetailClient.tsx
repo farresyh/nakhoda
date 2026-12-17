@@ -67,6 +67,7 @@ export default function PlatformOrganizationDetailClient({ organizationId }: { o
 
 function OrganizationDetail({ organizationId }: { organizationId: number }) {
   const [org, setOrg] = useState<PlatformOrganization | null>(null);
+  const [periodBilling, setPeriodBilling] = useState(false);
   const [payments, setPayments] = useState<VersionedSubscriptionPayment[]>([]);
   const [users, setUsers] = useState<PlatformOrgUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -107,6 +108,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
         listPlatformOrgUsers(organizationId),
       ]);
       setOrg(orgData);
+      setPeriodBilling(orgData.service_period_billing === true);
       setPayments(paymentsData);
       setSharingGroups(sharingGroupsData);
       setUsers(usersData);
@@ -128,6 +130,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
       listVersionedSubscriptionPayments(organizationId),
     ]);
     setOrg(updatedOrg);
+    setPeriodBilling(updatedOrg.service_period_billing === true);
     setPayments(updatedPayments);
   }
 
@@ -275,14 +278,17 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
           }
 
           submitted = true;
-          await recordSubscriptionPayment(org.id, { ...operation.input, receipt_path: receiptPath });
+          const recorded = await recordSubscriptionPayment(org.id, { ...operation.input, receipt_path: receiptPath });
           setPaymentForm(emptyPaymentForm);
           setReceiptFile(null);
           setReceiptInputKey((current) => current + 1);
 
           try {
             await refreshBilling();
-            setOperationNotice({ message: "Payment recorded." });
+            setOperationNotice({ message: recorded.effect?.state === "scheduled"
+              ? "Payment recorded. The new tier is scheduled for the service start date (Malaysia time); today's tier is unchanged."
+              : recorded.effect?.state === "history" ? "Historical payment recorded. Today's tier is unchanged."
+              : "Payment recorded." });
           } catch {
             setNeedsReview(true);
             setOperationNotice({
@@ -335,7 +341,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
   }
 
   const canRecordPayment = paymentForm.period_start && paymentForm.period_end;
-  const confirmation = operation ? describeOperation(operation, org.name) : null;
+  const confirmation = operation ? describeOperation(operation, org.name, periodBilling) : null;
   const auditPayment = auditPaymentId === null ? null : payments.find((payment) => payment.id === auditPaymentId);
 
   function paymentActions(payment: VersionedSubscriptionPayment) {
@@ -692,7 +698,7 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
   );
 }
 
-function describeOperation(operation: OrganizationOperation, organization: string) {
+function describeOperation(operation: OrganizationOperation, organization: string, periodBilling: boolean) {
   switch (operation.kind) {
     case "suspend":
       return {
@@ -731,7 +737,7 @@ function describeOperation(operation: OrganizationOperation, organization: strin
       return {
         title: `Record payment for ${organization}?`,
         label: "Record Payment",
-        message: `${period_start} to ${period_end}, ${PAYMENT_TIERS[tier_at_payment]}, ${amount == null ? "no amount entered" : `RM ${amount}`}. This creates a payment record and sets the organization's billing status and tier. Only confirm if the payment was received.`,
+        message: `${period_start} to ${period_end}, ${PAYMENT_TIERS[tier_at_payment]}, ${amount == null ? "no amount entered" : `RM ${amount}`}. ${periodBilling ? "The plan follows the service period in Malaysia. A future renewal will not change today's tier; an ended period is recorded as history only." : "This creates a payment record and sets the organization's billing status and tier."} Only confirm if the payment was received.`,
       };
     }
   }
@@ -748,13 +754,13 @@ function operationFailure(operation: OrganizationOperation, failure: unknown, pa
   }
   if (operation.kind === "recordPayment" && status === 409) {
     return {
-      message: "A payment for these dates already exists. Close this dialog and review Payment History. If the entry is wrong, correct it instead of recording another payment.",
+      message: "No payment was recorded. Check Payment History for duplicate dates or overlapping tiers, and review any custom limits before retrying.",
     };
   }
   if (status === 422) {
     return {
       message: operation.kind === "recordPayment"
-        ? "The payment details were not accepted. Cancel and check the dates, amount, and receipt."
+        ? (failure instanceof ApiError ? (failure.errors?.period_start ? "Check the service dates. For a first paid period, include today in Malaysia." : "The payment details were not accepted. Cancel and check the dates, amount, and receipt.") : "Check the payment details.")
         : "The change was not accepted. Cancel and review the current settings before trying again.",
     };
   }
