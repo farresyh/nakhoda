@@ -36,6 +36,12 @@ class User extends Authenticatable
         return $this->belongsTo(Organization::class);
     }
 
+    /** An agency member must not enter an inactive or missing organization. */
+    public function organizationBlocksAccess(): bool
+    {
+        return $this->organization_id !== null && $this->organization?->status !== 'active';
+    }
+
     public function isLeader(): bool
     {
         return $this->role === 'leader';

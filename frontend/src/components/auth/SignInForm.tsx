@@ -14,7 +14,7 @@ export default function SignInForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title?: string; body: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -33,7 +33,7 @@ export default function SignInForm() {
       // action just created, so undoing it is clean, not destructive.
       if (loggedInUser.role === "platform_admin") {
         await logout();
-        setError("This account uses the admin console — sign in at /platform/login instead.");
+        setError({ body: "This account uses the admin console — sign in at /platform/login instead." });
         return;
       }
       // docs/adr.md ADR-065 #6 — temporary password still in force: send
@@ -47,7 +47,9 @@ export default function SignInForm() {
       // otherwise serve a stale pre-login redirect decision for "/".
       window.location.href = "/";
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to sign in right now.");
+      setError(err instanceof ApiError
+        ? err.signInNotice ?? { body: err.message }
+        : { body: "Unable to sign in right now." });
     } finally {
       setIsSubmitting(false);
     }
@@ -73,8 +75,9 @@ export default function SignInForm() {
             <form onSubmit={handleSubmit}>
               <div className="space-y-6">
                 {error && (
-                  <div className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
-                    {error}
+                  <div role="alert" className="rounded-lg border border-error-500 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+                    {error.title && <p className="font-semibold">{error.title}</p>}
+                    <p>{error.body}</p>
                   </div>
                 )}
                 <div>
