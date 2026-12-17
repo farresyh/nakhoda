@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
-import { estimateMajesticAcp, MAJESTIC_BROCHURE, MAJESTIC_TERMS } from "@/lib/tools/majesticAcp";
+import { estimateMajesticAcp, majesticBaseInputLimit, MAJESTIC_BROCHURE, MAJESTIC_TERMS, type MajesticBaseFrequency } from "@/lib/tools/majesticAcp";
 import { ResultCard } from "../ResultCard";
 import { ToolCard } from "../ToolCard";
 import { formatRM2 } from "../rm";
@@ -15,7 +15,8 @@ const errorClass = "mt-1 text-sm font-medium text-error-700 dark:text-error-400"
 export default function MajesticAcpSchedule() {
   const [summaryOnly, setSummaryOnly] = useState(false);
   const [plan, setPlan] = useState("");
-  const [annualBase, setAnnualBase] = useState("");
+  const [base, setBase] = useState("");
+  const [frequency, setFrequency] = useState<MajesticBaseFrequency>("annual");
   const [estimate, setEstimate] = useState<ReturnType<typeof estimateMajesticAcp> | null>(null);
   const result = estimate?.result;
   const title = useRef<HTMLHeadingElement>(null);
@@ -29,7 +30,9 @@ export default function MajesticAcpSchedule() {
             <div>
               <p className={hintClass}>FWD Majestic · {result.plan} · Pratonton dalaman</p>
               <h3 ref={title} tabIndex={-1} className="mt-1 text-lg font-semibold text-gray-800 dark:text-obsidian-on-surface">Anggaran Bayaran Tunai Tahunan (ACP)</h3>
-              <p className={hintClass + " mt-1"}>Sumbangan asas tahunan: <strong>{formatRM2(result.annualBase)}</strong></p>
+              <p className={hintClass + " mt-1"}>Sumbangan asas tahunan yang digunakan: <strong data-testid="majestic-acp-annual-base">{formatRM2(result.annualBase)}</strong></p>
+              {result.frequency === "monthly" && <p className={hintClass}>Input: {formatRM2(result.enteredBase)} sebulan × 12.</p>}
+              <p className={hintClass + " mt-1"}>Tempoh caruman: {result.payYears} tahun. Tempoh sijil: {result.years} tahun.</p>
             </div>
             <Button variant="outline" size="sm" type="button" onClick={() => setSummaryOnly(!summaryOnly)}>
               {summaryOnly ? "Kembali ke input" : "Paparan ringkas"}
@@ -42,7 +45,7 @@ export default function MajesticAcpSchedule() {
           </aside>
 
           <h4 className="mt-4 font-semibold text-gray-800 dark:text-obsidian-on-surface">Jadual sepanjang {result.years} tahun</h4>
-          <p className={hintClass + " mt-1"}>Tiada ACP pada tahun pertama. Bayaran bermula pada awal tahun kedua sijil, tertakluk kepada syarat di atas.</p>
+          <p className={hintClass + " mt-1"}>Tiada ACP pada tahun pertama. Mengikut jadual, ACP bermula pada awal tahun kedua hingga tahun {result.years} sijil, termasuk selepas tamat tempoh caruman, tertakluk kepada syarat di atas.</p>
           <div className="mt-3 overflow-hidden rounded-lg border border-gray-200 dark:border-obsidian-outline-variant">
             <table className="w-full text-sm text-gray-800 dark:text-obsidian-on-surface">
               <caption className="sr-only">Anggaran Bayaran Tunai Tahunan mengikut tahun sijil untuk {result.plan}</caption>
@@ -67,7 +70,7 @@ export default function MajesticAcpSchedule() {
           <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-gray-50 p-3 dark:bg-obsidian-surface-container-high">
             <div>
               <p className="text-sm font-semibold text-gray-800 dark:text-obsidian-on-surface">Anggaran jumlah ACP</p>
-              <p className={hintClass}>Jika setiap ACP dibayar mengikut jadual.</p>
+              <p className={hintClass}>Jumlah sepanjang tempoh sijil jika semua ACP dibayar mengikut jadual. Bukannya bayaran sekali gus.</p>
             </div>
             <p data-testid="majestic-acp-total" className="font-bold text-brand-800 tabular-nums dark:text-brand-400">{formatRM2(result.totalRounded)}</p>
           </div>
@@ -79,7 +82,7 @@ export default function MajesticAcpSchedule() {
         <ToolCard title="Jadual Anggaran ACP" description="Semak jadual Bayaran Tunai Tahunan untuk FWD Majestic, bukan Majestic+. Untuk semakan dalaman, bukan ilustrasi rasmi atau nilai manfaat matang.">
           <form noValidate className="space-y-4" onSubmit={event => {
             event.preventDefault();
-            setEstimate(estimateMajesticAcp(plan, annualBase));
+            setEstimate(estimateMajesticAcp(plan, base, frequency));
           }}>
             <div className="grid gap-4 md:grid-cols-2">
               <div>
@@ -94,14 +97,31 @@ export default function MajesticAcpSchedule() {
                 </select>
                 {estimate?.error === "plan" && <p role="alert" id="maj-acp-plan-error" className={errorClass}>Pilih tempoh pelan untuk melihat jadual ACP.</p>}
               </div>
-              <div className="min-w-0">
-                <Label htmlFor="maj-acp-base">Sumbangan asas tahunan (RM)</Label>
-                <input id="maj-acp-base" className={fieldClass} required type="text" inputMode="decimal" autoComplete="off" maxLength={12}
-                  value={annualBase} aria-invalid={estimate?.error === "annualBase"}
+              <div>
+                <Label htmlFor="maj-acp-frequency">Kekerapan sumbangan asas dalam ilustrasi</Label>
+                <select id="maj-acp-frequency" className={fieldClass} value={frequency} aria-describedby="maj-acp-frequency-hint" onChange={event => {
+                  const next = event.target.value === "monthly" ? "monthly" : "annual";
+                  if (next === frequency) return;
+                  setFrequency(next);
+                  setBase("");
+                  setEstimate(null);
+                }}>
+                  <option value="annual">Tahunan</option>
+                  <option value="monthly">Bulanan</option>
+                </select>
+                <p id="maj-acp-frequency-hint" className={hintClass + " mt-1"}>Ini kekerapan input sahaja; ACP tetap tahunan. Menukar pilihan ini mengosongkan amaun dan hasil.</p>
+              </div>
+              <div className="min-w-0 md:col-span-2">
+                <Label htmlFor="maj-acp-base">Sumbangan asas {frequency === "monthly" ? "bulanan" : "tahunan"} (RM)</Label>
+                <input id="maj-acp-base" className={fieldClass + " max-w-xs"} required type="text" inputMode="decimal" autoComplete="off" maxLength={12}
+                  value={base} aria-invalid={estimate?.error === "annualBase"}
                   aria-describedby={estimate?.error === "annualBase" ? "maj-acp-base-hint maj-acp-base-error" : "maj-acp-base-hint"}
-                  onChange={event => { setAnnualBase(event.target.value); setEstimate(null); }} />
-                <p id="maj-acp-base-hint" className={hintClass + " mt-1"}>Rujuk sumbangan asas tahunan dalam ilustrasi rasmi FWD, bukan jumlah caruman atau amaun i-Max. Masukkan tanpa koma, contohnya 42000.</p>
-                {estimate?.error === "annualBase" && <p role="alert" id="maj-acp-base-error" className={errorClass}>Masukkan amaun melebihi RM0 hingga RM1,000,000 (maksimum 2 tempat perpuluhan). Ini had alat, bukan had pelan.</p>}
+                  onChange={event => { setBase(event.target.value); setEstimate(null); }} />
+                <p id="maj-acp-base-hint" className={hintClass + " mt-1"}>
+                  Dalam ilustrasi rasmi FWD, cari <strong>Base contribution</strong> dalam ringkasan caruman (contohnya <strong>B. Your Contribution</strong>). Jangan gunakan jumlah caruman atau amaun i-Max. Masukkan tanpa koma.
+                  {frequency === "monthly" && " Kami darabkan angka bulanan dengan 12. Jika ilustrasi rasmi menyatakan asas tahunan yang berbeza, pilih Tahunan dan gunakan angka rasmi itu."}
+                </p>
+                {estimate?.error === "annualBase" && <p role="alert" id="maj-acp-base-error" className={errorClass}>Masukkan amaun melebihi RM 0 hingga {formatRM2(majesticBaseInputLimit(frequency))} {frequency === "monthly" ? "sebulan" : "setahun"} (maksimum 2 tempat perpuluhan). Ini had alat, bukan had pelan.</p>}
               </div>
             </div>
             <Button type="submit">Lihat jadual ACP</Button>
