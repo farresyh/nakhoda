@@ -1,6 +1,9 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense } from "react";
+import dynamic from "next/dynamic";
+import { useAuth } from "@/context/AuthContext";
+import { canUseMajesticAcp } from "@/lib/tools/majesticAcpAccess";
 import { useRouter, useSearchParams } from "next/navigation";
 import LifeFirstCalculator from "./calculators/LifeFirstCalculator";
 import GajiCalculator from "./calculators/GajiCalculator";
@@ -11,6 +14,8 @@ import HibahCalculator from "./calculators/HibahCalculator";
 import DameStrategyCalculator from "./calculators/DameStrategyCalculator";
 import FamilySurvivalCalculator from "./calculators/FamilySurvivalCalculator";
 import EstateCostCalculator from "./calculators/EstateCostCalculator";
+
+const MajesticAcpSchedule = dynamic(() => import("./calculators/MajesticAcpSchedule"));
 
 type CalcItem = { key: string; label: string; Component: React.ComponentType };
 type Category = { key: string; label: string; items: CalcItem[] };
@@ -41,48 +46,46 @@ const CATEGORIES: Category[] = [
   },
 ];
 
-function findItem(calcKey: string | null): { category: Category; item: CalcItem } {
-  for (const category of CATEGORIES) {
+// Keep the same category list for both rendering and URL resolution.
+const CATEGORIES_WITH_ACP = CATEGORIES.map(category => category.key === "ae_plan"
+  ? { ...category, items: [...category.items, { key: "majestic_acp", label: "Jadual Anggaran ACP", Component: MajesticAcpSchedule }] }
+  : category);
+
+function findItem(categories: Category[], calcKey: string | null): { category: Category; item: CalcItem } {
+  for (const category of categories) {
     const item = category.items.find((i) => i.key === calcKey);
     if (item) return { category, item };
   }
-  return { category: CATEGORIES[0], item: CATEGORIES[0].items[0] };
+  return { category: categories[0], item: categories[0].items[0] };
 }
 
 function ToolsClientInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initial = useMemo(() => findItem(searchParams.get("calc")), [searchParams]);
-
-  const [categoryKey, setCategoryKey] = useState(initial.category.key);
-  const [calcKey, setCalcKey] = useState(initial.item.key);
-
-  const category = CATEGORIES.find((c) => c.key === categoryKey) ?? CATEGORIES[0];
-  const item = category.items.find((i) => i.key === calcKey) ?? category.items[0];
+  const { user } = useAuth();
+  const categories = canUseMajesticAcp(user) ? CATEGORIES_WITH_ACP : CATEGORIES;
+  const { category, item } = findItem(categories, searchParams.get("calc"));
 
   function selectCalc(key: string) {
-    setCalcKey(key);
     router.replace(`/tools?calc=${key}`, { scroll: false });
   }
 
   function selectCategory(key: string) {
-    const next = CATEGORIES.find((c) => c.key === key);
-    if (!next) return;
-    setCategoryKey(key);
-    selectCalc(next.items[0].key);
+    const next = categories.find((c) => c.key === key);
+    if (next) selectCalc(next.items[0].key);
   }
 
   return (
     <div className="space-y-5">
       {/* Category selector — desktop pills, mobile native <select> (ADR-046 #5) */}
       <div className="hidden gap-2 sm:flex">
-        {CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <button
             key={c.key}
             type="button"
             onClick={() => selectCategory(c.key)}
             className={`rounded-lg px-4 py-2 text-theme-sm font-bold transition ${
-              c.key === categoryKey
+              c.key === category.key
                 ? "bg-brand-500 text-brand-950"
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
             }`}
@@ -93,10 +96,11 @@ function ToolsClientInner() {
       </div>
       <select
         className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-theme-sm sm:hidden dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
-        value={categoryKey}
+        aria-label="Calculator category"
+        value={category.key}
         onChange={(e) => selectCategory(e.target.value)}
       >
-        {CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <option key={c.key} value={c.key}>
             {c.label}
           </option>
@@ -111,7 +115,7 @@ function ToolsClientInner() {
             type="button"
             onClick={() => selectCalc(i.key)}
             className={`rounded-lg px-3.5 py-2 text-theme-sm font-medium transition ${
-              i.key === calcKey
+              i.key === item.key
                 ? "bg-gray-800 text-white dark:bg-obsidian-surface-container-highest dark:text-obsidian-on-surface"
                 : "bg-gray-50 text-gray-600 hover:bg-gray-100 dark:bg-obsidian-surface-container dark:text-obsidian-on-surface-variant dark:hover:bg-obsidian-surface-container-high"
             }`}
@@ -122,7 +126,8 @@ function ToolsClientInner() {
       </div>
       <select
         className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-theme-sm sm:hidden dark:border-obsidian-outline-variant dark:bg-obsidian-surface-container dark:text-obsidian-on-surface"
-        value={calcKey}
+        aria-label="Calculator"
+        value={item.key}
         onChange={(e) => selectCalc(e.target.value)}
       >
         {category.items.map((i) => (

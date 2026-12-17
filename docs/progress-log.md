@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## FWD Majestic ACP schedule (2026-12-17, local release candidate)
+
+- **Calculators → AE Plan → Jadual Anggaran ACP** uses the brochure’s annual-base schedule for 5Pay20, 10Pay25 and 20Pay30. Shows conditional annual bands and an aggregate rounded only for display; no return rate, fund balance, maturity projection, PDS generator or training fixtures. No calculator payload leaves the browser; entering figures does not persist them.
+- Verified active agent or leader requires both `jw_calculators` and `majestic_acp` in their own agency profile. Sidebar is unchanged and the same available item list handles direct links. Explicit platform-admin enrollment through existing Feature Modules is required; no new permission API, automatic enablement, migration, or backfill. Disabling access is observed on a profile recheck, not an already-rendered browser tab. Browser gate is not secrecy for the public brochure formula.
+- Developed on fresh main and verified using synthetic accounts only. Official 5Pay20 example matches RM2,100–8,400 per year and RM102,900 conditional total; 10Pay25 and 20Pay30 match the brochure’s bands. Frontend 245/245 (eight suites), lint, TypeScript and build passed; Laravel SQLite 1,388/1,388, Pint passed. Chrome 390 px/1300 px with an actual loopback Next production build, Laravel/Sanctum and synthetic data verified enrolled agent and leader, denied cases and old calculator navigation; no calculator calls or network egress. Local training branch is separate and unaltered. No customer records, outreach, PR, push or deploy.
+- Before rollout, review the concise copy and separately approve release and target agency. Bring the backend module allowlist live before exposing its console switch on the frontend. Leave all agencies disabled until approved; leave unvalidated training outside production.
+
 ## Verified agency sign-in notices (2026-12-17, local candidate)
 
 - Verified blocked members receive the approved English title and role-appropriate next step without creating a session. Only trusted expired paid coverage with current system ownership qualifies; ambiguous, manual or untracked holds stay generic. Incorrect credentials and disabled individual users retain their existing behavior.

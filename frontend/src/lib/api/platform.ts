@@ -1,3 +1,4 @@
+import { MAJESTIC_ACP_MODULE } from "@/lib/tools/majesticAcpAccess";
 import type { CredentialDelivery } from "./credentialDelivery";
 import { ApiError } from "./client";
 import { leaderFetch } from "./helpers";
@@ -218,6 +219,7 @@ export async function assignSharingGroup(
 // the two lists in sync by hand (small, rarely-changing set).
 export const FEATURE_MODULES: { key: string; label: string }[] = [
   { key: "jw_calculators", label: "JW Agency — Calculator Suite" },
+  MAJESTIC_ACP_MODULE,
   { key: "faraid_calculator", label: "Faraid Calculator" },
   { key: "faraid_estate", label: "Faraid Calculator — Estate Workflow (1B)" },
   // docs/adr.md ADR-061 #4 — Munasakhat + Takharuj (Release 2), requires all

@@ -4,6 +4,8 @@ Last updated: **2026-12-17** (agency sign-in notices, verified locally).
 
 ## Where we are
 
+- **Jadual Anggaran ACP, local release candidate:** pure FWD Majestic schedule under Calculators → AE Plan, available only to verified agency members when both JW Calculators and the per-agency ACP module are explicitly enabled. No simulated balance, rate, or training calculator ships. No agency enrolled and no production release. See the [build log](progress-log.md).
+
 - **Agency sign-in notices, local candidate:** verified credentials for a blocked member now stay on the sign-in form. Confirmed paid expiry uses role-specific renewal copy; manual or unconfirmed cases do not request payment. Existing sessions are still revoked, and the user re-enters credentials for an explanation. No migration, billing change, or public support endpoint. See the [build log](progress-log.md).
 
 - **Manual payment service dates (ADR-121), local candidate only:** early renewals no longer change today’s tier on enrolled organizations. Enrollment defaults off; no historic backfill, production changes, or automatic activation of paid expiry. See the [build log](progress-log.md) and [release gates](deploy-runbook.md#manual-subscription-service-periods-adr-121).
