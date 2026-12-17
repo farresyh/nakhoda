@@ -33,6 +33,7 @@ use App\Http\Controllers\RoleplayScenarioController;
 use App\Http\Controllers\RoleplaySessionController;
 use App\Http\Controllers\RoleplayTrainingTypeController;
 use App\Http\Controllers\RoleplayTurnController;
+use App\Http\Controllers\SchedulerHealthController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourceDocumentController;
 use App\Http\Controllers\SubscriptionPaymentController;
@@ -41,6 +42,9 @@ use App\Http\Controllers\SystemSettingController;
 use App\Http\Controllers\UnansweredQuestionController;
 use App\Http\Controllers\UsageController;
 use Illuminate\Support\Facades\Route;
+
+// An independent observer pulls this token-gated, non-cacheable probe. No session required.
+Route::get('/ops/scheduler-health', SchedulerHealthController::class);
 
 // Public — frontend calls GET /sanctum/csrf-cookie before this (ADR-003).
 // throttle:6,1 (docs/adr.md ADR-072 follow-up) — mirrors forgot-password's

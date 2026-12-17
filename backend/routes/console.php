@@ -11,6 +11,7 @@ use App\Console\Commands\ReconcilePaidSubscriptions;
 use App\Console\Commands\ReconcileRecordingProcessing;
 use App\Console\Commands\SweepStuckMessages;
 use App\Services\PaidSubscriptionAccess;
+use App\Support\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
@@ -42,19 +43,27 @@ Schedule::command(ExpireTrials::class)->daily();
 
 // No global ledger sweep: only payments explicitly scheduled by service-date billing.
 // Independent of paid expiry; stopping new enrollment must not break a paid promise.
-Schedule::command(ApplySubscriptionPeriods::class, ['--apply'])->everyMinute()
+$heartbeat = app(SchedulerHeartbeat::class);
+$periods = Schedule::command(ApplySubscriptionPeriods::class, ['--apply'])->everyMinute()
     ->withoutOverlapping(2)->onOneServer()
     ->onFailure(fn () => Log::error('subscription_period.apply_failed'));
+
+if ($heartbeat->enabled()) {
+    $periods->onSuccess(fn () => $heartbeat->completed(SchedulerHeartbeat::RENEWALS));
+}
 
 // ADR-109: the first MY-day tick closes yesterday's paid coverage;
 // every minute also catches up missed ticks and effective future renewals.
 if (PaidSubscriptionAccess::enabled()) {
-    Schedule::command(ReconcilePaidSubscriptions::class, ['--apply'])
+    $expiry = Schedule::command(ReconcilePaidSubscriptions::class, ['--apply'])
         ->everyMinute()
         ->timezone('Asia/Kuala_Lumpur')
         ->withoutOverlapping(2)
         ->onOneServer()
         ->onFailure(fn () => Log::error('paid_subscription_access.reconcile_failed'));
+    if ($heartbeat->enabled()) {
+        $expiry->onSuccess(fn () => $heartbeat->completed(SchedulerHeartbeat::EXPIRY));
+    }
 }
 
 // docs/adr.md ADR-099 — the weekly off-provider copy. `failed_jobs` cannot record a
@@ -109,3 +118,10 @@ Schedule::command(PruneReceiptUploads::class)
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure(fn () => Log::error('payment_receipt.staging_prune_failed'));
+
+// Keep this last: reaching the end of the scheduler pass is a different signal
+// from either billing command actually completing with a zero exit status.
+if ($heartbeat->enabled()) {
+    Schedule::call(fn () => $heartbeat->completed(SchedulerHeartbeat::TICK))
+        ->name('ops:scheduler-heartbeat')->everyMinute();
+}
