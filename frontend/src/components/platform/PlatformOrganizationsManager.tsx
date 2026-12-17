@@ -345,6 +345,7 @@ export default function PlatformOrganizationsManager() {
 
           {paid && (
             <>
+              <p className="text-sm text-gray-600 dark:text-gray-400">For access starting now, choose a service period that includes today in Malaysia. Record later renewals from the organization page.</p>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="paid-period-start">

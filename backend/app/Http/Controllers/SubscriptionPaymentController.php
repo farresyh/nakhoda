@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
  */
 class SubscriptionPaymentController extends Controller
 {
-    private const HISTORY_RELATIONS = ['recordedByUser:id,name', 'auditEvents.actor:id,name'];
+    private const HISTORY_RELATIONS = ['recordedByUser:id,name', 'auditEvents.actor:id,name', 'effect:payment_id,state'];
 
     public function index(Organization $organization)
     {

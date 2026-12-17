@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Services\AccountCredentials;
 use App\Services\PlatformOrganizationDirectory;
 use App\Services\SubscriptionCoverageReport;
+use App\Services\SubscriptionPeriodEntitlements;
 use App\Services\SubscriptionService;
 use App\Support\FeatureModules;
 use App\Support\SubscriptionTierDefaults;
@@ -62,8 +63,10 @@ class PlatformOrganizationController extends Controller
     // Frontend org-detail page (payment history + record-payment +
     // suspend/reactivate all on one screen) — added alongside that build,
     // index() alone forced re-fetching the whole list to find one row.
-    public function show(Organization $organization)
+    public function show(Organization $organization, SubscriptionPeriodEntitlements $periods)
     {
+        $organization->setAttribute('service_period_billing', $periods->enabledFor($organization));
+
         return response()->json(['organization' => $organization]);
     }
 
@@ -135,7 +138,7 @@ class PlatformOrganizationController extends Controller
             ]);
 
             if ($billingMode === 'paid') {
-                $this->subscriptions->recordPayment($organization, $paid, $request->user()->id);
+                $this->subscriptions->recordPayment($organization, $paid, $request->user()->id, onboarding: true);
             } else {
                 $organization->update([
                     'tier' => '2',

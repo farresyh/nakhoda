@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * docs/adr.md ADR-044 #4. Deliberately does NOT use BelongsToOrganization —
@@ -41,6 +42,11 @@ class SubscriptionPayment extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function effect(): HasOne
+    {
+        return $this->hasOne(SubscriptionPaymentEffect::class, 'payment_id');
     }
 
     public function auditEvents(): HasMany

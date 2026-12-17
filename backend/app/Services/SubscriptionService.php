@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Organization;
 use App\Models\SubscriptionPayment;
+use App\Models\SubscriptionPaymentEffect;
 use App\Support\SubscriptionTierDefaults;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Record payment and apply its tier together (ADR-065 #10).
+ * Record payments and apply their corresponding entitlement decision atomically.
  * All billing writes serialize on the organization row before touching a payment.
  */
 class SubscriptionService
@@ -24,6 +25,7 @@ class SubscriptionService
     public function __construct(
         private PaymentReceiptFiles $receiptFiles,
         private PaidSubscriptionAccess $paidAccess,
+        private SubscriptionPeriodEntitlements $periods,
     ) {}
 
     public function setManualAccess(Organization $organization, bool $active, int $actor): Organization
@@ -55,14 +57,14 @@ class SubscriptionService
         }, 3);
     }
 
-    public function recordPayment(Organization $organization, array $data, int $recordedBy): SubscriptionPayment
+    public function recordPayment(Organization $organization, array $data, int $recordedBy, bool $onboarding = false): SubscriptionPayment
     {
         if (! empty($data['receipt_path'])) {
             $expectedPrefix = sprintf('receipts/%d/', $organization->id);
             abort_unless(str_starts_with($data['receipt_path'], $expectedPrefix), 403, 'Invalid receipt reference.');
         }
 
-        return DB::transaction(function () use ($organization, $data, $recordedBy) {
+        return DB::transaction(function () use ($organization, $data, $recordedBy, $onboarding) {
             $lockedOrganization = $this->lockOrganization($organization->id);
             $start = Carbon::parse($data['period_start'])->toDateString();
             $end = Carbon::parse($data['period_end'])->toDateString();
@@ -78,11 +80,16 @@ class SubscriptionService
                 'recorded_by' => $recordedBy,
             ]);
 
-            $lockedOrganization->update([
-                'tier' => $data['tier_at_payment'],
-                'subscription_status' => 'active',
-                ...SubscriptionTierDefaults::quotaFor($data['tier_at_payment']),
-            ]);
+            if ($this->periods->enabledFor($lockedOrganization)) {
+                $this->periods->record($lockedOrganization, $payment, $onboarding);
+            } else {
+                // Compatibility for agencies not enrolled in service-date billing.
+                $lockedOrganization->update([
+                    'tier' => $data['tier_at_payment'],
+                    'subscription_status' => 'active',
+                    ...SubscriptionTierDefaults::quotaFor($data['tier_at_payment']),
+                ]);
+            }
 
             $this->paidAccess->reconcileLocked($lockedOrganization, restoreOnly: true);
 
@@ -165,45 +172,42 @@ class SubscriptionService
                 );
             }
 
-            // Latest RECORDED payment, not the most recent service period.
-            // This follows recordPayment(): every new row reapplies its tier.
-            // A date correction must not grant a historical row entitlement ownership.
-            $entitlementUpdated = $tierChanged
-                && $lockedOrganization->tier !== $changes['tier_at_payment']
-                && $this->latestActivePayment($lockedOrganization)?->id === $payment->id;
-
-            if ($entitlementUpdated) {
-                $before['organization_entitlement'] = $this->entitlement($lockedOrganization);
-                if ($before['organization_entitlement'] !== [
-                    'tier' => $payment->tier_at_payment,
-                    ...SubscriptionTierDefaults::quotaFor($payment->tier_at_payment),
-                ]) {
-                    $this->conflict(
-                        'entitlement_conflict',
-                        'The organization tier or quotas were changed separately. Review those settings before correcting this tier.',
-                    );
-                }
-
-                // Do not reactivate access, alter its billing state, or reset fair-use overrides.
-                $lockedOrganization->update([
-                    'tier' => $changes['tier_at_payment'],
-                    ...SubscriptionTierDefaults::quotaFor($changes['tier_at_payment']),
-                ]);
-            }
-
+            $previousPayment = clone $payment;
+            $oldEntitlement = $this->periods->live($lockedOrganization);
             $payment->fill($changes);
             $payment->revision++;
             $payment->save();
-
+            $entitlementUpdated = $this->periods->enabledFor($lockedOrganization)
+                ? $this->periods->correct($lockedOrganization, $previousPayment, $payment)
+                : $this->correctLegacyTier($lockedOrganization, $previousPayment, $payment, $oldEntitlement);
+            if ($entitlementUpdated) {
+                $before['organization_entitlement'] = $oldEntitlement;
+            }
             $after = $this->snapshot($payment);
             if ($entitlementUpdated) {
-                $after['organization_entitlement'] = $this->entitlement($lockedOrganization);
+                $after['organization_entitlement'] = $this->periods->live($lockedOrganization);
             }
             $this->recordAudit($payment, $actor, 'corrected', $data['reason'], $before, $after);
             $this->paidAccess->reconcileLocked($lockedOrganization, restoreOnly: true);
 
             return [$payment, $entitlementUpdated];
         }, 3);
+    }
+
+    /** Unenrolled agencies retain the historical latest-recorded-payment contract (ADR-103). */
+    private function correctLegacyTier(Organization $org, SubscriptionPayment $before, SubscriptionPayment $after, array $live): bool
+    {
+        if ($before->tier_at_payment === $after->tier_at_payment || $org->tier === $after->tier_at_payment
+            || $this->latestActivePayment($org)?->id !== $after->id) {
+            return false;
+        }
+        if ($live !== ['tier' => $before->tier_at_payment, ...SubscriptionTierDefaults::quotaFor($before->tier_at_payment)]) {
+            $this->conflict('entitlement_conflict', 'The organization tier or quotas were changed separately. Review those settings before correcting this tier.');
+        }
+        // Do not reactivate access or overwrite fair-use overrides.
+        $org->update(['tier' => $after->tier_at_payment, ...SubscriptionTierDefaults::quotaFor($after->tier_at_payment)]);
+
+        return true;
     }
 
     public function voidPayment(
@@ -217,7 +221,10 @@ class SubscriptionService
             $payment = $this->lockEditablePayment($lockedOrganization, $payment, (int) $data['expected_revision']);
             $before = $this->snapshot($payment);
 
-            if ($this->latestActivePayment($lockedOrganization)?->id === $payment->id) {
+            if ($this->periods->enabledFor($lockedOrganization)) {
+                $this->periods->assertSafeVoid($lockedOrganization, $payment);
+                $payment->effect()->whereNotNull('due_on')->update(['due_on' => null]);
+            } elseif ($this->latestActivePayment($lockedOrganization)?->id === $payment->id) {
                 $replacement = $this->latestActivePayment($lockedOrganization, $payment->id);
 
                 // An arbitrary prior payment could shorten coverage or imply a
@@ -296,6 +303,28 @@ class SubscriptionService
         return $result;
     }
 
+    public function applyDuePeriod(int $organizationId, int $paymentId, bool $retryReview = false): ?string
+    {
+        return DB::transaction(function () use ($organizationId, $paymentId, $retryReview) {
+            try {
+                $org = $this->lockOrganization($organizationId, skipLocked: true);
+            } catch (ModelNotFoundException) {
+                return null;
+            }
+            // Candidates and the service date can change before this lock.
+            $payment = SubscriptionPayment::query()->whereBelongsTo($org)->lockForUpdate()->find($paymentId);
+            if (! $payment) {
+                return null;
+            }
+            $state = $this->periods->settle($org, $payment, $retryReview);
+            if ($state === SubscriptionPaymentEffect::APPLIED) {
+                $this->paidAccess->reconcileLocked($org, restoreOnly: true);
+            }
+
+            return $state;
+        }, 3);
+    }
+
     private function lockOrganization(int $id, bool $skipLocked = false): Organization
     {
         $query = Organization::query();
@@ -364,17 +393,6 @@ class SubscriptionService
             'voided_at' => $payment->voided_at?->toISOString(),
             'voided_by' => $payment->voided_by,
         ];
-    }
-
-    private function entitlement(Organization $organization): array
-    {
-        $entitlement = ['tier' => $organization->tier];
-        foreach (array_keys(SubscriptionTierDefaults::quotaFor($organization->tier)) as $key) {
-            $value = $organization->getAttribute($key);
-            $entitlement[$key] = $value === null ? null : (int) $value;
-        }
-
-        return $entitlement;
     }
 
     private function recordAudit(

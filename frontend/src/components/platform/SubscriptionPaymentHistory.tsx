@@ -14,9 +14,14 @@ import type { PaymentChangeMode } from "./SubscriptionPaymentCorrectionDialog";
 import { auditTimeLabel, PAYMENT_TIERS, paymentPeriodLabel } from "./subscriptionPaymentPresentation";
 
 export function PaymentStatusBadge({ payment }: { payment: VersionedSubscriptionPayment }) {
-  return payment.voided_at
-    ? <Badge size="sm" color="error">Voided</Badge>
-    : <Badge size="sm" color="light">Recorded</Badge>;
+  if (payment.voided_at) return <Badge size="sm" color="error">Voided</Badge>;
+  switch (payment.effect?.state) {
+    case "scheduled": return <Badge size="sm" color="info">Tier scheduled</Badge>;
+    case "review": return <Badge size="sm" color="warning">Tier needs review</Badge>;
+    case "applied": return <Badge size="sm" color="success">Tier applied</Badge>;
+    case "history": return <Badge size="sm" color="light">History only</Badge>;
+    default: return <Badge size="sm" color="light">Recorded</Badge>;
+  }
 }
 
 export function PaymentHistoryActions({

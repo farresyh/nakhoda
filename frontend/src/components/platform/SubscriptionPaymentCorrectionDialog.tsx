@@ -196,6 +196,10 @@ function paymentChangeError(failure: unknown, status: number | null): string {
         return "This payment is already voided and can no longer be changed.";
       case "payment_period_conflict":
         return "Another active payment already covers those exact dates. Your changes were not saved.";
+      case "payment_tier_overlap":
+        return "Different tiers cannot cover the same Malaysia service day. Review the overlapping dates.";
+      case "unsafe_current_period_move":
+        return "This would move the only period supporting the current plan. Review today's coverage first.";
       case "entitlement_conflict":
         return "The organization’s tier or limits were updated separately. Review them before correcting this tier.";
       case "unsafe_current_payment_void":
