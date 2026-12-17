@@ -34,7 +34,7 @@ class EnsureAccountIsActive
             abort(403, 'This account has been deactivated.');
         }
 
-        if ($user && $user->organization_id && $user->organization?->status !== 'active') {
+        if ($user?->organizationBlocksAccess()) {
             $this->forceLogout($request);
 
             abort(403, 'This organization has been suspended.');

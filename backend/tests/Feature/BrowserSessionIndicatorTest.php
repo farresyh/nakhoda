@@ -52,7 +52,7 @@ final class BrowserSessionIndicatorTest extends TestCase
         $login = $this->spa()->postJson('/api/login', ['email' => $user->email, 'password' => 'synthetic-password'])->assertOk();
         $sessionId = $login->getCookie(config('session.cookie'))->getValue();
 
-        $org->update(['status' => 'suspended']);
+        $org->update(['status' => 'inactive']);
         $this->spa($sessionId)->withCookie(SyncBrowserSessionIndicator::COOKIE, '1')
             ->getJson('/api/me')->assertForbidden()->assertCookieExpired(SyncBrowserSessionIndicator::COOKIE);
         $this->spa($sessionId)->getJson('/api/me')->assertUnauthorized();

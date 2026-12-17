@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AccountCredentials;
+use App\Services\OrganizationSignInNotice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -18,29 +19,51 @@ class AuthController extends Controller
 {
     public function __construct(private readonly AccountCredentials $credentials) {}
 
-    public function login(Request $request)
+    public function login(Request $request, OrganizationSignInNotice $notice)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, remember: false)) {
-            throw ValidationException::withMessages([
-                'email' => 'These credentials do not match our records.',
-            ]);
+        // SessionGuard runs this callback only after it verifies the password.
+        // Reject a blocked identity before it can create a logged-in session.
+        $denied = null;
+        $accepted = Auth::guard('web')->attemptWhen($credentials, function (User $user) use (&$denied): bool {
+            if ($user->status === 'active' && ! $user->organizationBlocksAccess()) {
+                return true;
+            }
+
+            $denied = $user;
+
+            return false;
+        });
+
+        if (! $accepted) {
+            if ($denied === null) {
+                throw ValidationException::withMessages([
+                    'email' => 'These credentials do not match our records.',
+                ]);
+            }
+
+            $this->logout($request);
+
+            if ($denied->status !== 'active') {
+                throw ValidationException::withMessages([
+                    'email' => 'This account has been deactivated.',
+                ]);
+            }
+
+            $copy = $notice->forBlockedMember($denied);
+
+            return response()->json([
+                // Existing portal versions read only this field.
+                'message' => $copy['title'].' '.$copy['body'],
+                'sign_in_notice' => $copy,
+            ], 403, ['Cache-Control' => 'private, no-store']);
         }
 
         $user = Auth::user();
-
-        if ($user->status !== 'active') {
-            Auth::logout();
-
-            throw ValidationException::withMessages([
-                'email' => 'This account has been deactivated.',
-            ]);
-        }
-
         $request->session()->regenerate();
         $request->session()->put(AccountCredentials::SESSION_VERSION, $user->credential_version);
 
@@ -73,7 +96,7 @@ class AuthController extends Controller
     private function sessionProfile(User $user): User|array
     {
         if (! $user->must_change_password) {
-            return $user->load('organization');
+            return $user->loadMissing('organization');
         }
 
         return [

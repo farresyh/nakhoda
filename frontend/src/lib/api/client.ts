@@ -29,11 +29,14 @@ export async function ensureCsrfCookie(): Promise<void> {
   await fetch("/sanctum/csrf-cookie", { credentials: "include" });
 }
 
+export type SignInNotice = { title: string; body: string };
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public errors?: Record<string, string[]>
+    public errors?: Record<string, string[]>,
+    public signInNotice?: SignInNotice
   ) {
     super(message);
   }
@@ -52,10 +55,13 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   return fetch(path, { ...options, headers, credentials: "include" });
 }
 
-type ErrorPayload = { message?: string; errors?: Record<string, string[]> };
+type ErrorPayload = { message?: string; errors?: Record<string, string[]>; sign_in_notice?: Partial<SignInNotice> };
 
 export async function parseErrorResponse(res: Response): Promise<never> {
   const data: ErrorPayload = await res.json().catch(() => ({}));
   const firstFieldError = data.errors ? Object.values(data.errors)[0]?.[0] : undefined;
-  throw new ApiError(firstFieldError ?? data.message ?? "Something went wrong.", res.status, data.errors);
+  const notice = data.sign_in_notice;
+  const signInNotice = res.status === 403 && typeof notice?.title === "string" && typeof notice.body === "string"
+    ? { title: notice.title, body: notice.body } : undefined;
+  throw new ApiError(firstFieldError ?? data.message ?? "Something went wrong.", res.status, data.errors, signInNotice);
 }

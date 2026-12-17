@@ -13,6 +13,13 @@ current state and is rewritten each session.
 
 ---
 
+## Verified agency sign-in notices (2026-12-17, local candidate)
+
+- Verified blocked members receive the approved English title and role-appropriate next step without creating a session. Only trusted expired paid coverage with current system ownership qualifies; ambiguous, manual or untracked holds stay generic. Incorrect credentials and disabled individual users retain their existing behavior.
+- A real 390×844 Chrome/Next/Laravel fixture exercised expired leader and agent, manual hold, incorrect password, normal sign-in, and a session revoked after a hold. The user sees the reason after re-entering credentials, not via a public redirect parameter. Synthetic period renewal is covered by the backend regression.
+- Full SQLite suite: 1,387 tests / 6,487 assertions. PostgreSQL 16: 25 tests / 178 assertions for login, session revocation and paid access; the legacy session fixture now uses the real inactive status. Frontend auth 9/9, ESLint, Pint and the Next.js production build passed.
+- Local only. No migration, feature flag, access-policy transition, customer data or live login. No verified public Nakhoda Support destination was found; copy does not invent one or send logged-out users to authenticated tickets.
+
 ## Manual subscription service-period timing (2026-12-17, locally verified)
 
 - Future renewals do not change today's plan; completed periods change ledger evidence, not today's tier. For enrolled subscriptions, the same MY service-period rule drives record, correction and scheduled application. Existing manual access/paid-expiry controls remain separate (ADR-121).
