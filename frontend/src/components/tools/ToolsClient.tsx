@@ -3,7 +3,7 @@
 import React, { Suspense } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
-import { canUseMajesticAcp } from "@/lib/tools/majesticAcpAccess";
+import { calculatorView } from "@/lib/tools/majesticAcpAccess";
 import { useRouter, useSearchParams } from "next/navigation";
 import LifeFirstCalculator from "./calculators/LifeFirstCalculator";
 import GajiCalculator from "./calculators/GajiCalculator";
@@ -47,8 +47,10 @@ const CATEGORIES: Category[] = [
 ];
 
 // Keep the same category list for both rendering and URL resolution.
+const ACP_ITEM: CalcItem = { key: "majestic_acp", label: "Jadual Anggaran ACP", Component: MajesticAcpSchedule };
+const ACP_ONLY: Category[] = [{ key: "ae_plan", label: "AE Plan", items: [ACP_ITEM] }];
 const CATEGORIES_WITH_ACP = CATEGORIES.map(category => category.key === "ae_plan"
-  ? { ...category, items: [...category.items, { key: "majestic_acp", label: "Jadual Anggaran ACP", Component: MajesticAcpSchedule }] }
+  ? { ...category, items: [...category.items, ACP_ITEM] }
   : category);
 
 function findItem(categories: Category[], calcKey: string | null): { category: Category; item: CalcItem } {
@@ -63,8 +65,14 @@ function ToolsClientInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
-  const categories = canUseMajesticAcp(user) ? CATEGORIES_WITH_ACP : CATEGORIES;
-  const { category, item } = findItem(categories, searchParams.get("calc"));
+  const requested = searchParams.get("calc");
+  const view = calculatorView(user, requested);
+  if (view === "checking") return null;
+  if (view === "acp-unavailable") {
+    return <p role="status" className="rounded-xl border p-4">Jadual Anggaran ACP tidak tersedia untuk akaun ini.</p>;
+  }
+  const categories = view === "legacy" ? CATEGORIES : view === "suite-acp" ? CATEGORIES_WITH_ACP : ACP_ONLY;
+  const { category, item } = findItem(categories, requested);
 
   function selectCalc(key: string) {
     router.replace(`/tools?calc=${key}`, { scroll: false });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AccountCredentials;
+use App\Services\LeaderAcpAccess;
 use App\Services\OrganizationSignInNotice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AuthController extends Controller
 {
-    public function __construct(private readonly AccountCredentials $credentials) {}
+    public function __construct(private readonly AccountCredentials $credentials, private readonly LeaderAcpAccess $acp) {}
 
     public function login(Request $request, OrganizationSignInNotice $notice)
     {
@@ -93,10 +94,15 @@ class AuthController extends Controller
         ]);
     }
 
-    private function sessionProfile(User $user): User|array
+    private function sessionProfile(User $user): array
     {
         if (! $user->must_change_password) {
-            return $user->loadMissing('organization');
+            $user->loadMissing('organization');
+            // Snapshot first: never serialize the individual grant/audit relation with /me.
+            $profile = $user->withoutRelation('latestAcpDecision')->toArray();
+            $profile['capabilities'] = ['majestic_acp' => $this->acp->allows($user)];
+
+            return $profile;
         }
 
         return [
@@ -119,7 +125,7 @@ class AuthController extends Controller
         $user->forceFill($validated)->save();
 
         return response()->json([
-            'user' => $user->load('organization'),
+            'user' => $this->sessionProfile($user),
         ]);
     }
 

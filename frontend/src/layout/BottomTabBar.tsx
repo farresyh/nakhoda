@@ -35,7 +35,7 @@ export default function BottomTabBar() {
 
   const isLeader = user?.role === "leader";
   const enabledModules = user?.organization?.enabled_modules ?? [];
-  const { pinned, overflow } = getMobileNavSplit(user?.role, enabledModules);
+  const { pinned, overflow } = getMobileNavSplit(user?.role, enabledModules, user?.capabilities?.majestic_acp === true);
 
   const current = (nav: NavItem) => getMobileNavCurrent(nav, pathname, isLeader, enabledModules);
   const moreActive = open || overflow.some((nav) => current(nav));

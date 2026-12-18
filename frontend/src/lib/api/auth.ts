@@ -19,6 +19,8 @@ export type AuthUser = {
   // ADR-111: pending sessions receive a minimal profile. A legacy
   // account with a temporary password still finishes /change-password.
   must_change_password: boolean;
+  /** Session-derived, never sent by an agent. Absent on older backends and pending sessions. */
+  capabilities?: { majestic_acp: boolean };
   organization: {
     id: number;
     name: string;

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Services\AccountCredentials;
+use App\Services\LeaderAcpAccess;
 use App\Services\PlatformOrganizationDirectory;
 use App\Services\SubscriptionCoverageReport;
 use App\Services\SubscriptionPeriodEntitlements;
@@ -180,13 +181,22 @@ class PlatformOrganizationController extends Controller
      * group entity itself (create/rename/delete/roster-view), never assigns
      * an org to one directly.
      */
-    public function assignSharingGroup(Request $request, Organization $organization)
+    public function assignSharingGroup(Request $request, Organization $organization, LeaderAcpAccess $acp)
     {
         $data = $request->validate([
             'knowledge_sharing_group_id' => ['nullable', 'integer', 'exists:knowledge_sharing_groups,id'],
         ]);
 
-        $organization->update(['knowledge_sharing_group_id' => $data['knowledge_sharing_group_id'] ?? null]);
+        $organization = DB::transaction(function () use ($organization, $data, $acp, $request) {
+            $org = Organization::lockForUpdate()->findOrFail($organization->id);
+            $next = isset($data['knowledge_sharing_group_id']) ? (int) $data['knowledge_sharing_group_id'] : null;
+            if ($org->knowledge_sharing_group_id !== $next) {
+                $acp->endGroupMembership($org, $request->user()->id);
+                $org->update(['knowledge_sharing_group_id' => $next]);
+            }
+
+            return $org;
+        }, 3);
 
         return response()->json(['organization' => $organization]);
     }

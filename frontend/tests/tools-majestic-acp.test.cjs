@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./recording-loader.cjs');
 const { estimateMajesticAcp } = load('src/lib/tools/majesticAcp.ts');
-const { canUseMajesticAcp, MAJESTIC_ACP_MODULE } = load('src/lib/tools/majesticAcpAccess.ts');
+const { canUseMajesticAcp, MAJESTIC_ACP_MODULE, calculatorView } = load('src/lib/tools/majesticAcpAccess.ts');
 
 test('mirrors the authorized module and requires both opt-ins for active agency profiles', () => {
   assert.equal(MAJESTIC_ACP_MODULE.key, 'majestic_acp');
@@ -20,6 +20,15 @@ test('mirrors the authorized module and requires both opt-ins for active agency 
     { ...agent, organization: null },
     ...[undefined, null, [], ['jw_calculators'], ['majestic_acp'], 'jw_calculators,majestic_acp'].map(enabled_modules => ({ ...agent, organization: { enabled_modules } })),
   ]) assert.equal(canUseMajesticAcp(blocked), false);
+});
+
+test('new server decision grants ACP alone and overrides old organization fallback; missing profile still denies', () => {
+  const leader = { role: 'leader', status: 'active', must_change_password: false, organization_id: 1, organization: { enabled_modules: [] }, capabilities: { majestic_acp: true } };
+  assert.equal(canUseMajesticAcp(leader), true);
+  assert.equal(canUseMajesticAcp({ ...leader, must_change_password: true }), false);
+  assert.equal(canUseMajesticAcp({ ...leader, organization: null }), false);
+  assert.equal(canUseMajesticAcp({ ...leader, role: 'platform_admin' }), false);
+  assert.equal(canUseMajesticAcp({ ...leader, capabilities: { majestic_acp: false }, organization: { enabled_modules: ['jw_calculators', 'majestic_acp'] } }), false);
 });
 
 test('official FWD 5Pay20 brochure fixture, annual base RM42,000, not total caruman RM60,000', () => {
@@ -93,5 +102,20 @@ test('reject invalid contribution frequency or malformed monthly amounts instead
   }
   for (const invalid of ['', '0', '-1', '180,00', '180.005', '1.8e2']) {
     assert.equal(estimateMajesticAcp('20pay30', invalid, 'monthly').error, 'annualBase');
+  }
+});
+
+test('explicit ACP link fails closed on revoked access without changing unrelated JW deep links', () => {
+  const leader = { role: 'leader', status: 'active', must_change_password: false, organization_id: 1, organization: { enabled_modules: [] } };
+  const target = { ...leader, capabilities: { majestic_acp: true } };
+  assert.equal(calculatorView(null, 'majestic_acp'), 'checking');
+  assert.equal(calculatorView(target, 'majestic_acp'), 'acp-only');
+  assert.equal(calculatorView(target, 'cash_value'), 'acp-only');
+  assert.equal(calculatorView({...target, organization:{enabled_modules:['jw_calculators']}}, null), 'suite-acp');
+  for (const mods of [[], ['jw_calculators']]) {
+    const denied = { ...leader, organization: { enabled_modules: mods }, capabilities: { majestic_acp: false } };
+    assert.equal(calculatorView(denied, 'majestic_acp'), 'acp-unavailable');
+    assert.equal(calculatorView(denied, 'life_first'), 'legacy');
+    assert.equal(calculatorView(denied, null), 'legacy');
   }
 });

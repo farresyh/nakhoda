@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\AccountCredentials;
+use App\Services\LeaderAcpAccess;
 
 /**
  * docs/adr.md ADR-044 #2, ADR-065 #5 — behind /api/platform/*'s
@@ -23,13 +24,17 @@ class PlatformUserController extends Controller
     // explicit organization_id filter is the established pattern here
     // (same as AgentController). must_change_password rides along — it's how
     // the page can tell who still owes a password change.
-    public function users(Organization $organization)
+    public function users(Organization $organization, LeaderAcpAccess $access)
     {
         $users = User::where('organization_id', $organization->id)
+            ->with('latestAcpDecision')
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'role', 'status', 'must_change_password']);
 
-        return response()->json(['users' => $users]);
+        return response()->json(['users' => $users->map(fn (User $member) => [
+            ...$member->withoutRelations()->toArray(),
+            'acp_assignment' => $access->assignment($member, $organization),
+        ])]);
     }
 
     public function resetPassword(User $user)

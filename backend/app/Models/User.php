@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['organization_id', 'name', 'email', 'password', 'role', 'status', 'must_change_password'])]
-#[Hidden(['password', 'remember_token', 'credential_version'])]
+#[Hidden(['password', 'remember_token', 'credential_version', 'latestAcpDecision'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -29,6 +30,11 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'credential_version' => 'integer',
         ];
+    }
+
+    public function latestAcpDecision(): HasOne
+    {
+        return $this->hasOne(LeaderAcpGrantEvent::class)->latestOfMany();
     }
 
     public function organization(): BelongsTo

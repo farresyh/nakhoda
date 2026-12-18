@@ -484,3 +484,30 @@ test("legacy responses do not promise a scheduled plan before the backend suppor
   assert.match(textOf(dialog(render())), /sets the organization's billing status and tier/);
   assert.doesNotMatch(textOf(dialog(render())), /future renewal will not change/);
 });
+
+test("named ACP decision confirms the exact target, preserves peers and retries against the returned revision", async () => {
+  const leader = { ...user, role: "leader", acp_assignment: { assigned: false, revision: 0 } };
+  const peer = { ...user, id: 24, name: "Peer agent", acp_assignment: { assigned: false, revision: 0 } };
+  const calls = [];
+  const render = await mountDetail({
+    async getPlatformOrganization() { return { ...org, knowledge_sharing_group_id: 7 }; },
+    async listPlatformOrgUsers() { return [leader, peer]; },
+    async setLeaderAcpAssignment(...args) {
+      calls.push(args);
+      return { assigned: args[4], revision: args[3]+1 };
+    },
+  });
+  const grant = "Grant individual ACP for " + leader.name;
+  assert.equal(find(render(), n => n.props["aria-label"] === "Grant individual ACP for Peer agent"), undefined);
+  byLabel(render(), grant).onClick();
+  assert.equal(calls.length, 0);
+  assert.match(textOf(dialog(render())), /Fixture Agency/);
+  button(dialog(render()), "Cancel").onClick();
+  byLabel(render(), grant).onClick();
+  await button(dialog(render()), "Grant individual ACP").onClick();
+  assert.match(textOf(render()), /Existing sign-in and subscription restrictions still apply/);
+  byLabel(render(), "Revoke individual ACP for " + leader.name).onClick();
+  await button(dialog(render()), "Revoke individual ACP").onClick();
+  assert.deepEqual(calls, [[org.id, leader.id, 7, 0, true], [org.id, leader.id, 7, 1, false]]);
+  byLabel(render(), grant);
+});

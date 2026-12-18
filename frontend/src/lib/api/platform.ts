@@ -59,6 +59,7 @@ export type PlatformOrgUser = {
   role: "leader" | "agent";
   status: "active" | "inactive";
   must_change_password: boolean;
+  acp_assignment?: { assigned: boolean; revision: number };
 };
 
 export type SubscriptionPayment = {
@@ -101,6 +102,18 @@ export async function getPlatformOrganization(id: number): Promise<PlatformOrgan
 export async function listPlatformOrgUsers(id: number): Promise<PlatformOrgUser[]> {
   const data = await leaderFetch<{ users: PlatformOrgUser[] }>(`/api/platform/organizations/${id}/users`);
   return data.users;
+}
+
+export async function setLeaderAcpAssignment(
+  organizationId: number, userId: number, sharingGroupId: number, expectedRevision: number, assigned: boolean,
+): Promise<NonNullable<PlatformOrgUser["acp_assignment"]>> {
+  const data = await leaderFetch<{ acp_assignment: NonNullable<PlatformOrgUser["acp_assignment"]> }>(
+    `/api/platform/organizations/${organizationId}/users/${userId}/acp-assignment`, {
+      method: "PUT",
+      body: JSON.stringify({ sharing_group_id: sharingGroupId, expected_revision: expectedRevision, assigned }),
+    },
+  );
+  return data.acp_assignment;
 }
 
 export async function resetPlatformUserPassword(id: number): Promise<{ user: PlatformOrgUser; credential_delivery?: CredentialDelivery }> {

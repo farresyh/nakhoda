@@ -167,18 +167,29 @@ export const navItems: NavItem[] = [
 // ADR-048 Decision #4's tab order (Dashboard, Knowledge Assistant, then
 // role-specific, then Profile) — the caller inserts the "More" slot between
 // index 1 and 2 (its fixed center position) once it slices this.
+export function visibleNavItems(
+  role: "agent" | "leader" | "platform_admin" | undefined,
+  enabledModules: string[],
+  hasAcpAccess: boolean,
+): NavItem[] {
+  return navItems.flatMap((nav) => {
+    if (nav.leaderOnly && role !== "leader") return [];
+    if (!nav.requiresModule || enabledModules.includes(nav.requiresModule)) return [nav];
+    // No JW suite is implied: a named leader without it receives a single ACP entry.
+    return role === "leader" && hasAcpAccess && nav.requiresModule === "jw_calculators"
+      ? [{ ...nav, name: "Jadual Anggaran ACP", path: "/tools?calc=majestic_acp" }] : [];
+  });
+}
+
 export function getMobileNavSplit(
   role: "agent" | "leader" | "platform_admin" | undefined,
-  enabledModules: string[] = []
+  enabledModules: string[] = [],
+  hasAcpAccess = false,
 ): { pinned: NavItem[]; overflow: NavItem[] } {
   const isLeader = role === "leader";
   const roleKey: "agent" | "leader" = isLeader ? "leader" : "agent";
 
-  const visible = navItems.filter(
-    (nav) =>
-      (!nav.leaderOnly || isLeader) &&
-      (!nav.requiresModule || enabledModules.includes(nav.requiresModule))
-  );
+  const visible = visibleNavItems(role, enabledModules, hasAcpAccess);
 
   return {
     pinned: visible.filter((nav) => nav.mobilePinnedFor?.includes(roleKey)),
@@ -220,7 +231,7 @@ export function getMobileNavCurrent(
   enabledModules: string[] = [],
 ): "page" | "location" | undefined {
   const path = pathname.replace(/\/+$/, "") || "/";
-  const landing = getMobileLandingPath(nav, isLeader, enabledModules);
+  const landing = getMobileLandingPath(nav, isLeader, enabledModules)?.split("?")[0];
   if (!landing) return undefined;
   if (path === landing) return "page";
 

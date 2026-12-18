@@ -1,10 +1,10 @@
 # Nakhoda — current state
 
-Last updated: **2026-12-17** (agency sign-in notices, verified locally).
+Last updated: **2026-12-18** (individual ACP assignment, verified locally).
 
 ## Where we are
 
-- **Jadual Anggaran ACP:** annual-base schedule live in [#147](https://github.com/farresyh/nakhoda/pull/147), gated by verified agency membership and both JW Calculators and ACP module flags. A follow-up for monthly-base input and clearer contribution/certificate terms is verified locally only. No flags, funding logic, or database changes in the follow-up. See the [build log](progress-log.md).
+- **Jadual Anggaran ACP:** existing agency-wide enrollment and monthly/annual estimator are unchanged. The additive [individual leader assignment](deploy-runbook.md#individual-leader-acp-enrollment-adr-122) permits one named leader to access ACP without enabling the JW suite for an agency. Code release and individual enrollments are separate. See the [build log](progress-log.md).
 
 - **Agency sign-in notices, local candidate:** verified credentials for a blocked member now stay on the sign-in form. Confirmed paid expiry uses role-specific renewal copy; manual or unconfirmed cases do not request payment. Existing sessions are still revoked, and the user re-enters credentials for an explanation. No migration, billing change, or public support endpoint. See the [build log](progress-log.md).
 
