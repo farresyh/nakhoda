@@ -51,3 +51,47 @@ test('reject missing, fabricated and ambiguous input. Round aggregate after summ
   assert.equal(result.totalRounded,245.25);
   assert.equal(estimateMajesticAcp('20pay30','1000000').result.totalRounded,12050000);
 });
+
+test('monthly base RM180 annualizes to RM2,160 with identical 20Pay30 bands and exact total', () => {
+  const fromMonthly = estimateMajesticAcp('20pay30', '180', 'monthly').result;
+  const fromAnnual = estimateMajesticAcp('20pay30', '2160', 'annual').result;
+  assert.equal(fromMonthly.enteredBase, 180);
+  assert.equal(fromMonthly.frequency, 'monthly');
+  assert.equal(fromMonthly.annualBase, 2160);
+  assert.equal(fromMonthly.payYears, 20);
+  assert.equal(fromMonthly.years, 30);
+  assert.deepEqual(fromMonthly.bands, fromAnnual.bands);
+  assert.deepEqual(fromMonthly.bands.map(({ from, to, annualRounded }) => [from, to, annualRounded]), [
+    [1, 1, 0], [2, 5, 432], [6, 10, 540], [11, 15, 756], [16, 20, 972], [21, 25, 1188], [26, 30, 1404],
+  ]);
+  assert.equal(fromMonthly.totalRounded, 26028);
+  assert.equal(fromMonthly.totalRounded, fromAnnual.totalRounded);
+  assert.deepEqual(estimateMajesticAcp('20pay30', '2160').result, fromAnnual);
+});
+
+test('annualization uses integer cents and keeps term cutoffs for the shorter plans', () => {
+  const { majesticBaseInputLimit } = load('src/lib/tools/majesticAcp.ts');
+  assert.equal(majesticBaseInputLimit('annual'), 1000000);
+  assert.equal(majesticBaseInputLimit('monthly'), 83333.33);
+  assert.equal(estimateMajesticAcp('20pay30', '83333.33', 'monthly').result.annualBase, 999999.96);
+  assert.equal(estimateMajesticAcp('20pay30', '83333.34', 'monthly').error, 'annualBase');
+  assert.equal(estimateMajesticAcp('20pay30', '0.01', 'monthly').result.totalRounded, 1.45);
+  for (const [id, payYears, years] of [['5pay20', 5, 20], ['10pay25', 10, 25]]) {
+    const monthly = estimateMajesticAcp(id, '102.88', 'monthly').result;
+    const annual = estimateMajesticAcp(id, '1234.56', 'annual').result;
+    assert.equal(monthly.payYears, payYears);
+    assert.equal(monthly.years, years);
+    assert.equal(monthly.annualBase, annual.annualBase);
+    assert.deepEqual(monthly.bands, annual.bands);
+    assert.equal(monthly.totalRounded, annual.totalRounded);
+  }
+});
+
+test('reject invalid contribution frequency or malformed monthly amounts instead of reinterpreting', () => {
+  for (const frequency of ['weekly', '', '__proto__']) {
+    assert.equal(estimateMajesticAcp('20pay30', '180', frequency).error, 'frequency');
+  }
+  for (const invalid of ['', '0', '-1', '180,00', '180.005', '1.8e2']) {
+    assert.equal(estimateMajesticAcp('20pay30', invalid, 'monthly').error, 'annualBase');
+  }
+});

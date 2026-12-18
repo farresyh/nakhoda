@@ -13,6 +13,12 @@ current state and is rewritten each session.
 
 ---
 
+## FWD Majestic ACP contribution input frequency (2026-12-17, local follow-up)
+
+- Preserve annual base as default. Monthly base is annualized in integer sen at ×12; switching frequency clears both value and result to prevent reinterpretation. Use the annual base stated in the official illustration when it differs. The benefit schedule and conditional annual timing are unchanged.
+- Result exposes the annual base, monthly input if used, contribution and certificate terms separately, and conditional aggregate after the contribution term. Example fixture RM180/month equals RM2,160 annually and RM26,028 scheduled nominal ACP for 20Pay30, not an insurer quote or guaranteed payout.
+- All eight frontend suites passed (248 cases including 23 calculator tests), plus TypeScript, lint and production build. Chrome at 390/1300 px used real loopback Next, Laravel/Sanctum and isolated synthetic SQLite fixtures: eligible agent/leader, alternate modes and denied cases pass; no calculator API requests or egress. No change in authorization, endpoints, storage, organization flags, schedules, migrations, or public sources. No deployment; no customer data used.
+
 ## FWD Majestic ACP schedule (2026-12-17, local release candidate)
 
 - **Calculators → AE Plan → Jadual Anggaran ACP** uses the brochure’s annual-base schedule for 5Pay20, 10Pay25 and 20Pay30. Shows conditional annual bands and an aggregate rounded only for display; no return rate, fund balance, maturity projection, PDS generator or training fixtures. No calculator payload leaves the browser; entering figures does not persist them.
