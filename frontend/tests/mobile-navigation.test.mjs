@@ -130,3 +130,19 @@ test("bottom sheets keep Dialog accessibility and scrolling without changing cen
   assert.match(center.props.className, /max-w-\[560px\]/);
   assert.equal(center.props.pt.content.className, "");
 });
+
+
+test('one individually authorized leader gets a single ACP entry on both menus, never other calculators', () => {
+  const singleEntry = nav.visibleNavItems("leader", [], true).find(item => item.name === "Jadual Anggaran ACP");
+  assert.equal(singleEntry.path, "/tools?calc=majestic_acp");
+  assert.equal(nav.getMobileNavCurrent(singleEntry, "/tools", true), "page");
+  const path = (items) => items.filter(item => item.path?.split('?')[0] === '/tools').map(item => item.name);
+  for (const [role, mods, acp, expected] of [
+    ['leader', [], true, ['Jadual Anggaran ACP']], ['leader', [], false, []],
+    ['agent', [], true, []], ['agent', ['jw_calculators'], false, ['Calculators']],
+    ['leader', ['jw_calculators'], true, ['Calculators']],
+  ]) {
+    assert.deepEqual(path(nav.visibleNavItems(role, mods, acp)), expected);
+    assert.deepEqual(path(nav.getMobileNavSplit(role, mods, acp).overflow), expected);
+  }
+});

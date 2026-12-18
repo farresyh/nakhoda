@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function ToolsPage() {
   return (
     <div>
-      <PageBreadcrumb pageTitle="Calculators" description="JW Agency's tools, ported from tslagroup.my." />
+      <PageBreadcrumb pageTitle="Calculators" description="Calculators available to your account." />
       <ToolsClient />
     </div>
   );

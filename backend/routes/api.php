@@ -18,6 +18,7 @@ use App\Http\Controllers\LlmCredentialsController;
 use App\Http\Controllers\LlmUsageLogController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PlatformLeaderAcpController;
 use App\Http\Controllers\PlatformLlmBalanceController;
 use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\PlatformSharingGroupController;
@@ -400,6 +401,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'credentials.session', 'cre
         // (leader/agent, cross-org). The org-scoped roster powers the
         // org-detail page's reset buttons.
         Route::get('/organizations/{organization}/users', [PlatformUserController::class, 'users']);
+        Route::put('/organizations/{organization}/users/{userId}/acp-assignment', PlatformLeaderAcpController::class)->whereNumber('userId');
         Route::post('/users/{user}/reset-password', [PlatformUserController::class, 'resetPassword']);
 
         // docs/adr.md ADR-044 #4/#5/#6.

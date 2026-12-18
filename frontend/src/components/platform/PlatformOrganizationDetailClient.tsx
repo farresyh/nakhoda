@@ -19,6 +19,7 @@ import {
   PlatformSharingGroup,
   RecordSubscriptionPaymentInput,
   assignModules,
+  setLeaderAcpAssignment,
   assignSharingGroup,
   getPlatformOrganization,
   getReceiptDownloadUrl,
@@ -48,6 +49,7 @@ type OrganizationOperation =
   | { kind: "suspend" }
   | { kind: "reactivate" }
   | { kind: "resetPassword"; user: PlatformOrgUser }
+  | { kind: "leaderAcp"; user: PlatformOrgUser; assigned: boolean; groupId: number; revision: number }
   | { kind: "assignGroup"; value: string; label: string }
   | { kind: "toggleModule"; key: string; label: string; enabled: boolean }
   | { kind: "recordPayment"; input: RecordSubscriptionPaymentInput; receipt: File | null };
@@ -249,13 +251,22 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
           break;
         case "resetPassword": {
           const { user, credential_delivery } = await resetPlatformUserPassword(operation.user.id);
-          setUsers((current) => current.map((item) => item.id === user.id ? user : item));
+          setUsers((current) => current.map((item) => item.id === user.id ? { ...item, ...user } : item));
           setResetCredential({ email: user.email, delivery: credential_delivery });
+          break;
+        }
+        case "leaderAcp": {
+          const assignment = await setLeaderAcpAssignment(org.id, operation.user.id, operation.groupId, operation.revision, operation.assigned);
+          setUsers((current) => current.map((item) => item.id === operation.user.id ? { ...item, acp_assignment: assignment } : item));
+          setOperationNotice({ message: operation.assigned
+            ? `Individual ACP access recorded for ${operation.user.name}. Existing sign-in and subscription restrictions still apply.`
+            : `Individual ACP access removed for ${operation.user.name}. Organization-wide access, if enabled, is unchanged.` });
           break;
         }
         case "assignGroup": {
           const groupId = operation.value === "none" ? null : Number(operation.value);
           setOrg(await assignSharingGroup(org.id, groupId));
+          setUsers(await listPlatformOrgUsers(org.id));
           setOperationNotice({ message: "Sharing group updated." });
           break;
         }
@@ -448,6 +459,19 @@ function OrganizationDetail({ organizationId }: { organizationId: number }) {
                 <span className="block truncate text-theme-xs text-gray-400 dark:text-obsidian-outline">{user.email}</span>
               </div>
               <div className="flex items-center gap-3">
+                {user.acp_assignment && org.knowledge_sharing_group_id !== null &&
+                  (user.role === "leader" || user.acp_assignment.assigned) && (
+                  <button
+                    type="button"
+                    className="text-theme-xs font-medium text-brand-800 dark:text-brand-500 disabled:opacity-50"
+                    aria-label={`${user.acp_assignment.assigned ? "Revoke" : "Grant"} individual ACP for ${user.name}`}
+                    disabled={operationsDisabled}
+                    onClick={() => requestOperation({ kind: "leaderAcp", user, assigned: !user.acp_assignment!.assigned,
+                      groupId: org.knowledge_sharing_group_id!, revision: user.acp_assignment!.revision })}
+                  >
+                    {user.acp_assignment.assigned ? "Revoke individual ACP" : "Grant individual ACP"}
+                  </button>
+                )}
                 <Badge size="sm" color={user.status === "active" ? "success" : "light"}>
                   {user.role === "leader" ? "Leader" : "Agent"}
                 </Badge>
@@ -718,11 +742,17 @@ function describeOperation(operation: OrganizationOperation, organization: strin
         label: "Send link",
         message: `Nakhoda will email a password link to ${operation.user.email}. When the user chooses a new password, their old sessions will end.`,
       };
+    case "leaderAcp":
+      return {
+        title: `${operation.assigned ? "Grant" : "Revoke"} individual ACP for ${operation.user.name}?`,
+        label: operation.assigned ? "Grant individual ACP" : "Revoke individual ACP",
+        message: `This changes only the named account in ${organization}. It does not change organization modules, subscription status or other members. Existing sign-in requirements still apply.`,
+      };
     case "assignGroup":
       return {
         title: `Change sharing group for ${organization}?`,
         label: "Change sharing group",
-        message: `New sharing group: ${operation.label}. This changes which organizations can access shared knowledge and role-play scenarios; it does not move or delete records.`,
+        message: `New sharing group: ${operation.label}. This changes which organizations can access shared knowledge and role-play scenarios; individual ACP grants from the previous group will end. It does not move or delete knowledge records.`,
       };
     case "toggleModule":
       return {
@@ -757,6 +787,7 @@ function operationFailure(operation: OrganizationOperation, failure: unknown, pa
       message: "No payment was recorded. Check Payment History for duplicate dates or overlapping tiers, and review any custom limits before retrying.",
     };
   }
+  if (operation.kind === "leaderAcp" && status === 409) return { warning: true, message: "The assignment or sharing group changed. Reload before deciding again." };
   if (status === 422) {
     return {
       message: operation.kind === "recordPayment"

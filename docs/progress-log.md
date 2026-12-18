@@ -13,6 +13,12 @@ current state and is rewritten each session.
 
 ---
 
+## Individual leader ACP assignments (2026-12-18, local release candidate)
+
+- Explicit single-user grant/revoke behind the platform-admin boundary; an empty, indexed event ledger records only actual decisions. Source organization and sharing group are verified under lock; leaving and later rejoining does not restore the former decision. No automatic enrollment or customer backfill.
+- Synthetic Laravel and PostgreSQL checks cover agency boundaries, active/pending/suspended cases, group changes and replay. A real mobile Chrome session on loopback confirmed the named leader sees only ACP, the original organization keeps its modules, an unselected peer does not gain it and a revoked ACP bookmark does not open another calculator.
+- No global flag, new calculation API, payment change or broad JW grant. Deployment alone does not grant any user access; production availability and individual enrollment require separate verification as described in the [runbook](deploy-runbook.md#individual-leader-acp-enrollment-adr-122).
+
 ## FWD Majestic ACP contribution input frequency (2026-12-17, local follow-up)
 
 - Preserve annual base as default. Monthly base is annualized in integer sen at ×12; switching frequency clears both value and result to prevent reinterpretation. Use the annual base stated in the official illustration when it differs. The benefit schedule and conditional annual timing are unchanged.

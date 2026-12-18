@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import { useAuth } from "../context/AuthContext";
 import { ChevronDownIcon, HorizontaLDots } from "../icons/index";
-import { navItems, type NavItem } from "./navItems";
+import { navItems, visibleNavItems, type NavItem } from "./navItems";
 
 export type { NavItem, SubNavItem } from "./navItems";
 export { navItems, getMobileNavSplit, getMobileLandingPath, getMobileGroupSubItems } from "./navItems";
@@ -150,7 +150,7 @@ const AppSidebar: React.FC = () => {
   );
   const subMenuRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const isActive = useCallback((path: string) => path === pathname, [pathname]);
+  const isActive = useCallback((path: string) => path.split("?")[0] === pathname, [pathname]);
 
   useEffect(() => {
     // Check if the current path matches any submenu item
@@ -274,11 +274,7 @@ const AppSidebar: React.FC = () => {
                 )}
               </h2>
               {renderMenuItems(
-                navItems.filter(
-                  (nav) =>
-                    (!nav.leaderOnly || isLeader) &&
-                    (!nav.requiresModule || enabledModules.includes(nav.requiresModule))
-                )
+                visibleNavItems(user?.role, enabledModules, user?.capabilities?.majestic_acp === true)
               )}
             </div>
           </div>
