@@ -1,4 +1,6 @@
-# Independent scheduler heartbeat (candidate; not enabled in production)
+# Independent scheduler heartbeat
+
+Probe code shipped in [#145](https://github.com/farresyh/nakhoda/pull/145). For the last verified activation state, see [current state](progress.md).
 
 ## What this answers
 
@@ -16,6 +18,7 @@ A failed/overlap-skipped command does not refresh its marker. A later successful
 
 - Default is **OFF**. No monitor token means no markers, no extra scheduled canary, no exposed health details and no network calls. Billing, backup, queue and enforcement settings are unchanged. When enabled, the only additional work in the scheduled process is best-effort metadata writes on a private **local** filesystem. A receiver, DNS, remote monitoring host or email provider is never on the billing path. Failed marker writes age out to an unhealthy probe.
 - A valid authenticated probe uses only `Authorization: Bearer <dedicated-token>`. Return **200** when all required lanes are recent; **503** when a marker is absent, stale, malformed or in the future. Disabled expiry is explicitly `disabled` and is not a failure by itself. Missing/wrong credentials or a disabled probe return the same **404**. Responses are `no-store`; never include IDs, counts, names, dates, URLs, job output or credentials. No DB query or queue is needed to read markers.
+- When paid expiry **should be ON**, require HTTP 200 **and** parsed `lanes.scheduler`, `lanes.renewals` and `lanes.paid_expiry` each equal to `ok`. Status 200 or `healthy: true` alone also permits intentionally disabled expiry. Match against the independently expected policy, not the response itself. A missing lane, invalid body, or `disabled` when `ok` is expected must not count as success. Prove that assertion on the isolated monitor before rollout.
 - Markers live in `storage/framework/scheduler-heartbeat` on the backend, **outside the public directory**. Single scheduler-enabled origin only. Require the CLI and web workers to share the same persistent, private, local storage across releases with compatible ownership and synchronized clocks. Pin the monitor to that origin, not an arbitrary web replica. If billing tasks become distributed across scheduler nodes, don't enable this design unchanged: deploy node-aware monitoring or an independently verified aggregated store. Do not put the marker directory on a remote filesystem; a broken mount can stall a local write.
 - A long-running or stuck foreground job can cause the end-of-pass probe to go stale; investigate that signal rather than labeling it a stopped machine. An overlap, slow batch, maintenance window, auth change, origin failure, local disk problem or clock jump can also cause a page. This probe does not establish backup, queue-worker, provider or per-customer health.
 

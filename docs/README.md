@@ -30,13 +30,14 @@ live in [development-workflow.md](development-workflow.md); this page only point
 | [deploy-runbook.md](deploy-runbook.md) | procedure | Forge/Vercel deploy and activation | a deploy step or prerequisite changes |
 | [backup-runbook.md](backup-runbook.md) | procedure | backup, verification, restore drill | a backup or restore step changes |
 | [recording-reliability-runbook.md](recording-reliability-runbook.md) | procedure | recording lifecycle release, recovery, failure surface | that procedure changes |
+| [scheduler-heartbeat-runbook.md](scheduler-heartbeat-runbook.md) | procedure | scheduler, renewal and paid-expiry lane checks and independent alert drill | the probe or observer procedure changes |
 | [chat-reliability-runbook.md](chat-reliability-runbook.md) | procedure | chat protocol compatibility, activation order and the checks that are allowed | the chat release procedure changes |
 | [windows-local-setup.md](windows-local-setup.md) | procedure | local toolchain on this Windows machine, plus how to run the gates | the local setup changes (re-checked 2026-10-26) |
 | [../design-system/MASTER.md](../design-system/MASTER.md) | contract | layout, spacing, radius, component specs | the design system changes |
 | [production-baseline-2026-10-21.md](production-baseline-2026-10-21.md) | evidence | dated production audit | never (add a new dated report) |
 | [chat-triage-2026-10-25.md](chat-triage-2026-10-25.md) | evidence | dated chat incident triage | never |
 | [research/](research/) | evidence | faraid/takharuj verification notes behind the PRD | never (append a new note) |
-| [archive/](archive/) | archive | superseded handoffs, verbatim | when a handoff section is replaced |
+| [archive/](archive/) | archive | superseded handoffs, verbatim or by immutable revision | when a handoff section is replaced |
 | [chat-release-plan.md](chat-release-plan.md) | archive | the executed ADR-092 release plan | never — it says ARCHIVED in its header |
 
 ## Where a new document goes
@@ -45,7 +46,7 @@ live in [development-workflow.md](development-workflow.md); this page only point
   "Snapshot" header that points at `progress.md`, and never edited afterwards. They stay in `docs/`
   because the append-only log already cites those paths.
 - An operating procedure → `docs/<area>-runbook.md`, one per area.
-- Anything superseded → `docs/archive/`, verbatim, with a date in the filename.
+- Anything superseded → `docs/archive/`, with a date in the filename. Reference its immutable Git revision instead of copying customer examples or private operational details.
 - A decision → a new ADR in [adr.md](adr.md); never rewrite an accepted one, only its
   `**Status:**` line once the work ships.
 
@@ -60,4 +61,4 @@ authoritative table is [development-workflow.md §1.1](development-workflow.md#1
 
 - `../contracts/` — cross-app contracts asserted by a test in each app.
 - `../tools/analysis/` — preserved read-only instruments; each has a README with its pitfalls.
-- `C:\Users\User\.config\nakhoda\audits\` — dated evidence outside Git (probes, receipts).
+- Keep private operational receipts outside Git; record only a non-sensitive check, date and outcome here.

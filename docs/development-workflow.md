@@ -35,7 +35,10 @@ procedure edits exactly two files:
 | Nothing changed | nothing |
 
 Do not restate a PR body in the log, and do not restate the log in `progress.md`: the log
-carries evidence, the state file carries what is true now, the PR carries the detail.
+carries evidence, the state file carries what is true now, the PR carries the detail. At release closeout use the exact released revision to distinguish
+merged code, deployed code, enabled flags and verified user access; do not infer one from another.
+When archiving a handoff containing private examples or operations data, record its immutable
+Git revision under `archive/` in place of publishing a fresh copy.
 
 Keep the latest progress/handoff section authoritative for current state. Older entries retain their dates/history and do not establish that a service, version or test result is still current. When documentation and observed Git/runtime evidence disagree, record the discrepancy and the dated evidence; never rewrite an accepted decision to make the inconsistency disappear.
 

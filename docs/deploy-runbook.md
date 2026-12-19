@@ -5,6 +5,8 @@ Consolidates every deploy-time checklist item that was scattered across
 provisioning. For DB backup/restore only, see `docs/backup-runbook.md`
 (unchanged, still authoritative for that piece).
 
+Use the [current state](progress.md) for the last verified release and rollout flags. The dated infrastructure snapshots below are historical, not proof of current configuration.
+
 Decisions behind every choice here are locked in `docs/adr.md` — this file is
 the *how*, not the *why*:
 - **ADR-029** — deployment target (Vercel + DigitalOcean + Forge + Managed
@@ -45,7 +47,7 @@ ADR it references has the reasoning.
   do not restore an old credential writer/gate that could re-admit invalid sessions,
   nor drop the column once a credential has been replaced.
 
-## Current truth (2026-11-03) — read this first, verify it before trusting it
+## Historical deployment snapshot (3 November 2026)
 
 - **Both apps auto-deploy from `main`.** `backend/` is released by Forge (server `1241937`,
   site `3341878`, `nakhoda-yukay4tv.on-forge.com`); `frontend/` by Vercel (team JW Brothers,
@@ -898,7 +900,7 @@ numbers in ADR-029 #12 (marked there as unvalidated against real pilot data
 current 300/400/500 message figures as final).
 
 
-## Appendix — status as of 2026-08-18 (historical, superseded by "Current truth")
+## Appendix — status as of 2026-08-18 (historical; superseded by later deployment records)
 
 Kept for the two gotchas it documents (the stale config cache and the never-created Scheduler
 job). Its status claims are history; do not read them as current.
