@@ -114,26 +114,26 @@ headings carry punctuation, so no anchor links are generated here.
 | ADR-100 | A release that moves the schema needs a verified checkpoint before it runs, or it does not run | accepted |
 | ADR-101 | One transcription request per recording; speaker roles come from the provider, not from speaker order | released |
 | ADR-102 | JW Calculators — Life First v2 parametric rate engine (`src/lib/tools/lifeFirst/`) + `test:tools` CI gate (supersedes ADR-046 #4 verbatim static lookup for Life First) | accepted |
-
-| ADR-103 | Correct manual subscription payments with an append-only audit trail | accepted |
-| ADR-104 | Attach a missing receipt without another payment or mutable evidence | proposed for release |
-| ADR-105 | Page the platform organization directory without dropping exact payment coverage | proposed for release |
-| ADR-106 | Roleplay turn staging, paired persistence and replay | approved build |
-| ADR-107 | Bound Client Tracker reads without making import depend on a page | approved to build |
-| ADR-108 | Preview paid subscription expiry without changing access | approved to build |
-| ADR-109 | Enforce recorded paid expiry with opt-in access ownership | approved for local implementation |
-| ADR-110 | Current, approved answer evidence and serialized index lifecycle | approved to build |
-| ADR-111 | Issue account setup links and enforce first-login state on the server | accepted |
-| ADR-112 | Clarify unspecified plans before using plan-specific facts | accepted |
-| ADR-114 | Align browser routing with the verified Laravel session | accepted |
----
-| ADR-115 | Verified tenant funding before interactive AI calls | accepted |
-| ADR-116 | Recording-to-roleplay: reviewed fictional objection presets | accepted |
-| ADR-117 | Atomic instant FAQ answer and source | accepted |
-| ADR-118 | Drain the legacy FAQ writer in two releases | accepted |
-| ADR-119 | Approved Content as evidence; examples as scripts | proposed for release |
-| ADR-120 | Test one saved draft without making it retrievable | local candidate |
-| ADR-121 | Manual payments: separate recording from the Malaysia service period | local candidate |
+| ADR-103 | Correct manual subscription payments with an append-only audit trail | released |
+| ADR-104 | Attach a missing receipt without another payment or mutable evidence | merged |
+| ADR-105 | Page the platform organization directory without dropping exact payment coverage | merged |
+| ADR-106 | Roleplay turn staging, paired persistence and replay | merged |
+| ADR-107 | Bound Client Tracker reads without making import depend on a page | merged |
+| ADR-108 | Preview paid subscription expiry without changing access | merged |
+| ADR-109 | Enforce recorded paid expiry with opt-in access ownership | released |
+| ADR-110 | Current, approved answer evidence and serialized index lifecycle | merged |
+| ADR-111 | Issue account setup links and enforce first-login state on the server | merged |
+| ADR-112 | Clarify unspecified plans before using plan-specific facts | merged |
+| ADR-113 | Versioned renewal receipt deadline, separate from generated answers | released |
+| ADR-114 | Align browser routing with the verified Laravel session | merged |
+| ADR-115 | Verified tenant funding before interactive AI calls | merged |
+| ADR-116 | Recording-to-roleplay: reviewed fictional objection presets | released |
+| ADR-117 | Atomic instant FAQ answer and source | released |
+| ADR-118 | Drain the legacy FAQ writer in two releases | released |
+| ADR-119 | Approved Content as evidence; examples as scripts | released |
+| ADR-120 | Test one saved draft without making it retrievable | released |
+| ADR-121 | Manual payments: separate recording from the Malaysia service period | released |
+| ADR-122 | Explicit per-account ACP decisions | released; individual enrollment separate |
 
 ## ADR-001: Backend dan frontend dipisahkan — Laravel API + Next.js, bukan monolith
 
@@ -3539,7 +3539,7 @@ Measured on one production-shaped recording (evidence:
 
 ## ADR-103: Correct manual subscription payments with an append-only audit trail
 
-**Status:** Released in PR #124 on 2026-12-12; see [current progress](progress.md).
+**Status:** Released in [#124](https://github.com/farresyh/nakhoda/pull/124). Corrections retain the audit trail.
 
 ### Context
 
@@ -3558,7 +3558,7 @@ Use additive fields/table/index and no historical reconciliation or backfill. Ap
 
 ## ADR-104: Attach a missing receipt without another payment or mutable evidence
 
-**Status:** Implemented locally for review, not deployed (2026-12-12).
+**Status:** Merged in [#125](https://github.com/farresyh/nakhoda/pull/125).
 
 ADR-065 §11 allows an operator to receive a receipt after recording a manual payment. ADR-103 forbids overwriting an existing receipt during correction. Restore the missing attach-once operation on the original, non-void payment, not a second payment, a replacement, or a tier/date change.
 
@@ -3570,7 +3570,7 @@ ADR-065 §11 allows an operator to receive a receipt after recording a manual pa
 
 ## ADR-105: Page the platform organization directory without dropping exact payment coverage
 
-**Status:** Proposed for release; approved to build and verified locally on 2026-12-13. Release requires separate owner approval.
+**Status:** Merged in [#126](https://github.com/farresyh/nakhoda/pull/126).
 
 **Decision:** Keep ADR-044's platform-admin-only, read-only organization list. Requests with
 `directory=1` opt into bounded server pages (10, 25, 50), literal case-insensitive
@@ -3602,7 +3602,7 @@ persisted coverage projection.
 
 ## ADR-107: Bound Client Tracker reads without making import depend on a page
 
-**Status:** Approved to build after the synthetic stability audit (2026-12-13); not released.
+**Status:** Merged in [#127](https://github.com/farresyh/nakhoda/pull/127).
 
 **Decision:** Supersede only ADR-077 §5's client-side pagination decision. Keep the
 same Client Tracker visibility, detail fields, and owner-only actions. Opt-in
@@ -3631,7 +3631,7 @@ No migration or production-data operation is required.
 
 ## ADR-106 — Recover one roleplay turn without duplicating either message
 
-**Status:** Build approved 2026-12-13; production release not authorized by this build.
+**Status:** Merged in [#128](https://github.com/farresyh/nakhoda/pull/128).
 **Context:** A transient failure saving the generated reply left the agent text
 committed. An ordinary retry ran generation again and appended a second copy
 of the agent text. This was observed against local Laravel/PostgreSQL with a
@@ -3672,7 +3672,7 @@ the session is active and its saved history boundary still matches.
 
 ## ADR-108: Preview paid subscription expiry without changing access
 
-**Status:** Approved to build as a read-only reconciliation view (2026-12-13); not a suspension policy.
+**Status:** Merged in [#129](https://github.com/farresyh/nakhoda/pull/129). Read-only preview; enforcement is a separate decision (ADR-109).
 
 **Decision:** Keep ADR-044 #8/#9 unchanged. Only the existing unpaid-trial job
 can automatically suspend. Offer a platform-admin-only preview from recorded
@@ -3707,8 +3707,7 @@ access policy remain separate operator decisions.
 
 ## ADR-109: Enforce recorded paid expiry with opt-in access ownership
 
-**Status:** Approved for local implementation (2026-12-13). The deploy
-and activation decisions are separate. Default is off.
+**Status:** Released in [#129](https://github.com/farresyh/nakhoda/pull/129). Disabled by default in code; deployment and per-environment activation are separate. See [current state](progress.md) for the last verified production setting.
 
 **Decision:** Supersede ADR-044 #8 only when the paid expiry flag is
 enabled. Keep the existing unpaid-trial task unchanged. Malaysia calendar
@@ -3752,7 +3751,7 @@ it has recorded an event: schema rollback is intentionally refused then.
 
 ## ADR-110 — Serve only current, approved answer evidence
 
-**Status:** Approved to build 2026-12-13; release pending.
+**Status:** Merged in [#130](https://github.com/farresyh/nakhoda/pull/130).
 
 A single item's approval, edits, withdrawal, and index finalization serialize
 on the item row. Previously approved version content remains immutable even
@@ -3782,9 +3781,7 @@ This tightens ADR-021, ADR-023, ADR-030, ADR-080, and ADR-096 without
 introducing new selectors, permissions, provider settings, or a migration.
 ## ADR-111: Account setup belongs to the recipient
 
-**Status:** Accepted (2026-12-13). Supersedes the reusable temporary-password delivery
-and operator fallback in ADR-065. Extends the broker-backed recovery flow in ADR-068.
-Scope is web provisioning, recovery and first login, not MFA or a change of roles.
+**Status:** Merged in [#131](https://github.com/farresyh/nakhoda/pull/131). Supersedes reusable temporary-password delivery and operator fallback in ADR-065; extends the broker-backed recovery flow in ADR-068. Scope is provisioning, recovery and first login, not MFA or new roles.
 
 **Decision:** Leaders still invite their own agents, and console administrators still
 create organizations and send access resets. Use the existing Laravel database
@@ -3823,7 +3820,7 @@ for migration order, mixed-version behavior and rollback limits.
 
 ## ADR-112: Clarify unspecified plan before using plan-specific facts
 
-**Status:** Accepted for the Knowledge Assistant only.
+**Status:** Merged in [#132](https://github.com/farresyh/nakhoda/pull/132). Knowledge Assistant only.
 
 The synthetic provider benchmark found that retrieval could return the right clause for a
 named plan yet still invite an incorrect assumption on unnamed plans. The ranker owns
@@ -3846,7 +3843,7 @@ knowledge edits, or production inference were used for the benchmark.
 
 ## ADR-113 — Explicit renewal receipt deadline, separate from generated answers (2026-12-13)
 
-**Status:** Local staging candidate. No declaration of production rollout.
+**Status:** Released in [#133](https://github.com/farresyh/nakhoda/pull/133). Follow-up [#134](https://github.com/farresyh/nakhoda/pull/134) shows the cutoff when expiry is entered.
 
 **Decision.** Model only one rule family in this slice: provider receipt at least N calendar days before expiry. The versioned integer is the authoritative input; the server renders its approved text. Leaders use the existing draft/publish/withdraw lifecycle. A dedicated rule is chosen deliberately in the assistant's separate deadline checker. The server checks current, approved, visible knowledge and the selected version number before evaluating the two dates the agent confirms. Neither the request nor an AI model provides the rule. The response describes timing only, with the knowledge source and revision; it does not independently verify receipt or grant renewal.
 
@@ -3856,6 +3853,8 @@ knowledge edits, or production inference were used for the benchmark.
 
 ## ADR-114: Align browser routing with the verified Laravel session (2026-12-14)
 
+**Status:** Merged in [#135](https://github.com/farresyh/nakhoda/pull/135).
+
 **Decision.** Laravel alone determines identity, account status, readiness and idle expiry. A single stateful response middleware sets or removes the existing encrypted HttpOnly routing hint based on the final web session; its lifetime and cookie scope match Laravel's session policy. Do not extend the configured idle time, introduce a remember-me credential, or keep a session alive with a timer.
 
 Keep the coarse protected-route check from ADR-020/043, but supersede the cookie-only redirect away from the two public sign-in forms and the automatic logout when a profile read fails. A returning browser can ask Laravel to restore a missing hint; the presence of Sanctum's CSRF cookie is only a cue for that check, not an identity. A fresh public visitor does not fetch a profile. Both portal shells and the password-change route wait for a verified identity. A rejected session returns to the correct sign-in; an unavailable or unrecognizable response shows retry, renders no private UI and never calls logout. Explicit sign-out still invalidates the session; password recovery and role separation remain unchanged.
@@ -3864,7 +3863,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-115 — Verify the payer before interactive AI calls (2026-12-14)
 
-**Status:** Accepted. Supersedes only ADR-092's transient credential-lookup fallback, not quota policy or cancellation deadlines.
+**Status:** Merged in [#136](https://github.com/farresyh/nakhoda/pull/136). Supersedes only ADR-092’s transient credential-lookup fallback, not quota policy or cancellation deadlines.
 
 **Decision.** Keep Laravel as the authority for the signed-in account, active organization, onboarding and configured funding mode. The existing internal credential response is the only positive authorization to choose a key for a Next.js provider call. Knowledge/Scenario Builder, ingestion and category administration use the same controller behind the existing Laravel leader middleware; ordinary member tools retain the original endpoint. Each operation declares the provider(s) it will need. Only an explicit platform response may select the existing platform key; BYOK requires the nonblank key for each requested provider. An unknown mode, unsuccessful lookup or malformed credential response stops paid preparation. Explicit refusals remain 401/403; an unavailable service does not tell the user to log in. No payer changes on errors, even briefly.
 
@@ -3872,7 +3871,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-116 — Recording-to-roleplay: reviewed fictional objection presets (2026-12-14)
 
-**Status:** Accepted for a local pilot (no production release implied).
+**Status:** Released in [#139](https://github.com/farresyh/nakhoda/pull/139). A limited fictional practice flow, not the full coaching redesign.
 
 **Decision.** Let a member launch one existing full customer Roleplay from a completed recording's objection card after reviewing a fictional preset and difficulty. Laravel owns the versioned presets. The request contains only the preset key and difficulty. Neither the recording ID nor any transcript, quote, AI-written finding, identity or product is copied, inferred or sent. Do not add a new model call to classify or draft the exercise. The first simulated-customer line is the previewed fictional line and is saved atomically with the session. Later turns follow the existing AI, grounding and coaching path.
 
@@ -3882,7 +3881,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-117 — Commit instant FAQ answers with their source (2026-12-14)
 
-**Status:** Accepted for local implementation and verification. Not deployed.
+**Status:** Released in [#137](https://github.com/farresyh/nakhoda/pull/137). Later [#138](https://github.com/farresyh/nakhoda/pull/138) retired the bridge after the paired rollout.
 
 **Decision.** Extend the existing version-1 message completion to store a `gatekeeper_match` answer and its single visible FAQ-example source in the same row-locked transaction. Keep the status distinct from generated answers: normal instant behavior and quota classification do not change. An identical retry is a no-op; a different payload conflicts. A late failure may not clear a completed FAQ. Do not expose success until the server acknowledges the exact content. No model call is added to this write.
 
@@ -3892,7 +3891,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-118 — Drain the legacy FAQ writer in two releases (2026-12-14)
 
-**Status:** Owner-approved rollout. Phase 1 introduces the bridge; phase 2 retires it after both production applications are verified.
+**Status:** Released in [#138](https://github.com/farresyh/nakhoda/pull/138). Phase 1 introduced the bridge; phase 2 retired it.
 
 - **Phase 1:** Laravel advertises `chat_atomic_faq: true` with the write-ahead assistant row. The new Next.js uses one versioned write on an advertised backend, never downgrading on error. Only on an older backend without the capability, it attaches the source before finishing the FAQ. In parallel, the new backend permits the old Next.js order during the overlap; an already recorded FAQ source set is immutable (an identical legacy attach is a no-op).
 - **Phase 2:** after both production applications match the phase-1 release and old in-flight requests have drained for at least the chat route's max runtime (300 seconds), remove frontend capability negotiation and both legacy FAQ write paths. Old Next.js phase 1 still reads the harmless capability advertisement when Laravel reaches phase 2 first; retaining that response key lets the final cutover and rollback remain compatible. Other instant replies and the streamed-answer protocol are unchanged. The reversible bridge is code only, not a flag or migration.
@@ -3900,7 +3899,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-119 — Approved Content is the evidence; customer wording is a script (2026-12-15)
 
-**Status:** Proposed for release. No data/schema migration or reindex is required.
+**Status:** Released in [#140](https://github.com/farresyh/nakhoda/pull/140). Backend release [#141](https://github.com/farresyh/nakhoda/pull/141) and frontend release #140 implement the contract.
 
 - **Problem.** A list of question variations and one example answer allowed unrelated questions (options, payment start, fees) to receive the same literal script. The same script could rank as a fact in semantic retrieval.
 - **Decision.** Only published current Approved Content is evidence for generated answers, including selected-option rereads and Roleplay grounding. Existing stored script and wording chunks are not destroyed, so old versions and answer provenance remain intact. A direct script is reserved for a single in-scope exact authored phrase (case and surrounding whitespace ignored), with a nonblank example and neither product ID nor the official-fact flag. An ambiguous or ineligible match falls through to canonical search or clarification. Mark general factual entries as official facts; retain exact shortcut variants only when the example answers each one.
@@ -3909,7 +3908,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-120 — Single-item saved draft test before publication (2026-12-17)
 
-**Status:** Local candidate, no release implied.
+**Status:** Released in [#142](https://github.com/farresyh/nakhoda/pull/142).
 
 - **Scope:** An owning leader can inspect unsaved fields as before, or test one explicitly saved, unpublished, ordinary draft. The question test is not an agent conversation, vector-search simulation, or global FAQ/instant-script lookup. Decline structured renewal rules and overlong content rather than silently truncating it.
 - **Boundary:** Laravel supplies only versioned Approved Content excerpts, using the existing chunk policy. The owner receives a revision fingerprint tied to the editor's loaded record; before selection and again before returning a generated answer the server verifies that snapshot against the latest saved draft under the lifecycle lock. Do not hold the lock during inference. Shared readers get the published version only. No change to published retrieval eligibility.
@@ -3919,7 +3918,7 @@ Keep the coarse protected-route check from ADR-020/043, but supersede the cookie
 
 ## ADR-121 — Apply manual subscription tiers by service period, not by entry order (2026-12-17)
 
-**Status:** Local candidate, enrollment off. Extends ADR-103; does not replace the access policy in ADR-109.
+**Status:** Released in [#144](https://github.com/farresyh/nakhoda/pull/144). Extends ADR-103 without replacing the access policy in ADR-109. Enrollment is separate from deployment; see [current state](progress.md).
 
 A January renewal may be paid in December. The receipt is real in December, but its tier is not. Deriving the tier from the last receipt would both downgrade early and misapply a late entry for an old service month.
 
@@ -3931,7 +3930,7 @@ A January renewal may be paid in December. The receipt is real in December, but 
 
 ## ADR-122 — Explicit per-account ACP decisions (2026-12-18)
 
-**Status:** Accepted for implementation; production release and enrollment are separate.
+**Status:** Released in [#149](https://github.com/farresyh/nakhoda/pull/149). Code release and individual enrollment are separate; see [current state](progress.md).
 
 Ordinary ACP enrollment still uses both organization modules. As an additive alternative, a platform administrator may explicitly grant or revoke ACP for one existing leader in an identified organization and its current sharing group. Joining a group, changing leader, or enabling ACP elsewhere never enrolls a member. Record each actual state change in an initially empty, indexed decision ledger, including its actor and original user/organization/group. An organization leaving its group closes outstanding decisions; a stale console form must not enroll against another group or override a newer decision. Do not put customer identifiers in source or migrate existing customers.
 

@@ -13,6 +13,14 @@ current state and is rewritten each session.
 
 ---
 
+## Release verification through #149 (19 December 2026; point-in-time closeout)
+
+- This entry closes earlier “local candidate” records; it does not replace them. The [recording-to-Roleplay shortcut](https://github.com/farresyh/nakhoda/pull/139), approved-content/draft Knowledge work [#140](https://github.com/farresyh/nakhoda/pull/140), [#141](https://github.com/farresyh/nakhoda/pull/141), [#142](https://github.com/farresyh/nakhoda/pull/142), and [shared-read minimization](https://github.com/farresyh/nakhoda/pull/143) reached main. [Service periods](https://github.com/farresyh/nakhoda/pull/144), [heartbeat](https://github.com/farresyh/nakhoda/pull/145), and [sign-in notices](https://github.com/farresyh/nakhoda/pull/146) are deployed. Code deployment did not itself activate monitoring.
+- ACP shipped in three independently reviewed increments: [#147](https://github.com/farresyh/nakhoda/pull/147) (module), [#148](https://github.com/farresyh/nakhoda/pull/148) (base contribution frequency), [#149](https://github.com/farresyh/nakhoda/pull/149) (revocable, named leader access). For the last release, Forge deployment `86189133` ran the verified pre-migration checkpoint before the additive grant migration; Vercel reported Ready for both portals.
+- Latest release commit [`2035efe`](https://github.com/farresyh/nakhoda/commit/2035efe370d5816340e13b7b01a98824a43e7dad): six of six jobs passed [before merge](https://github.com/farresyh/nakhoda/actions/runs/50323213064) and [on main](https://github.com/farresyh/nakhoda/actions/runs/50323794057). Release smoke checks saw healthy API and sign-in endpoints, anonymous identity rejected and the signed-out calculator route redirected.
+- Observed separately: service-period enrollment and paid-expiry enforcement **ON**; scheduler monitoring **OFF**. Existing agency-level calculator access was preserved and individual grants were recorded separately. A grant never bypasses an account or organization restriction.
+- These observations do not prove end-user availability for every recorded grant, alert delivery to a real operator, whole-service disaster recovery or sustained concurrent capacity.
+
 ## Individual leader ACP assignments (2026-12-18, local release candidate)
 
 - Explicit single-user grant/revoke behind the platform-admin boundary; an empty, indexed event ledger records only actual decisions. Source organization and sharing group are verified under lock; leaving and later rejoining does not restore the former decision. No automatic enrollment or customer backfill.

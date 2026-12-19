@@ -2,7 +2,7 @@
 
 ## Nakhoda — AI Knowledge Assistant & Sales Coach
 
-**STATUS: v1.1 — locked for MVP scaffold, pre-code**
+**Scope: original MVP requirements, v1.1 (pre-scaffold).** For shipped behavior and evidence, consult [current state](progress.md); for decisions that changed the design, consult the [ADR index](adr.md).
 
 | | |
 | --- | --- |
@@ -10,7 +10,7 @@
 | **Document Version** | 1.1 |
 | **Base Document** | JW Agent Assistant PRD v0.1 → AI Agent Assistant PRD v1.0 (generic/multi-vertical) → this document (architecture + scope locked after full grilling session, pre-scaffold) |
 | **Related** | `adr.md` in this folder records the *why* behind every architecture decision referenced here. Read both together. |
-| **First deployment context** | **Stale as of 2026-08-19 — corrected during a docs-consistency audit, left below as history.** Originally: one insurance/takaful contact ("kawan takaful") is **interested but not yet committed** as a pilot, no paying customer exists as of this document, PRD describes a full functional MVP built before any outreach (see `adr.md` ADR-009). **Current reality**: that contact is JW Brothers, a real production client since ADR-044 (2026-08-10) — production has served their real org since first deploy, and the Vercel team is literally named "JW Brothers." Quota/pricing numbers (`docs/progress.md`'s "Open items" section) remain unvalidated against real usage data, but a committed paying pilot customer now genuinely exists. |
+| **First deployment context** | Insurance/takaful agency teams. This requirements document is not an up-to-date customer roster, deployment inventory or assurance of scale. |
 
 ---
 
@@ -341,7 +341,7 @@ Native mobile app, public customer chatbot, full multi-tenant SaaS billing/plans
 
 # 10. RAG & Retrieval Design
 
-This section makes the retrieval mechanics explicit — the PRD v1.0 data model implied this but didn't specify it operationally.
+This is the original scaffold design, not the current retrieval contract. For current chunk sizing and atomic indexing see ADR-096/110; for atomic FAQ persistence and approved facts versus example scripts see ADR-117–119 in the [decision index](adr.md). Follow those decisions where the historical sketch below differs.
 
 **Chunking + embedding pipeline:** When a `knowledge_version` is published, a queued job splits `approved_content` (+ question variations, customer-response example) into ~300–500 token chunks with overlap, embeds each via OpenAI, and stores them in `knowledge_chunks`. When a knowledge item gets a new version, the **old version's chunks are excluded from retrieval** (query always joins on `current_version_id`, not just `status='published'`) — otherwise answers could mix stale and current content.
 
@@ -441,7 +441,7 @@ Carried forward from PRD v1.0, minus items resolved during the architecture sess
 - Exact role-play scoring criteria and wording.
 - Which prohibited statements/compliance reminders/disclaimers/escalation rules to configure per vertical.
 - Backup frequency **partially resolved** (weekly off-provider R2 backup + DO Managed Postgres's 7-day built-in retention, `docs/backup-runbook.md`) — restoration objective (RTO/RPO) and incident-response contacts still genuinely undefined.
-- Pricing tiers/usage caps for the platform-borne LLM cost model (Section 12) — **still genuinely open**: numbers are documented starting guesses (RM199/349/699), unvalidated against real usage data even with a live pilot client now (`docs/progress.md`'s "Open items" section) — needs real usage volume to accumulate, not more building.
+- Pricing tiers/usage caps for the platform-borne LLM cost model (Section 12) — **still genuinely open**: numbers are documented starting guesses (RM199/349/699), unvalidated against real usage data in the original pilot — needs real usage volume to accumulate, not more building.
 - Agent invitation workflow: individual invite only, or bulk import too?
 
 ---
